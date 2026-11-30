@@ -1,0 +1,31 @@
+{
+  "mode": "none",
+  "roots": [],
+  "included": [],
+  "excluded": [],
+  "ambiguous": [
+    {
+      "path": "Cargo.toml",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "github.com/SeaQL/sea-orm/blob/master/changelog/2.0.0-rc.42.md",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "sea-orm/changelog/2.0.0-rc.42.md",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    }
+  ],
+  "freeForm": "",
+  "proposalPath": null,
+  "counts": {
+    "included": 0,
+    "excluded": 0,
+    "ambiguous": 3,
+    "bytes": 0
+  }
+}

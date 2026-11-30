@@ -1,0 +1,152 @@
+{
+  "schema": "okf-atoms/v2",
+  "concepts": [
+    {
+      "id": "pages/seaorm-guide/ai-implementation-contract",
+      "path": "pages/seaorm-guide/ai-implementation-contract.md",
+      "title": "AI implementation contract",
+      "type": "Page",
+      "body_sha256": "b6b43a79297e5c549143b47006b8a7c9afb0d1a52364a331d22b0370f795923a"
+    },
+    {
+      "id": "pages/seaorm-guide/capability-boundary",
+      "path": "pages/seaorm-guide/capability-boundary.md",
+      "title": "Capability boundary",
+      "type": "Page",
+      "body_sha256": "254a1f210ee863d9b77a134bc22a964c459c52230c0b1ea3a1a0fe70c86ebc14"
+    },
+    {
+      "id": "pages/seaorm-guide/connection-handling",
+      "path": "pages/seaorm-guide/connection-handling.md",
+      "title": "Connection handling",
+      "type": "Page",
+      "body_sha256": "158c6c33ca460ca47bddda1a694c6711c2b61b8abb4959166133f14e5f378570"
+    },
+    {
+      "id": "pages/seaorm-guide/dependencies",
+      "path": "pages/seaorm-guide/dependencies.md",
+      "title": "Dependencies",
+      "type": "Page",
+      "body_sha256": "0d5b2749b9c4999fd9dda9cc8219661ad9d112c1986e449b1ca611cee5df3ebc"
+    },
+    {
+      "id": "pages/seaorm-guide/entity-definition",
+      "path": "pages/seaorm-guide/entity-definition.md",
+      "title": "Entity definition",
+      "type": "Page",
+      "body_sha256": "deb9aa842629762c80ac26a6260f2bc22f3e7561a6b9df0ebd7b703ce8b2baf5"
+    },
+    {
+      "id": "pages/seaorm-guide/entity-registration",
+      "path": "pages/seaorm-guide/entity-registration.md",
+      "title": "Entity registration",
+      "type": "Page",
+      "body_sha256": "eca37916cf9a9100ae940e42968f21a78227bd529cae876acd7cd826e9a96222"
+    },
+    {
+      "id": "pages/seaorm-guide/error-handling",
+      "path": "pages/seaorm-guide/error-handling.md",
+      "title": "Error handling",
+      "type": "Page",
+      "body_sha256": "928324150419cc78a166f8066366f19b31c9ba265f1550b29bba6a2ab0512ee1"
+    },
+    {
+      "id": "pages/seaorm-guide/hooks-and-validation",
+      "path": "pages/seaorm-guide/hooks-and-validation.md",
+      "title": "Hooks and validation",
+      "type": "Page",
+      "body_sha256": "0687456b541182cc2b3329f337f2824b3b1d5cfd64805f2d1ab98cca17c8296f"
+    },
+    {
+      "id": "pages/seaorm-guide/minimal-end-to-end-skeleton",
+      "path": "pages/seaorm-guide/minimal-end-to-end-skeleton.md",
+      "title": "Minimal end-to-end skeleton",
+      "type": "Page",
+      "body_sha256": "b6f70b893f6dad5f2bd42c0b0448fd3e680c9151d6ad34d31f34a45a4abd882a"
+    },
+    {
+      "id": "pages/seaorm-guide/portable-crud",
+      "path": "pages/seaorm-guide/portable-crud.md",
+      "title": "Portable CRUD",
+      "type": "Page",
+      "body_sha256": "0fe8c7528840d7ba99f071f136c9e62818235b5b0f52023e08d16b2b21f1e1ea"
+    },
+    {
+      "id": "pages/seaorm-guide/preamble",
+      "path": "pages/seaorm-guide/preamble.md",
+      "title": "SeaORM 2.x Cross-Database, Entity-First Guide",
+      "type": "Reference",
+      "body_sha256": "b32bccc5656a258fa069e1e1b735f2f7e2061151a97424fd62735dc08fe2b798"
+    },
+    {
+      "id": "pages/seaorm-guide/purpose-and-hard-constraints",
+      "path": "pages/seaorm-guide/purpose-and-hard-constraints.md",
+      "title": "Purpose and hard constraints",
+      "type": "Page",
+      "body_sha256": "dedef31c316b818c50b35666ef2e2857aa525e0017416a6f74910a2011129976"
+    },
+    {
+      "id": "pages/seaorm-guide/query-portability",
+      "path": "pages/seaorm-guide/query-portability.md",
+      "title": "Query portability",
+      "type": "Page",
+      "body_sha256": "b74ee42219f04e57acce00fff1712edc97a5bcd81e7e1b5ec10532aecb036d4b"
+    },
+    {
+      "id": "pages/seaorm-guide/recommended-layout",
+      "path": "pages/seaorm-guide/recommended-layout.md",
+      "title": "Recommended layout",
+      "type": "Page",
+      "body_sha256": "66ad02be76de2c62842be4f47f6967cefd379a65f8ccec5f457f78691b3943d2"
+    },
+    {
+      "id": "pages/seaorm-guide/references",
+      "path": "pages/seaorm-guide/references.md",
+      "title": "References",
+      "type": "Page",
+      "body_sha256": "655a0680ecdeb33b414a78a633e7f8aed24104285576c395710d4e358d920a90"
+    },
+    {
+      "id": "pages/seaorm-guide/relations",
+      "path": "pages/seaorm-guide/relations.md",
+      "title": "Relations",
+      "type": "Page",
+      "body_sha256": "2a0c83b5196e6c164cae51399720bca10468c5d50686a4571642b3a1ed76acc5"
+    },
+    {
+      "id": "pages/seaorm-guide/relations-and-loading",
+      "path": "pages/seaorm-guide/relations-and-loading.md",
+      "title": "Relations and loading",
+      "type": "Page",
+      "body_sha256": "c6cc4b109adcece3c0de0a5a534b243df8b95576122d2511601b1e2ae73dc23b"
+    },
+    {
+      "id": "pages/seaorm-guide/review-gates",
+      "path": "pages/seaorm-guide/review-gates.md",
+      "title": "Review gates",
+      "type": "Page",
+      "body_sha256": "1939d680d36e540d40cb59b83f0c20345dfbde2904f002613035555e958a2012"
+    },
+    {
+      "id": "pages/seaorm-guide/testing-matrix",
+      "path": "pages/seaorm-guide/testing-matrix.md",
+      "title": "Testing matrix",
+      "type": "Page",
+      "body_sha256": "2b940ab544989ea440b32308ae3626c6f21248d2497a073c35eecdec8d5ba7ce"
+    },
+    {
+      "id": "pages/seaorm-guide/transactions",
+      "path": "pages/seaorm-guide/transactions.md",
+      "title": "Transactions",
+      "type": "Page",
+      "body_sha256": "88f8a575e9cec3eb6fb507eed714c101a4f54d92d946ff1e27d99caa300e381f"
+    },
+    {
+      "id": "pages/seaorm-guide/versioned-entity-first-migrations",
+      "path": "pages/seaorm-guide/versioned-entity-first-migrations.md",
+      "title": "Versioned entity-first migrations",
+      "type": "Page",
+      "body_sha256": "3fcd84e0ae37298bc6dd02286662ed4bed2804bcc4c26b5caeba4999cb74e7cc"
+    }
+  ]
+}

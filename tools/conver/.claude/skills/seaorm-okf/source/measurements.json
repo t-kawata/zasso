@@ -1,0 +1,384 @@
+{
+  "schema": "okf-build-measurements/v1",
+  "source": {
+    "alias": "sources/seaorm-guide.md",
+    "original": "target/okf/inputs/seaorm/SeaORM_2.x_Cross-Database_Entity-First_Guide.md",
+    "lines": 1019,
+    "sha256": "ade65ab5f25c6c2b18a064b4f4466e211736ab868ef7fe10a9c649a0a2b61e86",
+    "bytes": 45091
+  },
+  "headings": [
+    {
+      "level": 1,
+      "title": "SeaORM 2.x Cross-Database, Entity-First Guide",
+      "line": 1
+    },
+    {
+      "level": 2,
+      "title": "Purpose and hard constraints",
+      "line": 3
+    },
+    {
+      "level": 3,
+      "title": "Non-negotiable rules for code generators",
+      "line": 9
+    },
+    {
+      "level": 2,
+      "title": "Capability boundary",
+      "line": 22
+    },
+    {
+      "level": 2,
+      "title": "Dependencies",
+      "line": 37
+    },
+    {
+      "level": 2,
+      "title": "Recommended layout",
+      "line": 78
+    },
+    {
+      "level": 2,
+      "title": "Entity definition",
+      "line": 117
+    },
+    {
+      "level": 3,
+      "title": "Dense format",
+      "line": 119
+    },
+    {
+      "level": 3,
+      "title": "Keys and indexes",
+      "line": 149
+    },
+    {
+      "level": 3,
+      "title": "Portable types",
+      "line": 197
+    },
+    {
+      "level": 3,
+      "title": "Dates and times",
+      "line": 230
+    },
+    {
+      "level": 3,
+      "title": "Defaults",
+      "line": 241
+    },
+    {
+      "level": 2,
+      "title": "Relations",
+      "line": 261
+    },
+    {
+      "level": 3,
+      "title": "One-to-many",
+      "line": 263
+    },
+    {
+      "level": 3,
+      "title": "One-to-one",
+      "line": 286
+    },
+    {
+      "level": 3,
+      "title": "Many-to-many",
+      "line": 302
+    },
+    {
+      "level": 3,
+      "title": "Composite foreign keys",
+      "line": 316
+    },
+    {
+      "level": 3,
+      "title": "Referential actions",
+      "line": 331
+    },
+    {
+      "level": 2,
+      "title": "Entity registration",
+      "line": 335
+    },
+    {
+      "level": 3,
+      "title": "Explicit registration — recommended",
+      "line": 339
+    },
+    {
+      "level": 3,
+      "title": "Registry discovery",
+      "line": 356
+    },
+    {
+      "level": 2,
+      "title": "Versioned entity-first migrations",
+      "line": 370
+    },
+    {
+      "level": 3,
+      "title": "Why snapshots are mandatory",
+      "line": 372
+    },
+    {
+      "level": 3,
+      "title": "Initial migration",
+      "line": 384
+    },
+    {
+      "level": 3,
+      "title": "Additive migration",
+      "line": 415
+    },
+    {
+      "level": 3,
+      "title": "Renaming a column",
+      "line": 448
+    },
+    {
+      "level": 3,
+      "title": "Adding a non-null column",
+      "line": 466
+    },
+    {
+      "level": 3,
+      "title": "Adding a foreign key",
+      "line": 477
+    },
+    {
+      "level": 3,
+      "title": "Removing unique/index declarations",
+      "line": 481
+    },
+    {
+      "level": 3,
+      "title": "Unsupported entity-only changes",
+      "line": 485
+    },
+    {
+      "level": 3,
+      "title": "Atomicity caveat",
+      "line": 500
+    },
+    {
+      "level": 2,
+      "title": "Connection handling",
+      "line": 510
+    },
+    {
+      "level": 2,
+      "title": "Portable CRUD",
+      "line": 551
+    },
+    {
+      "level": 3,
+      "title": "Insert",
+      "line": 553
+    },
+    {
+      "level": 3,
+      "title": "Select",
+      "line": 583
+    },
+    {
+      "level": 3,
+      "title": "Update one",
+      "line": 600
+    },
+    {
+      "level": 3,
+      "title": "Update many",
+      "line": 617
+    },
+    {
+      "level": 3,
+      "title": "Delete",
+      "line": 631
+    },
+    {
+      "level": 3,
+      "title": "Upsert",
+      "line": 642
+    },
+    {
+      "level": 3,
+      "title": "Save",
+      "line": 664
+    },
+    {
+      "level": 2,
+      "title": "Query portability",
+      "line": 668
+    },
+    {
+      "level": 3,
+      "title": "Safe shared operations",
+      "line": 670
+    },
+    {
+      "level": 3,
+      "title": "Operations requiring rejection or an adapter",
+      "line": 683
+    },
+    {
+      "level": 2,
+      "title": "Relations and loading",
+      "line": 696
+    },
+    {
+      "level": 2,
+      "title": "Transactions",
+      "line": 725
+    },
+    {
+      "level": 2,
+      "title": "Error handling",
+      "line": 766
+    },
+    {
+      "level": 2,
+      "title": "Hooks and validation",
+      "line": 784
+    },
+    {
+      "level": 2,
+      "title": "Testing matrix",
+      "line": 805
+    },
+    {
+      "level": 3,
+      "title": "Required environments",
+      "line": 809
+    },
+    {
+      "level": 3,
+      "title": "Required migration tests",
+      "line": 815
+    },
+    {
+      "level": 3,
+      "title": "Required behavior tests",
+      "line": 826
+    },
+    {
+      "level": 3,
+      "title": "CI outline",
+      "line": 842
+    },
+    {
+      "level": 2,
+      "title": "AI implementation contract",
+      "line": 861
+    },
+    {
+      "level": 3,
+      "title": "Forbidden API and feature checklist",
+      "line": 876
+    },
+    {
+      "level": 2,
+      "title": "Minimal end-to-end skeleton",
+      "line": 899
+    },
+    {
+      "level": 2,
+      "title": "Review gates",
+      "line": 938
+    },
+    {
+      "level": 2,
+      "title": "References",
+      "line": 962
+    }
+  ],
+  "concepts": 21,
+  "spans": [
+    {
+      "id": "pages/seaorm-guide/preamble",
+      "span": "1-2"
+    },
+    {
+      "id": "pages/seaorm-guide/purpose-and-hard-constraints",
+      "span": "3-21"
+    },
+    {
+      "id": "pages/seaorm-guide/capability-boundary",
+      "span": "22-36"
+    },
+    {
+      "id": "pages/seaorm-guide/dependencies",
+      "span": "37-77"
+    },
+    {
+      "id": "pages/seaorm-guide/recommended-layout",
+      "span": "78-116"
+    },
+    {
+      "id": "pages/seaorm-guide/entity-definition",
+      "span": "117-260"
+    },
+    {
+      "id": "pages/seaorm-guide/relations",
+      "span": "261-334"
+    },
+    {
+      "id": "pages/seaorm-guide/entity-registration",
+      "span": "335-369"
+    },
+    {
+      "id": "pages/seaorm-guide/versioned-entity-first-migrations",
+      "span": "370-509"
+    },
+    {
+      "id": "pages/seaorm-guide/connection-handling",
+      "span": "510-550"
+    },
+    {
+      "id": "pages/seaorm-guide/portable-crud",
+      "span": "551-667"
+    },
+    {
+      "id": "pages/seaorm-guide/query-portability",
+      "span": "668-695"
+    },
+    {
+      "id": "pages/seaorm-guide/relations-and-loading",
+      "span": "696-724"
+    },
+    {
+      "id": "pages/seaorm-guide/transactions",
+      "span": "725-765"
+    },
+    {
+      "id": "pages/seaorm-guide/error-handling",
+      "span": "766-783"
+    },
+    {
+      "id": "pages/seaorm-guide/hooks-and-validation",
+      "span": "784-804"
+    },
+    {
+      "id": "pages/seaorm-guide/testing-matrix",
+      "span": "805-860"
+    },
+    {
+      "id": "pages/seaorm-guide/ai-implementation-contract",
+      "span": "861-898"
+    },
+    {
+      "id": "pages/seaorm-guide/minimal-end-to-end-skeleton",
+      "span": "899-937"
+    },
+    {
+      "id": "pages/seaorm-guide/review-gates",
+      "span": "938-961"
+    },
+    {
+      "id": "pages/seaorm-guide/references",
+      "span": "962-1019"
+    }
+  ]
+}

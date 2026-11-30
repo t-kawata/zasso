@@ -1,0 +1,18 @@
+{
+  "schema": "okf-input-ledger/v1",
+  "roots": [
+    "target/okf/inputs/seaorm"
+  ],
+  "inputs": [
+    {
+      "path": "sources/seaorm-guide.md",
+      "original": "target/okf/inputs/seaorm/SeaORM_2.x_Cross-Database_Entity-First_Guide.md",
+      "status": "included",
+      "reason": "English Markdown guide; byte-identical repository staging of the external input"
+    }
+  ],
+  "counts": {
+    "included": 1,
+    "excluded": 0
+  }
+}

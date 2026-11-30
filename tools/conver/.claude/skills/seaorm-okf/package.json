@@ -1,0 +1,14 @@
+{
+  "name": "seaorm-okf",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "OKF v0.2 wiki skill for the SeaORM 2.x cross-database, entity-first guide: traversal CLI, bundle, sources, and verification ledgers.",
+  "bin": {
+    "seaorm-okf": "dist/skill.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "UNLICENSED"
+}

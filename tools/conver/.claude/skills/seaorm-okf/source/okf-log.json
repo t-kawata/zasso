@@ -1,0 +1,9 @@
+{
+  "schema": "okf-log/v1",
+  "entries": [
+    {
+      "date": "2026-11-30",
+      "text": "Built 21 concepts from 1 source."
+    }
+  ]
+}
