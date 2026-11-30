@@ -27,6 +27,7 @@ import { CommandTimeoutError } from "./error.js";
 import {
   COMPLETION_REPORT_DIRECTIVE,
   CROSS_PACKAGE_DIRECTIVE,
+  RESUME_MARKER,
 } from "./command-history.js";
 import { MissingRuntimeDependencyError } from "./runtime-dependencies.js";
 
@@ -151,6 +152,19 @@ describe("runCommand", () => {
     assert.ok(promptArg.startsWith("/test-cmd\n\n"));
     assert.ok(promptArg.includes(CROSS_PACKAGE_DIRECTIVE));
     assert.ok(promptArg.includes(COMPLETION_REPORT_DIRECTIVE));
+  });
+
+  it("forwards isResume into the composed prompt after a blank line", async () => {
+    let promptArg = "";
+    const session = mockSession({
+      session: mockSessionWithUpdates(
+        [{ kind: "stop", response: { stopReason: "end_turn" } }],
+        (cmd: string) => { promptArg = cmd as any; },
+      ) as any,
+    });
+
+    await runCommand(session, "/test-cmd", { ...baseOptions, isResume: true });
+    assert.ok(promptArg.startsWith(`/test-cmd\n\n${RESUME_MARKER}\n\n`));
   });
 
   it("C006: forwards a promptOverride only when one is supplied", async () => {

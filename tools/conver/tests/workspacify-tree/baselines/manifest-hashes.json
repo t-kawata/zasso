@@ -31,7 +31,7 @@
     "allocate/sample-tree/WORKSPACIFY-TREE-MANIFEST.json": "f3304f73a195e365896cb769b3da0d867cd8265c6b6a4a9c66b1ddd1aad8ce6c",
     "allocate/sample-tree/decisions.json": "01101e4fcc133381143aad77941f50560ef3266283cf46c556ddf5fa5929827a",
     "allocate/sample-tree/spec.md": "e46567e253287a3da41f09a9770091b94fe08d4c681ab9feac4a0c27d827d32c",
-    "allocate:sample-tree": "fb025581bc8063b638bacf92fbd4b22988d193de59312d9c1c836a8967f17698",
+    "allocate:sample-tree": "d2f51778926a1a1f326b312cfe49a9b46d0bdc8e292757ee14f7ff2164dd4d40",
     "claims-codeblock.md": "4a586845dd5c8e7283554c9ca30061b911dae71f4d2f97e7df1953e1dd04bd4c",
     "collision-model.json": "73ab625917b67c4c6afd85917b46474a6e67e31cde7f84c6a67c3dce524e8c03",
     "cycle-model.json": "ae25d1dd2dbd1923bca6d66ec52a9dededd2e2e699cbbbcf8ea42e241f7e6a68",
@@ -52,9 +52,9 @@
     "normative-words.md": "1217d5fd3a10cf739859d2ee3946d830db21d64c35bc6690f14cf05fdf5ccee9",
     "objects-table.md": "88efa60b124d3ae35203aecb3ca2453fb21bdd0f0b901e66f781982a7f0f67fd",
     "ownerless-model.json": "c4c79ea44cdc3d736e5ce7401cfcf7474d2cdd4da744aef0ee198ce5d87cda69",
-    "pair:gaia-like-spec.md+gaia-decisions.json": "295fef740ef2cbccabbb4707f9550bfefba66e80b5b4622543d8972cb8f0b833",
-    "pair:long-spec.md+decisions-long-ok.json": "5dbb474644055e758dd3022c060f46646b4ea4a057db3fa3e2c682c5f9d97d7e",
-    "pair:objects-table.md+decisions-complete.json": "4c2e2800d404b812321a5d7705fb1fbf9d0e8115e5bde6de8b4e660d2392327a",
+    "pair:gaia-like-spec.md+gaia-decisions.json": "7593685c2c0354befbd1438f3b54d04964e9e803c16c05a98ce6d398d7e37fca",
+    "pair:long-spec.md+decisions-long-ok.json": "a606e5ae4050864b3d1cac382ce161cce388b0043dc5ff56fcd369d89a3547bc",
+    "pair:objects-table.md+decisions-complete.json": "65c4c12005b0152226559b1c21565ec946425a458ba37698391daf8ac400b176",
     "small-spec.md": "7d1ee55ad9066b2550fe8f936959422ea0c1300baea8cb2ddc7f523b4d71026b"
   },
   "commandFileDigests": {
@@ -523,11 +523,13 @@
         "## Appendix E: the relationship to the stages before and after",
         "## Prohibitions",
         "## Definition of success",
-        "## Reverse mode (A1 to A6)"
+        "## Reverse mode (A1 to A6)",
+        "## Mandatory interface roles",
+        "## Mandatory persistence matrix"
       ],
       "languageProtocolDigest": "c075070ebc7a3ca1d912d3cbd831a74440f97c770d375532f78281a1fe696ec7",
       "firstClassRuleDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "documentDigest": "31486e5573c865cf1a0613a8f7444c85cfbb8b029448222563c9cf3a07d1825a"
+      "documentDigest": "4876ffc51624e0922638b16cc500ad779e073424c6965242249f7784922f0120"
     },
     "workspacify-tree": {
       "headings": [
@@ -543,6 +545,7 @@
         "## Step 1: parse (G0/G1)",
         "## Step 2: extract (G2)",
         "## Step 3: authoring the decision JSON (the AI's design judgement)",
+        "### Persistence matrix (RDB only)",
         "### The AI final approval checklist (non-deterministic; the machine enforces only that APPROVED exists)",
         "## Step 4: the gate loop (G3/G4)",
         "## Step 5: finalize and publish (G5)",
@@ -551,11 +554,12 @@
         "## Prohibitions",
         "## The AI final approval checklist (before `semantic_review`)",
         "## Definition of success",
-        "## Reverse mode (T1 to T6)"
+        "## Reverse mode (T1 to T6)",
+        "## Mandatory interface roles"
       ],
       "languageProtocolDigest": "c075070ebc7a3ca1d912d3cbd831a74440f97c770d375532f78281a1fe696ec7",
       "firstClassRuleDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "documentDigest": "8db4a1b06d55ad9e09de40c2bcb90ecec00a03d4ab4765138c2bd3cc5f06d9da"
+      "documentDigest": "53becd53ef6f481f8489fdfd030e2b14d09dd5f85ff7e812f36db21d89726f81"
     }
   },
   "forwardSurfaces": [

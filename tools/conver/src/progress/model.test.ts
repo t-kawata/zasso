@@ -2,6 +2,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  attachStageTokens,
   packagePercent,
   ProgressReadError,
   readProgressSnapshot,
@@ -125,6 +126,48 @@ describe("readProgressSnapshot", () => {
             "/ws/crates/doors-core/Tickets.json": JSON.stringify({ phases: [] }),
           }),
         ),
+      (error: unknown) => error instanceof ProgressReadError,
+    );
+  });
+
+  // [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+  it("C001 treats an absent Tickets.json as a package with no ticket phases", () => {
+    const read = (path: string): string => {
+      if (path === "/ws/crates/pjsip-prebuilt/Tickets.json") {
+        throw Object.assign(
+          new Error(`ENOENT: no such file or directory, open '${path}'`),
+          { code: "ENOENT" },
+        );
+      }
+      return JSON.stringify({
+        phases: [{ id: 0, tickets: [ticket(1, "todo")] }],
+      });
+    };
+
+    const snapshot = readProgressSnapshot(workspace(), read);
+
+    assert.deepStrictEqual(snapshot.packages[0], {
+      name: "pjsip-prebuilt",
+      path: "crates/pjsip-prebuilt",
+      phases: [],
+    });
+    assert.strictEqual(snapshot.packages[1]?.phases.length, 1);
+    const withStages = attachStageTokens(
+      snapshot,
+      new Map([["crates/pjsip-prebuilt", ["W", "A"]]]),
+    );
+    assert.deepStrictEqual(withStages.packages[0]?.stages, ["W", "A"]);
+  });
+
+  // [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+  it("C001 still raises ProgressReadError for a non-ENOENT read failure", () => {
+    assert.throws(
+      () =>
+        readProgressSnapshot(workspace(), () => {
+          throw Object.assign(new Error("EACCES: permission denied"), {
+            code: "EACCES",
+          });
+        }),
       (error: unknown) => error instanceof ProgressReadError,
     );
   });

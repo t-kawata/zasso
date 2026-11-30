@@ -6,9 +6,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { buildHeadingTree } from '../../../.claude/scripts/workspacify-tree/lib/headings.mjs';
 import { segmentAtHeadings } from '../../../.claude/scripts/workspacify-tree/lib/segmentation.mjs';
@@ -55,6 +55,45 @@ test('pipeline C003 invariant [@verifies C003]: successful finalize publishes ex
   assert.equal(existsSync(manifestPath), true);
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   assert.equal(manifest.status, 'COMPLETE');
+});
+
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+test('PX-467 C006: a successful finalize removes both implementation-order sidecars', () => {
+  const dir = makeWorkingSpecDir();
+  stageTreeDecisionsFrom(dir, join(FIXTURES, 'decisions-long-ok.json'));
+  const first = runCli(['finalize'], dir);
+  assert.equal(first.status, 0, first.stdout);
+  const manifest = JSON.parse(readFileSync(join(dir, 'WORKSPACIFY-TREE-MANIFEST.json'), 'utf8'));
+  const rootSidecar = join(dir, 'WORKSPACIFY-IMPLEMENTATION-ORDER.json');
+  writeFileSync(rootSidecar, '{}\n');
+  const packageSidecars = manifest.workspace.packages.map((pkg) =>
+    join(dir, pkg.path, 'IMPLEMENTATION-ORDER.json'),
+  );
+  for (const sidecar of packageSidecars) {
+    mkdirSync(dirname(sidecar), { recursive: true });
+    writeFileSync(sidecar, '{}\n');
+  }
+
+  const second = runCli(['finalize'], dir);
+
+  assert.equal(second.status, 0, second.stdout);
+  assert.equal(existsSync(rootSidecar), false);
+  for (const sidecar of packageSidecars) {
+    assert.equal(existsSync(sidecar), false);
+  }
+});
+
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+test('PX-467 C006: a failed finalize leaves the sidecars untouched', () => {
+  const dir = makeWorkingSpecDir();
+  stageTreeDecisionsFrom(dir, join(FIXTURES, 'decisions-review-open.json'));
+  const rootSidecar = join(dir, 'WORKSPACIFY-IMPLEMENTATION-ORDER.json');
+  writeFileSync(rootSidecar, '{}\n');
+
+  const result = runCli(['finalize'], dir);
+
+  assert.notEqual(result.status, 0);
+  assert.equal(existsSync(rootSidecar), true);
 });
 
 test('pipeline C004 [@verifies C004]: an invalid decision input prevents COMPLETE', () => {

@@ -1,9 +1,11 @@
 // model.ts — the package/phase/ticket snapshot behind the fixed header.
 //
-// The dashboard polls every package Tickets.json. A malformed file is a
-// transient read during a write, so the caller keeps the previous snapshot
-// instead of losing the header; this module reports the failure with the
-// package path so the caller can log it.
+// The dashboard polls every package Tickets.json. An absent file is the
+// post-allocation state: the package exists but no split has written its ledger,
+// so it carries no phases. A present-but-unreadable file is a transient read
+// during a write, so the caller keeps the previous snapshot instead of losing the
+// header; this module reports that failure with the package path so the caller can
+// log it.
 import { readFileSync } from "node:fs";
 import type { WorkspaceModel } from "../workspace.js";
 import { isTerminalStatus } from "../ticket-status.js";
@@ -84,6 +86,44 @@ function defaultRead(ticketsPath: string): string {
 }
 
 // [::TICKET::] PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-404 --for-spec --no-implementation-order`.
+/** True when the reader failed because the file does not exist. */
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+function isAbsentFileError(error: unknown): boolean {
+  return (
+    typeof error === "object"
+    && error !== null
+    && (error as { code?: unknown }).code === "ENOENT"
+  );
+}
+
+/**
+ * Read one package's progress.
+ *
+ * An absent Tickets.json is not an unreadable document: the package was allocated
+ * but not split yet, so it has no phases. Every other read failure stays named.
+ */
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+function readPackageProgress(
+  packageEntry: WorkspaceModel["packages"][number],
+  read: (ticketsPath: string) => string,
+): ProgressPackage {
+  let text: string;
+  try {
+    text = read(packageEntry.ticketsPath);
+  } catch (error) {
+    if (isAbsentFileError(error)) {
+      return { name: packageEntry.name, path: packageEntry.path, phases: [] };
+    }
+    throw new ProgressReadError(packageEntry.ticketsPath, error);
+  }
+  try {
+    return parsePackage(packageEntry.name, packageEntry.path, text);
+  } catch (error) {
+    throw new ProgressReadError(packageEntry.ticketsPath, error);
+  }
+}
+
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
 function parsePackage(name: string, path: string, text: string): ProgressPackage {
   const document = JSON.parse(text) as TicketDocument;
   if (!Array.isArray(document.phases)) {
@@ -112,23 +152,14 @@ function parsePackage(name: string, path: string, text: string): ProgressPackage
  * makes the snapshot deterministic in tests.
  */
 // [::TICKET::] PX-460 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-460 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
 export function readProgressSnapshot(
   workspace: WorkspaceModel,
   read: (ticketsPath: string) => string = defaultRead,
 ): ProgressSnapshot {
-  const packages = workspace.packages.map((packageEntry) => {
-    let text: string;
-    try {
-      text = read(packageEntry.ticketsPath);
-    } catch (error) {
-      throw new ProgressReadError(packageEntry.ticketsPath, error);
-    }
-    try {
-      return parsePackage(packageEntry.name, packageEntry.path, text);
-    } catch (error) {
-      throw new ProgressReadError(packageEntry.ticketsPath, error);
-    }
-  });
+  const packages = workspace.packages.map((packageEntry) =>
+    readPackageProgress(packageEntry, read),
+  );
   // The stage tokens live beside the ticket phases so every caller of the snapshot
   // gets one header shape; a workspace without a root simply carries no tokens.
   const tokens = typeof workspace.root === "string" && workspace.root.length > 0

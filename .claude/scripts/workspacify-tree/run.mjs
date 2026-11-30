@@ -10,7 +10,7 @@
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 
 import { EXIT_CODES, WorkSpacifyTreeError } from './lib/errors.mjs';
 import {
@@ -59,7 +59,7 @@ import { buildHeadingTree, collectHeadingWarnings } from './lib/headings.mjs';
 import { segmentAtHeadings, verifyReconstruction } from './lib/segmentation.mjs';
 import { buildSpecPulse } from './lib/spec-pulse.mjs';
 import { validateSpecDefects } from './lib/spec-defects.mjs';
-import { buildDependencyReviewForDecisions, mergeReviewsWithCandidates, collectReviewResiduals } from './lib/dependency-review.mjs';
+import { alignReviewsToCandidates, buildDependencyReviewForDecisions, mergeReviewsWithCandidates, collectReviewResiduals } from './lib/dependency-review.mjs';
 import { checkTreeEntryGate } from './lib/entry-parity.mjs';
 import { adviseFailure } from './lib/gate-advice.mjs';
 import {
@@ -91,6 +91,28 @@ const MANIFEST_FILE_NAME = 'WORKSPACIFY-TREE-MANIFEST.json';
 const SYSTEM_DESIGN_FILE_NAME = 'SYSTEM-DESIGN.md';
 const COMMAND_NAME = '/workspacify-tree';
 const GENERATOR_VERSION = '1.0.0';
+
+/** The recorded implementation order beside the workspace and each package. */
+const WORKSPACE_IMPLEMENTATION_ORDER_FILE_NAME = 'WORKSPACIFY-IMPLEMENTATION-ORDER.json';
+const PACKAGE_IMPLEMENTATION_ORDER_FILE_NAME = 'IMPLEMENTATION-ORDER.json';
+
+/**
+ * Remove the implementation-order sidecars a manifest publish made stale.
+ *
+ * The manifest carries a new run identity, so a recorded order names a document that
+ * no longer exists. The downstream writer regenerates the sidecar after the upstream
+ * loop proves the new order; until then the order view falls back to the build order.
+ */
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+function removeImplementationOrderSidecars({ root, packages }) {
+  const sidecars = [
+    path.join(root, WORKSPACE_IMPLEMENTATION_ORDER_FILE_NAME),
+    ...packages.map((pkg) => path.join(root, pkg.path, PACKAGE_IMPLEMENTATION_ORDER_FILE_NAME)),
+  ];
+  for (const sidecar of sidecars) {
+    if (existsSync(sidecar)) rmSync(sidecar);
+  }
+}
 
 /**
  * Friendly, natural-language English guidance for the AI operator.
@@ -269,7 +291,6 @@ function runGate(args) {
   alignDependencyReviews({
     decisions,
     candidates: dependencyReview.candidates,
-    normalEdges: decisions.dependencies.filter((edge) => edge.kind !== 'forbidden'),
     decisionsPath: path.resolve(decisionsPath),
   });
   const pipeline = runGatePipeline({
@@ -310,6 +331,7 @@ function runGate(args) {
 }
 
 // [::TICKET::] P22-11, P24-9, PX-215, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P22-11|P24-9|PX-215|PX-454) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
 function runFinalize(args) {
   refuseDecisionsArgument(args.slice(1));
   refusePositionalArguments(args.slice(1));
@@ -339,6 +361,14 @@ function runFinalize(args) {
     );
     return exitWhenDrained(EXIT_CODES.FAIL);
   }
+
+  // The manifest carries a new run identity, so every recorded implementation order
+  // names a document that no longer exists. Invalidate both scopes only after the
+  // publish succeeded; a failed publish left the previous order usable.
+  removeImplementationOrderSidecars({
+    root: process.cwd(),
+    packages: manifest.workspace?.packages ?? [],
+  });
 
   // The decisions document is not cleaned up here: it is the authored input of
   // record rather than an intermediate the run owns, and removing it destroyed the
@@ -402,20 +432,11 @@ const FINALIZE_REFUSAL_HINTS = Object.freeze({
  * is replace_with_port; every other existing review is preserved.
  */
 // [::TICKET::] PX-462 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-462 --for-spec --no-implementation-order`.
-function alignDependencyReviews({ decisions, candidates, normalEdges, decisionsPath }) {
+function alignDependencyReviews({ decisions, candidates, decisionsPath }) {
   const prefix = inferProjectPrefix(decisions.workspace ?? []);
   if (prefix === null) return;
   const reviews = decisions.dependency_reviews ?? [];
-  const aligned = candidates.map((candidate) => ({
-    candidate_id: candidate.id,
-    decision: candidate.kind === 'forbidden_edge_alternative' ? 'replace_with_port' : 'keep',
-    rationale: candidate.kind === 'forbidden_edge_alternative'
-      ? 'self-heal: the candidate is a forbidden edge; the declared route replaces it'
-      : 'self-heal: the declared edge is required by the layer rule and the operation envelope',
-    alternatives: candidate.kind === 'forbidden_edge_alternative'
-      ? ['route through a declared port', 'record the residual']
-      : ['replace_with_port', 'merge', 'residual'],
-  }));
+  const aligned = alignReviewsToCandidates({ candidates, reviews });
   if (JSON.stringify(aligned) === JSON.stringify(reviews)) return;
   decisions.dependency_reviews = aligned;
   decisions.dependency_review_self_heal_history = [
@@ -441,9 +462,9 @@ export function ensureMandatoryRolesForTree({ decisions, decisionsPath }) {
     reload: () => decisions.workspace,
   });
   if (result.status === 'PASS') {
-    // Roles were already complete; repair stale dependency reviews so a later
-    // design evolution cannot leave the gate reviewing edges that no longer exist.
-    applyTreeRolePlan({ decisions, decisionsPath: path.resolve(decisionsPath), plan: { additions: [] }, prefix });
+    // Roles were already complete, so nothing is appended and the authored
+    // decisions file stays byte-identical. Stale dependency reviews are repaired
+    // later by alignDependencyReviews, which preserves the authored rationale.
     return result;
   }
   if (result.status === 'SELF_HEAL_INCOMPLETE') {
@@ -530,7 +551,6 @@ function prepareForwardPipeline(specPath, decisionsPath) {
   alignDependencyReviews({
     decisions,
     candidates: dependencyReview.candidates,
-    normalEdges: decisions.dependencies.filter((edge) => edge.kind !== 'forbidden'),
     decisionsPath: path.resolve(decisionsPath),
   });
   const pipelineInput = {

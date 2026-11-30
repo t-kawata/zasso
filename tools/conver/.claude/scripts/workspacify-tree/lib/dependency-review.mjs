@@ -177,6 +177,70 @@ export function buildDependencyReviewForDecisions(decisions = {}, ownershipEntri
   });
 }
 
+/**
+ * The decision the published graph permits for a candidate.
+ *
+ * A forbidden edge never appears in the permitted edge set, so `keep` can never be
+ * its decision; every other candidate names a permitted relation (or no relation at
+ * all) and keeps the edge it observed.
+ */
+function permittedDecisionFor(candidate) {
+  return candidate?.kind === 'forbidden_edge_alternative' ? 'replace_with_port' : 'keep';
+}
+
+/** The provisional review a newly observed candidate receives until the AI replaces it. */
+function provisionalReview(candidate) {
+  const decision = permittedDecisionFor(candidate);
+  const forbidden = decision === 'replace_with_port';
+  return {
+    candidate_id: candidate.id,
+    decision,
+    rationale: forbidden
+      ? 'self-heal: the edge is forbidden, so the declared alternative route replaces it'
+      : 'self-heal: the declared edge carries a relation the published graph permits',
+    alternatives: forbidden
+      ? ['route the coupling through a declared port', 'record the residual']
+      : ['merge the two packages', 'introduce a port owned by the consumer and implement it in an adapter', 'route the coupling through the core composition package'],
+  };
+}
+
+/**
+ * Align recorded reviews with the current candidate set without discarding authored judgement.
+ *
+ * A design evolution can move an edge between the permitted and forbidden sets, which
+ * flips the one decision the graph permits. Only that decision is repaired; the
+ * rationale, alternatives and every other authored field survive. A candidate with no
+ * record receives a provisional review the AI can replace.
+ *
+ * Provenance: /workspacify-tree reserves `dependency_reviews` for the AI's design
+ * judgement; this function is the machine repair that must preserve it. Context:
+ * `grep -n "dependency_reviews" .claude/commands/workspacify-tree.md`
+ */
+export function alignReviewsToCandidates({ candidates = [], reviews = [] } = {}) {
+  const reviewByCandidate = new Map(
+    reviews
+      .filter((review) => review && typeof review.candidate_id === 'string')
+      .map((review) => [review.candidate_id, review]),
+  );
+  return candidates.map((candidate) => {
+    const prior = reviewByCandidate.get(candidate.id);
+    if (!prior) {
+      return provisionalReview(candidate);
+    }
+    const permitted = permittedDecisionFor(candidate);
+    if (prior.decision !== 'keep' && prior.decision !== 'replace_with_port') {
+      return prior;
+    }
+    if (prior.decision === permitted) {
+      return prior;
+    }
+    const authoredRationale = typeof prior.rationale === 'string' && prior.rationale.trim().length > 0
+      ? `${prior.rationale} (repaired: the published graph requires ${permitted})`
+      : provisionalReview(candidate).rationale;
+    return { ...prior, decision: permitted, rationale: authoredRationale };
+  });
+}
+
 /** The recorded decisions, each carrying the observation it answered. */
 export function mergeReviewsWithCandidates({ candidates = [], reviews = [] }) {
   const reviewByCandidate = new Map(reviews.map((review) => [review.candidate_id, review]));

@@ -716,15 +716,22 @@ function runWithDeps<T>(
   );
 }
 
+interface BoundaryCommandInput {
+  pkg: WorkspacePackage;
+  command: string;
+  options: WorkspaceLoopOptions;
+  deps: PackageLoopDeps;
+  ticketKey: string | null;
+  isResume: boolean;
+}
+
 // [::TICKET::] PX-403, PX-404, PX-449, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-449|PX-466) --for-spec --no-implementation-order`.
-async function runBoundary(
-  pkg: WorkspacePackage,
-  command: string,
-  options: WorkspaceLoopOptions,
-  deps: PackageLoopDeps,
-  ticketKey: string | null,
-): Promise<void> {
-  const runOptions = toRunCommandOptions(options, pkg, command);
+async function runBoundary(input: BoundaryCommandInput): Promise<void> {
+  const { pkg, command, options, deps, ticketKey, isResume } = input;
+  const runOptions = {
+    ...toRunCommandOptions(options, pkg, command),
+    isResume,
+  };
   // The resume directive is a prompt suffix, not a command name; keep both the
   // console header and the NOW row to the first line.
   const label = command.split("\n")[0] ?? command;
@@ -781,6 +788,8 @@ interface BoundaryRunInput {
   state: BoundaryState;
   /** The ticket a resumed find is attributed to; null for consolidate. */
   ticketKey?: string | null;
+  /** True when this find repeats an unfinished one. */
+  isResume?: boolean;
 }
 
 // [::TICKET::] PX-413, PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-449) --for-spec --no-implementation-order`.
@@ -792,7 +801,14 @@ async function runPackageBoundary(
   persistBoundaryState(pkg, started, deps);
 
   const beforeKeys = new Set(ticketKeysOf(readTicketsOrThrow(pkg.ticketsPath)));
-  await runBoundary(pkg, command, options, deps, input.ticketKey ?? null);
+  await runBoundary({
+    pkg,
+    command,
+    options,
+    deps,
+    ticketKey: input.ticketKey ?? null,
+    isResume: input.isResume ?? false,
+  });
 
   const afterData = readTicketsOrThrow(pkg.ticketsPath);
   const addedTicketKeys = ticketKeysOf(afterData).filter(
@@ -874,7 +890,16 @@ async function runFindBoundary(request: FindBoundaryRequest): Promise<BoundaryRu
   await waitForWindow(options.watcherConfig);
   if (resume) await notifyFindUnfinished(options, pkg, ticketKey, deps);
   const command = buildFindCommand(resume);
-  return runPackageBoundary({ pkg, kind: "find", command, options, deps, state, ticketKey });
+  return runPackageBoundary({
+    pkg,
+    kind: "find",
+    command,
+    options,
+    deps,
+    state,
+    ticketKey,
+    isResume: resume,
+  });
 }
 
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
@@ -941,6 +966,7 @@ async function executeCommand(input: CommandExecutionInput): Promise<void> {
       await deps.runCommand(session, `${action.command} ${action.ticketKey}`, {
         ...toRunCommandOptions(options, pkg, `${action.command} ${action.ticketKey}`),
         escalationLevel,
+        isResume: escalationLevel > 0,
       });
     },
   });

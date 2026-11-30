@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { materializeOrderWorkspace } from './helpers/order-workspace.mjs';
 import { buildModel } from '../../.claude/scripts/workspacify-order/lib/levels.mjs';
 import { renderPlan } from '../../.claude/scripts/workspacify-order/lib/render.mjs';
+import { digestValue } from '../../.claude/scripts/sequences-slice/lib/digest.mjs';
 
 // [::TICKET::] PX-323 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-323 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-393 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-393 --for-spec --no-implementation-order`.
@@ -105,6 +106,81 @@ test('C001 without a sidecar the artifact-derived order is used and the build or
   assert.deepEqual(model.implementationSerial, ['pkg-0001', 'pkg-0003', 'pkg-0002']);
   const text = renderPlan(model);
   assert.match(text, /implementation order —/);
+});
+
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+test('C003 a stale sidecar is ignored and the build order names its reason', (t) => {
+  const workspace = fixture();
+  t.after(() => workspace.remove());
+  const artifact = {
+    sequences: [{ id: 'S', outcome: 'direct' }],
+    steps: [{ id: 's1', sequence: 'S', operation: 'Do', order: 1 }],
+    operations: [{ id: 'Do', disposition: 'active' }],
+  };
+  const view = (packageId) => ({
+    packageId,
+    ownedOperationUnits: [],
+    ownedSequenceUnits: [],
+    crossBoundarySequenceUnits: [],
+    obligationUnits: [],
+  });
+  const view1 = view('pkg-0001');
+  const view2 = view('pkg-0002');
+  writeFileSync(join(workspace.root, 'DESIGN-sequences.json'), JSON.stringify(artifact));
+  writeFileSync(join(workspace.directoryOf('pkg-0001'), 'SEQUENCES.json'), JSON.stringify(view1));
+  writeFileSync(join(workspace.directoryOf('pkg-0002'), 'SEQUENCES.json'), JSON.stringify(view2));
+  writeFileSync(join(workspace.root, 'WORKSPACIFY-IMPLEMENTATION-ORDER.json'), JSON.stringify({
+    schemaVersion: 1,
+    buildOrder: { serial: ['pkg-0001', 'pkg-0002', 'pkg-0003'], levels: [['pkg-0001'], ['pkg-0002', 'pkg-0003']] },
+    implementationOrder: { serial: ['pkg-0003', 'pkg-0001', 'pkg-0002'], levels: [['pkg-0003'], ['pkg-0001'], ['pkg-0002']] },
+    sourceDigests: {
+      artifact: digestValue(artifact),
+      views: { 'pkg-0001': digestValue(view1), 'pkg-0002': digestValue(view2) },
+      registry: digestValue(workspace.allocateManifest.contract_registry ?? []),
+      treeManifest: 'stale-tree-manifest',
+    },
+  }));
+
+  const model = modelOf(workspace);
+  assert.equal(model.orderSource, 'build');
+  assert.deepEqual(model.implementationSerial, ['pkg-0001', 'pkg-0002', 'pkg-0003']);
+  assert.match(model.orderNotes.join('\n'), /tree manifest changed/);
+  assert.match(model.orderNotes.join('\n'), /pkg-0003/);
+  const text = renderPlan(model);
+  assert.match(text, /build order —/);
+  assert.doesNotMatch(text, /implementation order —/);
+  assert.match(text, /tree manifest changed/);
+  assert.match(text, /pkg-0003/);
+});
+
+// @verifies C004
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+test('C004 a partial projection falls back to the build order and names the missing view', (t) => {
+  const workspace = fixture();
+  t.after(() => workspace.remove());
+  const artifact = {
+    sequences: [{ id: 'S', outcome: 'direct' }],
+    steps: [{ id: 's1', sequence: 'S', operation: 'Do', order: 1 }],
+    operations: [{ id: 'Do', disposition: 'active' }],
+  };
+  const view = (packageId) => ({
+    packageId,
+    ownedOperationUnits: [],
+    ownedSequenceUnits: [],
+    crossBoundarySequenceUnits: [],
+    obligationUnits: [],
+  });
+  writeFileSync(join(workspace.root, 'DESIGN-sequences.json'), JSON.stringify(artifact));
+  writeFileSync(join(workspace.directoryOf('pkg-0001'), 'SEQUENCES.json'), JSON.stringify(view('pkg-0001')));
+  writeFileSync(join(workspace.directoryOf('pkg-0002'), 'SEQUENCES.json'), JSON.stringify(view('pkg-0002')));
+
+  const model = modelOf(workspace);
+  assert.equal(model.orderSource, 'build');
+  assert.match(model.orderNotes.join('\n'), /pkg-0003/);
+  const text = renderPlan(model);
+  assert.match(text, /build order —/);
+  assert.doesNotMatch(text, /implementation order —/);
+  assert.match(text, /pkg-0003/);
 });
 
 test('C003 an implementation sidecar that omits a package is refused', (t) => {

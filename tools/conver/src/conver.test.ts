@@ -80,9 +80,14 @@ const state: {
       packageId: string | null;
       promptOverride?: string;
       packageReference?: string;
+      isResume?: boolean;
     }) => Promise<void>;
   } | null;
   sessionCommands: Array<{ command: string; runOptions: Record<string, unknown> }>;
+  /** Extra retries the mocked retryWithBackoff performs after the first failure. */
+  retryRuns: number;
+  /** When true, the next withSession call fails once before it runs the body. */
+  failFirstSession: boolean;
   waitForWindowCalls: number;
 } = {
   cli: {
@@ -120,6 +125,8 @@ const state: {
   stageOutcome: "workspace-complete",
   stageDeps: null,
   sessionCommands: [],
+  retryRuns: 0,
+  failFirstSession: false,
   waitForWindowCalls: 0,
 };
 
@@ -173,7 +180,17 @@ mock.module("./runner.js", {
     allPackagesAreEndpoint: () => state.allPackagesEndpoint,
     isRecoverableError: () => false,
     retryPolicy: { maxAttempts: 1, baseDelayMs: 0, maxDelayMs: 0, jitterMs: 0 },
-    retryWithBackoff: async (operation: () => Promise<unknown>) => operation(),
+    retryWithBackoff: async (operation: () => Promise<unknown>) => {
+      let lastError: unknown;
+      for (let attempt = 0; attempt <= state.retryRuns; attempt++) {
+        try {
+          return await operation();
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw lastError;
+    },
     LoopStoppedError: MockLoopStoppedError,
   },
 });
@@ -266,7 +283,13 @@ mock.module("./session.js", {
       _cwd: string,
       _config: unknown,
       run: (session: unknown) => Promise<T>,
-    ): Promise<T> => run({}),
+    ): Promise<T> => {
+      if (state.failFirstSession) {
+        state.failFirstSession = false;
+        throw new Error("recoverable session failure");
+      }
+      return run({});
+    },
     runCommand: async (
       _session: unknown,
       command: string,
@@ -587,6 +610,53 @@ describe("main", () => {
     const sent = state.sessionCommands.at(-1);
     assert.equal(sent?.command, "/make-ticket PX-1");
     assert.equal(sent?.runOptions.packageReference, "REF: doors-core");
+  });
+
+  it("C004 forwards isResume from the stage adapter into the session command", async () => {
+    mockExit();
+    state.cli.tasks = "educe,explain";
+
+    await main();
+
+    assert.ok(state.stageDeps?.runStageCommand);
+    await state.stageDeps.runStageCommand({
+      cwd: "/ws/a",
+      command: "/make-ticket PX-1",
+      stage: "make",
+      round: 2,
+      packageId: "pkg-a",
+      isResume: true,
+    });
+
+    const sent = state.sessionCommands.at(-1);
+    assert.equal(sent?.runOptions.isResume, true);
+  });
+
+  it("marks a retried session send as a resume", async () => {
+    mockExit();
+    state.cli.tasks = "educe";
+    state.retryRuns = 1;
+    state.failFirstSession = true;
+
+    try {
+      await main();
+
+      assert.ok(state.stageDeps?.runStageCommand);
+      await state.stageDeps.runStageCommand({
+        cwd: "/ws",
+        command: "/educe-sequences",
+        stage: "educe",
+        round: 1,
+        packageId: null,
+        isResume: false,
+      });
+    } finally {
+      state.retryRuns = 0;
+      state.failFirstSession = false;
+    }
+
+    const sent = state.sessionCommands.at(-1);
+    assert.equal(sent?.runOptions.isResume, true);
   });
 });
 

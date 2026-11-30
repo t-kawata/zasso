@@ -388,6 +388,8 @@ describe("evolve phase", () => {
 describe("total and deterministic derivation", () => {
   it("returns the same step for the same snapshot and state", () => {
     const snapshot = createSnapshot(
+      // @verifies C007
+      // [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
       [createPackage("pkg-a", { counts: new Map([["split", 0]]) })],
       plan(["split"], ["make"]),
     );

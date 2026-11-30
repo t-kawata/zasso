@@ -167,16 +167,21 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
     command: string,
     promptOverride?: string,
     packageReference?: string,
+    isResume = false,
   ): Promise<void> => {
+    let attempt = 0;
     await retryWithBackoff(
-      () =>
-        withSession(cwd, sessionConfig, async (session) => {
+      () => {
+        attempt += 1;
+        return withSession(cwd, sessionConfig, async (session) => {
           await runCommand(session, command, {
             ...runOptions,
             promptOverride,
             packageReference,
+            isResume: isResume || attempt > 1,
           });
-        }),
+        });
+      },
       {
         maxAttempts: retryPolicy.maxAttempts,
         baseDelayMs: retryPolicy.baseDelayMs,
@@ -188,7 +193,13 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
   };
   const deps: StageEngineDeps = {
     runStageCommand: (input) =>
-      runSessionCommand(input.cwd, input.command, input.promptOverride, input.packageReference),
+      runSessionCommand(
+        input.cwd,
+        input.command,
+        input.promptOverride,
+        input.packageReference,
+        input.isResume,
+      ),
     runImplementationLoop: (options) => runWorkspaceLoop(options),
     beforeImplementation: ({ root }) =>
       runPickupAtBoundary({

@@ -84,6 +84,28 @@ const DECISIONS_SCHEMA_PATH = fileURLToPath(new URL('./schemas/workspacify-alloc
 /** Gate that judges the self-grill loop and the reachability of its residuals. */
 const SELF_GRILL_GATE_ID = 'G3.7';
 
+/** The recorded implementation order beside the workspace and each package. */
+const WORKSPACE_IMPLEMENTATION_ORDER_FILE_NAME = 'WORKSPACIFY-IMPLEMENTATION-ORDER.json';
+const PACKAGE_IMPLEMENTATION_ORDER_FILE_NAME = 'IMPLEMENTATION-ORDER.json';
+
+/**
+ * Remove the implementation-order sidecars a manifest publish made stale.
+ *
+ * The manifest carries a new run identity, so a recorded order names a document that
+ * no longer exists. The downstream writer regenerates the sidecar after the upstream
+ * loop proves the new order; until then the order view falls back to the build order.
+ */
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+function removeImplementationOrderSidecars({ root, packages }) {
+  const sidecars = [
+    path.join(root, WORKSPACE_IMPLEMENTATION_ORDER_FILE_NAME),
+    ...packages.map((pkg) => path.join(root, pkg.path, PACKAGE_IMPLEMENTATION_ORDER_FILE_NAME)),
+  ];
+  for (const sidecar of sidecars) {
+    if (existsSync(sidecar)) rmSync(sidecar);
+  }
+}
+
 // [::TICKET::] PX-454, PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-463) --for-spec --no-implementation-order`.
 // [::TICKET::] PX-462 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-462 --for-spec --no-implementation-order`.
 function guide(message) {
@@ -150,7 +172,7 @@ function packageDecisionByPackageId(decisions, packageId) {
  * seed carry the same contract id with the direction seen from their side, so the
  * bilateral symmetry gate has something real to compare.
  */
-function buildContractEdgesForPackage({ manifest, packageId, decision }) {
+export function buildContractEdgesForPackage({ manifest, packageId, decision }) {
   const packages = manifest.workspace?.packages ?? [];
   const packageById = new Map(packages.map((pkg) => [pkg.id, pkg]));
   const declaredIds = new Set((manifest.dependencies?.boundaries ?? []).map((boundary) => `contract-${boundary.id}`));
@@ -177,8 +199,6 @@ function buildContractEdgesForPackage({ manifest, packageId, decision }) {
     const isConsumer = boundary.consumer_package === packageId;
     edges.push(buildContractEdge({
       boundaryId: boundary.id,
-      // The semantic owner of a coupling is the provider: the same value on both sides.
-      owners: authored.owners ?? { semantic: boundary.provider_package },
       sides: {
         consumer: {
           packageId: boundary.consumer_package,
@@ -191,6 +211,9 @@ function buildContractEdgesForPackage({ manifest, packageId, decision }) {
       },
       relation: { direction: isConsumer ? 'consumer_to_provider' : 'provider_to_consumer', connectionKind: boundary.connection_kind },
       content: {
+        // The authored owners are the coupling's authority and must reach the edge:
+        // the semantic owner of a coupling is the provider unless the AI states otherwise.
+        owners: authored.owners ?? { semantic: boundary.provider_package },
         clauses: authored.clauses ?? {},
         sourceRefs: authored.source_refs ?? collectPackageSegments({ manifest, packageId }),
         sourceRefsGround: authored.source_refs_ground ?? '',
@@ -769,6 +792,7 @@ function rollbackExtend({ seedSnapshots, createdDirs }) {
  * specification. Only the seed file is written; every other existing byte is kept.
  */
 // [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
 export function runExtend(args, cwd = process.cwd()) {
   refuseDecisionsArgument(args.slice(1));
   const manifestPath = resolveForwardManifest(args[1], cwd);
@@ -855,6 +879,11 @@ export function runExtend(args, cwd = process.cwd()) {
     rollbackExtend({ seedSnapshots, createdDirs });
     throw error;
   }
+
+  // The manifest carries a new run identity, so every recorded implementation order
+  // names a document that no longer exists. Invalidate both scopes only after the
+  // publish succeeded; a rollback left the previous order usable.
+  removeImplementationOrderSidecars({ root: manifestDir, packages });
 
   emit({
     status: GATE_STATUS.COMPLETE,

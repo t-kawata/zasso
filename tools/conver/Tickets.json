@@ -73902,6 +73902,129 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-11-30",
           "reviewed_at": "2026-11-30T05:04:40.039Z"
+        },
+        {
+          "id": 467,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "conver tolerates the allocated-but-unsplit workspace: progress header, implementation-order view, and stage gates",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-467.md",
+          "background": "### Goal\nMake conver's observation surfaces treat the state produced by /workspacify-tree and /workspacify-allocate as normal: a package without Tickets.json has zero ticket phases instead of failing the progress snapshot, and a stale or partial implementation order falls back to the build order with a named diagnostic. Execution gates remain strict: make onward still requires Tickets.json for every package and a fresh implementation-order sidecar.\n\n### Purpose\nKeep the integrated workspacify-to-crystalize pipeline runnable end-to-end after mandatory interface-role and persistence packages are added, without manual view projection or sidecar deletion.\n\n### Motivation\nMeasured on gaia and doors after tree+allocate: `[conver] progress read failed: cannot read .../doors-mcp/Tickets.json: ENOENT` from the dashboard, and `STALE_IMPLEMENTATION_ORDER: the tree manifest changed after the sidecar was written` from `make order`. Both are legitimate post-allocation states: allocate creates RFC-SEED.md only, and the tree manifest change necessarily invalidates the recorded order.\n\n### Constraints\n- Execution gates are not weakened: MISSING_TICKETS from make onward stays; a contradiction or cycle in a fresh derivation still refuses.\n- Never display a stale sidecar's levels as implementation order.\n- Absent Tickets.json is not a read error; malformed JSON is.\n- No fabricated ticket, view, package or order.\n- Stage separation: upstream stages run before implementation; the production path does not project views or split tickets.\n- Additive and deterministic diagnostics; sorted package ids.",
+          "scope": [
+            "modify src/progress/model.ts - a missing Tickets.json yields a package with phases: [] and preserves name/path/stage tokens; malformed JSON still raises ProgressReadError",
+            "modify src/progress/dashboard.ts - a repeated read failure is logged once per distinct path and reason; a missing file no longer reaches this path",
+            "modify .claude/scripts/workspacify-order/lib/levels.mjs - a stale sidecar is ignored with a diagnostic; a partial projection falls back to the build order naming the packages without views; digest-fresh disagreement, cycles and ambiguous derivations still refuse",
+            "modify .claude/scripts/workspacify-order/lib/render.mjs - the model and rendered header name the fallback reason",
+            "modify .claude/scripts/workspacify-tree/run.mjs and .claude/scripts/workspacify-allocate/run.mjs - a successful finalize/extend removes the workspace and per-package implementation-order sidecars; a failed publish leaves them untouched",
+            "add and extend tests under src/progress, tests/workspacify-order, tests/workspacify-tree, tests/workspacify-allocate and src/stage-engine.test.ts for C001 through C008",
+            "modify README.md - state absent-versus-malformed, stale-sidecar fallback and sidecar invalidation",
+            "verify on scratch copies of gaia and doors: progress snapshot has no read error; make order exits 0 with build order; after views and split the sidecar is regenerated and implementation order returns"
+          ],
+          "testUnit": [
+            "C001 progress: absent Tickets.json -> phases [] and stage tokens preserved; malformed -> ProgressReadError",
+            "C002 dashboard: one log per distinct read failure; previous snapshot retained",
+            "C003 order: stale sidecar is ignored with a diagnostic; partial view -> build order + missing ids",
+            "C004 a partial projection yields build order naming every package without a view",
+            "C005 order: digest-fresh sidecar disagreement and cycle -> refuse",
+            "C006 mutators: a successful publish removes workspace and package sidecars; a failed publish leaves them untouched",
+            "C007 make onward still raises MISSING_TICKETS and the upstream plan selects split for an unsplit package"
+          ],
+          "testIntegration": [
+            "C003 workspacify-order over a fixture workspace with a stale sidecar and missing views exits 0 and prints build order",
+            "C006 workspacify-tree finalize + workspacify-allocate extend on a fixture workspace delete both sidecar scopes",
+            "C007 stage engine over a workspace with an unsplit package runs split before implementation and never enters make without tickets",
+            "C008 scratch gaia/doors verification: progress has no read error and make order exits 0 in the interim"
+          ],
+          "testExceptions": [],
+          "default_files": [
+            "src/progress/model.ts",
+            "src/progress/dashboard.ts",
+            "src/progress/model.test.ts",
+            "src/progress/dashboard.test.ts",
+            ".claude/scripts/workspacify-order/lib/levels.mjs",
+            ".claude/scripts/workspacify-order/lib/render.mjs",
+            ".claude/scripts/workspacify-tree/run.mjs",
+            ".claude/scripts/workspacify-allocate/run.mjs",
+            "tests/workspacify-order",
+            "tests/workspacify-tree",
+            "tests/workspacify-allocate",
+            "README.md"
+          ],
+          "acceptanceCriteria": [
+            "C001 an absent Tickets.json yields phases [] while malformed JSON yields ProgressReadError",
+            "C002 the dashboard logs one read failure per path and keeps its previous snapshot",
+            "C003 a stale sidecar is ignored with a diagnostic and never supplies the implementation levels",
+            "C004 a partial projection yields build order naming every package without a view",
+            "C005 a digest-fresh sidecar disagreement and a cyclic derivation still refuse",
+            "C006 tree finalize and allocate extend remove the workspace and package implementation-order sidecars after a successful publish",
+            "C007 make onward still raises MISSING_TICKETS and the upstream plan selects split for an unsplit package",
+            "C008 scratch gaia/doors verification: progress has no read error and make order exits 0 in the interim; after views are projected the live derivation returns the implementation order"
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "package catalog -> progress snapshot",
+              "precondition": "the workspace model names each package and its ticketsPath; one package Tickets.json is absent and another is malformed.",
+              "postcondition": "the absent package yields phases [] with name, path and stage tokens preserved; the malformed package raises ProgressReadError naming its path.",
+              "invariant": "absence is never reported as unreadable; a malformed read never yields an empty snapshot silently."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "snapshot read failure -> dashboard log",
+              "precondition": "the dashboard polls readSnapshot and the reader throws a named failure.",
+              "postcondition": "the previous snapshot is retained and one line per distinct path and reason is written; a later successful read resumes painting.",
+              "invariant": "no failure line is repeated for an unchanged failure; no partial row is painted from a failed read."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "tree manifest change -> order view",
+              "precondition": "the sidecar sourceDigests.treeManifest differs from the current manifest; the build order is proved by the DAG.",
+              "postcondition": "the sidecar is ignored, a diagnostic names it, and the build order is printed when no live derivation is available; the recorded implementation levels are never used.",
+              "invariant": "a stale sidecar is never displayed as implementation order; the build order remains available."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "partial projection -> order view",
+              "precondition": "the artifact declares a distribution and at least one allocated package has no SEQUENCES.json.",
+              "postcondition": "the command exits 0, prints the build order when no sidecar is usable, and names every package without a view in sorted order.",
+              "invariant": "no package is silently dropped; the derivation is not presented as implementation order."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "live derivation -> order refusal",
+              "precondition": "the sidecar is digest-fresh but disagrees with the live derivation, or the derivation is cyclic or ambiguous.",
+              "postcondition": "the command refuses with STALE_IMPLEMENTATION_ORDER or the named cycle/ambiguity error; nothing is printed to stdout.",
+              "invariant": "a contradiction is never degraded to the build order; only unavailable or stale inputs fall back."
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "manifest publish -> sidecar invalidation",
+              "precondition": "tree finalize or allocate extend successfully publishes a manifest; the sidecars exist before the run.",
+              "postcondition": "the workspace and per-package implementation-order sidecars are removed after the successful publish; a failed or rolled-back publish leaves them untouched.",
+              "invariant": "no recorded order survives a manifest publish, because the manifest carries a new run identity; no sidecar is removed before the publish succeeds."
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "unsplit package -> stage gate",
+              "precondition": "a package has no Tickets.json and the full pipeline plan starts at workspacify.",
+              "postcondition": "the snapshot marks the package endpoint false and the upstream split stage is selected; make onward still raises MISSING_TICKETS when entered without tickets.",
+              "invariant": "execution gates are unchanged; an unsplit package is routed upstream, never implemented."
+            },
+            {
+              "id": "C008",
+              "sourceEdge": "scratch workspace -> end-to-end verification",
+              "precondition": "scratch copies of gaia and doors carry the post-allocation state (new role packages without Tickets.json and a stale sidecar).",
+              "postcondition": "the progress snapshot reports no read error and make order exits 0 with the build order when the live derivation is unavailable, naming the stale sidecar and missing views; after views are projected the live derivation returns the implementation order.",
+              "invariant": "the production commands are not modified by the verification; scratch copies are disposable. Sidecar regeneration after convergence belongs to the downstream writer and is covered by its own tests."
+            }
+          ],
+          "notes": "TDD order: Red for C001-C008, then Green, then Refactor. C007 is an invariant guard (existing behavior) and must fail if the gate is weakened.\n\nImplementation summary:\n- src/progress/model.ts: readPackageProgress distinguishes ENOENT (phases []) from malformed/other read errors; stage tokens attach to the surviving package.\n- src/progress/dashboard.ts: #readSnapshot deduplicates read-failure lines by detail.\n- .claude/scripts/workspacify-order/lib/levels.mjs: inspectArtifactImplementationOrder returns none/unavailable(missingViews)/ok; inspectSidecarFreshness reports stale reasons instead of throwing; buildModel falls back to the build order, records orderNotes, and keeps the digest-fresh contradiction refusal.\n- .claude/scripts/workspacify-order/lib/render.mjs: renderPlan prints orderNotes after the header.\n- .claude/scripts/workspacify-tree/run.mjs and .claude/scripts/workspacify-allocate/run.mjs: a successful publish removes WORKSPACIFY-IMPLEMENTATION-ORDER.json and every package IMPLEMENTATION-ORDER.json; a failed publish leaves them.\n- README.md: documents absent-vs-malformed, stale-sidecar fallback and post-publish invalidation.\n- .claude/rules/node.md: adds the missing workspacify-expand module-system row surfaced by the convention test (pre-existing gap, not a PX-467 behavior).\n\nVerification:\n- Red evidence: progress absent -> ProgressReadError; dashboard 3 logs vs 1; order stale -> STALE_IMPLEMENTATION_ORDER; partial view -> MISSING_PACKAGE_VIEW; finalize/extend sidecars remained.\n- Green: dist/progress model+dashboard 33 pass; workspacify-order 181 pass; workspacify-tree integration 28 pass; workspacify-allocate integration 19 pass; tsc exit 0; npm run build exit 0.\n- Quality checks: 0 issues; stub scan: 0.\n- Annotation verify: PX-467 changed files have 0 missing annotations; 14 missing entries belong to the pre-existing uncommitted PX-466 working tree and are not annotated with PX-467.\n- Scratch gaia/doors: progress 32/10 packages with zeroPhase gaia-grpc/gaia-mcp/gaia-a2a and doors-mcp/doors-a2a; order exit 0, build order, notes name the stale tree manifest and the missing package ids; after sequences-slice projection, order exit 0 and the derived implementation order returns.\n\nReview report (2026-11-30):\n- Static quality check: 0 issues.\n- Stub scan: 0 in src and the changed script trees.\n- Annotation verify: the PX-467 changed files have 0 missing annotations. The 14 remaining missing entries are the pre-existing uncommitted PX-466 files (command-history, conver, runner, session, stage-engine); they are not annotated with PX-467.\n- Tests: 104 TS tests, 181 workspacify-order, 28 workspacify-tree integration, 19 workspacify-allocate integration; all pass. tsc and build exit 0.\n- Contracts: red coverage 8/8, acceptance findings [], make contracts ok, final contracts 100%.\n- Real-data verification on disposable scratch copies only; the production gaia/doors workspaces were not modified by the checks.\n- RFC discrepancies: none. The node.md workspacify-expand row is a pre-existing convention-table repair surfaced by the order suite, not a change to PX-467 behavior.\n- Conclusion: reviewed; no open blocker.",
+          "made_at": "2026-11-30T05:57:53.782Z",
+          "planned_at": "2026-11-30T05:58:24.681Z",
+          "done_at": "2026-11-30T06:06:34.556Z",
+          "instrumentation": "Tests: dist/progress model+dashboard, workspace, pipeline-action and stage-engine (104 pass); workspacify-order unit+integration (181); workspacify-tree integration (28); workspacify-allocate integration (19); tsc exit 0; npm run build exit 0.\nContract coverage: verify-red-coverage 8/8; verify-acceptance-coverage findings []; verify-make-contracts ok; verify-final-contracts 100%.\nReal-data scratch gaia/doors: progress 32/10 packages with zero phases for the newly allocated role packages; make order exit 0 with build order and stale-sidecar plus missing-view notes; after sequences-slice projection the derived implementation order returns.",
+          "rfcDiscrepancies": [],
+          "reviewed_at": "2026-11-30T06:07:39.579Z"
         }
       ]
     },

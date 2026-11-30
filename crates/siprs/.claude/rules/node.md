@@ -38,6 +38,7 @@ The authority is the `type` field of the nearest `package.json`, and the `.mjs` 
 | `tickets` | `commonjs` |
 | `utils` | `commonjs` |
 | `workspacify-allocate` | `module` |
+| `workspacify-expand` | `module` |
 | `workspacify-order` | `module` |
 | `workspacify-reverse` | `module` |
 | `workspacify-tree` | `module` |

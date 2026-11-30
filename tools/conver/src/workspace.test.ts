@@ -300,6 +300,8 @@ describe("stage-aware workspace gate", () => {
     assert.strictEqual(model.packages[1]?.seedRequired, false);
   });
 
+  // @verifies C007
+  // [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
   it("C008: an implementation plan still requires every package Tickets.json", () => {
     const io = fakeIo({
       files: new Set([ROOT]),

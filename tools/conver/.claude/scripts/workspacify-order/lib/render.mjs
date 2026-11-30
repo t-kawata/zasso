@@ -234,12 +234,14 @@ function renderChainRow(model) {
 
 /** The whole picture: every level, then the chain row. */
 // [::TICKET::] PX-393 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-393 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
 export function renderPlan(model) {
   const layout = buildPlanLayout(model);
   const label = model.orderSource === 'implementation' ? 'implementation order' : 'build order';
   const lines = [
     '',
     `# ${model.workspaceName} ${label} — ${model.packages.length} dirs / ${model.levels.length} levels / ${model.edgeCount} dependencies`,
+    ...(model.orderNotes ?? []).map((note) => `# ${note}`),
   ];
   model.levels.forEach((level, index) => {
     lines.push('');

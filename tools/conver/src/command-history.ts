@@ -135,12 +135,34 @@ export class StopRequestedError extends Error {
 }
 
 /**
+ * The one-line mark that tells the agent this send repeats a command.
+ *
+ * It sits after the command line and its blank line, so the slash command stays
+ * on line one and the marker cannot become part of its argument text.
+ */
+export const RESUME_MARKER = "[resume]";
+
+/**
+ * Insert the resume marker after the command's first line.
+ *
+ * A command may carry its own suffix (a resumed find does), so appending after
+ * the whole string would bury the marker. The first line stays the slash command
+ * and the marker stays one blank line below it.
+ */
+function withResumeMarker(command: string): string {
+  const lineEnd = command.indexOf("\n");
+  if (lineEnd === -1) return `${command}\n\n${RESUME_MARKER}`;
+  return `${command.slice(0, lineEnd)}\n\n${RESUME_MARKER}${command.slice(lineEnd)}`;
+}
+
+/**
  * Compose the text actually sent to the agent: the command, two newlines, the
  * cross-package directive, the completion report rule, an optional stage-specific
  * override, and an optional escalation message.
  *
  * The override is opt-in: an undefined or empty value produces exactly the
- * composition every existing caller already receives.
+ * composition every existing caller already receives. A resume send adds one
+ * marker line between the command and the shared directives.
  */
 // [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
 export function composePrompt(
@@ -148,11 +170,13 @@ export function composePrompt(
   escalationLevel: number,
   promptOverride?: string,
   packageReference?: string,
+  isResume = false,
 ): string {
   if (!Number.isInteger(escalationLevel) || escalationLevel < 0 || escalationLevel > MAX_ESCALATIONS) {
     throw new RangeError(`escalation level must be 0..${MAX_ESCALATIONS}: ${escalationLevel}`);
   }
-  const base = `${command}\n\n${CROSS_PACKAGE_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}`;
+  const composedCommand = isResume ? withResumeMarker(command) : command;
+  const base = `${composedCommand}\n\n${CROSS_PACKAGE_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}`;
   const withReference =
     packageReference === undefined || packageReference === ""
       ? base

@@ -745,6 +745,7 @@ TTY で実行すると、ACP の全イベントを1つのコンソールに連�
 - **NOW 行**: 固定領域の最上段に、実行中のパッケージ・コマンド（チケット単位のコマンドではチケットも）を `NOW: [core] /start-ticket P1-9` の形で1行だけ表示します。`/resolve-ticket` はディレクトリ単位のため引数もチケットも表示しません（`NOW: [core] /resolve-ticket`）。パッケージ名はヘッダー行と同じ短縮名です。背景は濃緑 `#14532d`、文字は白。コマンド開始と終了で即時再描画し、待機中は `NOW: idle` を表示します。制御文字は除去し、端末幅を超える場合は `…` で切り詰めるため、折り返しません。非TTYと `--no-dashboard` では出力しません。
 - **固定行の予算**: 固定領域は NOW 行 + パッケージ行 + 必要なら `↑`/`↓` の2行で、常にログ領域を4行以上残します。端末が低い場合はパッケージ行やインジケータを減らし、NOW 行だけを残すことがあります。
 - **ヘッダー**: パッケージを実装順に1行ずつ表示。`todo` はチケット番号、`made=_`、`planned=|`、`done=/`、`reviewed=x`。記号は cyan、番号は white、フェーズIDは薄黄。`%` はディレクトリ単位の `floor(reviewed / total * 100)`。
+- **未 split パッケージ**: `Tickets.json` が存在しないパッケージは「未 split」であり、0 フェーズと workspacify 工程トークンで描画します。存在するが読めない場合だけ `progress read failed` を path ごとに一度だけ出し、前回のスナップショットを保持します。make 以降の実行ゲートは従来どおり全パッケージの `Tickets.json` を要求します。
 - **workspacify 工程**: 各行の先頭に、workspacify パイプラインの10工程を `[W,W,E12,E,G2,S2,S156,G2,B2,S4]` の形で表示します。トークンは工程ラベルの頭文字＋実行回数で、回数を持たない WTR/WAL/EXP は英字のみ、未到達は `-`、回数不明は `?` です。判定と回数は `.claude/scripts/workspacify-order/run.mjs` と同じ共有セル（`readPipelineCells`）から取得するため、`KEY:数字` の値と一致します。workspacify モデルを読めない場合は括弧だけを省略し、チケットフェーズと `%` はそのまま表示します。
 - **複数フェーズ**: 各パッケージ自身のフェーズをID昇順で横に並べ、フェーズ間は半角スペース1つにします。行をまたいで揃えるのはパーセント列だけです。端末幅に収まらない場合はフェーズ単位で省略し、`…` をパーセントの前に置くため、`%` と表示済みフェーズの色は失われません。workspacify 括弧は1ブロックとしてフェーズより先に配置するため、省略はフェーズ側から始まります。
 - **ポーリング**: 既定5秒。`--dashboard-interval` で1〜60秒に変更できます。
@@ -1188,7 +1189,7 @@ EXPLAIN-RFC-SEED.md（説明・日本語・AI と人間の共著）
 | 逆回転の入口（`/workspacify-reverse`） | R0〜R8 を直列に1回。引数を取らず、主題（カレントディレクトリ）と出力先（その下の予約ルート）を導出する。構造の測定・依存の測定・クレーム台帳・origin spec の描画・パターン判定・Red 再建計画・終端状態の観測を含む |
 | stage one（`/workspacify-tree`） | `parse` / `extract` / `gate` / `finalize` の4段と G0〜G5。仕様書の分割・候補のハーベスト・ワークスペース設計・owner 一意性・過分割の検査・依存 DAG と実装順序の証明・原子的公開 |
 | stage two（`/workspacify-allocate`） | G0〜G6。マニフェストの受け取り検証（自己ハッシュと仕様書の再ハッシュ）・ディレクトリ計画・seed の描画と読み戻し・self-grill と residual の到達・双方向契約・WIG・公開と reload と後片付け |
-| 実装順の表示・検査（`workspacify-order/run.mjs`） | ビルド順（stage one の DAG）と実装順（シーケンス・ステップ契約・境界契約から導出）を別概念として描画する。公開済みの `implementation_order` と食い違う場合、またはサイドカーが古い場合は描画を拒否する。引数は0個または `RFC-SEED.md` 1個。実行履歴に記録するのはコマンド実行時のみで、その場合は `--record` を付ける（手元の目視では付けないので記録されない） |
+| 実装順の表示・検査（`workspacify-order/run.mjs`） | ビルド順（stage one の DAG）と実装順（シーケンス・ステップ契約・境界契約から導出）を別概念として描画する。公開済みの `implementation_order` と食い違う場合、または digest-fresh のサイドカーが live 導出と食い違う場合は描画を拒否する。サイドカーが古い場合は無視して理由を `#` 行に明示し、live 導出が利用できなければ build order を描画する。`/workspacify-tree finalize` と `/workspacify-allocate extend` は manifest の公開成功後に workspace と各パッケージの implementation-order sidecar を削除する。引数は0個または `RFC-SEED.md` 1個。実行履歴に記録するのはコマンド実行時のみで、その場合は `--record` を付ける（手元の目視では付けないので記録されない） |
 | 要求台帳（`/educe-sequences`） | 仕様書を18フェーズ・31宣言チェックで走査し、全行をエントリへ割り当て、各ステップを引用行に接地させ、`SYSTEM-DESIGN-sequences.json` を書く。schema v3 は型付きステップ契約と `registry_contribution` を持つ。run 状態は `educe-sequences/` に隔離する |
 | 共有される規約 | 予約ルートの名前は1箇所で宣言され、逆回転の出力先と「どの走査もその名前へ降りない」規則の両方がそこから導出される。staging の decisions 文書は公開の成功時に削除され、パッケージの走査からは予約ルートが除外される |
 

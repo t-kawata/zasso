@@ -16,6 +16,7 @@ import {
   GRILL_OVERRIDE,
   DRILL_OVERRIDE,
   NON_INTERACTIVE_OVERRIDE,
+  RESUME_MARKER,
 } from "./command-history.js";
 import type { CommandExecution } from "./command-history.js";
 
@@ -79,6 +80,54 @@ describe("composePrompt", () => {
     const prompt = composePrompt("/make-ticket P0-1", 0);
     assert.ok(prompt.startsWith("/make-ticket P0-1\n\n"));
     assert.ok(prompt.includes(CROSS_PACKAGE_DIRECTIVE));
+  });
+
+  it("marks a repeated execution after a blank line and before every directive", () => {
+    const prompt = composePrompt("/make-ticket P0-1", 0, undefined, undefined, true);
+    assert.ok(
+      prompt.startsWith(
+        `/make-ticket P0-1\n\n${RESUME_MARKER}\n\n${CROSS_PACKAGE_DIRECTIVE}`,
+      ),
+    );
+    assert.ok(prompt.indexOf(RESUME_MARKER) < prompt.indexOf(COMPLETION_REPORT_DIRECTIVE));
+  });
+
+  it("keeps the marker after the command line when the command carries a suffix", () => {
+    const command = "/find-omissions\n\nFIND RESUME DIRECTIVE";
+    const prompt = composePrompt(command, 0, undefined, undefined, true);
+    assert.ok(
+      prompt.startsWith(
+        `/find-omissions\n\n${RESUME_MARKER}\n\nFIND RESUME DIRECTIVE\n\n${CROSS_PACKAGE_DIRECTIVE}`,
+      ),
+    );
+  });
+
+  it("leaves the first execution free of the resume marker", () => {
+    for (const isResume of [undefined, false]) {
+      const prompt = composePrompt("/make-ticket P0-1", 0, undefined, undefined, isResume);
+      assert.strictEqual(
+        prompt.startsWith("/make-ticket P0-1\n\n"),
+        true,
+        `isResume=${String(isResume)} moved the command off the first line`,
+      );
+      assert.strictEqual(prompt.includes(RESUME_MARKER), false);
+    }
+  });
+
+  it("orders resume, reference, override and escalation without duplicating the marker", () => {
+    const prompt = composePrompt("/make-ticket P0-1", 1, DRILL_OVERRIDE, "REF: doors-core", true);
+    const positions = [
+      prompt.indexOf(RESUME_MARKER),
+      prompt.indexOf(CROSS_PACKAGE_DIRECTIVE),
+      prompt.indexOf("REF: doors-core"),
+      prompt.indexOf(DRILL_OVERRIDE),
+      prompt.indexOf(ESCALATION_MESSAGES[0]),
+    ];
+    assert.deepStrictEqual(
+      [...positions].sort((left, right) => left - right),
+      positions,
+    );
+    assert.strictEqual(prompt.split(RESUME_MARKER).length - 1, 1);
   });
 
   it("pins the completion report rule: telegraphic, max 100 chars, no details", () => {

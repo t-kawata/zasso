@@ -85,6 +85,7 @@ function padTo(columns: number, line: string): string {
 }
 
 // [::TICKET::] PX-404, PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-404|PX-449) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
 export class ProgressDashboard {
   readonly #options: DashboardOptions;
   #timer: ReturnType<typeof setInterval> | null = null;
@@ -99,6 +100,7 @@ export class ProgressDashboard {
   #lastVisibleCount = 1;
   #running = false;
   #activity: CurrentActivity | null = null;
+  #reportedReadFailures = new Set<string>();
 
 // [::TICKET::] PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-404 --for-spec --no-implementation-order`.
   constructor(options: DashboardOptions) {
@@ -228,12 +230,16 @@ export class ProgressDashboard {
     this.#cleared = false;
   }
 
+  // [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
   #readSnapshot(): ProgressSnapshot {
     try {
       this.#snapshot = this.#options.readSnapshot();
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      (this.#options.log ?? console.error)(`[conver] progress read failed: ${detail}`);
+      if (!this.#reportedReadFailures.has(detail)) {
+        this.#reportedReadFailures.add(detail);
+        (this.#options.log ?? console.error)(`[conver] progress read failed: ${detail}`);
+      }
     }
     return this.#snapshot ?? { packages: [] };
   }

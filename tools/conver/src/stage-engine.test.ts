@@ -131,6 +131,7 @@ interface CommandRecord {
   packageId: string | null;
   promptOverride?: string;
   packageReference?: string;
+  isResume?: boolean;
 }
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -282,6 +283,20 @@ describe("runStagePlan — command contract", () => {
         .map((record) => `${record.round}:${record.cwd}`),
       ["1:/ws", "2:/ws"],
     );
+  });
+
+  it("marks the second and later rounds of a stage as resume sends", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await runStagePlan({
+      plan: parseStagePlan("smooth:2"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+    const rounds = fake.records.filter((record) => record.stage === "smooth");
+    assert.deepStrictEqual(rounds.map((record) => record.round), [1, 2]);
+    assert.strictEqual(rounds[0]?.isResume, false);
+    assert.strictEqual(rounds[1]?.isResume, true);
   });
 
   it("skips a stage whose recorded count already reached the target", async () => {

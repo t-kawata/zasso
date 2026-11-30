@@ -154,7 +154,7 @@ function completionSourceOf(state: BoundaryState | null): string | undefined {
 // [::TICKET::] PX-403, PX-404, PX-413, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413|PX-466) --for-spec --no-implementation-order`.
 interface Recorded {
   sessions: string[];
-  commands: Array<{ command: string; escalationLevel: number; packageReference?: string }>;
+  commands: Array<{ command: string; escalationLevel: number; packageReference?: string; isResume?: boolean }>;
   phases: PhaseCompleteContext[];
   stops: StopContext[];
   boundaries: BoundaryCompleteContext[];
@@ -201,6 +201,7 @@ function deps(
       recorded.commands.push({
         command,
         escalationLevel: runOptions.escalationLevel ?? 0,
+        isResume: runOptions.isResume ?? false,
         ...(runOptions.packageReference === undefined
           ? {}
           : { packageReference: runOptions.packageReference }),
@@ -600,6 +601,10 @@ describe("runPackageLoop — strict order and cwd", () => {
     assert.deepStrictEqual(
       recorded.commands.map((entry) => entry.escalationLevel),
       [0, 1, 2, 3],
+    );
+    assert.deepStrictEqual(
+      recorded.commands.map((entry) => entry.isResume),
+      [false, true, true, true],
     );
     assert.strictEqual(recorded.stops.length, 1);
     assert.match(recorded.stops[0]?.reason ?? "", /three escalations/);
@@ -1245,6 +1250,10 @@ describe("runPackageLoop — unfinished find recovery", () => {
     assert.strictEqual(
       findCommands[0],
       `/find-omissions\n\n${FIND_RESUME_DIRECTIVE}`,
+    );
+    assert.strictEqual(
+      recorded.commands.find((entry) => entry.command.startsWith("/find-omissions"))?.isResume,
+      true,
     );
     assert.strictEqual(recorded.boundaries.length, 1);
     assert.ok(

@@ -42,6 +42,9 @@ import { WorkspacifyOrderError } from './errors.mjs';
 /** The smallest gap between the longest path and the first field. */
 export const MINIMUM_GAP = 1;
 
+/** The per-package view whose absence makes the live derivation unavailable. */
+const VIEW_FILE_NAME = 'SEQUENCES.json';
+
 export { displayWidth };
 
 /** The two spaces, the critical marker or a space, and the space before the path. */
@@ -150,31 +153,30 @@ function assertImplementationOrderCoversPackages(levels, packages) {
  * show the implementation order instead of calling the build order by that name.
  */
 // [::TICKET::] PX-323, PX-325, PX-328 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-325|PX-328) --for-spec --no-implementation-order`.
-function deriveArtifactImplementationOrder({ root, packages, treeManifest, allocateManifest }) {
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+function inspectArtifactImplementationOrder({ root, packages, treeManifest, allocateManifest }) {
   const artifactPath = findRootArtifact(root);
-  if (artifactPath === null) return null;
+  if (artifactPath === null) return { status: 'none' };
   let artifact;
   try {
     artifact = JSON.parse(readFileSync(artifactPath, 'utf8'));
   } catch {
-    return null;
+    return { status: 'none' };
   }
   const views = Object.fromEntries(packages.map((pkg) => [pkg.id, loadPackageView(root, pkg.path)]));
   // Before the first projection no package has a view: the build order is then the only
-  // order the workspace states, and the renderer labels it as such. A partial projection
-  // of a distribution is the different case — it has begun to claim an order it cannot cover.
-  if (Object.values(views).every((view) => view === null)) return null;
+  // order the workspace states. A partial projection is unavailable rather than refused:
+  // the caller falls back to the build order and names the packages still missing.
+  if (Object.values(views).every((view) => view === null)) return { status: 'none' };
   const hasDistribution = (artifact.sequences?.length ?? 0) > 0
     || (artifact.steps?.length ?? 0) > 0
     || (artifact.operations?.length ?? 0) > 0;
   if (hasDistribution) {
-    const missing = packages.filter((pkg) => views[pkg.id] === null).map((pkg) => pkg.id);
-    if (missing.length > 0) {
-      throw new WorkspacifyOrderError(
-        `MISSING_PACKAGE_VIEW: the artifact declares a distribution but these packages have no view: ${missing.join(', ')}`,
-        { artefact: 'artifact-implementation-order' },
-      );
-    }
+    const missingViews = packages
+      .filter((pkg) => views[pkg.id] === null)
+      .map((pkg) => pkg.id)
+      .sort();
+    if (missingViews.length > 0) return { status: 'unavailable', missingViews };
   }
 
   const roles = {};
@@ -217,7 +219,7 @@ function deriveArtifactImplementationOrder({ root, packages, treeManifest, alloc
       { artefact: 'artifact-implementation-order' },
     );
   }
-  return order;
+  return { status: 'ok', order };
 }
 
 /** The tickets of one package, flattened in phase order. */
@@ -233,46 +235,54 @@ function digestOrNull(value) {
 }
 
 /**
- * Refuse a sidecar that no longer describes the documents it names.
+ * Decide whether a recorded sidecar still describes the documents it names.
  *
  * A sidecar is a recorded answer, not an authority over a later artifact. A digest
- * mismatch means the implementation order may have moved; showing the recorded order
- * would label an unsafe order as implementation order.
+ * mismatch means the implementation order may have moved, so the sidecar is ignored
+ * and the caller falls back to the build order with the reasons named. A sidecar that
+ * is digest-fresh but disagrees with the live derivation is a contradiction, not a
+ * fallback, and remains a refusal.
  */
-// [::TICKET::] PX-325 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-325 --for-spec --no-implementation-order`.
-function assertSidecarFresh({ root, packages, treeManifest, allocateManifest, sidecar }) {
-  if (sidecar === null || sidecar === undefined) return;
+// [::TICKET::] PX-325, PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-325|PX-467) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+function inspectSidecarFreshness({ root, packages, manifests, sidecar, artifactResult }) {
+  const { treeManifest, allocateManifest } = manifests;
+  if (sidecar === null || sidecar === undefined) {
+    return { usable: false, staleReasons: [], contradiction: null };
+  }
   const artifactPath = findRootArtifact(root);
   const artifact = artifactPath === null ? null : JSON.parse(readFileSync(artifactPath, 'utf8'));
   const views = Object.fromEntries(packages.map((pkg) => [pkg.id, loadPackageView(root, pkg.path)]));
 
   if (sidecar.sourceDigests === undefined || sidecar.sourceDigests === null) {
-    const fresh = deriveArtifactImplementationOrder({ root, packages, treeManifest, allocateManifest });
-    if (fresh === null) return;
-    if (JSON.stringify(fresh.levels) !== JSON.stringify(sidecar.implementationOrder?.levels)) {
-      throw new WorkspacifyOrderError(
-        'STALE_IMPLEMENTATION_ORDER: the sidecar carries no source digests and disagrees with a fresh derivation',
-        { artefact: 'implementation-order' },
-      );
+    if (artifactResult.status === 'ok'
+      && JSON.stringify(artifactResult.order.levels) !== JSON.stringify(sidecar.implementationOrder?.levels)) {
+      return {
+        usable: false,
+        staleReasons: [],
+        contradiction: 'the sidecar carries no source digests and disagrees with a fresh derivation',
+      };
     }
-    return;
+    return { usable: true, staleReasons: [], contradiction: null };
   }
 
   const stored = sidecar.sourceDigests;
+  const staleReasons = [];
   if (digestOrNull(artifact) !== (stored.artifact ?? null)) {
-    throw new WorkspacifyOrderError('STALE_IMPLEMENTATION_ORDER: the artifact changed after the sidecar was written', { artefact: 'implementation-order' });
+    staleReasons.push('the artifact changed after the sidecar was written');
   }
   for (const pkg of packages) {
     if (digestOrNull(views[pkg.id]) !== (stored.views?.[pkg.id] ?? null)) {
-      throw new WorkspacifyOrderError(`STALE_IMPLEMENTATION_ORDER: the view of ${pkg.id} changed after the sidecar was written`, { artefact: 'implementation-order' });
+      staleReasons.push(`the view of ${pkg.id} changed after the sidecar was written`);
     }
   }
   if (digestOrNull(treeManifest) !== (stored.treeManifest ?? null)) {
-    throw new WorkspacifyOrderError('STALE_IMPLEMENTATION_ORDER: the tree manifest changed after the sidecar was written', { artefact: 'implementation-order' });
+    staleReasons.push('the tree manifest changed after the sidecar was written');
   }
   if (digestValue(allocateManifest?.contract_registry ?? []) !== stored.registry) {
-    throw new WorkspacifyOrderError('STALE_IMPLEMENTATION_ORDER: the contract registry changed after the sidecar was written', { artefact: 'implementation-order' });
+    staleReasons.push('the contract registry changed after the sidecar was written');
   }
+  return { usable: staleReasons.length === 0, staleReasons, contradiction: null };
 }
 
 // [::TICKET::] PX-460 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-460 --for-spec --no-implementation-order`.
@@ -417,6 +427,7 @@ function assertEdgesReferencePackages(packages, edges) {
  */
 // [::TICKET::] PX-228 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-228 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-459 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-459 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
 export function buildModel({ root, treeManifest, allocateManifest }) {
 // [::TICKET::] PX-309 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-309 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-269 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-269 --for-spec --no-implementation-order`.
@@ -439,27 +450,53 @@ export function buildModel({ root, treeManifest, allocateManifest }) {
   // prerequisites the DAG cannot see. The sidecar never replaces the build order in the
   // manifest; it is displayed beside it.
   const implementationSidecar = loadImplementationOrder(root);
-  assertSidecarFresh({ root, packages, treeManifest, allocateManifest, sidecar: implementationSidecar });
-  const sidecarLevels = implementationSidecar?.implementationOrder?.levels ?? null;
   // The derivation also reads the ticket-declared roles, which the sidecar's source
   // digests do not cover. Re-deriving is what keeps a recorded order from being labelled
   // implementation order after a ticket edit moved the real one.
-  const artifactOrder = deriveArtifactImplementationOrder({ root, packages, treeManifest, allocateManifest });
-  if (implementationSidecar !== null
-    && artifactOrder !== null
-    && JSON.stringify(artifactOrder.levels) !== JSON.stringify(sidecarLevels)) {
+  const artifactResult = inspectArtifactImplementationOrder({ root, packages, treeManifest, allocateManifest });
+  const sidecarInspection = inspectSidecarFreshness({
+    root,
+    packages,
+    manifests: { treeManifest, allocateManifest },
+    sidecar: implementationSidecar,
+    artifactResult,
+  });
+  if (sidecarInspection.contradiction !== null) {
+    throw new WorkspacifyOrderError(
+      `STALE_IMPLEMENTATION_ORDER: ${sidecarInspection.contradiction}`,
+      { artefact: 'implementation-order' },
+    );
+  }
+  const sidecarLevels = sidecarInspection.usable
+    ? implementationSidecar?.implementationOrder?.levels ?? null
+    : null;
+  const artifactLevels = artifactResult.status === 'ok' ? artifactResult.order.levels : null;
+  if (sidecarLevels !== null
+    && artifactLevels !== null
+    && JSON.stringify(artifactLevels) !== JSON.stringify(sidecarLevels)) {
     throw new WorkspacifyOrderError(
       'STALE_IMPLEMENTATION_ORDER: the sidecar disagrees with the live ticket roles, artifact or views',
       { artefact: 'implementation-order' },
     );
   }
-  const implementationLevels = sidecarLevels ?? artifactOrder?.levels ?? null;
+  const implementationLevels = sidecarLevels ?? artifactLevels;
+  const orderNotes = [];
+  if (implementationSidecar !== null && !sidecarInspection.usable) {
+    orderNotes.push(
+      `sidecar ${IMPLEMENTATION_ORDER_FILE_NAME} is stale: ${sidecarInspection.staleReasons.join('; ')}`,
+    );
+  }
+  if (implementationLevels === null && artifactResult.status === 'unavailable') {
+    orderNotes.push(
+      `implementation order unavailable: no ${VIEW_FILE_NAME} for ${artifactResult.missingViews.join(', ')}`,
+    );
+  }
   if (implementationLevels !== null) {
     assertImplementationOrderCoversPackages(implementationLevels, packages);
   }
   const levels = implementationLevels ?? buildLevels;
   const orderSource = implementationLevels === null ? 'build' : 'implementation';
-  const orderSourceDetail = sidecarLevels !== null ? 'sidecar' : (artifactOrder !== null ? 'derived' : 'none');
+  const orderSourceDetail = sidecarLevels !== null ? 'sidecar' : (artifactLevels !== null ? 'derived' : 'none');
 
   const levelOf = new Map();
   levels.forEach((level, index) => level.forEach((id) => levelOf.set(id, index)));
@@ -498,6 +535,7 @@ export function buildModel({ root, treeManifest, allocateManifest }) {
     buildLevels,
     orderSource,
     orderSourceDetail,
+    orderNotes,
     buildSerial: buildLevels.flat(),
     implementationSerial: levels.flat(),
     levelOf,

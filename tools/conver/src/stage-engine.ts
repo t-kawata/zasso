@@ -66,6 +66,8 @@ export interface StageCommandInput {
   packageId: string | null;
   promptOverride?: string;
   packageReference?: string;
+  /** True for the second and later rounds of a stage. */
+  isResume?: boolean;
 }
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -320,6 +322,7 @@ async function runStageAction(input: StageActionInput): Promise<void> {
       round: action.round,
       packageId: action.packageId,
       promptOverride: promptOverrideFor(action.stage),
+      isResume: action.round > 1,
       ...(packageReference === undefined ? {} : { packageReference }),
     });
   }

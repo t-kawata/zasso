@@ -369,6 +369,35 @@ describe("ProgressDashboard", () => {
     }
     dashboard.stop();
   });
+
+  // [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+  it("C002 logs one progress read failure per distinct message", () => {
+    const timer = fakeTimer();
+    const logs: string[] = [];
+    const dashboard = new ProgressDashboard({
+      workspace: workspace(10),
+      intervalMs: 5000,
+      isTty: true,
+      write: () => {},
+      readSnapshot: () => {
+        throw new Error("cannot read /ws/crates/pkg-0/Tickets.json: EACCES");
+      },
+      terminalSize: () => ({ columns: 80, rows: 24 }),
+      now: () => 0,
+      setInterval: timer.setInterval,
+      clearInterval: timer.clearInterval,
+      setRawMode: () => {},
+      log: (message) => logs.push(message),
+    });
+
+    dashboard.start();
+    timer.callback?.();
+    timer.callback?.();
+
+    assert.strictEqual(logs.length, 1);
+    assert.match(logs[0] ?? "", /progress read failed/);
+    dashboard.stop();
+  });
 });
 
 // [::TICKET::] PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-449 --for-spec --no-implementation-order`.
