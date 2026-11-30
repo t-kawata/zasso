@@ -80,7 +80,8 @@ import { runDagChecks } from './lib/dag.mjs';
 import { atomicPublish } from './lib/atomic-publish.mjs';
 import { formatSuccess, formatFailure } from './lib/report.mjs';
 import { enforceMandatoryRoles, enforcePersistenceMatrix } from '../workspacify-expand/lib/integration.mjs';
-import { detectPersistencePolicy } from '../workspacify-expand/lib/persistence-policy.mjs';
+import { resolvePersistenceDeclaration } from '../workspacify-expand/lib/persistence-policy.mjs';
+import { resolveAdditionPath } from '../workspacify-expand/lib/addition-layout.mjs';
 import { inferProjectPrefix } from '../workspacify-expand/lib/policy.mjs';
 import { applyTreePersistencePlan, applyTreeRolePlan } from '../workspacify-expand/lib/stage-one-adapter.mjs';
 // [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
@@ -453,11 +454,18 @@ function alignDependencyReviews({ decisions, candidates, decisionsPath }) {
  * A non-interface workspace has no inferred prefix and is left untouched.
  */
 export function ensureMandatoryRolesForTree({ decisions, decisionsPath }) {
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
   const prefix = inferProjectPrefix(decisions.workspace ?? []);
   if (prefix === null) return null;
+  const resolvePath = ({ role }) => {
+    const family = ['rest', 'websocket', 'cli', 'grpc', 'mcp', 'a2a'].includes(role) ? 'transport' : role;
+    const placement = resolveAdditionPath({ packages: decisions.workspace ?? [], family });
+    return { path: `${placement.directory}/${prefix}-${role}`, layer: placement.layer };
+  };
   const result = enforceMandatoryRoles({
     packages: decisions.workspace ?? [],
     prefix,
+    resolvePath,
     apply: (plan) => applyTreeRolePlan({ decisions, decisionsPath: path.resolve(decisionsPath), plan, prefix }),
     reload: () => decisions.workspace,
   });
@@ -480,22 +488,32 @@ export function ensureMandatoryRolesForTree({ decisions, decisionsPath }) {
  * that cannot be repaired by adding a package is refused with its exact code.
  */
 export function ensurePersistenceMatrixForTree({ decisions, decisionsPath }) {
-  const databasePolicy = decisions.adapters?.databasePolicy ?? null;
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
   const packages = decisions.workspace ?? [];
-  const policy = detectPersistencePolicy({ databasePolicy, packages });
-  if (!policy.enabled) {
-    return { status: 'SKIPPED', policy, before: null, missing: [], findings: [] };
+  const resolution = resolvePersistenceDeclaration({
+    databasePolicy: decisions.adapters?.databasePolicy ?? null,
+    packages,
+  });
+  if (!resolution.enabled) {
+    return { status: 'SKIPPED', policy: resolution, before: null, missing: [], findings: [] };
   }
+  const databasePolicy = resolution.databasePolicy;
+  const resolvePath = ({ entry, name }) => {
+    const placement = resolveAdditionPath({ packages, family: 'persistence' });
+    const layer = entry === 'port' ? 'core' : (entry === 'suite' ? 'conformance' : placement.layer);
+    return { path: `${placement.directory}/${name}`, layer };
+  };
   const applyPlan = (plan) => applyTreePersistencePlan({
     decisions,
     decisionsPath: path.resolve(decisionsPath),
     plan,
-    portPackage: databasePolicy?.port_package,
-    backendPrefix: databasePolicy?.backend_prefix,
+    portPackage: resolution.portPackage,
+    backendPrefix: resolution.backendPrefix,
   });
   const result = enforcePersistenceMatrix({
     packages,
     databasePolicy,
+    resolvePath,
     apply: applyPlan,
     reload: () => decisions.workspace,
   });

@@ -151,6 +151,8 @@ A workspace that declares a relational domain store or a required relational ope
 - Shared conformance: one suite package, referenced by every required backend. Engine-specific tests may extend but never weaken it.
 - Skill rule: before implementing any RDB path, use the `seaorm-okf` skill and follow R1 through R11. Read `store-port-boundary`, `connection-injection`, `connection-lifecycle-ownership`, `migration-with-injected-connection`, `backend-conformance-suite`, `workspacify-tree-persistence-gate`, `authority-map` and `cross-store-consistency`.
 - Gate: missing entries self-heal before G3/G5; an unbound port, role-suffix collision, invalid suffix or status, missing reason or non-RDB SQL assignment fails closed with the exact code.
+- Activation: relational evidence in `database_policy` (`domain_store`, `operational_store`, `required_engines`, `engine` or `orm`) enables the matrix. `applicable: true` without evidence is not enough, and a legacy declaration is never skipped because the new field is absent. A missing `port_package` or `backend_prefix` is inferred from the existing catalog and persisted.
+- Placement and order: a self-healed package joins the deepest existing sibling directory and layer. Every addition recomputes the full provider-first order from the real edges; no terminal wave and no fabricated baseline edge.
 
 ### The AI final approval checklist (non-deterministic; the machine enforces only that APPROVED exists)
 

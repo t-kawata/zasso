@@ -11,6 +11,7 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 import { buildBoundaryContractScope } from '../../workspacify-tree/lib/contract-clauses.mjs';
+import { extendImplementationOrder } from '../../workspacify-tree/lib/dag.mjs';
 import { computeSelfHash } from '../../workspacify-tree/lib/render.mjs';
 import { buildAuthoringPacket, buildPersistenceAuthoringPacket } from './authoring.mjs';
 import { createIdAllocator } from './plan.mjs';
@@ -26,6 +27,24 @@ import { runLawApplies } from './subject.mjs';
 
 const OWNER_KEYS = Object.freeze(['semantic', 'state', 'side_effect', 'port', 'adapter']);
 const LIST_CLAUSES = new Set(['preconditions', 'postconditions', 'invariants', 'errors', 'tests']);
+
+/** The full dependency order over the manifest edges plus the newly appended boundaries. */
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
+function deriveSafeOrder({ packages, manifest, boundaries }) {
+  const canonical = (manifest?.dependencies?.dag?.canonical_edges ?? []).flatMap((edge) => (
+    typeof edge?.from === 'string' && typeof edge?.to === 'string' ? [{ from: edge.from, to: edge.to }] : []
+  ));
+  const scoped = (boundaries ?? []).flatMap((boundary) => {
+    const from = boundary.consumer_package ?? boundary.consumer;
+    const to = boundary.provider_package ?? boundary.provider;
+    return typeof from === 'string' && typeof to === 'string' ? [{ from, to }] : [];
+  });
+  return extendImplementationOrder({
+    nodeIds: packages.map((pkg) => pkg.id),
+    edges: [...canonical, ...scoped],
+    existingOrder: manifest?.dependencies?.dag?.implementation_order ?? null,
+  });
+}
 
 // [::TICKET::] PX-462 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-462 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
@@ -168,13 +187,15 @@ export function applyAllocateRolePlan(input = {}) {
     }
   }
 
-  if (plan.order) {
-    next.dependencies.dag = {
-      ...(next.dependencies.dag ?? {}),
-      implementation_order: plan.order,
-      order_policy: 'append-only',
-    };
-  }
+  const order = deriveSafeOrder({
+    packages: next.workspace.packages,
+    manifest,
+    boundaries: next.dependencies.boundaries,
+  });
+  next.dependencies.dag = {
+    ...(next.dependencies.dag ?? {}),
+    implementation_order: order,
+  };
   next.law_scope = runLawApplies({
     root: dirname(manifestPath),
     paths: (plan.additions ?? []).map((addition) => addition.path),
@@ -274,23 +295,15 @@ export function applyAllocatePersistencePlan(input = {}) {
     });
   }
 
-  const existingOrder = next.dependencies?.dag?.implementation_order ?? null;
-  let order = null;
-  if (existingOrder !== null) {
-    const appended = (plan.additions ?? [])
-      .map((addition) => addition.id)
-      .filter((id) => !(existingOrder.serial ?? []).includes(id))
-      .sort();
-    order = {
-      serial: [...(existingOrder.serial ?? []), ...appended],
-      levels: [...(existingOrder.levels ?? []).map((level) => [...level]), ...(appended.length > 0 ? [appended] : [])],
-    };
-    next.dependencies.dag = {
-      ...(next.dependencies.dag ?? {}),
-      implementation_order: order,
-      order_policy: 'append-only',
-    };
-  }
+  const order = deriveSafeOrder({
+    packages: next.workspace.packages,
+    manifest,
+    boundaries: next.dependencies.boundaries,
+  });
+  next.dependencies.dag = {
+    ...(next.dependencies.dag ?? {}),
+    implementation_order: order,
+  };
 
   if ((plan.additions ?? []).length > 0) {
     next.law_scope = runLawApplies({

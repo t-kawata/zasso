@@ -49,18 +49,23 @@ export function runSelfHealLoop({ evaluate, plan, apply, maxIterations = DEFAULT
   throw new Error(`SELF_HEAL_NONCONVERGENT: ${maxIterations} iterations: ${JSON.stringify(log)}`);
 }
 
-// [::TICKET::] PX-462, PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-462|PX-463) --for-spec --no-implementation-order`.
-function buildRoleAdditions({ missing, prefix, packages }) {
+// [::TICKET::] PX-462, PX-463, PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-462|PX-463|PX-468) --for-spec --no-implementation-order`.
+function buildRoleAdditions({ missing, prefix, packages, resolvePath = null }) {
   const allocator = createIdAllocator({ packageIds: (packages ?? []).map((pkg) => pkg.id) });
-  return missing.map((role) => ({
-    id: allocator.nextPackage(),
-    name: `${prefix}-${role}`,
-    path: `crates/${prefix}-${role}`,
-    ...roleShape(role),
-    responsibilities: [`own the ${role} interface behavior and its operation bindings`],
-    seed_required: true,
-    owns: { objects: [], claims: [], invariants: [], state_machines: [], error_codes: [], required_tests: [] },
-  }));
+  return missing.map((role) => {
+    const shape = roleShape(role);
+    const placement = typeof resolvePath === 'function' ? resolvePath({ prefix, role }) : null;
+    return {
+      id: allocator.nextPackage(),
+      name: `${prefix}-${role}`,
+      path: placement?.path ?? `crates/${prefix}-${role}`,
+      ...shape,
+      ...(placement?.layer ? { layer: placement.layer } : {}),
+      responsibilities: [`own the ${role} interface behavior and its operation bindings`],
+      seed_required: true,
+      owns: { objects: [], claims: [], invariants: [], state_machines: [], error_codes: [], required_tests: [] },
+    };
+  });
 }
 
 /**
@@ -75,6 +80,7 @@ export function enforceMandatoryRoles(input = {}) {
     units = [],
     apply = null,
     reload = null,
+    resolvePath = null,
     maxIterations = DEFAULT_SELF_HEAL_ITERATIONS,
   } = input;
   const policy = detectMandatoryRolePolicy({ profile, units, packages });
@@ -87,7 +93,7 @@ export function enforceMandatoryRoles(input = {}) {
     return { status: 'PASS', policy, before, missing: [] };
   }
   if (typeof apply !== 'function') {
-    const additions = buildRoleAdditions({ missing: before.missing, prefix, packages });
+    const additions = buildRoleAdditions({ missing: before.missing, prefix, packages, resolvePath });
     return { status: 'REVIEW_REQUIRED', policy, before, missing: before.missing, plan: { additions, missing: before.missing } };
   }
 
@@ -95,7 +101,7 @@ export function enforceMandatoryRoles(input = {}) {
   let current = before;
   let currentPackages = packages;
   for (let iterations = 1; iterations <= maxIterations; iterations += 1) {
-    const additions = buildRoleAdditions({ missing: current.missing, prefix, packages: currentPackages });
+    const additions = buildRoleAdditions({ missing: current.missing, prefix, packages: currentPackages, resolvePath });
     const plan = { additions, missing: current.missing };
     const applied = apply(plan);
     currentPackages = typeof reload === 'function'
@@ -125,6 +131,7 @@ export function enforcePersistenceMatrix(input = {}) {
     databasePolicy = null,
     apply = null,
     reload = null,
+    resolvePath = null,
     maxIterations = DEFAULT_SELF_HEAL_ITERATIONS,
   } = input;
   const policy = detectPersistencePolicy({ databasePolicy, packages });
@@ -147,6 +154,7 @@ export function enforcePersistenceMatrix(input = {}) {
       backendPrefix: before.backendPrefix,
       packages,
       databasePolicy,
+      resolvePath,
     });
     return {
       status: 'REVIEW_REQUIRED',
@@ -167,6 +175,7 @@ export function enforcePersistenceMatrix(input = {}) {
       backendPrefix: current.backendPrefix,
       packages: currentPackages,
       databasePolicy,
+      resolvePath,
     });
     const plan = {
       additions: additionsPlan.additions,

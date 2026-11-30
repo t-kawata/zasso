@@ -1,63 +1,56 @@
 // [::TICKET::] PX-194 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-194 --for-spec --no-implementation-order`.
 // PX-194 @verifies C003
+import { extendImplementationOrder } from '../../workspacify-tree/lib/dag.mjs';
 /**
  * Implementation order.
  *
  * Once the coupling contracts are proven, the order in which the directories can
- * be implemented follows from the graph: a package's depth is 0 when it depends on
- * nothing and 1 + (deepest provider's depth) otherwise, so every provider sits in
- * an earlier wave than each of its consumers. Stage 2 derives that order and then
- * PROVES it equals the order stage 1 published; it never invents one.
+ * be implemented follows from the graph: every provider sits in an earlier wave
+ * than each of its consumers. Stage 2 derives that order from the complete edge
+ * set and then PROVES it equals the order stage 1 published; it never invents an
+ * order and never appends a terminal wave.
  */
 /** Derive the providers-first wave order from the verified graph. */
 export function deriveImplementationOrder({ graph, manifest }) {
-// [::TICKET::] PX-462 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-462 --for-spec --no-implementation-order`.
-  const hasCycle = (graph?.cycles ?? []).length > 0;
-  if (hasCycle) {
+// [::TICKET::] PX-462, PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-462|PX-468) --for-spec --no-implementation-order`.
+  if ((graph?.cycles ?? []).length > 0) {
     return { serial: [], levels: [] };
   }
   const nodeIds = (manifest?.workspace?.packages ?? []).map((pkg) => pkg.id);
-  // Extension manifests publish an append-only policy: existing serial indices are
-  // preserved and new packages are appended as a terminal wave. A manifest without
-  // the policy keeps the original sorted-depth derivation byte-identically.
-  const dag = manifest?.dependencies?.dag ?? {};
-  if (dag.order_policy === 'append-only' && dag.implementation_order) {
-    const existingSerial = dag.implementation_order.serial ?? [];
-    const existingIds = new Set(existingSerial);
-    const appended = nodeIds.filter((id) => !existingIds.has(id)).sort();
-    return {
-      serial: [...existingSerial, ...appended],
-      levels: [...(dag.implementation_order.levels ?? []).map((level) => [...level]), ...(appended.length > 0 ? [appended] : [])],
-    };
-  }
   const nodeSet = new Set(nodeIds);
-  const providersByConsumer = new Map(nodeIds.map((id) => [id, []]));
-  for (const edge of graph?.edges ?? []) {
-    if (nodeSet.has(edge.consumer_package) && nodeSet.has(edge.provider_package) && edge.consumer_package !== edge.provider_package) {
-      providersByConsumer.get(edge.consumer_package).push(edge.provider_package);
+  const edges = (graph?.edges ?? [])
+    .filter((edge) => nodeSet.has(edge.consumer_package) && nodeSet.has(edge.provider_package))
+    .map((edge) => ({ from: edge.consumer_package, to: edge.provider_package }));
+  return extendImplementationOrder({
+    nodeIds,
+    edges,
+    existingOrder: manifest?.dependencies?.dag?.implementation_order ?? null,
+  });
+}
+
+/**
+ * Prove that every edge has its provider in an earlier level than its consumer.
+ *
+ * @param {{ derived: object, edges?: Array<object> }} input
+ * @returns {{ ok: boolean, reason?: string }}
+ */
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
+export function verifyOrderRespectsEdges({ derived, edges = [] }) {
+  const levelOf = new Map((derived?.levels ?? []).flatMap((ids, index) => ids.map((id) => [id, index])));
+  for (const edge of edges) {
+    const consumer = edge.consumer_package ?? edge.from;
+    const provider = edge.provider_package ?? edge.to;
+    if (!levelOf.has(consumer) || !levelOf.has(provider)) {
+      return { ok: false, reason: `edge ${consumer}->${provider} names a package outside the order` };
+    }
+    if (levelOf.get(provider) >= levelOf.get(consumer)) {
+      return {
+        ok: false,
+        reason: `edge ${consumer}->${provider} places provider ${provider} at level ${levelOf.get(provider)} and consumer ${consumer} at level ${levelOf.get(consumer)}`,
+      };
     }
   }
-
-  const depthByNode = new Map();
-  const depthOf = (nodeId) => {
-    if (depthByNode.has(nodeId)) {
-      return depthByNode.get(nodeId);
-    }
-    depthByNode.set(nodeId, 0);
-    const providerDepths = providersByConsumer.get(nodeId).map((providerId) => depthOf(providerId));
-    const depth = providerDepths.length === 0 ? 0 : Math.max(...providerDepths) + 1;
-    depthByNode.set(nodeId, depth);
-    return depth;
-  };
-
-  const levels = [];
-  for (const nodeId of nodeSet) {
-    const depth = depthOf(nodeId);
-    levels[depth] = levels[depth] ?? [];
-    levels[depth].push(nodeId);
-  }
-  const sortedLevels = levels.map((level) => [...(level ?? [])].sort());
-  return { serial: sortedLevels.flat(), levels: sortedLevels };
+  return { ok: true };
 }
 
 /**
@@ -66,7 +59,7 @@ export function deriveImplementationOrder({ graph, manifest }) {
  * @param {{ derived: object, manifest: object }} input
  * @returns {{ ok: boolean, index?: number, reason?: string }} verdict
  */
-export function verifyOrderAgainstStage1({ derived, manifest }) {
+export function verifyOrderAgainstStage1({ derived, manifest, edges = null }) {
   const proof = manifest?.dependencies?.dag?.implementation_order;
   if (!proof || !Array.isArray(proof.serial) || !Array.isArray(proof.levels)) {
     return { ok: false, index: 0, reason: 'dependencies.dag.implementation_order is missing' };
@@ -85,6 +78,10 @@ export function verifyOrderAgainstStage1({ derived, manifest }) {
   const proofLevels = JSON.stringify(proof.levels);
   if (derivedLevels !== proofLevels) {
     return { ok: false, index: 0, reason: 'implementation_order levels differ from the stage-1 proof' };
+  }
+  if (edges !== null) {
+    const edgeVerdict = verifyOrderRespectsEdges({ derived, edges });
+    if (!edgeVerdict.ok) return { ok: false, index: 0, reason: edgeVerdict.reason };
   }
   return { ok: true };
 }

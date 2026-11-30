@@ -8,6 +8,7 @@
  */
 
 import { buildBoundaryContractScope } from '../../workspacify-tree/lib/contract-clauses.mjs';
+import { extendImplementationOrder } from '../../workspacify-tree/lib/dag.mjs';
 import { createIdAllocator } from './plan.mjs';
 import { roleShape } from './policy.mjs';
 import { appendTreeChild } from './tree-edit.mjs';
@@ -98,16 +99,6 @@ function appendEdge(edges, entry) {
   edges.push(entry);
 }
 
-// [::TICKET::] PX-463 changes.
-// [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
-function appendOrder(existingOrder, newIds) {
-  if (!existingOrder) return null;
-  return {
-    serial: [...(existingOrder.serial ?? []), ...newIds],
-    levels: [...(existingOrder.levels ?? []).map((level) => [...level]), ...(newIds.length > 0 ? [newIds] : [])],
-  };
-}
-
 /**
  * Build a create-only extension plan from the request.
  *
@@ -115,6 +106,7 @@ function appendOrder(existingOrder, newIds) {
  * @returns {object} plan or refusal
  */
 export function buildDerivedExtensionPlan({ manifest, request, prefix = null }) {
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
   const findings = validateCatalog({ manifest, request });
   if (findings.length > 0) {
     return { ok: false, findings, packages: [], newPackageIds: [], manifest: null };
@@ -147,45 +139,8 @@ export function buildDerivedExtensionPlan({ manifest, request, prefix = null }) 
   const boundaries = structuredClone(manifest.dependencies?.boundaries ?? []);
   const edges = [...(manifest.dependencies?.normal_edges ?? [])];
   const derivedBoundaries = [];
-  const existingLevels = manifest.dependencies?.dag?.implementation_order?.levels ?? [];
-  const deepestLevel = existingLevels[existingLevels.length - 1] ?? [];
-  const baselineProviderId = deepestLevel[0]
-    ?? existingPackageIds[existingPackageIds.length - 1]
-    ?? null;
-  const baselinePackage = existingPackages.find((pkg) => pkg.id === baselineProviderId) ?? null;
-  const baselineConnectionKind = baselinePackage?.name?.endsWith('-operation')
-    ? 'typed_protocol_input'
-    : 'value_only';
-  const baselineReasonCode = baselineConnectionKind === 'typed_protocol_input'
-    ? 'operation-envelope'
-    : 'canonical-object';
-
   for (const pkg of request.packages) {
     const consumerId = idByName.get(pkg.name);
-    const consumedIds = (pkg.consumes ?? []).map((dependency) => idByName.get(dependency.to));
-    // A package with no edge to the deepest existing wave would be placed at
-    // depth zero by the order view while the published append-only order puts it
-    // in the terminal wave. One baseline edge keeps both derivations identical.
-    if (baselineProviderId && baselineProviderId !== consumerId && !consumedIds.includes(baselineProviderId)) {
-      const boundary = {
-        id: allocator.nextBoundary(),
-        consumer_package: consumerId,
-        provider_package: baselineProviderId,
-        connection_kind: baselineConnectionKind,
-        dependency_reason_code: baselineReasonCode,
-        stage2_contract_scope: buildBoundaryContractScope(baselineConnectionKind),
-      };
-      appendBoundary(boundaries, boundary);
-      appendEdge(edges, {
-        from: consumerId,
-        to: baselineProviderId,
-        kind: 'permitted',
-        reason: `${pkg.name} consumes the existing baseline at the deepest wave`,
-        reasonCode: baselineReasonCode,
-        connectionKind: baselineConnectionKind,
-      });
-      derivedBoundaries.push(boundary);
-    }
     for (const dependency of pkg.consumes ?? []) {
       const providerId = idByName.get(dependency.to);
       const connectionKind = dependency.connection_kind ?? 'typed_protocol_input';
@@ -252,13 +207,17 @@ export function buildDerivedExtensionPlan({ manifest, request, prefix = null }) 
   }
 
   const newPackageIds = additions.map((addition) => addition.id);
-  const order = appendOrder(manifest.dependencies?.dag?.implementation_order, newPackageIds);
   const canonicalEdges = [...(manifest.dependencies?.dag?.canonical_edges ?? [])];
   for (const boundary of derivedBoundaries) {
     if (canonicalEdges.some((edge) => edge.from === boundary.consumer_package && edge.to === boundary.provider_package)) continue;
     canonicalEdges.push({ from: boundary.consumer_package, to: boundary.provider_package });
   }
   const packages = [...existingPackages, ...additions];
+  const order = extendImplementationOrder({
+    nodeIds: packages.map((pkg) => pkg.id),
+    edges: canonicalEdges.map((edge) => ({ from: edge.from, to: edge.to })),
+    existingOrder: manifest.dependencies?.dag?.implementation_order ?? null,
+  });
   const nextManifest = {
     ...manifest,
     workspace: { ...(manifest.workspace ?? {}), packages, tree },
@@ -269,7 +228,7 @@ export function buildDerivedExtensionPlan({ manifest, request, prefix = null }) 
       dag: {
         ...(manifest.dependencies?.dag ?? {}),
         ...(canonicalEdges.length > 0 ? { canonical_edges: canonicalEdges } : {}),
-        ...(order ? { implementation_order: order, order_policy: 'append-only' } : {}),
+        implementation_order: order,
       },
     },
   };

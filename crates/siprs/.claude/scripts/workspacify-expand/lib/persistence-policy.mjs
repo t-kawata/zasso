@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 
 import { buildBoundaryContractScope } from '../../workspacify-tree/lib/contract-clauses.mjs';
+import { extendImplementationOrder } from '../../workspacify-tree/lib/dag.mjs';
 import { classifyPackageRole, inferProjectPrefix } from './policy.mjs';
 import { createIdAllocator } from './plan.mjs';
 import { appendTreeChild } from './tree-edit.mjs';
@@ -33,6 +34,15 @@ const REQUIRED_BACKENDS = new Set(['memory', 'sqlite']);
 const NON_RELATIONAL_DOMAIN = new Set(['non-relational', 'external']);
 const NON_RELATIONAL_OPERATIONAL = new Set(['external', 'none']);
 const ENGINE_TYPE_PATTERN = /\b(sea_orm|sqlx|DatabaseConnection|DatabaseTransaction)\b/g;
+const SQL_ENGINE_PATTERN = /^(sqlite|postgres|postgresql|mysql)$/i;
+const SEA_ORM_PATTERN = /sea[-_ ]?orm/i;
+const REQUIRED_ENGINE_SUFFIXES = Object.freeze({
+  sqlite: 'sqlite',
+  postgres: 'postgres',
+  postgresql: 'postgres',
+  mysql: 'mysql',
+});
+const FALLBACK_PROJECT_PREFIX = 'workspace';
 
 // [::TICKET::] PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-465 --for-spec --no-implementation-order`.
 function createEmptyOwns() {
@@ -99,6 +109,17 @@ export function detectPersistencePolicy({ databasePolicy = null, packages = [] }
       evidence: { applicable, domainStore, operationalStore },
     };
   }
+  // A legacy declaration already names the SQL engines it intends to support.
+  // That is relational evidence, not an opt-in flag, so it enables the matrix.
+  if (hasLegacyRelationalEvidence(databasePolicy)) {
+    return {
+      enabled: true,
+      reason: 'RELATIONAL_LEGACY_EVIDENCE',
+      requiredEntries,
+      relationalStore,
+      evidence: { applicable, domainStore, operationalStore, legacy: true },
+    };
+  }
   // A legacy `applicable: true` without any matrix field keeps the previous
   // raw-SQL-only behavior. A workspace opts into the matrix by declaring a
   // relational role or at least one persistence field.
@@ -124,6 +145,105 @@ export function detectPersistencePolicy({ databasePolicy = null, packages = [] }
     requiredEntries,
     relationalStore,
     evidence: { applicable, domainStore, operationalStore },
+  };
+}
+
+/** The SQL engine suffixes a legacy declaration names. */
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
+function collectRequiredEngineSuffixes(databasePolicy) {
+  const engines = Array.isArray(databasePolicy?.required_engines)
+    ? databasePolicy.required_engines
+    : [];
+  return engines
+    .map((engine) => REQUIRED_ENGINE_SUFFIXES[String(engine).trim().toLowerCase()] ?? null)
+    .filter((suffix) => suffix !== null);
+}
+
+/** Whether a legacy declaration names a relational engine. */
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
+function hasLegacyRelationalEvidence(databasePolicy) {
+  if (collectRequiredEngineSuffixes(databasePolicy).length > 0) return true;
+  const engine = asString(databasePolicy?.engine);
+  if (engine !== '' && SQL_ENGINE_PATTERN.test(engine)) return true;
+  const orm = asString(databasePolicy?.orm);
+  return orm !== '' && SEA_ORM_PATTERN.test(orm);
+}
+
+/** The package that owns the StorePort, or null when none is declared. */
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
+function findStorePortOwner(packages = []) {
+  const portsPackage = packages.find((pkg) => pkg?.layer === 'ports'
+    && String(pkg?.responsibilities ?? '').includes('StorePort'));
+  if (portsPackage !== undefined) return portsPackage.name;
+  const named = packages.find((pkg) => String(pkg?.name ?? '').endsWith('-ports'));
+  return named?.name ?? null;
+}
+
+/** The unique prefix shared by the existing backend family, or null. */
+export function inferBackendFamily(packages = []) {
+  const counts = new Map();
+  for (const pkg of packages) {
+    const match = /^(.*)-(memory|sqlite|postgres|mysql)$/.exec(String(pkg?.name ?? ''));
+    if (!match) continue;
+    counts.set(match[1], (counts.get(match[1]) ?? 0) + 1);
+  }
+  if (counts.size === 0) return null;
+  return [...counts.entries()]
+    .sort((left, right) => (right[1] === left[1] ? left[0].localeCompare(right[0]) : right[1] - left[1]))[0][0];
+}
+
+/** The project prefix, or a stable fallback when the catalog carries no role. */
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
+function resolveProjectPrefix(packages = []) {
+  return inferProjectPrefix(packages) ?? FALLBACK_PROJECT_PREFIX;
+}
+
+/**
+ * Normalize a persistence declaration before the matrix runs.
+ *
+ * Legacy evidence enables the matrix and the missing port binding and backend
+ * prefix are inferred from the catalog and persisted. A caller that stores the
+ * returned declaration makes the next run byte-identical.
+ */
+export function resolvePersistenceDeclaration({ databasePolicy = null, packages = [] } = {}) {
+  const policy = detectPersistencePolicy({ databasePolicy, packages });
+  const base = databasePolicy ?? {};
+  if (!policy.enabled) {
+    return {
+      enabled: false,
+      reason: policy.reason,
+      databasePolicy: base,
+      portPackage: null,
+      backendPrefix: null,
+      requiredEntries: policy.requiredEntries,
+    };
+  }
+
+  const backendPrefix = asString(base.backend_prefix)
+    || inferBackendFamily(packages)
+    || `${resolveProjectPrefix(packages)}-store`;
+  const portPackage = asString(base.port_package)
+    || findStorePortOwner(packages)
+    || `${resolveProjectPrefix(packages)}-store-port`;
+  const { status, reason } = normalizeBackendStatus(base);
+  for (const suffix of collectRequiredEngineSuffixes(base)) status[suffix] = 'required';
+  status.memory = 'required';
+  status.sqlite = 'required';
+
+  return {
+    enabled: true,
+    reason: policy.reason,
+    databasePolicy: {
+      ...base,
+      applicable: true,
+      backend_prefix: backendPrefix,
+      port_package: portPackage,
+      backend_status: status,
+      backend_status_reason: reason,
+    },
+    portPackage,
+    backendPrefix,
+    requiredEntries: policy.requiredEntries,
   };
 }
 
@@ -314,17 +434,25 @@ export function buildPersistenceAdditions(input = {}) {
     backendPrefix = null,
     packages = [],
     databasePolicy = null,
+    resolvePath = null,
   } = input;
   const allocator = createIdAllocator({ packageIds: packages.map((pkg) => pkg.id) });
   const additions = [];
   const missingSet = new Set(missing);
+  const placementFor = (entry, name) => {
+    const placement = typeof resolvePath === 'function' ? resolvePath({ entry, name }) : null;
+    return {
+      path: placement?.path ?? `crates/${name}`,
+      ...(placement?.layer ? { layer: placement.layer } : {}),
+    };
+  };
 
   if (missingSet.has('port') && typeof portPackage === 'string' && portPackage.length > 0) {
     additions.push({
       id: allocator.nextPackage(),
       name: portPackage,
-      path: `crates/${portPackage}`,
       ...persistenceRoleShape('port'),
+      ...placementFor('port', portPackage),
       responsibilities: ['own the StorePort contract; no SQL engine types in signatures'],
       seed_required: true,
       engine_model: 'relational',
@@ -338,8 +466,8 @@ export function buildPersistenceAdditions(input = {}) {
     additions.push({
       id: allocator.nextPackage(),
       name,
-      path: `crates/${name}`,
       ...persistenceRoleShape(suffix),
+      ...placementFor(suffix, name),
       responsibilities: [`implement the ${suffix} StorePort backend with open and from_connection`],
       seed_required: true,
       owns: createEmptyOwns(),
@@ -352,8 +480,8 @@ export function buildPersistenceAdditions(input = {}) {
     additions.push({
       id: allocator.nextPackage(),
       name,
-      path: `crates/${name}`,
       ...persistenceRoleShape('suite'),
+      ...placementFor('suite', name),
       responsibilities: ['run the shared StorePort conformance suite for every required backend'],
       seed_required: true,
       owns: createEmptyOwns(),
@@ -498,7 +626,7 @@ export function scanStorePortPurity(text) {
  * Build the complete persistence plan.
  *
  * The plan is pure data: create-only actions, next-free ids, appended tree
- * nodes, appended boundaries and an append-only order. Nothing here writes.
+ * nodes, appended boundaries and the full provider-first order. Nothing here writes.
  */
 export function buildPersistencePlan({ manifest, databasePolicy = null } = {}) {
   const packages = manifest?.workspace?.packages ?? [];
@@ -558,19 +686,22 @@ export function buildPersistencePlan({ manifest, databasePolicy = null } = {}) {
   nextManifest.dependencies.boundaries = existingBoundaries;
 
   const existingOrder = manifest?.dependencies?.dag?.implementation_order ?? null;
-  let order = null;
-  if (existingOrder !== null) {
-    const appended = additions.map((addition) => addition.id).sort();
-    order = {
-      serial: [...(existingOrder.serial ?? []), ...appended],
-      levels: [...(existingOrder.levels ?? []).map((level) => [...level]), ...(appended.length > 0 ? [appended] : [])],
-    };
-    nextManifest.dependencies.dag = {
-      ...(nextManifest.dependencies.dag ?? {}),
-      implementation_order: order,
-      order_policy: 'append-only',
-    };
+  const canonicalEdges = [...(manifest?.dependencies?.dag?.canonical_edges ?? [])];
+  for (const boundary of derivedBoundaries) {
+    const exists = canonicalEdges.some((edge) => (
+      edge.from === boundary.consumer_package && edge.to === boundary.provider_package
+    ));
+    if (!exists) canonicalEdges.push({ from: boundary.consumer_package, to: boundary.provider_package });
   }
+  const order = extendImplementationOrder({
+    nodeIds: nextPackages.map((pkg) => pkg.id),
+    edges: canonicalEdges,
+    existingOrder,
+  });
+  nextManifest.dependencies.dag = {
+    ...(nextManifest.dependencies.dag ?? {}),
+    implementation_order: order,
+  };
 
   return {
     applied: true,
