@@ -57,6 +57,7 @@ const state: {
   runError: Error | null;
   gateError: Error | null;
   watcherError: Error | null;
+  watcherRunMode?: "recurring" | "once";
   withinWindow: boolean;
   schedulerStarted: boolean;
   schedulerStopped: boolean;
@@ -71,6 +72,7 @@ const state: {
   stagePlans: Array<{ selections: Array<{ name: string; count: number }> }>;
   stageWatcherConfigs: unknown[];
   stageOutcome: string;
+  stageError: Error | null;
   stageDeps: {
     runStageCommand?: (input: {
       cwd: string;
@@ -109,6 +111,7 @@ const state: {
   runError: null,
   gateError: null,
   watcherError: null,
+  watcherRunMode: undefined,
   withinWindow: true,
   schedulerStarted: false,
   schedulerStopped: false,
@@ -123,6 +126,7 @@ const state: {
   stagePlans: [],
   stageWatcherConfigs: [],
   stageOutcome: "workspace-complete",
+  stageError: null,
   stageDeps: null,
   sessionCommands: [],
   retryRuns: 0,
@@ -196,11 +200,13 @@ mock.module("./runner.js", {
 });
 mock.module("./watcher.js", {
   exports: {
+    DEFAULT_WATCHER_RUN_MODE: "recurring",
     loadWatcherConfig: () => {
       if (state.watcherError) throw state.watcherError;
       return {
         timezone: "UTC",
         intervalMinutes: 5,
+        ...(state.watcherRunMode === undefined ? {} : { runMode: state.watcherRunMode }),
         filters: [{ startTime: "09:00", endTime: "17:00" }],
       };
     },
@@ -225,6 +231,7 @@ mock.module("./stage-engine.js", {
       state.stagePlans.push(input.plan);
       state.stageWatcherConfigs.push(input.options?.watcherConfig);
       state.stageDeps = input.deps ?? null;
+      if (state.stageError) throw state.stageError;
       return state.stageOutcome;
     },
   },
@@ -333,6 +340,7 @@ beforeEach(() => {
   state.runError = null;
   state.gateError = null;
   state.watcherError = null;
+  state.watcherRunMode = undefined;
   state.withinWindow = true;
   state.schedulerStarted = false;
   state.schedulerStopped = false;
@@ -348,6 +356,7 @@ beforeEach(() => {
   state.readInitialWorkspaceCalls = 0;
   state.stagePlans = [];
   state.stageOutcome = "workspace-complete";
+  state.stageError = null;
   state.waitForWindowCalls = 0;
   state.stageWatcherConfigs = [];
   state.stageDeps = null;
@@ -702,5 +711,103 @@ describe("relative -T in watcher mode", () => {
     assert.ok(text.includes("grill"), text);
     assert.strictEqual(state.readInitialWorkspaceCalls, 0);
     assert.strictEqual(state.readWorkspaceCalls, 0);
+  });
+});
+
+// @verifies C001
+// @verifies C002
+// @verifies C003
+// @verifies C004
+// [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
+describe("watcher runMode", () => {
+  it("C002: a relative plan with recurring is refused before the workspace read", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "grill+1";
+    state.watcherRunMode = "recurring";
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    const text = stderr.chunks.join("");
+    assert.ok(text.includes("grill"), text);
+    assert.ok(text.includes("runMode"), text);
+    assert.strictEqual(state.readInitialWorkspaceCalls, 0);
+  });
+
+  it("C003: once runs exactly one plan and exits 0", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "grill+1";
+    state.watcherRunMode = "once";
+    state.stageOutcome = "workspace-complete";
+    await main();
+    assert.deepStrictEqual(state.exitCalls, [0]);
+    assert.strictEqual(state.stagePlans.length, 1);
+    assert.strictEqual(state.schedulerStarted, false);
+    const config = state.stageWatcherConfigs[0] as { runMode?: string } | undefined;
+    assert.strictEqual(config?.runMode, "once");
+  });
+
+  it("C003: once exits 1 when the plan stops", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "grill+1";
+    state.watcherRunMode = "once";
+    state.stageOutcome = "implementation-stopped";
+    await main();
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    assert.strictEqual(state.stagePlans.length, 1);
+    assert.strictEqual(state.schedulerStarted, false);
+  });
+
+  it("C003: once exits 1 when the stage throws and does not retry", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "grill+1";
+    state.watcherRunMode = "once";
+    state.stageError = new Error("boom");
+    await main();
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    assert.strictEqual(state.stagePlans.length, 1);
+    assert.strictEqual(state.schedulerStarted, false);
+  });
+
+  it("C004: an absolute implementation-group plan with once runs once", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "make,plan,start,review,resolve,consolidate,find";
+    state.watcherRunMode = "once";
+    state.runResult = { processed: 1, allSelectedComplete: true };
+    const running = main();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    if (state.schedulerStarted) {
+      state.termination.resolve();
+      await running;
+      assert.fail("once mode must not start the scheduler");
+    }
+    await running;
+    assert.deepStrictEqual(state.exitCalls, [0]);
+    assert.notStrictEqual(state.runOptions, null);
+    assert.strictEqual(state.stagePlans.length, 0);
+    assert.strictEqual(state.schedulerStarted, false);
+  });
+
+  it("C001: an invalid watcher config exits 1 before the workspace read", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.watcherError = new Error('Watcher config validation failed: runMode must be "recurring" or "once"');
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    assert.ok(stderr.chunks.join("").includes("runMode"));
+    assert.strictEqual(state.readInitialWorkspaceCalls, 0);
   });
 });

@@ -26,13 +26,29 @@ export interface WatcherFilter {
   endTime: string;
 }
 
+/** How many times the watcher launches the selected plan. */
+// [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
+export type WatcherRunMode = "recurring" | "once";
+
+/** The backward-compatible default: keep ticking until the plan settles. */
+export const DEFAULT_WATCHER_RUN_MODE: WatcherRunMode = "recurring";
+
 /** The watcher configuration consumed by conver. */
-// [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-470) --for-spec --no-implementation-order`.
 export interface WatcherConfig {
   /** IANA timezone name. */
   timezone: string;
   /** The single execution interval, in minutes, shared by every filter. */
   intervalMinutes: number;
+  /**
+   * How many times the watcher launches the selected plan.
+   *
+   * "recurring" (default) ticks until the plan settles. "once" waits for the
+   * first matching window, runs the plan exactly once, and exits. A plan with
+   * a relative (+M) selection requires "once"; "recurring" is refused because
+   * it would re-apply the batch on every tick.
+   */
+  runMode?: WatcherRunMode;
   /** Optional package selection; empty or absent means every package. */
   packages?: string[];
   /** Ordered filters; lower index has higher priority. */
@@ -97,6 +113,9 @@ export function normalizeWatcherConfig(raw: unknown): WatcherConfig {
   return {
     timezone: typeof record.timezone === "string" ? record.timezone : "",
     intervalMinutes: typeof record.intervalMinutes === "number" ? record.intervalMinutes : NaN,
+    ...(record.runMode === "recurring" || record.runMode === "once"
+      ? { runMode: record.runMode }
+      : {}),
     ...(Array.isArray(record.packages) ? { packages: record.packages as string[] } : {}),
     filters,
   };
@@ -207,6 +226,13 @@ export function validateWatcherConfig(config: unknown): ValidationResult {
     errors.push(
       `intervalMinutes must be an integer ${INTERVAL_MIN_MINUTES}..${INTERVAL_MAX_MINUTES}`,
     );
+  }
+  if (
+    config.runMode !== undefined
+    && config.runMode !== "recurring"
+    && config.runMode !== "once"
+  ) {
+    errors.push('runMode must be "recurring" or "once"');
   }
   if (typeof config.timezone !== "string" || config.timezone.trim() === "") {
     errors.push("timezone must be a non-empty string");

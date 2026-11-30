@@ -2,7 +2,7 @@
 // watcher.test.ts — prioritized filters, days and legacy config normalization.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -247,5 +247,57 @@ describe("isWithinAnyFilter", () => {
     assert.strictEqual(isWithinAnyFilter(shipped, new Date("2026-11-16T00:31:00Z")), false);
     assert.strictEqual(isWithinAnyFilter(shipped, new Date("2026-11-16T04:00:00Z")), false);
     assert.strictEqual(isWithinAnyFilter(shipped, new Date("2026-11-16T10:05:00Z")), true);
+  });
+});
+
+// @verifies C001
+// @verifies C005
+// [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
+describe("runMode", () => {
+  it("C001: validates the closed union and accepts an absent runMode", () => {
+    for (const runMode of [undefined, "recurring", "once"] as const) {
+      assert.strictEqual(validateWatcherConfig({ ...config(), runMode }).valid, true, String(runMode));
+    }
+    const rejected = validateWatcherConfig({ ...config(), runMode: "sometimes" });
+    assert.strictEqual(rejected.valid, false);
+    assert.ok(rejected.errors.some((error) => error.includes("runMode")));
+  });
+
+  it("C001: normalizes a valid runMode and drops an unknown one", () => {
+    assert.strictEqual(normalizeWatcherConfig({ ...config(), runMode: "once" }).runMode, "once");
+    assert.strictEqual(normalizeWatcherConfig({ ...config(), runMode: "recurring" }).runMode, "recurring");
+    assert.strictEqual(normalizeWatcherConfig(config()).runMode, undefined);
+    assert.strictEqual(
+      normalizeWatcherConfig({ ...config(), runMode: "sometimes" }).runMode,
+      undefined,
+    );
+  });
+
+  it("C001: loads a config with runMode once", () => {
+    const directory = mkdtempSync(join(tmpdir(), "watcher-runmode-"));
+    const file = join(directory, "watcher.json");
+    writeFileSync(file, JSON.stringify({ ...config(), runMode: "once" }));
+    assert.strictEqual(loadWatcherConfig(file).runMode, "once");
+  });
+
+  it("C005: every shipped watcher config carries the expected runMode", () => {
+    const directory = fileURLToPath(new URL("../.claude/scripts/conver/", import.meta.url));
+    const expected: Array<[string, "once" | "recurring"]> = [
+      ["watcher-specific-days.json", "once"],
+      ["watcher-config.json", "recurring"],
+      ["watcher-config-night.json", "recurring"],
+      ["watcher-config-every-minutes.json", "recurring"],
+      ["watcher-config-deepseek-off-peek.json", "recurring"],
+      ["watcher-dont-work-test.json", "recurring"],
+    ];
+    for (const [file, runMode] of expected) {
+      assert.strictEqual(loadWatcherConfig(join(directory, file)).runMode, runMode, file);
+    }
+  });
+
+  it("C005: package.json is not a watcher config", () => {
+    const directory = fileURLToPath(new URL("../.claude/scripts/conver/", import.meta.url));
+    assert.strictEqual(existsSync(join(directory, "package.json")), true);
+    assert.throws(() => loadWatcherConfig(join(directory, "package.json")));
   });
 });

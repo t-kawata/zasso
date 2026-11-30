@@ -74504,6 +74504,201 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-11-30",
           "reviewed_at": "2026-11-30T07:55:59.934Z"
+        },
+        {
+          "id": 470,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Watcher runMode: explicit once/recurring for relative plans",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-470.md",
+          "default_files": [
+            "src/watcher.ts",
+            "src/conver.ts",
+            "src/cli.ts",
+            "src/watcher.test.ts",
+            "src/conver.test.ts",
+            "src/cli.test.ts",
+            "README.md",
+            ".claude/scripts/conver/watcher-config.json",
+            ".claude/scripts/conver/watcher-config-night.json",
+            ".claude/scripts/conver/watcher-config-every-minutes.json",
+            ".claude/scripts/conver/watcher-config-deepseek-off-peek.json",
+            ".claude/scripts/conver/watcher-dont-work-test.json",
+            ".claude/scripts/conver/watcher-specific-days.json"
+          ],
+          "notes": "Implementation steps: (1) add the runMode type, field, normalization and validation in watcher.ts; (2) load and validate the watcher config in main before the workspace read, refusing a relative plan with recurring/absent; (3) add runWatcherOnce and the isSettledReason helper in conver.ts, pass the loaded config to runWatcherMode, and keep the recurring scheduler for absolute plans; (4) update the six shipped watcher JSONs; (5) update the CLI help and README; (6) write the Red tests first, then implement Green, then refactor.\n\nRisks: once waits for the window with the existing indefinite waitForWindow; a missed single-day window can wait forever, so the operator must keep the machine awake or broaden the window. A one-shot relative batch is not idempotent; a manual re-run adds M again. grill+1 may refuse in an advanced workspace (materialized-fresh) while the chain continues; the progress log shows unchanged. split+1 can evolve/condense Tickets.json; run on a clean tree.\n\nCaveats: the shipped watcher-specific-days.json is the relative-batch config and must be \"once\"; the other five are recurring. The installed conver in each workspace must be updated before runMode is recognized.\n\nOpen items: none. The design decision is explicit runMode, not inference from +M.\n\nFuture improvements: a windowMissPolicy option, a bounded retry for once, and a CLI override.\n\nLaw: not applicable — rust-interface-law applies reported SKIP: no crates/** interface unit matched.\nImplementation summary:\n- Changed files: src/watcher.ts, src/conver.ts, src/cli.ts; tests in src/watcher.test.ts, src/conver.test.ts, src/cli.test.ts; six .claude/scripts/conver/watcher-*.json; README.md.\n- TDD: Red confirmed by typecheck errors and test failures (missing runMode, old rejection, old help, missing config field); Green reached with 79 tests passing across the impact set; Refactor extracted WatcherOnceInput to satisfy the quality checker and kept the config load single.\n- Verification: npx tsc --noEmit 0, npx tsc emit 0, node --experimental-test-module-mocks --test (79/79), npm run build, make build-conver, make check-bundle-fresh pass, run-quality-checks 0 issues.\n- Behavior: absent runMode is recurring; relative plus recurring/absent is refused before any stage command; once runs one plan execution and is fail-fast.\n- No stubs or incomplete implementations in the changed source.\n\nRemaining risks: once waits indefinitely for the next matching window; machine sleep pauses cron/timers; a relative batch is non-idempotent; grill+1 may refuse in an advanced workspace; the installed conver in each workspace must be updated.\n\nLaw: not applicable — rust-interface-law applies reported SKIP: no crates/** interface unit matched.\nReview report:\n- Static quality check: passed (run-quality-checks 0 issues; generate-report all checks passed).\n- Translatability: no issues; new functions are isSettledReason and runWatcherOnce, and the watcher config is loaded once.\n- Tests: 79/79 pass across watcher, conver and cli.\n- Dependencies: consistency verified; annotation verify 7 files, 0 missing/ambiguous.\n- Shipped configs: watcher-specific-days.json is once; the other five are recurring; package.json untouched.\n- README: the -w row, +M bullet, watcher section and config table state the runMode matrix and the relative-plan requirement.\n- Issues found and fixes applied: none.",
+          "invariants": "- [Normal establishment] An absent runMode is recurring; only the strings \"recurring\" and \"once\" are accepted; the default never changes an existing watcher.\n- [Error invariant] A relative plan (+M) with runMode absent or \"recurring\" is refused before any stage command, and an unknown runMode is a configuration error; neither touches the workspace.\n- [Internal state invariant] runMode \"once\" executes the selected plan exactly once, waits for the first matching window, stops the termination handle in a finally block, and never starts CronScheduler.\n- [Boundary invariant] The shipped watcher-specific-days.json is \"once\"; watcher-config.json, -night, -every-minutes, -deepseek-off-peek and -dont-work-test are \"recurring\"; package.json carries no runMode.",
+          "background": "### Goal\nMake the watcher launch count explicit through a validated WatcherConfig.runMode field, and let a plan containing relative (+M) selections run safely as a one-shot batch instead of being rejected.\n\n### Purpose\nThe watcher currently rejects -w with any +M plan. That blanket rule prevents a legitimate operation: after /workspacify-tree, /workspacify-allocate and /educe-sequences are re-run by hand, the downstream explain..split chain is stale and must run once per stage to rebuild RFC-SEED/RFC/graph/dirs-tree/Tickets. Absolute :N skips those advanced workspaces; +1 is the only way to ask for one more pass. The watcher's time window is the overnight start gate, not a request to re-apply the batch every tick.\n\n### Motivation\nInferring one-shot behavior from the presence of +M conflates two axes: +M controls how many times a stage runs inside one plan execution, while runMode controls how many times the watcher launches the plan. Explicit runMode keeps the configuration self-describing and makes the unsafe combination (relative plan plus recurring ticks) a named refusal instead of hidden amplification.\n\n### Constraints\nBackward compatible: absent runMode keeps recurring. Relative plan plus recurring/absent must be refused, not silently downgraded. once is fail-fast (no retry), stops the scheduler and exits 1 on any non-settled outcome. No new dependency. The shipped watcher configs and README must be updated with the same matrix.",
+          "scope": [
+            "src/watcher.ts — add WatcherRunMode = \"recurring\" | \"once\", add runMode?: WatcherRunMode to WatcherConfig, pass it through normalizeWatcherConfig, and validate the closed union in validateWatcherConfig.",
+            "src/conver.ts — load and validate the watcher config before the workspace read; refuse a relative plan when runMode is absent or \"recurring\"; add runWatcherOnce that waits for the window, runs the plan once, maps settled reasons to exit 0 and stopped/throw to exit 1, and stops the termination handle in a finally block; keep the existing recurring scheduler for absolute plans; pass the loaded config into runWatcherMode instead of loading it twice; extract isSettledReason for the shared settled-reason list.",
+            "src/cli.ts — extend the -w help with runMode, \"once\", \"recurring\" and the relative-plan requirement.",
+            "src/watcher.test.ts — normalize/validate/load tests for runMode plus a test that reads every shipped .claude/scripts/conver/watcher-*.json and asserts the declared value.",
+            "src/conver.test.ts — relative plus recurring refusal before any stage command; relative plus once runs once and exits 0; once exits 1 on implementation-stopped and on a thrown stage error without a second tick; absolute plus absent/recurring keeps the existing recurring behavior; absolute plus once runs once; no scheduler in once mode; invalid runMode is a config error.",
+            "src/cli.test.ts — the help names runMode, once, recurring and the relative-plan requirement.",
+            "README.md — the -w table row, the watcher section, the watcher config table and the +M bullet state the matrix: relative requires once, absolute defaults recurring, once is fail-fast and runs one plan execution.",
+            ".claude/scripts/conver/watcher-specific-days.json — add \"runMode\": \"once\" because it drives the explain..split +1 batch.",
+            ".claude/scripts/conver/watcher-config.json, watcher-config-night.json, watcher-config-every-minutes.json, watcher-config-deepseek-off-peek.json, watcher-dont-work-test.json — add \"runMode\": \"recurring\" explicitly; these remain tick-until-settled watchers for absolute plans.",
+            "**Out of scope (items intentionally excluded, with justification):**\n  - A window-miss policy (exit vs wait) is excluded; the existing waitForWindow behavior is unchanged and the operator keeps the machine awake or starts before the window.\n  - A retry policy for once is excluded; once is fail-fast by design, and a retry would re-run the whole relative batch.\n  - A CLI override such as --watcher-once is excluded; the watcher config is the single source of truth for runMode.\n  - Persisting the relative ledger is excluded; once has no second tick, so no resume state is needed.\n  - package.json is not a watcher config and is never modified.",
+            "**Affected areas (components/systems impacted, even without direct modification):**\n  - Watcher exit codes: once maps settled to exit 0 and stopped/throw to exit 1; recurring is unchanged.\n  - Watcher config schema: runMode is a new optional field; old configs remain valid.\n  - Operator documentation and the shipped config files; the CLI -T grammar is unchanged."
+          ],
+          "testUnit": [
+            "UT: @verifies C001 normalizeWatcherConfig keeps runMode \"once\" and \"recurring\" and leaves an absent runMode undefined.",
+            "UT: @verifies C001 validateWatcherConfig accepts absent, \"recurring\" and \"once\" and rejects an unknown runMode with the named validation error.",
+            "UT: @verifies C001 loadWatcherConfig loads a config with runMode \"once\" and returns the declared value.",
+            "UT: @verifies C002 a relative plan with runMode absent or \"recurring\" exits 1 before any stage command and names every relative stage.",
+            "UT: @verifies C002 the refusal message names the config and tells the operator to set runMode to \"once\".",
+            "UT: @verifies C002 a relative plan is never executed once per tick; the refusal happens before the workspace read.",
+            "UT: @verifies C003 runMode \"once\" waits for the first matching window, runs the plan exactly once and exits 0 when the plan settles.",
+            "UT: @verifies C003 runMode \"once\" exits 1 when the plan returns implementation-stopped and does not schedule a second tick.",
+            "UT: @verifies C003 runMode \"once\" exits 1 when the stage engine throws and does not retry.",
+            "UT: @verifies C003 no CronScheduler is started in once mode.",
+            "UT: @verifies C004 an absolute plan with absent or recurring runMode keeps the existing tick-until-settled behavior.",
+            "UT: @verifies C004 an absolute plan with runMode \"once\" executes exactly once and exits 0 when it settles.",
+            "UT: @verifies C004 the implementation-group endpoint shortcut still exits 0 before the one-shot run.",
+            "UT: @verifies C005 every shipped watcher config loads and validates; watcher-specific-days.json is \"once\" and the other five are \"recurring\".",
+            "UT: @verifies C005 package.json is excluded from the watcher config set and carries no runMode.",
+            "UT: @verifies C006 usageText and the README name runMode, \"once\", \"recurring\" and the relative-plan requirement.",
+            "UT: @verifies C001 an invalid runMode is a configuration error with exit 1 and no stage execution.",
+            "UT: @verifies C003 the once run logs its mode, the window wait and the completion reason.",
+            "UT: @verifies C006 README never says -w plus +M is always rejected; it says once is required.",
+            "UT: @verifies C001 absent runMode defaults to recurring, not once.",
+            "UT: @verifies C002 a relative plan with runMode \"once\" is accepted and reaches the one-shot path.",
+            "UT: @verifies C003 the one-shot path stops the termination handle in a finally block.",
+            "UT: @verifies C004 the recurring path is unchanged for absolute plans and still starts the scheduler.",
+            "UT: @verifies C005 the shipped config set is exactly the six watcher files, not package.json.",
+            "UT: @verifies C001 the runMode value is a closed union of two strings.",
+            "UT: @verifies C006 the help and README agree on the matrix: relative requires once, absolute defaults recurring.",
+            "UT: @verifies C001 clause proof — precondition: the config object carries runMode absent, \"recurring\" or \"once\"; postcondition: loadWatcherConfig returns a WatcherConfig whose runMode is the declared value or undefined; invalid values are rejected with a named validation error; invariant: the default behavior is recurring: an absent runMode never changes an existing watcher.",
+            "UT: @verifies C002 clause proof — precondition: the plan contains at least one +M selection and the validated watcher config has runMode \"recurring\" or absent; postcondition: conver writes a stderr message naming the relative stages and the config, exits 1, and executes no stage command; invariant: a relative plan is never re-applied on every tick.",
+            "UT: @verifies C003 clause proof — precondition: runMode is \"once\" and the plan is selected; postcondition: the watcher waits for the first matching window, executes the plan exactly once, returns exit 0 when the plan settles and exit 1 when it stops or throws; invariant: no scheduler tick and no second plan execution occurs after the one-shot run.",
+            "UT: @verifies C004 clause proof — precondition: the plan contains no +M selection and runMode is absent or \"recurring\"; postcondition: the existing tick-until-settled behavior is unchanged; an absolute plan with runMode \"once\" runs exactly once; invariant: the existing watcher tests and the endpoint shortcut remain green.",
+            "UT: @verifies C005 clause proof — precondition: every shipped watcher config file is read from .claude/scripts/conver/; postcondition: watcher-specific-days.json declares runMode \"once\"; watcher-config.json, -night, -every-minutes, -deepseek-off-peek and -dont-work-test declare runMode \"recurring\"; every file passes loadWatcherConfig; invariant: package.json is not a watcher config and carries no runMode.",
+            "UT: @verifies C006 clause proof — precondition: the README is read for watcher behavior; postcondition: the -w table row, the watcher section and the +M bullet state the runMode matrix and the relative-plan requirement; invariant: the README never claims that -w + +M is always rejected.",
+            "UT: acceptance criterion 1 — Happy path: -w with a relative plan and runMode \"once\" waits for the first matching window, runs the plan exactly once, and exits 0 when the plan settles.",
+            "UT: acceptance criterion 2 — Happy path: an absolute plan with no runMode keeps the existing recurring tick-until-settled behavior and exits 0 at the endpoint.",
+            "UT: acceptance criterion 3 — Error case: a relative plan with runMode absent or \"recurring\" exits 1 before any stage command and names every relative stage.",
+            "UT: acceptance criterion 4 — Error case: an unknown runMode is a configuration error with exit 1 and no stage execution.",
+            "UT: acceptance criterion 5 — Edge case: runMode \"once\" exits 1 when the plan returns implementation-stopped or the stage engine throws, and does not schedule a second tick.",
+            "UT: acceptance criterion 6 — Edge case: an absolute plan with runMode \"once\" executes exactly once and exits 0 on settled.",
+            "UT: acceptance criterion 7 — Edge case: every shipped watcher config loads and validates; watcher-specific-days.json is \"once\" and the other five are \"recurring\".",
+            "UT: acceptance criterion 8 — Edge case: the README and CLI help state the matrix and never claim that -w plus +M is always rejected."
+          ],
+          "testIntegration": [
+            "IT: @verifies C001 loadWatcherConfig plus validateWatcherConfig read every .claude/scripts/conver/watcher-*.json and accept the declared runMode.",
+            "IT: @verifies C002 main plus runWatcherMode with a relative plan and recurring config exit 1 before any stage command.",
+            "IT: @verifies C003 main plus the mocked stage engine run a relative plan once under runMode \"once\" and exit 0 on workspace-complete.",
+            "IT: @verifies C003 the same one-shot exits 1 on a stage outcome of implementation-stopped and performs no second run.",
+            "IT: @verifies C004 an absolute plan with no runMode still uses the recurring scheduler and the existing setted/endpoint exit paths.",
+            "IT: @verifies C004 an absolute plan with runMode \"once\" uses the one-shot path and exits 0 on settled.",
+            "IT: @verifies C006 cli usageText and README describe the runMode matrix and the relative-plan requirement.",
+            "IT: @verifies C005 the shipped watcher-specific-days.json drives a relative plan as a one-shot batch and the other shipped configs remain recurring."
+          ],
+          "testExceptions": [],
+          "instrumentation": "- Logging: emit [watcher] runMode=<recurring|once> plan=<stages> at startup, [watcher] waiting for window when outside the window, and [watcher] once completed reason=<reason> after the one-shot run.\n- Errors: a relative plan with recurring/absent runMode names the relative stages and the config path and tells the operator to set runMode to \"once\"; an invalid runMode names the accepted values; a once failure exits 1 with the stage reason.\n- Metrics: none added; the exit code and the completion log are the record.\n- Health check: none added; the existing runtime dependency check is unchanged.\nStatic quality check: passed (0 issues)\nTranslatability: no generic variables, debug output, TODO/FIXME, or noun-phrase new functions\nTests: 79/79 passed in the impact set\nBuild: tsc --noEmit 0, bundle fresh",
+          "acceptanceCriteria": [
+            "Happy path: -w with a relative plan and runMode \"once\" waits for the first matching window, runs the plan exactly once, and exits 0 when the plan settles.",
+            "Happy path: an absolute plan with no runMode keeps the existing recurring tick-until-settled behavior and exits 0 at the endpoint.",
+            "Error case: a relative plan with runMode absent or \"recurring\" exits 1 before any stage command and names every relative stage.",
+            "Error case: an unknown runMode is a configuration error with exit 1 and no stage execution.",
+            "Edge case: runMode \"once\" exits 1 when the plan returns implementation-stopped or the stage engine throws, and does not schedule a second tick.",
+            "Edge case: an absolute plan with runMode \"once\" executes exactly once and exits 0 on settled.",
+            "Edge case: every shipped watcher config loads and validates; watcher-specific-days.json is \"once\" and the other five are \"recurring\".",
+            "Edge case: the README and CLI help state the matrix and never claim that -w plus +M is always rejected."
+          ],
+          "investigation": "Source evidence: WatcherConfig and normalizeWatcherConfig are defined in src/watcher.ts; validateWatcherConfig validates intervalMinutes, timezone, filters and packages (src/watcher.ts:157-235). loadWatcherConfig parses and validates a JSON file. conver.ts currently rejects every watcher plus relative combination in main after parseStagePlan and before the workspace read; runWatcherMode loads the config, applies the implementation-group endpoint shortcut, builds loopOptions, starts CronScheduler, and runTick returns settled for workspace-complete/no-selected-work/implementation-not-selected and stopped for implementation-stopped (src/conver.ts:315-390). waitForWindow polls isWithinAnyFilter every 60s (src/step-timer.ts:59-78). The shipped configs under .claude/scripts/conver/ are watcher-config.json (15min, 19:05-09:30), watcher-config-night.json (5min, 19:05-09:30), watcher-config-every-minutes.json (1min, all day), watcher-config-deepseek-off-peek.json (5min, weekend all day and weekday 19:05-09:30), watcher-dont-work-test.json (15min, 2999-01-01) and watcher-specific-days.json (1min, 2026-12-01 00:00-09:30). package.json under the same directory is a package manifest, not a watcher config. The user's relative batch is explain+1,grill+1,smooth+1,graphify+1,boundify+1,split+1 after manual workspacify-tree/allocate/educe re-runs. No stub marker exists in the target source.",
+          "boyScoutPlan": "Translatability plan: add a named WatcherRunMode union and a DEFAULT_WATCHER_RUN_MODE constant instead of inline string literals; extract isSettledReason(reason) from the duplicated settled-reason checks in runTick and the new one-shot path; load the watcher config once in main and pass it to runWatcherMode so the config is not parsed twice; name the refusal message builder; keep every touched function under 50 lines and every comment at the why level. No swallowed errors: an invalid runMode and a bad relative/recurring combination are named errors, never silent defaults.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "watcher config JSON -> normalizeWatcherConfig/validateWatcherConfig -> WatcherConfig.runMode",
+              "precondition": "the config object carries runMode absent, \"recurring\" or \"once\"",
+              "postcondition": "loadWatcherConfig returns a WatcherConfig whose runMode is the declared value or undefined; invalid values are rejected with a named validation error",
+              "invariant": "the default behavior is recurring: an absent runMode never changes an existing watcher"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "main -> listRelativeStageNames(plan) + runMode -> exit 1",
+              "precondition": "the plan contains at least one +M selection and the validated watcher config has runMode \"recurring\" or absent",
+              "postcondition": "conver writes a stderr message naming the relative stages and the config, exits 1, and executes no stage command",
+              "invariant": "a relative plan is never re-applied on every tick"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "runWatcherMode -> runWatcherOnce -> runStageMode/runWorkspaceLoop",
+              "precondition": "runMode is \"once\" and the plan is selected",
+              "postcondition": "the watcher waits for the first matching window, executes the plan exactly once, returns exit 0 when the plan settles and exit 1 when it stops or throws",
+              "invariant": "no scheduler tick and no second plan execution occurs after the one-shot run"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "runWatcherMode -> recurring scheduler",
+              "precondition": "the plan contains no +M selection and runMode is absent or \"recurring\"",
+              "postcondition": "the existing tick-until-settled behavior is unchanged; an absolute plan with runMode \"once\" runs exactly once",
+              "invariant": "the existing watcher tests and the endpoint shortcut remain green"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": ".claude/scripts/conver/watcher-*.json -> loadWatcherConfig",
+              "precondition": "every shipped watcher config file is read from .claude/scripts/conver/",
+              "postcondition": "watcher-specific-days.json declares runMode \"once\"; watcher-config.json, -night, -every-minutes, -deepseek-off-peek and -dont-work-test declare runMode \"recurring\"; every file passes loadWatcherConfig",
+              "invariant": "package.json is not a watcher config and carries no runMode"
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "README.md -w/-T sections -> operator",
+              "precondition": "the README is read for watcher behavior",
+              "postcondition": "the -w table row, the watcher section and the +M bullet state the runMode matrix and the relative-plan requirement",
+              "invariant": "the README never claims that -w + +M is always rejected"
+            }
+          ],
+          "created_at": "2026-11-30",
+          "updated_at": "2026-11-30",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-11-30T08:12:38.696Z",
+          "planTestCode": [
+            "UT C001 — runMode schema (planTestCode)\n```ts\nconst once = normalizeWatcherConfig({ ...config(), runMode: \"once\" });\nassert.strictEqual(once.runMode, \"once\");\nconst recurring = normalizeWatcherConfig({ ...config(), runMode: \"recurring\" });\nassert.strictEqual(recurring.runMode, \"recurring\");\nassert.strictEqual(normalizeWatcherConfig(config()).runMode, undefined);\nconst rejected = validateWatcherConfig({ ...config(), runMode: \"sometimes\" });\nassert.strictEqual(rejected.valid, false);\nassert.ok(rejected.errors.some((error) => error.includes(\"runMode\")));\nconst loaded = loadWatcherConfig(join(directory, \"watcher.json\"));\nassert.strictEqual(loaded.runMode, \"once\");\n```",
+            "UT C002 — relative plan plus recurring is refused (planTestCode)\n```ts\nstate.cli.tasks = \"grill+1\";\nstate.cli.watcherConfig = \"/tmp/watcher.json\";\nstate.watcherRunMode = undefined;\nconst stderr = captureStream(process.stderr);\ntry {\n  await main();\n} finally {\n  stderr.restore();\n}\nassert.deepStrictEqual(state.exitCalls, [1]);\nassert.strictEqual(state.readInitialWorkspaceCalls, 0);\nassert.ok(stderr.chunks.join(\"\").includes(\"grill\"));\nassert.ok(stderr.chunks.join(\"\").includes(\"runMode\"));\n```",
+            "UT C003 — once runs exactly one plan and exits 0 on settled (planTestCode)\n```ts\nstate.cli.tasks = \"grill+1\";\nstate.cli.watcherConfig = \"/tmp/watcher.json\";\nstate.watcherRunMode = \"once\";\nstate.stageOutcome = \"workspace-complete\";\nawait main();\nassert.deepStrictEqual(state.exitCalls, [0]);\nassert.strictEqual(state.stagePlans.length, 1);\nassert.strictEqual(state.schedulerStarted, false);\nassert.strictEqual(state.stageWatcherConfigs[0]?.runMode, \"once\");\n```",
+            "UT C003 — once exits 1 on stopped and on a thrown stage (planTestCode)\n```ts\nstate.cli.tasks = \"grill+1\";\nstate.cli.watcherConfig = \"/tmp/watcher.json\";\nstate.watcherRunMode = \"once\";\nstate.stageOutcome = \"implementation-stopped\";\nawait main();\nassert.deepStrictEqual(state.exitCalls, [1]);\nassert.strictEqual(state.stagePlans.length, 1);\nstate.stageError = new Error(\"boom\");\nawait main();\nassert.deepStrictEqual(state.exitCalls, [1]);\nassert.strictEqual(state.stagePlans.length, 2);\n```",
+            "UT C004 — absolute plans keep recurring and once runs one absolute plan (planTestCode)\n```ts\nstate.cli.tasks = \"make,plan,start,review,resolve,consolidate,find\";\nstate.cli.watcherConfig = \"/tmp/watcher.json\";\nstate.watcherRunMode = undefined;\nconst running = main();\nawait new Promise<void>((resolve) => setImmediate(resolve));\nassert.strictEqual(state.schedulerStarted, true);\nstate.termination.resolve();\nawait running;\nassert.deepStrictEqual(state.exitCalls, [0]);\nstate.cli.watcherConfig = \"/tmp/watcher.json\";\nstate.watcherRunMode = \"once\";\nstate.stageOutcome = \"workspace-complete\";\nawait main();\nassert.strictEqual(state.stagePlans.length, 1);\nassert.strictEqual(state.schedulerStarted, false);\n```",
+            "UT C005 — shipped watcher configs (planTestCode)\n```ts\nconst directory = fileURLToPath(new URL(\"../.claude/scripts/conver/\", import.meta.url));\nconst expected: Array<[string, \"once\" | \"recurring\"]> = [\n  [\"watcher-specific-days.json\", \"once\"],\n  [\"watcher-config.json\", \"recurring\"],\n  [\"watcher-config-night.json\", \"recurring\"],\n  [\"watcher-config-every-minutes.json\", \"recurring\"],\n  [\"watcher-config-deepseek-off-peek.json\", \"recurring\"],\n  [\"watcher-dont-work-test.json\", \"recurring\"],\n];\nfor (const [file, runMode] of expected) {\n  assert.strictEqual(loadWatcherConfig(join(directory, file)).runMode, runMode, file);\n}\nassert.strictEqual(existsSync(join(directory, \"package.json\")), true);\n```",
+            "UT C006 — README and help matrix (planTestCode)\n```ts\nconst usage = usageText();\nconst normalized = usage.replace(/\\s+/g, \" \");\nassert.ok(normalized.includes(\"runMode\"));\nassert.ok(normalized.includes(\"once\"));\nassert.ok(normalized.includes(\"recurring\"));\nconst readme = readFileSync(new URL(\"../README.md\", import.meta.url), \"utf8\");\nassert.ok(readme.includes(\"runMode\"));\nassert.ok(readme.includes('\"runMode\": \"once\"'));\nassert.ok(!readme.includes(\"-w/--watcher` との併用は拒否されます\"));\n```"
+          ],
+          "planned_at": "2026-11-30T08:13:41.061Z",
+          "startedAt": "2026-11-30",
+          "changes": [
+            {
+              "before": "the watcher had no explicit launch-count field",
+              "after": "WatcherConfig.runMode accepts \"recurring\" (default) or \"once\" and validates the closed union",
+              "description": "Added WatcherRunMode, DEFAULT_WATCHER_RUN_MODE, the runMode field, normalization and validation in src/watcher.ts."
+            },
+            {
+              "before": "every -w plus +M combination was rejected with one blanket message",
+              "after": "the watcher config is loaded before the workspace read; a relative plan is refused only when runMode is absent or \"recurring\"",
+              "description": "Added the early config load and the runMode-aware refusal in main; the message names the stages and the config path."
+            },
+            {
+              "before": "the watcher always started CronScheduler and ticked until settled",
+              "after": "runMode \"once\" waits for the window, runs the plan exactly once, exits 0 on settled and 1 on stopped/throw, and never starts the scheduler",
+              "description": "Added runWatcherOnce and the WatcherOnceInput object, extracted isSettledReason, and reused it in runTick."
+            },
+            {
+              "before": "the help and README said -w plus +M is always rejected",
+              "after": "the help and README state that +M with -w requires runMode \"once\" and describe once/recurring",
+              "description": "Updated src/cli.ts usageText and the README -w row, +M bullet, watcher section, config table and shipped-config note."
+            },
+            {
+              "before": "the shipped watcher configs had no runMode",
+              "after": "watcher-specific-days.json is \"once\"; the other five watcher configs are \"recurring\"; package.json is untouched",
+              "description": "Added the runMode field to the six .claude/scripts/conver/watcher-*.json files."
+            }
+          ],
+          "done_at": "2026-11-30T08:20:35.438Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-11-30",
+          "reviewed_at": "2026-11-30T08:21:47.659Z"
         }
       ]
     },

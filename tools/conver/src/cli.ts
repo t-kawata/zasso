@@ -54,6 +54,7 @@ export interface CliOptions {
 // [::TICKET::] PX-145, PX-146, PX-151, PX-403, PX-404, PX-413, PX-454, PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-145|PX-146|PX-151|PX-403|PX-404|PX-413|PX-454|PX-455) --for-spec --no-implementation-order`.
 // [::TICKET::] PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-456 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
 export function usageText(): string {
   return `conver.js ${VERSION} — ACP-based ticket processing pipeline (provider-agnostic)
 
@@ -74,14 +75,15 @@ Options:
   --timeout <seconds>        Command timeout in seconds (default: ${DEFAULT_COMMAND_TIMEOUT_SECONDS})
   -b, --bind-review-in-one-session <0|1>
                              Bind review in same session (default: 1)
-  -w, --watcher <path>       Watcher config JSON path (runs the selected plan on each
-                             tick; exits 0 when the selected plan completes)
+  -w, --watcher <path>       Watcher config JSON path. runMode "recurring" (default)
+                             ticks until the plan settles; "once" waits for the window,
+                             runs the plan once and exits
   -n, --no-find <0|1>        Skip find after all done; consolidate still runs (default: 0)
   -T, --tasks <stages>       Contiguous stage slice to run (default: ${DEFAULT_STAGE_PLAN_RAW})
                              Stages: workspacify,educe,explain,grill,smooth,graphify,boundify,split,make,plan,
                              start,review,resolve,consolidate,find,crystalize,drill; repeatable stages accept :N
                              (absolute target); the eight upstream stages accept +M (M additional runs, 1..99);
-                             +M is rejected with --watcher
+                             +M with --watcher requires "runMode": "once" in the watcher config
   --max-find-rounds <num>    Find executions allowed per package before stopping (default: 5)
   --no-dashboard             Disable the fixed progress header
   --dashboard-interval <sec> Header poll interval in seconds (default: 5)

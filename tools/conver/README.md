@@ -684,7 +684,7 @@ workspacify 起点の計画は `SYSTEM-DESIGN.md` の存在だけを、educe 起
 | `-v`, `--verbose` | 詳細表示（0/1） | `1` |
 | `--timeout` | 各コマンドのタイムアウト（秒） | `5400` |
 | `-b`, `--bind-review-in-one-session` | make/plan/start/review を同一セッションに結合（0/1） | `1` |
-| `-w`, `--watcher` | Watcher 設定ファイルのパス（指定時は Watcher モード起動。各 tick で選択した計画を実行し、計画完了で exit 0） | — |
+| `-w`, `--watcher` | Watcher 設定ファイルのパス（指定時は Watcher モード起動。`runMode: "recurring"`（既定）は各 tick で選択した計画を実行し、計画完了で exit 0。`"once"` は窓内で1回だけ実行して終了） | — |
 | `-n`, `--no-find` | 全 reviewed 後の find をスキップ（consolidate は実行）（0/1） | `0` |
 | `-T`, `--tasks` | 実行する段階の連続区間。正準順序の部分列のみ。再実行可能な段階だけが `:N`（累積目標）を受け取り、upstream 8段は `+M`（現在地から M 回追加、1..99）も受け取る。`+M` は `-w` と併用不可 | `workspacify,educe:2,explain,grill:2,smooth:2,graphify:1,boundify:1,split:1,make,plan,start,review,resolve,consolidate,find,crystalize,drill` |
 | `--max-find-rounds` | パッケージごとに find を実行できる回数。上限到達で停止して Slack 通知 | `5` |
@@ -706,7 +706,7 @@ make, plan, start, review, resolve, consolidate, find, crystalize, drill
 
 - **連続性**: 段階を飛ばした区間（gap）、逆順、重複は起動時に拒否され、セッションは開始されません。
 - **`:N`**: 再実行可能な段階（educe, grill, smooth, graphify, boundify, split, crystalize）だけが回数を受け取ります。それ以外の段階に `:N` を付けると拒否されます。N は**累積目標回数**です。段階の記録済み実行回数が N に達していれば skip、未満なら実行し、記録が読めない場合は実行します（未完了を証明できないため）。パッケージスコープはパッケージ単位で判定し、同じ round を全パッケージに配ってから次の round へ進みます。ワークスペーススコープ（workspacify, educe, smooth）は root の記録で判定します。crystalize の `:N` は同一サイクル内の出荷パスの回数で、累積カウンタではありません。
-- **`+M`**: upstream 8段（workspacify, educe, explain, grill, smooth, graphify, boundify, split）だけが相対回数を受け取ります。M は 1..99 の正整数で、**その実行時点の状態から M 回追加で実行**します。`:N` が記録済み回数を目標に skip するのに対し、`+M` は記録済み回数を参照せず、各対象を M 回実行します（round-major: 全対象に attempt r を配ってから r+1）。対象はワークスペーススコープ（workspacify, educe, smooth）が root、パッケージスコープ（explain, grill, graphify, boundify, split）が各パッケージです（explain/grill は `seed_required: false` を除外）。`+M` は make 以降・crystalize・drill には付けられません。各実行後に `[relative] stage=... package=... attempt=... progress=advanced|unchanged` を出力し、`[plan] relative stage=... targets=... attempts=... total=...` で合計を事前表示します。workspacify/explain は 0/1 完了カウンタのため、成果物の SHA-256 で前進を判定します。`+M` は非冪等で、再実行するとその時点からさらに M 回追加されます。`-w/--watcher` との併用は拒否されます（tick ごとに M 回増えるため）。
+- **`+M`**: upstream 8段（workspacify, educe, explain, grill, smooth, graphify, boundify, split）だけが相対回数を受け取ります。M は 1..99 の正整数で、**その実行時点の状態から M 回追加で実行**します。`:N` が記録済み回数を目標に skip するのに対し、`+M` は記録済み回数を参照せず、各対象を M 回実行します（round-major: 全対象に attempt r を配ってから r+1）。対象はワークスペーススコープ（workspacify, educe, smooth）が root、パッケージスコープ（explain, grill, graphify, boundify, split）が各パッケージです（explain/grill は `seed_required: false` を除外）。`+M` は make 以降・crystalize・drill には付けられません。各実行後に `[relative] stage=... package=... attempt=... progress=advanced|unchanged` を出力し、`[plan] relative stage=... targets=... attempts=... total=...` で合計を事前表示します。workspacify/explain は 0/1 完了カウンタのため、成果物の SHA-256 で前進を判定します。`+M` は非冪等で、再実行するとその時点からさらに M 回追加されます。`-w/--watcher` と併用する場合は、watcher 設定の `runMode` に `"once"` を明示してください。`"recurring"`（既定）/省略のままでは起動時に拒否されます（tick ごとに M 回増えるため）。
 - **workspacify**: `/workspacify-tree` → `/workspacify-allocate` を1段階として順に実行します。`/workspacify-reverse` は含まれません。
 - **cwd**: workspacify, educe, smooth はワークスペースルート、それ以外（drill を含む）はパッケージルートで実行します。
 - **実装順**: split より前は `WORKSPACIFY-ALLOCATE-MANIFEST.json` の `implementation_order.levels`、make 以降は `WORKSPACIFY-IMPLEMENTATION-ORDER.json` の `implementationOrder.levels` を読みます。workspacify・split・drill の後は入力を読み直します。
@@ -788,12 +788,15 @@ stateDiagram-v2
 
 `-w <config.json>` を指定すると、通常の 1 回実行ではなく **Watcher モード** で起動します。node-cron を用いて一定間隔で選択した計画を実行し、いずれかのフィルターにマッチしたときだけ動作します。`-T` の既定は通常モードと同じ全段計画です。実装グループ計画ならチケット実装ループのみ、それ以外は上流→実装→出荷→進化を実行し、計画の完了（`workspace-complete`）で exit 0 します。起動時の endpoint ショートカットは実装グループ計画のみに適用されます。
 
+`runMode` は watcher が計画を起動する回数を明示します。`"recurring"`（既定）は計画が settle するまで tick ごとに実行します。`"once"` は最初の一致窓まで待ち、計画を**正確に1回**実行して exit 0（settle）または exit 1（stopped/例外）で終了します。`+M` を含む相対計画は `"once"` が必須で、`"recurring"`/省略のままではステージ実行前に拒否されます（tick ごとに M 回増幅するため）。`"once"` は再試行しません。
+
 `-P` / `config.packages` は実装ループの対象パッケージを絞ります。上流段階はワークスペース全体を対象とします。
 
 ```json
 {
   "timezone": "Asia/Tokyo",
   "intervalMinutes": 5,
+  "runMode": "recurring",
   "packages": ["doors-core", "doors-operation"],
   "filters": [
     {
@@ -818,6 +821,7 @@ stateDiagram-v2
 |-----------|------|------|
 | `timezone` | IANA タイムゾーン名 | 例: `"Asia/Tokyo"`, `"America/New_York"` |
 | `intervalMinutes` | **トップレベルに1つだけ**。cron の発火間隔（分） | 1 以上、525,600（1年）以下、整数 |
+| `runMode` | watcher が計画を起動する回数。`"recurring"`（既定）は settle まで tick、`"once"` は窓内で1回だけ実行して終了 | `"recurring"` または `"once"`。`+M` を含む計画は `"once"` 必須 |
 | `packages` | 対象パッケージ名（任意）。CLI `-P` と同じ解決規則 | 空配列不可、重複不可 |
 | `filters` | 優先順に評価するフィルター配列。**低いindexが優先** | 非空 |
 | `filters[].days` | 実行を許可する日付（`YYYY-MM-DD`） | 実在日付のみ、重複不可、空配列不可 |
@@ -828,6 +832,7 @@ stateDiagram-v2
 - フィルターは先頭から評価し、**最初にマッチしたフィルターだけ**を見ます。どれにもマッチしなければその発火は待機します。
 - `days` と `daysOfWeek` は AND です。どちらも**その瞬間の現地の日付・曜日**で判定します。日跨ぎ窓では両側が別の暦日になるため、両側を動かしたい場合は両方の日付・曜日を列挙します。
 - 旧形式（トップレベルの `intervalMinutes` + `startTime` + `endTime` + `daysOfWeek`）は1要素の `filters` に正規化して受け入れます。既存ワークスペースの設定を編集する必要はありません。
+- `runMode` の既定は `"recurring"` です。`+M` を含む計画で `"recurring"`/省略を指定すると起動時に拒否され、設定ファイルに `"runMode": "once"` を追加するよう案内されます。同梱の `.claude/scripts/conver/watcher-specific-days.json` は相対バッチ用に `"once"`、その他の `watcher-*.json` は `"recurring"` です。
 - `intervalMinutes` はフィルター単位には設定できません。時間帯ごとに異なる間隔が必要になった場合は別チケットで拡張します。
 
 **動作フロー**:

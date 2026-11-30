@@ -280,8 +280,12 @@ describe("usageText", () => {
     // The help wraps at the terminal width, so compare across line breaks.
     const normalized = usage.replace(/\s+/g, " ");
     assert.ok(
-      normalized.includes("exits 0 when the selected plan completes"),
-      "the -w help must state what ends the watcher",
+      normalized.includes("ticks until the plan settles"),
+      "the -w help must state the recurring completion behavior",
+    );
+    assert.ok(
+      normalized.includes("runs the plan once and exits"),
+      "the -w help must state the one-shot completion behavior",
     );
     assert.ok(
       !normalized.includes("implementation group is used"),
@@ -292,6 +296,7 @@ describe("usageText", () => {
 
 // @verifies C007
 // [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
 describe("relative -T help", () => {
   it("C007: documents +M, the 1..99 cap and the watcher restriction", () => {
     const usage = (cliModule as { usageText?: () => string }).usageText?.() ?? "";
@@ -299,9 +304,17 @@ describe("relative -T help", () => {
     assert.ok(normalized.includes("+M"), "the help must document +M");
     assert.ok(normalized.includes("1..99"), "the help must document the relative cap");
     assert.ok(
-      normalized.includes("+M is rejected with --watcher"),
-      "the help must document the watcher restriction",
+      normalized.includes('requires "runMode": "once"'),
+      "the help must document the watcher runMode requirement",
     );
+  });
+
+  it("C006: documents the watcher runMode matrix", () => {
+    const usage = (cliModule as { usageText?: () => string }).usageText?.() ?? "";
+    const normalized = usage.replace(/\s+/g, " ");
+    assert.ok(normalized.includes("runMode"), "the help must document runMode");
+    assert.ok(normalized.includes("once"), "the help must document once");
+    assert.ok(normalized.includes("recurring"), "the help must document recurring");
   });
 
   it("C007: carries a relative -T value unchanged", () => {

@@ -21,7 +21,7 @@ import type { StageName, StagePlan } from "./stage-plan.js";
 import { runStagePlan } from "./stage-engine.js";
 import type { PipelineStepRecord, RelativeProgressRecord } from "./stage-engine.js";
 import type { StageEngineDeps, StageRunRecord } from "./stage-engine.js";
-import { loadWatcherConfig } from "./watcher.js";
+import { DEFAULT_WATCHER_RUN_MODE, loadWatcherConfig } from "./watcher.js";
 import type { WatcherConfig } from "./watcher.js";
 import { isWithinTimeWindow, waitForWindow } from "./step-timer.js";
 import type { PipelineCompletionReason } from "./pipeline-action.js";
@@ -250,28 +250,77 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
   });
 }
 
-// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470) --for-spec --no-implementation-order`.
 type WatcherModeResult = "terminated" | "endpoint" | "stopped" | "config-error";
 
-// [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
+/** A completion reason that lets the watcher stop without another tick. */
+// [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
+function isSettledReason(reason: PipelineCompletionReason): boolean {
+  return reason === "workspace-complete"
+    || reason === "no-selected-work"
+    || reason === "implementation-not-selected";
+}
+
+/**
+ * Run the selected plan exactly once inside the watcher window.
+ *
+ * A relative (+M) plan is a batch, not a recurring job: re-applying it on every
+ * tick would add M executions each minute. The one-shot path waits for the
+ * window, runs the plan, and exits with the plan's outcome. A throw is reported
+ * and mapped to "stopped" (exit 1) so the scheduler never retries it.
+ */
+// [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
+interface WatcherOnceInput {
+  readonly cli: CliOptions;
+  readonly plan: StagePlan;
+  readonly model: WorkspaceModel;
+  readonly config: WatcherConfig;
+  readonly loopOptions: WorkspaceLoopOptions;
+  readonly display?: DisplayHooks;
+}
+
+// [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
+async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeResult> {
+  const { cli, plan, model, config, loopOptions, display } = input;
+  const terminationHandle = createTerminationHandle();
+  const stages = plan.selections.map((selection) => selection.name).join(",");
+  process.stdout.write(`Watcher mode: runMode=once plan=${stages}\n`);
+  try {
+    await waitForWindow(config);
+    if (isImplementationGroupPlan(plan)) {
+      const result = await runWorkspaceLoop(loopOptions);
+      process.stdout.write(
+        `Watcher mode: once completed reason=${result.allSelectedComplete ? "workspace-complete" : "implementation-stopped"}\n`,
+      );
+      return result.allSelectedComplete ? "endpoint" : "stopped";
+    }
+    const reason = await runStageMode({
+      cli,
+      plan,
+      root: model.root,
+      initialModel: model,
+      display,
+      watcherConfig: config,
+    });
+    process.stdout.write(`Watcher mode: once completed reason=${reason}\n`);
+    return isSettledReason(reason) ? "endpoint" : "stopped";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`Watcher mode: one-shot failed: ${message}\n`);
+    return "stopped";
+  } finally {
+    terminationHandle.stop();
+  }
+}
+
+// [::TICKET::] PX-413, PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-470) --for-spec --no-implementation-order`.
 async function runWatcherMode(
   cli: CliOptions,
   plan: StagePlan,
   model: WorkspaceModel,
-  display?: DisplayHooks,
+  display: DisplayHooks | undefined,
+  config: WatcherConfig,
 ): Promise<WatcherModeResult> {
-  let config: WatcherConfig;
-  try {
-    config = loadWatcherConfig(cli.watcherConfig!);
-  } catch (err) {
-    console.error(
-      "Watcher設定ファイルの読み込みに失敗しました:",
-      err instanceof Error ? err.message : err,
-    );
-    process.exit(1);
-    return "config-error";
-  }
-
   const requested = cli.packages.length > 0
     ? cli.packages
     : config.packages ?? [];
@@ -316,6 +365,11 @@ async function runWatcherMode(
 
   const loopOptions = buildLoopOptions(cli, model, display);
   loopOptions.watcherConfig = config;
+
+  if ((config.runMode ?? DEFAULT_WATCHER_RUN_MODE) === "once") {
+    return runWatcherOnce({ cli, plan, model, config, loopOptions, display });
+  }
+
   let isLoopRunning = false;
   let exitReason: "terminated" | "endpoint" | "stopped" = "terminated";
   const terminationHandle = createTerminationHandle();
@@ -337,11 +391,7 @@ async function runWatcherMode(
       display,
       watcherConfig: config,
     });
-    if (
-      reason === "workspace-complete"
-      || reason === "no-selected-work"
-      || reason === "implementation-not-selected"
-    ) {
+    if (isSettledReason(reason)) {
       return "settled";
     }
     return reason === "implementation-stopped" ? "stopped" : "continue";
@@ -416,12 +466,24 @@ export async function main(): Promise<void> {
   }
 
   // A watcher reuses this plan on every tick, so a relative count would add M
-  // executions per tick. Refuse before reading the workspace or starting cron.
+  // executions per tick. The config states the launch count explicitly; refuse
+  // the unsafe combination before reading the workspace or starting cron.
+  let watcherConfig: WatcherConfig | undefined;
   if (options.watcherConfig !== undefined) {
+    try {
+      watcherConfig = loadWatcherConfig(options.watcherConfig);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`conver.js — watcher config error: ${message}\n`);
+      process.exit(1);
+      return;
+    }
     const relativeStages = listRelativeStageNames(plan);
-    if (relativeStages.length > 0) {
+    const runMode = watcherConfig.runMode ?? DEFAULT_WATCHER_RUN_MODE;
+    if (relativeStages.length > 0 && runMode !== "once") {
       process.stderr.write(
-        `conver.js — -T relative counts (+M) are not supported with --watcher: ${relativeStages.join(",")}. Run the plan once without --watcher.\n`,
+        `conver.js — -T relative counts (+M) require "runMode": "once" in ${options.watcherConfig}: ` +
+          `${relativeStages.join(",")}. The default "recurring" would re-apply the batch on every tick.\n`,
       );
       process.exit(1);
       return;
@@ -554,7 +616,12 @@ export async function main(): Promise<void> {
 
   try {
     if (options.watcherConfig) {
-      const result = await runWatcherMode(options, plan, model, display);
+      if (watcherConfig === undefined) {
+        process.stderr.write("conver.js — watcher config was not loaded\n");
+        lifecycle.shutdown(1);
+        return;
+      }
+      const result = await runWatcherMode(options, plan, model, display, watcherConfig);
       // The scheduler and dashboard have already been released; exit through
       // the shared shutdown path so stdin listeners do not keep the process up.
       // A config error already exited with 1 and must not be re-exited as 0
