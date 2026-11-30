@@ -290,8 +290,8 @@ flowchart TD
 
 stage one manifest を持つワークスペースに、**任意の設計情報から SYSTEM-DESIGN.md の安全な拡張と新規パッケージ追加**を行い、後続の全コマンドが規定順に実行できることを証明します。インターフェース専用の追加器ではありません。
 
-- **入力**: 引数は取りません。REQUEST は固定名 `workspacify/expand/REQUEST.json`、仕様書は固定名 `SYSTEM-DESIGN.md` です
-- **REQUEST**: `request_id` / `design_changes`（`anchor` + `mode` = `append` | `insert_after` | `replace_section` + `content`）/ `packages` / `boundaries` / `provenance`。未知フィールド・参照切れ・重複名は**具体 field と修正方法**付きで拒否します
+- **入力**: `[<material file|directory>...]` を主入力とし、その下に自由入力を許します。資料は呼び出しディレクトリ・subject root・repo root の順に解決し、ディレクトリは整列順に走査、通常ファイルのみを資料とし、symlink は拒否します。REQUEST は固定名 `workspacify/expand/REQUEST.json`、仕様書は固定名 `SYSTEM-DESIGN.md` のままで、資料は subject を移動させません
+- **REQUEST**: `request_id` / `design_changes`（`anchor` + `mode` = `append` | `insert_after` | `replace_section` | `create_section` + `content`。`create_section` は `heading` + `level` を追加、`design_changes[].packages` で必要パッケージを名指し）/ `packages` / `boundaries` / `provenance`。未知フィールド・参照切れ・重複名・危険パス・未知の layer/kind・自己境界・design change なしの package は**具体 field と修正方法**付きで拒否します
 - **編集の安全性**: アンカーは ATX 見出しパスに一意一致。`ANCHOR_AMBIGUOUS` は全候補の行番号を返します。`replace_section` は現在の本文ハッシュ `expected_section_sha256` の一致を要求し、見出し行は変更しません
 - **パッケージ導出**: `pkg-NNNN` / `boundary-NNN` の next-free id、tree node、依存辺、承認、seed decisions を追記専用で生成します。既存 id・path・edge・seed §4–13 は不変です
 - **ハッシュ再連結**: 編集後の `input.source_hash`、source metrics、manifest 自己ハッシュを所有者経由で再計算します。attestation は書き換えません
@@ -299,7 +299,7 @@ stage one manifest を持つワークスペースに、**任意の設計情報�
 - **原子性**: SYSTEM-DESIGN.md・manifest・allocate decisions・拡張計画・readiness 受領書を1トランザクションで書き、失敗時は全バイトを復元して journal に `rolledback` を残します
 - **冪等**: 同じ `request_id` と同じ内容の再実行は `PASS_NOOP`（新規 id 0・バイト変更 0）。同じ id で内容が違えば `REQUEST_ID_REUSED` で拒否します
 - **サブコマンド**: `status` / `plan` / `apply` / `preflight`。`plan` は書き込みません
-- **注意**: allocate の finalize は fresh workspace 専用（`G2.4`）です。既存ディレクトリが埋まったワークスペースでは gate を READY とし、publish は `G2.4` と修正方法を明示します。readiness サンドボックスが finalize と seed 描画を証明します
+- **populated workspace**: allocate の finalize は fresh workspace 専用（`G2.4`）です。既存ディレクトリが埋まったワークスペースでは `extend` が不足パッケージディレクトリを作成し、全 `RFC-SEED.md` を再描画し、allocate manifest と拡張受領書を書きます。readiness サンドボックスは実 `extend` を既存ディレクトリのミラー上で証明し、expand の apply は seed と allocate manifest を同一トランザクションで公開します
 
 #### `/workspacify-allocate`
 
@@ -312,7 +312,7 @@ stage one manifest を持つワークスペースに、**任意の設計情報�
 - AI が書く decisions 文書は `workspacify/allocate/DECISIONS.json` から読みます（tree と同じく staging）
 - **逆対応（リバースモード）**: 既存構造を守ったまま、全ディレクトリへ `RFC-SEED.md` を配置します
 
-**引数の面の規則**（適合ループの各コマンドに共通）: 仕様書と stage-one manifest は**ワークスペースルートの固定名**（`SYSTEM-DESIGN.md` / `WORKSPACIFY-TREE-MANIFEST.json`）としてスクリプト内部で導出され、**引数としては受け取りません**。`/workspacify-expand` の REQUEST も固定名 `workspacify/expand/REQUEST.json` です。非空の引数は名前で拒否されます。パスを自分で導出できる引数（出力先・グラフ・実測値・サイドカー・差分・事前分割・decisions の在処）もすべて受け付けず、**名前で拒否**されます。**撤退と拒否は同じ規則の裏表**です — 黙って無視された引数は「効かなかった」と読めますが、黙って落とされた問いは「答えられた問い」と全く同じに見えるためです。`workspacify-order` は実装順の表示・検査のための任意の seed path だけを受け取り、`/educe-sequences` は固定 `SYSTEM-DESIGN.md` のみを読みます。
+**引数の面の規則**（適合ループの各コマンドに共通）: 仕様書と stage-one manifest は**ワークスペースルートの固定名**（`SYSTEM-DESIGN.md` / `WORKSPACIFY-TREE-MANIFEST.json`）としてスクリプト内部で導出され、**引数としては受け取りません**。`/workspacify-expand` の REQUEST も固定名 `workspacify/expand/REQUEST.json` です。`/workspacify-expand` だけは `[<material file|directory>...]` と自由入力を資料として受け取りますが、これは subject を選ぶ引数ではなく、材料の解決とハッシュ記録にだけ使われます。それ以外の、パスを自分で導出できる引数（出力先・グラフ・実測値・サイドカー・差分・事前分割・decisions の在処）はすべて受け付けず、**名前で拒否**されます。**撤退と拒否は同じ規則の裏表**です — 黙って無視された引数は「効かなかった」と読めますが、黙って落とされた問いは「答えられた問い」と全く同じに見えるためです。`workspacify-order` は実装順の表示・検査のための任意の seed path だけを受け取り、`/educe-sequences` は固定 `SYSTEM-DESIGN.md` のみを読みます。
 
 #### `workspacify-order`（`.claude/scripts/workspacify-order/run.mjs`）
 

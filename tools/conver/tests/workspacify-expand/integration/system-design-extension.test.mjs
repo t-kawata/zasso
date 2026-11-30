@@ -32,7 +32,7 @@ function prepare({ request, failAt = -1 } = {}) {
   const requestBody = request ?? {
     schema_version: 1,
     request_id: 'req-001',
-    design_changes: [{ anchor: 'Interfaces', mode: 'append', content: 'Add the observer interface.\n' }],
+    design_changes: [{ anchor: 'Interfaces', mode: 'append', content: 'Add the observer interface.\n', packages: ['demo-observer'] }],
     packages: [{ name: 'demo-observer', path: 'crates/demo-observer', kind: 'adapter', layer: 'adapters', responsibilities: ['own the observer read model'] }],
     boundaries: [],
     provenance: { ticket: 'PX-463', source: 'test' },
@@ -111,4 +111,18 @@ test('C002 plan mode computes the edit without writing', () => {
   assert.match(result.specEdit.editedText, /Add the observer interface\./);
   assert.equal(readFileSync(join(workspace.root, 'SYSTEM-DESIGN.md'), 'utf8'), specBefore);
   assert.equal(existsSync(join(workspace.root, 'workspacify', 'expand', 'EXTENSION-PLAN.json')), false);
+});
+
+test('C004 apply refuses a live non-empty package path before writing', () => {
+  const workspace = prepare();
+  mkdirSync(join(workspace.root, 'crates', 'demo-observer'), { recursive: true });
+  writeFileSync(join(workspace.root, 'crates', 'demo-observer', 'main.rs'), 'fn main() {}\n');
+  const specBefore = readFileSync(join(workspace.root, 'SYSTEM-DESIGN.md'), 'utf8');
+  const result = applyExpansion({
+    workspaceRoot: workspace.root,
+    readinessProbes: readyProbes(),
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'PACKAGE_PATH_OCCUPIED');
+  assert.equal(readFileSync(join(workspace.root, 'SYSTEM-DESIGN.md'), 'utf8'), specBefore);
 });

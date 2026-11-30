@@ -232,7 +232,24 @@ export function buildDerivedExtensionPlan({ manifest, request, prefix = null }) 
   }
 
   const tree = structuredClone(manifest.workspace?.tree ?? []);
-  for (const addition of additions) appendTreeChild(tree, addition);
+  for (const [index, addition] of additions.entries()) {
+    try {
+      appendTreeChild(tree, addition);
+    } catch (error) {
+      return {
+        ok: false,
+        findings: [finding({
+          code: 'PACKAGE_PATH_INVALID',
+          field: `packages[${index}].path`,
+          cause: `${addition.path}: ${error instanceof Error ? error.message : String(error)}`,
+          fix: 'use a path under an existing tree root',
+        })],
+        packages: [],
+        newPackageIds: [],
+        manifest: null,
+      };
+    }
+  }
 
   const newPackageIds = additions.map((addition) => addition.id);
   const order = appendOrder(manifest.dependencies?.dag?.implementation_order, newPackageIds);

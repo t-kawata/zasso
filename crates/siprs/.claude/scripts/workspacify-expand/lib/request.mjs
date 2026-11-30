@@ -8,6 +8,9 @@
  */
 
 import { sha256Hex } from '../../workspacify-tree/lib/hash.mjs';
+import { CONNECTION_KINDS } from '../../workspacify-tree/lib/contract-clauses.mjs';
+import { LAYERS, PACKAGE_KINDS } from '../../workspacify-tree/lib/workspace-model.mjs';
+import { classifyUnsafePath } from '../../workspacify-allocate/lib/path-safety.mjs';
 
 export const REQUEST_FILE = 'workspacify/expand/REQUEST.json';
 export const REQUEST_SCHEMA_VERSION = 1;
@@ -19,7 +22,7 @@ export const REQUEST_TOP_LEVEL_KEYS = Object.freeze([
   'boundaries',
   'provenance',
 ]);
-export const EDIT_MODES = Object.freeze(['append', 'insert_after', 'replace_section']);
+export const EDIT_MODES = Object.freeze(['append', 'insert_after', 'replace_section', 'create_section']);
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 // [::TICKET::] PX-463 changes.
@@ -75,6 +78,16 @@ function compareAnchors(left, right) {
 
 // [::TICKET::] PX-463 changes.
 // [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
+function packagePathReasons(path) {
+  const reasons = classifyUnsafePath(path);
+  if (path === '.' || path === './') reasons.push('path names the workspace root');
+  if (path.split('/').some((segment) => segment.length === 0)) {
+    reasons.push('path contains an empty segment');
+  }
+  return reasons;
+}
+
+// [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
 function validateDesignChange(change, index, findings) {
   const field = `design_changes[${index}]`;
   if (!isPlainObject(change)) {
@@ -91,6 +104,23 @@ function validateDesignChange(change, index, findings) {
   }
   if (typeof change.content !== 'string') {
     findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.content`, cause: 'content is not a string', fix: 'supply the markdown body as a string' }));
+  } else if (change.content.trim() === '') {
+    findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.content`, cause: 'content is empty', fix: 'supply non-empty design prose' }));
+  }
+  if (change.packages !== undefined) {
+    const refs = Array.isArray(change.packages) ? change.packages : null;
+    if (!refs || refs.some((entry) => typeof entry !== 'string' || entry.trim() === '')) {
+      findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.packages`, cause: 'packages must be non-empty strings', fix: 'name the packages this design change requires' }));
+    }
+  }
+  if (mode === 'create_section') {
+    const heading = typeof change.heading === 'string' ? change.heading.trim() : '';
+    if (heading === '' || /[\r\n]/.test(heading)) {
+      findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.heading`, cause: 'heading is empty or contains a newline', fix: 'supply the new heading text without # or newlines' }));
+    }
+    if (change.level !== undefined && (!Number.isInteger(change.level) || change.level < 1 || change.level > 6)) {
+      findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.level`, cause: 'level must be an integer from 1 to 6', fix: 'set level to the ATX depth of the new heading' }));
+    }
   }
   if (mode === 'replace_section' && !SHA256_PATTERN.test(String(change.expected_section_sha256 ?? ''))) {
     findings.push(finding({
@@ -100,7 +130,15 @@ function validateDesignChange(change, index, findings) {
       fix: 'set expected_section_sha256 to the current body hash',
     }));
   }
-  return { anchor, mode, content: change.content, ...(change.expected_section_sha256 ? { expected_section_sha256: change.expected_section_sha256 } : {}) };
+  return {
+    anchor,
+    mode,
+    content: change.content,
+    ...(typeof change.heading === 'string' ? { heading: change.heading.trim() } : {}),
+    ...(mode === 'create_section' ? { level: change.level ?? 2 } : {}),
+    ...(Array.isArray(change.packages) ? { packages: change.packages.map((entry) => entry.trim()) } : {}),
+    ...(change.expected_section_sha256 ? { expected_section_sha256: change.expected_section_sha256 } : {}),
+  };
 }
 
 // [::TICKET::] PX-463 changes.
@@ -116,6 +154,43 @@ function validatePackage(pkg, index, findings, names, paths) {
   if (name === '' || path === '') {
     findings.push(finding({ code: 'REQUEST_INVALID', field, cause: 'package name and path are required', fix: 'supply both name and path' }));
     return null;
+  }
+  if (name.includes('/') || name.includes('\\')) {
+    findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.name`, cause: 'package name contains a path separator', fix: 'use a single package name without / or \\' }));
+  }
+  const pathReasons = packagePathReasons(path);
+  if (pathReasons.length > 0) {
+    findings.push(finding({
+      code: 'PACKAGE_PATH_UNSAFE',
+      field: `${field}.path`,
+      cause: pathReasons.join('; '),
+      fix: 'use a workspace-relative path with no .., absolute prefix, backslash or empty segment',
+    }));
+  }
+  if (pkg.layer !== undefined && !LAYERS.includes(pkg.layer)) {
+    findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.layer`, cause: `unknown layer ${String(pkg.layer)}`, fix: `use one of ${LAYERS.join(', ')}` }));
+  }
+  if (pkg.kind !== undefined && !PACKAGE_KINDS.includes(pkg.kind)) {
+    findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.kind`, cause: `unknown kind ${String(pkg.kind)}`, fix: `use one of ${PACKAGE_KINDS.join(', ')}` }));
+  }
+  if (pkg.responsibilities !== undefined) {
+    const responsibilities = Array.isArray(pkg.responsibilities) ? pkg.responsibilities : null;
+    if (!responsibilities || responsibilities.some((entry) => typeof entry !== 'string' || entry.trim() === '')) {
+      findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.responsibilities`, cause: 'responsibilities must be non-empty strings', fix: 'supply at least one non-empty responsibility' }));
+    }
+  }
+  if (pkg.consumes !== undefined && !Array.isArray(pkg.consumes)) {
+    findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.consumes`, cause: 'consumes must be an array', fix: 'supply an array of { to, connection_kind, reason_code }' }));
+  } else {
+    (pkg.consumes ?? []).forEach((dependency, offset) => {
+      if (!isPlainObject(dependency) || typeof dependency.to !== 'string' || dependency.to.trim() === '') {
+        findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.consumes[${offset}]`, cause: 'dependency must name a target package', fix: 'supply { to, connection_kind, reason_code }' }));
+        return;
+      }
+      if (dependency.connection_kind !== undefined && !CONNECTION_KINDS.includes(dependency.connection_kind)) {
+        findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.consumes[${offset}].connection_kind`, cause: `unknown connection kind ${String(dependency.connection_kind)}`, fix: `use one of ${CONNECTION_KINDS.join(', ')}` }));
+      }
+    });
   }
   if (names.has(name) || paths.has(path)) {
     findings.push(finding({
@@ -206,7 +281,58 @@ export function validateRequest(raw, { knownPackages = [] } = {}) {
     .filter(Boolean)
     .sort((left, right) => left.name.localeCompare(right.name));
 
-  const boundaries = [...(raw.boundaries ?? [])].sort((left, right) => (
+  if (packages.length > 0 && designChanges.length === 0) {
+    findings.push(finding({
+      code: 'PACKAGE_NOT_JUSTIFIED',
+      field: 'packages',
+      cause: 'packages are requested without a design change that requires them',
+      fix: 'add the design change that requires these packages',
+    }));
+  }
+  const knownNames = new Set([...knownPackages, ...packages.map((pkg) => pkg.name)]);
+  const justified = new Set(designChanges.flatMap((change) => change.packages ?? []));
+  designChanges.forEach((change, index) => {
+    (change.packages ?? []).forEach((name, offset) => {
+      if (!knownNames.has(name)) {
+        findings.push(finding({
+          code: 'PACKAGE_REFERENCE_INVALID',
+          field: `design_changes[${index}].packages[${offset}]`,
+          cause: `${name} is not an existing or requested package`,
+          fix: 'name an existing or requested package',
+        }));
+      }
+    });
+  });
+  packages.forEach((pkg, index) => {
+    if (designChanges.length > 0 && !justified.has(pkg.name)) {
+      findings.push(finding({
+        code: 'PACKAGE_NOT_JUSTIFIED',
+        field: `packages[${index}]`,
+        cause: `${pkg.name} is not named by any design change`,
+        fix: 'add the package name to the design change that requires it',
+      }));
+    }
+  });
+
+  const boundaries = [];
+  (raw.boundaries ?? []).forEach((boundary, index) => {
+    const field = `boundaries[${index}]`;
+    if (!isPlainObject(boundary)) {
+      findings.push(finding({ code: 'REQUEST_INVALID', field, cause: 'boundary must be an object', fix: 'use { consumer, provider, connection_kind }' }));
+      return;
+    }
+    if (typeof boundary.consumer !== 'string' || typeof boundary.provider !== 'string') {
+      findings.push(finding({ code: 'REQUEST_INVALID', field, cause: 'consumer and provider are required', fix: 'name both packages' }));
+    }
+    if (boundary.connection_kind !== undefined && !CONNECTION_KINDS.includes(boundary.connection_kind)) {
+      findings.push(finding({ code: 'REQUEST_INVALID', field: `${field}.connection_kind`, cause: `unknown connection kind ${String(boundary.connection_kind)}`, fix: `use one of ${CONNECTION_KINDS.join(', ')}` }));
+    }
+    if (boundary.consumer !== undefined && boundary.consumer === boundary.provider) {
+      findings.push(finding({ code: 'REQUEST_INVALID', field, cause: 'a boundary cannot connect a package to itself', fix: 'name a different provider package' }));
+    }
+    boundaries.push(boundary);
+  });
+  boundaries.sort((left, right) => (
     String(left.consumer).localeCompare(String(right.consumer))
     || String(left.provider).localeCompare(String(right.provider))
   ));

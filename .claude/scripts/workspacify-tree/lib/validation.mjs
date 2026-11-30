@@ -73,7 +73,7 @@ export function runGatePipeline(input = {}) {
   const traceabilityReport = evaluateTraceability(inventoryData);
   const semanticApproval = evaluateSemanticApproval(decisionsData);
   const dagResult = evaluateDag(dependenciesData, workspaceData.packages);
-  const dbResult = evaluateDatabase(adapters, packages);
+  const dbResult = evaluateDatabase(adapters, packages, dependenciesData);
   const portBoundary = checkPortAdapterBoundary({ ports: adapters?.ports ?? [], packages });
   const aliasCycles = detectAliasCycles(aliasPairsFrom(inventoryData.normalization_decisions));
   const approvalCount = (decisionsData.approvals ?? []).length;
@@ -191,13 +191,15 @@ export function runGatePipeline(input = {}) {
       status:
         dbResult.raw_sql_count === 0 &&
         dbResult.db_type_leak_count === 0 &&
-        dbResult.migration_atomicity_misuse_count === 0
+        dbResult.migration_atomicity_misuse_count === 0 &&
+        dbResult.persistence_ok
           ? GATE_STATUS.PASS
           : GATE_STATUS.FAIL,
       counts: {
         raw_sql_count: dbResult.raw_sql_count,
         db_type_leak_count: dbResult.db_type_leak_count,
         migration_atomicity_misuse_count: dbResult.migration_atomicity_misuse_count,
+        persistence_finding_count: dbResult.persistence_findings.length,
         approval_count: approvalCount,
       },
       reasons: dbResult.details,
@@ -391,24 +393,40 @@ function evaluateDag(dependenciesData, packages) {
 /**
  * Evaluate the database policy, returning one key set on both of its exits.
  *
- * The G5 predicate reads all three counts, so an exit that omitted one would make
- * the comparison `undefined === 0` and turn a legitimate `applicable: false` run
- * into a FAIL. Both exits therefore answer with the same three names, and
- * `checkDatabasePolicy` already answers with them on its own early return.
+ * The G5 predicate reads all three counts and the persistence verdict, so an
+ * exit that omitted a key would make the comparison `undefined === 0` and turn
+ * a legitimate `applicable: false` run into a FAIL. Both exits therefore answer
+ * with the same names, and `checkDatabasePolicy` carries them on its own early
+ * return.
  *
  * @param {object|undefined} adapters - the pipeline adapters, possibly absent
  * @param {Array<object>} packages - the package catalog
+ * @param {{ boundaries?: Array<object>, defaultBinaries?: Array<object|string>, tickets?: Array<object>|null }} [dependenciesData]
  * @returns {{ raw_sql_count: number, db_type_leak_count: number,
- *             migration_atomicity_misuse_count: number, details: Array<string> }}
+ *             migration_atomicity_misuse_count: number, persistence_ok: boolean,
+ *             persistence_findings: Array<object>, details: Array<string> }}
  */
-// [::TICKET::] PX-217 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-217 --for-spec --no-implementation-order`.
-function evaluateDatabase(adapters, packages) {
+// [::TICKET::] PX-217, PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-217|PX-465) --for-spec --no-implementation-order`.
+function evaluateDatabase(adapters, packages, dependenciesData = {}) {
   const adapterPolicy = adapters?.databasePolicy;
   if (!adapterPolicy) {
-    return { raw_sql_count: 0, db_type_leak_count: 0, migration_atomicity_misuse_count: 0, details: [] };
+    return {
+      raw_sql_count: 0,
+      db_type_leak_count: 0,
+      migration_atomicity_misuse_count: 0,
+      persistence_ok: true,
+      persistence_findings: [],
+      details: [],
+    };
   }
-  const result = checkDatabasePolicy({ databasePolicy: adapterPolicy, packages });
-  return result;
+  return checkDatabasePolicy({
+    databasePolicy: adapterPolicy,
+    packages,
+    storeContract: adapters?.store_contract ?? adapters?.storeContract ?? null,
+    boundaries: dependenciesData?.boundaries ?? [],
+    defaultBinaries: adapters?.default_binaries ?? dependenciesData?.defaultBinaries ?? [],
+    tickets: dependenciesData?.tickets ?? null,
+  });
 }
 
 /**

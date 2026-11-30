@@ -11,9 +11,28 @@ import {
   evaluateMandatoryRoles,
   roleShape,
 } from './policy.mjs';
+import {
+  buildPersistenceAdditions,
+  detectPersistencePolicy,
+  evaluatePersistenceMatrix,
+} from './persistence-policy.mjs';
+
+/** The finite budget shared by every self-healing loop. */
+const DEFAULT_SELF_HEAL_ITERATIONS = 8;
+
+// A finding outside this set cannot be repaired by adding a package. The caller
+// must refuse and report it instead of looping forever over the same defect.
+const NON_SELF_HEALABLE_PERSISTENCE_FINDINGS = new Set([
+  'PORT_NOT_BOUND',
+  'BACKEND_PREFIX_NOT_BOUND',
+  'PORT_ROLE_COLLISION',
+  'INVALID_BACKEND_SUFFIX',
+  'INVALID_BACKEND_STATUS',
+  'DUPLICATE_BACKEND_SUFFIX',
+]);
 
 /** Run evaluate -> plan -> apply until complete or the budget is exhausted. */
-export function runSelfHealLoop({ evaluate, plan, apply, maxIterations = 8 }) {
+export function runSelfHealLoop({ evaluate, plan, apply, maxIterations = DEFAULT_SELF_HEAL_ITERATIONS }) {
   const log = [];
   for (let iterations = 1; iterations <= maxIterations; iterations += 1) {
     const evaluation = evaluate();
@@ -56,7 +75,7 @@ export function enforceMandatoryRoles(input = {}) {
     units = [],
     apply = null,
     reload = null,
-    maxIterations = 8,
+    maxIterations = DEFAULT_SELF_HEAL_ITERATIONS,
   } = input;
   const policy = detectMandatoryRolePolicy({ profile, units, packages });
   if (!policy.enabled) {
@@ -90,4 +109,98 @@ export function enforceMandatoryRoles(input = {}) {
     current = after;
   }
   return { status: 'SELF_HEAL_INCOMPLETE', policy, before, missing: current.missing, iterations: maxIterations, history };
+}
+
+/**
+ * Enforce the five-entry persistence matrix.
+ *
+ * Missing entries and a missing shared suite are self-healed. A free-prefix port
+ * that is unbound, a role-suffix collision, an invalid status or a suffixed
+ * variant is refused because adding a package cannot repair the declaration.
+ */
+// [::TICKET::] PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-465 --for-spec --no-implementation-order`.
+export function enforcePersistenceMatrix(input = {}) {
+  const {
+    packages = [],
+    databasePolicy = null,
+    apply = null,
+    reload = null,
+    maxIterations = DEFAULT_SELF_HEAL_ITERATIONS,
+  } = input;
+  const policy = detectPersistencePolicy({ databasePolicy, packages });
+  if (!policy.enabled) {
+    return { status: 'SKIPPED', policy, before: null, missing: [], findings: [] };
+  }
+
+  const before = evaluatePersistenceMatrix({ packages, databasePolicy });
+  const blocking = before.findings.filter((entry) => NON_SELF_HEALABLE_PERSISTENCE_FINDINGS.has(entry.code));
+  if (blocking.length > 0) {
+    return { status: 'REVIEW_REQUIRED', policy, before, missing: before.missing, findings: blocking };
+  }
+  if (before.ok) {
+    return { status: 'PASS', policy, before, missing: [], findings: [] };
+  }
+  if (typeof apply !== 'function') {
+    const additionsPlan = buildPersistenceAdditions({
+      missing: before.missing,
+      portPackage: before.portPackage,
+      backendPrefix: before.backendPrefix,
+      packages,
+      databasePolicy,
+    });
+    return {
+      status: 'REVIEW_REQUIRED',
+      policy,
+      before,
+      missing: before.missing,
+      findings: before.findings,
+      plan: { additions: additionsPlan.additions, missing: before.missing, suiteMissing: additionsPlan.suiteMissing },
+    };
+  }
+
+  let current = before;
+  let currentPackages = packages;
+  for (let iterations = 1; iterations <= maxIterations; iterations += 1) {
+    const additionsPlan = buildPersistenceAdditions({
+      missing: current.missing,
+      portPackage: current.portPackage,
+      backendPrefix: current.backendPrefix,
+      packages: currentPackages,
+      databasePolicy,
+    });
+    const plan = {
+      additions: additionsPlan.additions,
+      missing: current.missing,
+      suiteMissing: additionsPlan.suiteMissing,
+    };
+    const applied = apply(plan);
+    currentPackages = typeof reload === 'function'
+      ? reload()
+      : (Array.isArray(applied) ? applied : currentPackages);
+    const after = evaluatePersistenceMatrix({ packages: currentPackages, databasePolicy });
+    if (after.ok) {
+      return { status: 'SELF_HEALED', policy, before, after, missing: [], plan, iterations };
+    }
+    const afterBlocking = after.findings.filter((entry) => NON_SELF_HEALABLE_PERSISTENCE_FINDINGS.has(entry.code));
+    if (afterBlocking.length > 0) {
+      return {
+        status: 'REVIEW_REQUIRED',
+        policy,
+        before,
+        after,
+        missing: after.missing,
+        findings: afterBlocking,
+        iterations,
+      };
+    }
+    current = after;
+  }
+  return {
+    status: 'SELF_HEAL_INCOMPLETE',
+    policy,
+    before,
+    missing: current.missing,
+    findings: current.findings,
+    iterations: maxIterations,
+  };
 }

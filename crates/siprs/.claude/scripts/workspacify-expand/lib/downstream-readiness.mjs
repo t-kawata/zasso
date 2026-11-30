@@ -94,7 +94,7 @@ function defaultProbes() {
     allocate: ({ workspaceRoot, sandbox }) => {
       if (sandbox) {
         return sandbox.ok
-          ? { ok: true, exitCode: 0, evidence: 'sandbox allocate gate and finalize PASS' }
+          ? { ok: true, exitCode: 0, evidence: 'sandbox allocate extend PASS' }
           : {
             ok: false,
             code: 'SANDBOX_ALLOCATE_FAILED',
@@ -218,10 +218,11 @@ function walkSeedFiles(directory) {
  * Build a temporary workspace containing the planned design artifacts and run
  * the real allocate stage there. The live workspace is never touched.
  *
- * @param {{ specText: string, manifest: object, decisions: object }} input
+ * @param {{ specText: string, manifest: object, decisions: object,
+ *   existingPackagePaths?: string[], treeDecisions?: object|null }} input
  * @returns {{ ok: boolean, root: string, seeds: string[], cleanup: Function, cause?: string }}
  */
-export function createReadinessSandbox({ specText, manifest, decisions }) {
+export function createReadinessSandbox({ specText, manifest, decisions, existingPackagePaths = [], treeDecisions = null }) {
   const root = mkdtempSync(join(tmpdir(), 'workspacify-expand-sandbox-'));
   const cleanup = () => rmSync(root, { recursive: true, force: true });
   try {
@@ -229,13 +230,22 @@ export function createReadinessSandbox({ specText, manifest, decisions }) {
     writeFileSync(join(root, 'WORKSPACIFY-TREE-MANIFEST.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
     mkdirSync(join(root, 'workspacify', 'allocate'), { recursive: true });
     writeFileSync(join(root, 'workspacify', 'allocate', 'DECISIONS.json'), `${JSON.stringify(decisions, null, 2)}\n`, 'utf8');
-    const gate = runScript('workspacify-allocate/run.mjs', ['gate'], root);
-    if (gate.status !== 0) {
-      return { ok: false, root, seeds: [], cleanup, cause: `${gate.stdout ?? ''}${gate.stderr ?? ''}`.trim() || 'allocate gate failed' };
+    for (const packagePath of existingPackagePaths) {
+      if (typeof packagePath === 'string' && packagePath !== '' && packagePath !== '.') {
+        mkdirSync(join(root, packagePath), { recursive: true });
+      }
     }
-    const finalize = runScript('workspacify-allocate/run.mjs', ['finalize'], root);
-    if (finalize.status !== 0) {
-      return { ok: false, root, seeds: [], cleanup, cause: `${finalize.stdout ?? ''}${finalize.stderr ?? ''}`.trim() || 'allocate finalize failed' };
+    if (treeDecisions) {
+      mkdirSync(join(root, 'workspacify', 'tree'), { recursive: true });
+      writeFileSync(join(root, 'workspacify', 'tree', 'DECISIONS.json'), `${JSON.stringify(treeDecisions, null, 2)}\n`, 'utf8');
+      const treeGate = runScript('workspacify-tree/run.mjs', ['gate'], root);
+      if (treeGate.status !== 0) {
+        return { ok: false, root, seeds: [], cleanup, cause: `${treeGate.stdout ?? ''}${treeGate.stderr ?? ''}`.trim() || 'tree gate failed' };
+      }
+    }
+    const extend = runScript('workspacify-allocate/run.mjs', ['extend'], root);
+    if (extend.status !== 0) {
+      return { ok: false, root, seeds: [], cleanup, cause: `${extend.stdout ?? ''}${extend.stderr ?? ''}`.trim() || 'allocate extend failed' };
     }
     return { ok: true, root, seeds: walkSeedFiles(root), cleanup, cause: null };
   } catch (error) {

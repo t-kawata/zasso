@@ -149,6 +149,18 @@ function buildEdit(change, heading) {
       insertedText: insertedContent(change.content),
     };
   }
+  if (change.mode === 'create_section') {
+    const level = change.level ?? 2;
+    return {
+      anchor: change.anchor,
+      mode: change.mode,
+      startOffset: heading.bodyEndOffset,
+      endOffset: heading.bodyEndOffset,
+      insertedText: `\n${'#'.repeat(level)} ${change.heading}\n\n${String(change.content).trimEnd()}\n\n`,
+      addedHeadingPath: change.heading,
+      addedHeadingLevel: level,
+    };
+  }
   return {
     anchor: change.anchor,
     mode: change.mode,
@@ -168,7 +180,31 @@ export function planSpecEdits({ sourceText, designChanges }) {
   const index = buildHeadingIndex(sourceText);
   const findings = [];
   const edits = [];
+  const newHeadings = new Set();
   for (const change of designChanges ?? []) {
+    if (change.mode === 'create_section') {
+      const heading = typeof change.heading === 'string' ? change.heading.trim() : '';
+      const level = change.level ?? 2;
+      if (heading === '' || !Number.isInteger(level) || level < 1 || level > 6) {
+        findings.push(finding({
+          code: 'REQUEST_INVALID',
+          anchor: change.anchor,
+          cause: 'create_section requires a non-empty heading and a level from 1 to 6',
+          fix: 'supply heading and level',
+        }));
+        continue;
+      }
+      if (index.headings.some((entry) => entry.path === heading) || newHeadings.has(heading)) {
+        findings.push(finding({
+          code: 'HEADING_EXISTS',
+          anchor: change.anchor,
+          cause: `heading already exists: ${heading}`,
+          fix: 'choose a heading title that does not exist in the document or in this request',
+        }));
+        continue;
+      }
+      newHeadings.add(heading);
+    }
     const resolved = resolveAnchor(index, change.anchor);
     if (!resolved.ok) {
       findings.push(finding({
@@ -229,14 +265,31 @@ export function verifyEditedSpec({ originalText, editedText, edits }) {
       fix: 'recompute the edit plan; do not hand-edit the specification',
     }));
   }
-  const before = buildHeadingIndex(originalText).headings.map((heading) => heading.path);
-  const after = buildHeadingIndex(editedText).headings.map((heading) => heading.path);
-  if (before.length !== after.length || before.some((path, index) => path !== after[index])) {
+  const before = buildHeadingIndex(originalText).headings.map((heading) => ({ level: heading.level, path: heading.path }));
+  const after = buildHeadingIndex(editedText).headings.map((heading) => ({ level: heading.level, path: heading.path }));
+  const expectedAdded = (edits ?? [])
+    .filter((edit) => edit.mode === 'create_section')
+    .map((edit) => ({ level: edit.addedHeadingLevel, path: edit.addedHeadingPath }));
+  let cursor = 0;
+  const unexpected = [];
+  for (const heading of after) {
+    if (cursor < before.length && heading.level === before[cursor].level && heading.path === before[cursor].path) {
+      cursor += 1;
+    } else {
+      unexpected.push(heading);
+    }
+  }
+  const keyOf = (heading) => `${heading.level}:${heading.path}`;
+  const observedAdded = unexpected.map(keyOf).sort();
+  const declaredAdded = expectedAdded.map(keyOf).sort();
+  const addedMatches = observedAdded.length === declaredAdded.length
+    && observedAdded.every((key, index) => key === declaredAdded[index]);
+  if (cursor !== before.length || !addedMatches) {
     findings.push(finding({
       code: 'HEADING_SET_CHANGED',
       anchor: null,
-      cause: 'an edit added, removed or reordered a heading',
-      fix: 'append content inside the anchored section; never edit a heading line',
+      cause: 'an edit added, removed, reordered or re-leveled a heading that the plan did not declare',
+      fix: 'declare every new heading with create_section; never edit an existing heading line',
     }));
   }
   return { ok: findings.length === 0, findings };

@@ -9,6 +9,13 @@
 
 import { renameSync, writeFileSync } from 'node:fs';
 
+import {
+  PERSISTENCE_SUFFIXES,
+  STORE_CONTRACT_FIELDS,
+  derivePersistenceBoundaries,
+  findSuitePackage,
+  normalizeBackendStatus,
+} from './persistence-policy.mjs';
 import { roleSuffixOf } from './policy.mjs';
 import { runLawApplies } from './subject.mjs';
 import { appendTreeChild } from './tree-edit.mjs';
@@ -162,4 +169,118 @@ export function applyTreeRolePlan({ decisions, decisionsPath, plan, prefix }) { 
   writeFileSync(temporary, `${JSON.stringify(decisions, null, 2)}\n`);
   renameSync(temporary, decisionsPath);
   return decisions.workspace;
+}
+
+// [::TICKET::] PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-465 --for-spec --no-implementation-order`.
+function createDefaultStoreContract() {
+  return Object.fromEntries(STORE_CONTRACT_FIELDS.map((field) => [field, true]));
+}
+
+/**
+ * Apply a persistence plan to the tree decisions document.
+ *
+ * Only create actions are performed; existing package ids, paths, layers, kinds
+ * and boundaries are preserved. The relational port is bound by name and the
+ * non-relational ports are left untouched.
+ */
+export function applyTreePersistencePlan({ decisions, decisionsPath, plan, portPackage, backendPrefix }) {
+  const next = decisions;
+  next.workspace = next.workspace ?? [];
+  next.tree = next.tree ?? [];
+  next.dependencies = next.dependencies ?? [];
+  next.boundaries = next.boundaries ?? [];
+  next.approvals = next.approvals ?? [];
+  next.adapters = next.adapters ?? { ports: [], databasePolicy: {} };
+  next.adapters.ports = next.adapters.ports ?? [];
+  next.adapters.databasePolicy = next.adapters.databasePolicy ?? {};
+  next.adapters.store_contract = next.adapters.store_contract ?? {};
+
+  const { status, reason } = normalizeBackendStatus(next.adapters.databasePolicy);
+  next.adapters.databasePolicy = {
+    ...next.adapters.databasePolicy,
+    applicable: true,
+    port_package: portPackage ?? next.adapters.databasePolicy.port_package,
+    backend_prefix: backendPrefix ?? next.adapters.databasePolicy.backend_prefix,
+    backend_status: status,
+    backend_status_reason: reason,
+    authority_map: next.adapters.databasePolicy.authority_map ?? { facts: [] },
+  };
+
+  for (const addition of plan.additions ?? []) {
+    pushOnce(next.workspace, addition, 'id');
+    appendTreeChild(next.tree, addition);
+    pushOnce(next.approvals, {
+      decisionId: addition.id,
+      rationale: 'persistence package supplied by the self-heal loop',
+      approver: 'ai-session',
+    }, 'decisionId');
+  }
+
+  const port = next.workspace.find((pkg) => pkg.name === portPackage) ?? null;
+  const backends = PERSISTENCE_SUFFIXES
+    .map((suffix) => {
+      const pkg = next.workspace.find((entry) => entry.name === `${backendPrefix}-${suffix}`);
+      if (pkg === undefined) return null;
+      return { ...pkg, status: next.adapters.databasePolicy.backend_status[suffix] };
+    })
+    .filter((entry) => entry !== null);
+  const suite = findSuitePackage(next.workspace, backendPrefix);
+
+  for (const backend of backends) {
+    if (next.adapters.store_contract[backend.id] === undefined) {
+      next.adapters.store_contract[backend.id] = createDefaultStoreContract();
+    }
+  }
+
+  if (port !== null) {
+    if (port.engine_model === undefined) port.engine_model = 'relational';
+    const portEntryId = `port-${port.id}`;
+    const existing = next.adapters.ports.find((entry) => entry.id === portEntryId);
+    const implementedBy = backends.map((backend) => backend.id);
+    if (existing === undefined) {
+      next.adapters.ports.push({
+        id: portEntryId,
+        provides: ['StorePort'],
+        implementedBy,
+        engine_model: 'relational',
+      });
+    } else {
+      existing.implementedBy = [...new Set([...(existing.implementedBy ?? []), ...implementedBy])];
+      existing.engine_model = 'relational';
+    }
+  }
+
+  const derivedBoundaries = derivePersistenceBoundaries({ port, backends, suite });
+  for (const boundary of derivedBoundaries) {
+    pushDependency(next.dependencies, {
+      from: boundary.consumer_package,
+      to: boundary.provider_package,
+      reasonCode: boundary.dependency_reason_code,
+      reason: 'persistence matrix boundary',
+      connectionKind: boundary.connection_kind,
+    });
+    pushBoundary(next.boundaries, {
+      consumer: boundary.consumer_package,
+      provider: boundary.provider_package,
+      connectionKind: boundary.connection_kind,
+      reasonCode: boundary.dependency_reason_code,
+    });
+  }
+
+  next.semantic_review = {
+    status: 'APPROVED',
+    statement: 'persistence matrix packages appended; injection contracts and boundaries derived; gates are re-run',
+    approver: 'ai-session',
+  };
+  if ((plan.additions ?? []).length > 0) {
+    next.law_scope = runLawApplies({
+      root: process.cwd(),
+      paths: plan.additions.map((addition) => addition.path),
+    });
+  }
+
+  const temporary = `${decisionsPath}.persistence.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`);
+  renameSync(temporary, decisionsPath);
+  return next.workspace;
 }

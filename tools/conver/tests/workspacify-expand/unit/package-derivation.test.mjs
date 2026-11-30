@@ -118,3 +118,15 @@ test('C004 refuses an explicit boundary whose provider is unknown', () => {
   assert.equal(plan.ok, false);
   assert.equal(plan.findings[0].field, 'boundaries[0].provider');
 });
+
+test('C004 reports an unknown tree root as a finding instead of throwing', () => {
+  const plan = buildDerivedExtensionPlan({
+    manifest: baseManifest(),
+    prefix: 'demo',
+    request: makeRequest({ packages: [{ name: 'demo-observer', path: 'src/demo-observer' }] }),
+  });
+  assert.equal(plan.ok, false);
+  assert.equal(plan.findings[0].code, 'PACKAGE_PATH_INVALID');
+  assert.equal(plan.findings[0].field, 'packages[0].path');
+  assert.match(plan.findings[0].fix, /existing tree root/);
+});

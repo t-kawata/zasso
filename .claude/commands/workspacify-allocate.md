@@ -84,7 +84,8 @@ Root: `.claude/scripts/workspacify-allocate/`.
 | `run.mjs plan` | G2: ancestor/leaf directory plan, leaf↔package bijection, path safety, existing-output policy |
 | `run.mjs packet [--package=<id>]` | JSON authoring packet: owned inventory, source excerpts, boundary context |
 | `run.mjs gate` | G3–G5/order: decisions/authoring, G3.7, render/local checks/parity/transfer, G4 bilateral contracts, G5 WIG/order, APPROVED; exit 0 only = COMPLETE |
-| `run.mjs finalize` | G6: re-run gates; staged build; atomic publish; reload verification; cleanup |
+| `run.mjs finalize` | G6: re-run gates; staged build; atomic publish; reload verification; cleanup; fresh workspace only |
+| `run.mjs extend` | populated workspace: add missing package directories; re-render every `RFC-SEED.md`; write the allocate manifest; no other existing byte rewritten |
 | `run.mjs reverse` | reverse mode: A1–A5/A6; exact existing tree; one extra path BLOCKED; no top-level rename; failure publishes nothing |
 
 ## Statuses and gates
@@ -134,11 +135,11 @@ node "$CLAUDE_DIR/scripts/workspacify-allocate/run.mjs" plan
 
 pass: exit 0; `{status:"PASS", plannedDirectoryCount, relativeDirs}`.
 judge: inspect coverage/allocation; missed source, over-split, unnatural boundary → return upstream; never alter workspace design here.
-fail: identify tree↔package mismatch, unsafe path, symlink, existing file/symlink/non-empty directory; repair required input; do not proceed until PASS.
+fail: identify tree↔package mismatch, unsafe path, symlink, existing file/symlink/non-empty directory. A G2.4 refusal caused by an already-populated workspace after `/workspacify-expand` is not a repair target: record `populated`, skip Step 3, and continue to Step 4; the publish step uses `extend`. Any other refusal: repair required input; do not proceed.
 
 ## Step 3: authoring — writing the packet and the decisions (the AI's semantic judgement)
 
-Purpose: write each `seed_required: true` semantic body as machine-verifiable decisions JSON; semantic seed body reaches the gate only through decisions.
+Purpose: write each `seed_required: true` semantic body as machine-verifiable decisions JSON; semantic seed body reaches the gate only through decisions. When `/workspacify-expand` already authored `workspacify/allocate/DECISIONS.json` with a seed for every package, do not rewrite it: inspect it, keep it, and go to Step 4.
 
 ### 3-1: obtaining the authoring packet
 
@@ -225,9 +226,19 @@ Heal-loop gate:
 
 ## Step 5: building the canonical artefact and publishing it atomically (G6)
 
+Fresh workspace:
+
 ```bash
 node "$CLAUDE_DIR/scripts/workspacify-allocate/run.mjs" finalize
 ```
+
+Populated workspace (`populated` recorded at Step 2):
+
+```bash
+node "$CLAUDE_DIR/scripts/workspacify-allocate/run.mjs" extend
+```
+
+`extend` creates only missing package directories, re-renders every `RFC-SEED.md` because its source hash is bound to the edited specification, writes `WORKSPACIFY-ALLOCATE-MANIFEST.json` and `WORKSPACIFY-ALLOCATE-EXTENSION.json`, and restores every touched seed on failure. It never removes or renames a package directory.
 
 precondition: all gates PASS; `semantic_review.status === "APPROVED"`; else non-zero, never COMPLETE.
 
@@ -434,3 +445,15 @@ absent artifact = skip, exit 0, never a block.
 Stage two requires the same nine role-suffixed packages: `-core`, `-operation`, `-rest`, `-websocket`, `-cli`, `-grpc`, `-mcp`, `-a2a`, `-conformance`. Checker: `evaluateMandatoryRoles` in `.claude/scripts/workspacify-expand/lib/policy.mjs`, invoked by `ensureAllocateRoles`. Missing roles self-heal; missing seed sections and contract edges are generated from the manifest. Non-interface workspaces are unchanged.
 
 Law: invoke `rust-interface-law` before interface work. Run `applies`; exit 0 → `resolve` then `context`; exit 3 → skip. Keep the law's role and dependency rules in the generated manifest; never bypass `gate`/`attest`.
+
+## Mandatory persistence matrix
+
+Stage two requires the same five persistence entries when a relational store is declared: one StorePort package, bound by `database_policy.port_package` (free prefix), plus `<backend_prefix>-memory`, `<backend_prefix>-sqlite`, `<backend_prefix>-postgres` and `<backend_prefix>-mysql`. Checker: `evaluatePersistenceMatrix` in `.claude/scripts/workspacify-expand/lib/persistence-policy.mjs`, invoked by `ensureAllocatePersistence`.
+
+- RDB only: only SQLite, PostgreSQL and MySQL are SeaORM targets. KVS, LadyBugDB graph, document, object and non-relational serverless stores keep their own seam, conformance and test backend. Never assign them a SQL backend and never wrap them in a SQL abstraction.
+- Status: `memory` and `sqlite` are always `required`; `postgres` and `mysql` are `required` or `deferred`; every `deferred` entry carries `backend_status_reason`. `deferred` means manifest entry only: no ticket, no default binary, no product dependency.
+- StorePort purity: no `sea_orm`, `sqlx`, `DatabaseConnection` or `DatabaseTransaction` in StorePort signatures. One port per store role; no port spans two stores; no backend names another backend.
+- Injection: every backend declares `open(config)` and `from_connection(DatabaseConnection)`. The injection boundary is the adapter constructor, never the StorePort. `from_connection` uses the supplied connection as-is, creates no second pool, and never closes it; the caller owns pool, close and health. Engine mismatch fails closed at construction. No global singleton, no ambient connection, no `DatabaseTransaction` across crate boundaries; each operation obtains its own transaction.
+- Shared conformance: one suite package, referenced by every required backend. Engine-specific tests may extend but never weaken it.
+- Skill rule: before implementing any RDB path, use the `seaorm-okf` skill and follow R1 through R11. Read `store-port-boundary`, `connection-injection`, `connection-lifecycle-ownership`, `migration-with-injected-connection`, `backend-conformance-suite`, `workspacify-tree-persistence-gate`, `authority-map` and `cross-store-consistency`.
+- Self-heal: missing packages, boundaries, seed sections and injection contracts are generated from the manifest. An unbound port, role-suffix collision, invalid suffix or status, missing reason or non-RDB SQL assignment fails closed with the exact code.

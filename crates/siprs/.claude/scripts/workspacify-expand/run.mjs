@@ -9,18 +9,22 @@
  * apply:    the same, then commit the specification, manifest, decisions,
  *           extension plan and readiness receipt through one transaction.
  * preflight: prove the downstream chain for the current workspace and exit.
+ * material: resolve supplied material files/directories and hash them; read-only.
  *
- * The request file and every artifact name are fixed. No argument can relocate
- * the subject.
+ * The request file and every artifact name are fixed. Material arguments are
+ * evidence for the authored request, never a selector for the subject.
  */
 
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { normalizeTextBytes } from '../workspacify-tree/lib/normalization.mjs';
 import { buildDerivedExtensionPlan } from './lib/package-derivation.mjs';
 import { createReadinessSandbox, proveDownstreamReadiness, renderReadinessReport } from './lib/downstream-readiness.mjs';
+import { resolveMaterials } from './lib/material.mjs';
+import { checkNewPackagePaths } from './lib/package-paths.mjs';
 import { relinkExtendedManifest } from './lib/relink.mjs';
 import { REQUEST_FILE, requestDigest, validateRequest } from './lib/request.mjs';
 import { planSpecEdits, verifyEditedSpec } from './lib/spec-editor.mjs';
@@ -169,6 +173,10 @@ export function applyExpansion(options = {}) {
   if (!derived.ok) {
     return { ok: false, status: 'REFUSED', code: derived.findings[0]?.code ?? 'DERIVATION_FAILED', findings: derived.findings };
   }
+  const livePaths = checkNewPackagePaths({ root, packages: derived.additions ?? [] });
+  if (!livePaths.ok) {
+    return { ok: false, status: 'REFUSED', code: livePaths.findings[0]?.code ?? 'PACKAGE_PATH_INVALID', findings: livePaths.findings };
+  }
 
   const decisions = loadDecisions(root);
   ensureSeedDecisions({ manifest: derived.manifest, decisions, prefix });
@@ -201,14 +209,26 @@ export function applyExpansion(options = {}) {
     });
   }
 
+  const existingPackagePaths = (manifest.workspace?.packages ?? [])
+    .map((pkg) => pkg.path)
+    .filter((packagePath) => (
+      typeof packagePath === 'string'
+      && packagePath !== ''
+      && packagePath !== '.'
+      && existsSync(join(root, packagePath))
+    ));
   const sandbox = activeProbes
     ? null
     : createReadinessSandbox({
       specText: specEdit.editedText,
       manifest: relinked.manifest,
       decisions,
+      existingPackagePaths,
+      treeDecisions,
     });
   let readiness;
+  let seedWrites = [];
+  let sandboxPackageIds = null;
   try {
     readiness = proveDownstreamReadiness({
       workspaceRoot: root,
@@ -218,11 +238,37 @@ export function applyExpansion(options = {}) {
       maxIterations,
       sandbox,
     });
+    if (sandbox?.ok) {
+      const sandboxManifest = JSON.parse(readFileSync(join(sandbox.root, MANIFEST_FILE), 'utf8'));
+      sandboxPackageIds = (sandboxManifest.workspace?.packages ?? []).map((pkg) => pkg.id).sort();
+      seedWrites = sandbox.seeds.map((seedPath) => ({
+        path: relative(sandbox.root, seedPath),
+        content: readFileSync(seedPath, 'utf8'),
+      }));
+      const allocateManifest = join(sandbox.root, 'WORKSPACIFY-ALLOCATE-MANIFEST.json');
+      if (existsSync(allocateManifest)) {
+        seedWrites.push({
+          path: 'WORKSPACIFY-ALLOCATE-MANIFEST.json',
+          content: readFileSync(allocateManifest, 'utf8'),
+        });
+      }
+    }
   } finally {
     sandbox?.cleanup();
   }
   if (!readiness.ok) {
     return { ok: false, status: 'READINESS_BLOCKED', readiness, rows: readiness.rows };
+  }
+  if (sandboxPackageIds) {
+    const liveIds = (relinked.manifest.workspace?.packages ?? []).map((pkg) => pkg.id).sort();
+    if (sandboxPackageIds.length !== liveIds.length || sandboxPackageIds.some((id, index) => id !== liveIds[index])) {
+      return refusal({
+        code: 'SANDBOX_SELF_HEAL_DIVERGED',
+        file: manifestPath,
+        cause: 'the allocate sandbox added packages the manifest does not carry',
+        fix: 'run /workspacify-tree and /workspacify-allocate until the mandatory roles are complete, then rerun expand',
+      });
+    }
   }
   if (mode === 'plan' || mode === 'preflight') {
     return {
@@ -243,6 +289,7 @@ export function applyExpansion(options = {}) {
     { path: MANIFEST_FILE, content: `${JSON.stringify(relinked.manifest, null, 2)}\n` },
     { path: ALLOCATE_DECISIONS_FILE, content: `${JSON.stringify(decisions, null, 2)}\n` },
     ...(treeDecisions ? [{ path: TREE_DECISIONS_FILE, content: `${JSON.stringify(treeDecisions, null, 2)}\n` }] : []),
+    ...seedWrites,
     { path: EXTENSION_PLAN_FILE, content: `${JSON.stringify(writePlanSummary({ request, digest, derived, specEdit }), null, 2)}\n` },
     { path: READINESS_FILE, content: `${JSON.stringify({ ok: readiness.ok, rows: readiness.rows, selfHealIterations: readiness.selfHealIterations }, null, 2)}\n` },
   ];
@@ -263,8 +310,38 @@ export function applyExpansion(options = {}) {
     derived,
     manifest: relinked.manifest,
     readiness,
+    seedWriteCount: seedWrites.length,
     journal: readJournal(root),
   };
+}
+
+// [::TICKET::] PX-463 changes.
+// [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
+function buildMaterialBases(invocationDir) {
+  const bases = [{ name: 'invocation', dir: invocationDir }];
+  try {
+    bases.push({ name: 'subject', dir: findWorkspaceRoot(invocationDir) });
+  } catch {
+    // No subject root above the invocation: the material set is still readable.
+  }
+  const git = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: invocationDir, encoding: 'utf8' });
+  if (git.status === 0 && git.stdout.trim() !== '') {
+    bases.push({ name: 'repo', dir: git.stdout.trim() });
+  }
+  return bases.filter((base, index) => (
+    bases.findIndex((other) => resolve(other.dir) === resolve(base.dir)) === index
+  ));
+}
+
+// [::TICKET::] PX-463 changes.
+// [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
+function commandMaterial() {
+  const result = resolveMaterials({
+    materialArgs: process.argv.slice(3),
+    bases: buildMaterialBases(process.cwd()),
+  });
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  if (!result.ok) process.exit(1);
 }
 
 // [::TICKET::] PX-463 changes.
@@ -299,7 +376,12 @@ function commandPreflight() {
 // [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
 function main() {
   const subcommand = process.argv[2];
+  if (subcommand !== 'material' && process.argv.length > 3) {
+    process.stderr.write('only the material subcommand accepts arguments\n');
+    process.exit(2);
+  }
   if (subcommand === 'status') return commandStatus();
+  if (subcommand === 'material') return commandMaterial();
   if (subcommand === 'preflight') return commandPreflight();
   if (subcommand === 'plan' || subcommand === 'apply') {
     const result = applyExpansion({ mode: subcommand });
@@ -307,7 +389,7 @@ function main() {
     if (!result.ok) process.exit(1);
     return;
   }
-  process.stderr.write('usage: run.mjs <status|plan|apply|preflight>\n');
+  process.stderr.write('usage: run.mjs <status|plan|apply|preflight|material> [material paths...]\n');
   process.exit(2);
 }
 

@@ -115,3 +115,44 @@ test('C002 duplicate headings are visible before editing', () => {
   assert.equal(index.duplicates.length, 1);
   assert.equal(index.duplicates[0].path, '1. A');
 });
+
+test('C002 create_section inserts a declared heading and preserves every other byte', () => {
+  const sourceText = makeSpec();
+  const plan = planSpecEdits({
+    sourceText,
+    designChanges: [{
+      anchor: '2. Interfaces',
+      mode: 'create_section',
+      heading: '2.2 Observability',
+      level: 3,
+      content: 'Every interface emits a trace.\n',
+    }],
+  });
+  assert.equal(plan.ok, true);
+  const edit = plan.edits[0];
+  assert.equal(edit.mode, 'create_section');
+  assert.equal(plan.editedText.slice(0, edit.startOffset), sourceText.slice(0, edit.startOffset));
+  assert.equal(
+    plan.editedText.slice(edit.startOffset + edit.insertedText.length),
+    sourceText.slice(edit.startOffset),
+  );
+  const added = buildHeadingIndex(plan.editedText).headings.find((entry) => entry.path === '2.2 Observability');
+  assert.equal(added.level, 3);
+  assert.equal(verifyEditedSpec({ originalText: sourceText, editedText: plan.editedText, edits: plan.edits }).ok, true);
+});
+
+test('C002 create_section refuses a duplicate heading and an invalid level', () => {
+  const duplicate = planSpecEdits({
+    sourceText: makeSpec(),
+    designChanges: [{ anchor: '2. Interfaces', mode: 'create_section', heading: '3. Data', level: 3, content: 'x\n' }],
+  });
+  assert.equal(duplicate.ok, false);
+  assert.equal(duplicate.findings[0].code, 'HEADING_EXISTS');
+
+  const level = planSpecEdits({
+    sourceText: makeSpec(),
+    designChanges: [{ anchor: '2. Interfaces', mode: 'create_section', heading: '2.2 X', level: 7, content: 'x\n' }],
+  });
+  assert.equal(level.ok, false);
+  assert.equal(level.findings[0].code, 'REQUEST_INVALID');
+});

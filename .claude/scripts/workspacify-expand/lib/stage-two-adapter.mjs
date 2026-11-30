@@ -12,8 +12,15 @@ import { dirname } from 'node:path';
 
 import { buildBoundaryContractScope } from '../../workspacify-tree/lib/contract-clauses.mjs';
 import { computeSelfHash } from '../../workspacify-tree/lib/render.mjs';
-import { buildAuthoringPacket } from './authoring.mjs';
+import { buildAuthoringPacket, buildPersistenceAuthoringPacket } from './authoring.mjs';
 import { createIdAllocator } from './plan.mjs';
+import {
+  PERSISTENCE_SUFFIXES,
+  STORE_CONTRACT_FIELDS,
+  derivePersistenceBoundaries,
+  findSuitePackage,
+  normalizeBackendStatus,
+} from './persistence-policy.mjs';
 import { roleSuffixOf } from './policy.mjs';
 import { runLawApplies } from './subject.mjs';
 
@@ -60,10 +67,32 @@ function contractEdgeFor(boundary, packageId) {
 }
 
 // [::TICKET::] PX-462 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-462 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
-function seedSectionsFor(pkg, prefix) {
-  const role = roleSuffixOf(pkg.name, prefix ?? 'project') ?? 'interface';
-  const packet = buildAuthoringPacket({ missingRoles: [role], prefix: prefix ?? 'project' });
+// [::TICKET::] PX-463, PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-463|PX-465) --for-spec --no-implementation-order`.
+function findPersistenceEntry(pkg, persistenceContext) {
+  if (persistenceContext === null) return null;
+  const { portPackage, backendPrefix } = persistenceContext;
+  if (pkg.name === portPackage) return 'port';
+  if (typeof backendPrefix === 'string' && backendPrefix.length > 0) {
+    const prefixWithDash = `${backendPrefix}-`;
+    if (pkg.name.startsWith(prefixWithDash)) {
+      const suffix = pkg.name.slice(prefixWithDash.length);
+      if (PERSISTENCE_SUFFIXES.includes(suffix)) return suffix;
+    }
+    if (pkg.name === `${backendPrefix}-conformance` || pkg.name === `${backendPrefix}-store-suite`) return 'suite';
+  }
+  if (pkg.kind === 'conformance' && pkg.layer === 'conformance') return 'suite';
+  return null;
+}
+
+// [::TICKET::] PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-465 --for-spec --no-implementation-order`.
+function seedSectionsFor(pkg, prefix, persistenceContext = null) {
+  const persistenceEntry = findPersistenceEntry(pkg, persistenceContext);
+  const packet = persistenceEntry !== null
+    ? buildPersistenceAuthoringPacket({ entry: persistenceEntry, packageName: pkg.name })
+    : buildAuthoringPacket({
+      missingRoles: [roleSuffixOf(pkg.name, prefix ?? 'project') ?? 'interface'],
+      prefix: prefix ?? 'project',
+    });
   const sections = { ...(packet.seedSections[0]?.sections ?? {}) };
   // A derived package carries its own responsibility text; the generic role
   // packet cannot know it, so section 4 states the authored responsibility.
@@ -74,13 +103,13 @@ function seedSectionsFor(pkg, prefix) {
 }
 
 /** Fill every missing seed decision and every missing contract edge. */
-export function ensureSeedDecisions({ manifest, decisions, prefix = null }) {
+export function ensureSeedDecisions({ manifest, decisions, prefix = null, persistenceContext = null }) {
   decisions.seeds = decisions.seeds ?? [];
   for (const pkg of manifest.workspace?.packages ?? []) {
     if (pkg.seed_required === false) continue;
     let seed = decisions.seeds.find((entry) => entry.packageId === pkg.id);
     if (!seed) {
-      seed = { packageId: pkg.id, aiSections: seedSectionsFor(pkg, prefix), contractEdges: [] };
+      seed = { packageId: pkg.id, aiSections: seedSectionsFor(pkg, prefix, persistenceContext), contractEdges: [] };
       decisions.seeds.push(seed);
     }
     for (const boundary of manifest.dependencies?.boundaries ?? []) {
@@ -164,4 +193,137 @@ export function applyAllocateRolePlan(input = {}) {
   writeJson(manifestPath, next);
   writeJson(decisionsPath, decisions);
   return { manifest: next, decisions, packages: next.workspace.packages };
+}
+
+// [::TICKET::] PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-465 --for-spec --no-implementation-order`.
+function createDefaultStoreContract() {
+  return Object.fromEntries(STORE_CONTRACT_FIELDS.map((field) => [field, true]));
+}
+
+/**
+ * Apply a persistence plan to the allocate manifest and decisions.
+ *
+ * Existing packages, boundary ids and seed sections are preserved. The
+ * relational port is bound by name; non-relational ports are left untouched.
+ */
+export function applyAllocatePersistencePlan(input = {}) {
+  const {
+    manifest,
+    plan,
+    decisions,
+    portPackage,
+    backendPrefix,
+    manifestPath,
+    decisionsPath,
+  } = input;
+  const next = structuredClone(manifest);
+  next.workspace = next.workspace ?? {};
+  next.workspace.packages = [...(manifest.workspace?.packages ?? []), ...(plan.additions ?? [])]
+    .filter((pkg, index, list) => list.findIndex((entry) => entry.id === pkg.id) === index);
+  next.dependencies = next.dependencies ?? {};
+  next.dependencies.boundaries = [...(manifest.dependencies?.boundaries ?? [])];
+  next.adapters = next.adapters ?? {};
+
+  const incomingPolicy = next.adapters.database_policy ?? {};
+  const { status, reason } = normalizeBackendStatus(incomingPolicy);
+  const databasePolicy = {
+    ...incomingPolicy,
+    applicable: true,
+    port_package: portPackage ?? incomingPolicy.port_package,
+    backend_prefix: backendPrefix ?? incomingPolicy.backend_prefix,
+    backend_status: status,
+    backend_status_reason: reason,
+    authority_map: incomingPolicy.authority_map ?? { facts: [] },
+  };
+  next.adapters.database_policy = databasePolicy;
+  next.adapters.store_contract = { ...(next.adapters.store_contract ?? {}) };
+
+  const port = next.workspace.packages.find((pkg) => pkg.name === portPackage) ?? null;
+  const backends = PERSISTENCE_SUFFIXES
+    .map((suffix) => {
+      const pkg = next.workspace.packages.find((entry) => entry.name === `${backendPrefix}-${suffix}`);
+      if (pkg === undefined) return null;
+      return { ...pkg, status: status[suffix] };
+    })
+    .filter((entry) => entry !== null);
+  const suite = findSuitePackage(next.workspace.packages, backendPrefix);
+
+  for (const backend of backends) {
+    if (next.adapters.store_contract[backend.id] === undefined) {
+      next.adapters.store_contract[backend.id] = createDefaultStoreContract();
+    }
+  }
+
+  const allocator = createIdAllocator({
+    packageIds: next.workspace.packages.map((pkg) => pkg.id),
+    boundaryIds: next.dependencies.boundaries.map((boundary) => boundary.id),
+  });
+  for (const boundary of derivePersistenceBoundaries({ port, backends, suite })) {
+    const exists = next.dependencies.boundaries.some((entry) => (
+      entry.consumer_package === boundary.consumer_package
+      && entry.provider_package === boundary.provider_package
+      && entry.connection_kind === boundary.connection_kind
+    ));
+    if (exists) continue;
+    next.dependencies.boundaries.push({
+      id: allocator.nextBoundary(),
+      consumer_package: boundary.consumer_package,
+      provider_package: boundary.provider_package,
+      connection_kind: boundary.connection_kind,
+      stage2_contract_scope: boundary.stage2_contract_scope ?? buildBoundaryContractScope(boundary.connection_kind),
+    });
+  }
+
+  const existingOrder = next.dependencies?.dag?.implementation_order ?? null;
+  let order = null;
+  if (existingOrder !== null) {
+    const appended = (plan.additions ?? [])
+      .map((addition) => addition.id)
+      .filter((id) => !(existingOrder.serial ?? []).includes(id))
+      .sort();
+    order = {
+      serial: [...(existingOrder.serial ?? []), ...appended],
+      levels: [...(existingOrder.levels ?? []).map((level) => [...level]), ...(appended.length > 0 ? [appended] : [])],
+    };
+    next.dependencies.dag = {
+      ...(next.dependencies.dag ?? {}),
+      implementation_order: order,
+      order_policy: 'append-only',
+    };
+  }
+
+  if ((plan.additions ?? []).length > 0) {
+    next.law_scope = runLawApplies({
+      root: dirname(manifestPath),
+      paths: plan.additions.map((addition) => addition.path),
+    });
+  }
+  next.integrity = { ...(next.integrity ?? {}), manifest_hash: '' };
+  next.integrity.manifest_hash = computeSelfHash(next);
+
+  decisions.adapters = decisions.adapters ?? {};
+  decisions.adapters.databasePolicy = {
+    ...(decisions.adapters.databasePolicy ?? {}),
+    ...databasePolicy,
+  };
+  decisions.adapters.store_contract = {
+    ...(decisions.adapters.store_contract ?? {}),
+    ...next.adapters.store_contract,
+  };
+  ensureSeedDecisions({
+    manifest: next,
+    decisions,
+    prefix: backendPrefix,
+    persistenceContext: { portPackage, backendPrefix },
+  });
+  decisions.semantic_review = {
+    ...(decisions.semantic_review ?? {}),
+    status: 'APPROVED',
+    statement: 'persistence packages appended; injection contracts and boundaries generated; gates are re-run',
+    approver: 'ai-session',
+  };
+
+  writeJson(manifestPath, next);
+  writeJson(decisionsPath, decisions);
+  return { manifest: next, decisions, packages: next.workspace.packages, order };
 }

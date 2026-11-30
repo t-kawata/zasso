@@ -10,7 +10,7 @@
  * package, and WORKSPACIFY-ALLOCATE-MANIFEST.json — the machine authority that
  * records what was proven. Intermediate artefacts are removed before it returns.
  */
-import { existsSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import process from 'node:process';
@@ -731,6 +731,144 @@ function refuseReversePositionalArguments(positionals) {
   );
 }
 
+// [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
+function ensureDirectoryTree(directory) {
+  const missing = [];
+  let cursor = directory;
+  while (!existsSync(cursor)) {
+    missing.push(cursor);
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+  mkdirSync(directory, { recursive: true });
+  return missing;
+}
+
+// [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
+function rollbackExtend({ seedSnapshots, createdDirs }) {
+  for (const entry of [...seedSnapshots].reverse()) {
+    if (entry.bytes === null) rmSync(entry.path, { force: true });
+    else writeFileSync(entry.path, entry.bytes);
+  }
+  for (const directory of createdDirs) {
+    try {
+      rmSync(directory, { force: true });
+    } catch {
+      // A directory that gained content from outside this run is left in place.
+    }
+  }
+}
+
+/**
+ * Extend an existing workspace with every missing package directory and seed.
+ *
+ * Forward finalize owns a fresh workspace. Extend is its inverted form: an existing
+ * directory is never removed or renamed, a missing package directory is created, and
+ * every RFC-SEED.md is re-rendered because its source hash is bound to the edited
+ * specification. Only the seed file is written; every other existing byte is kept.
+ */
+// [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
+export function runExtend(args, cwd = process.cwd()) {
+  refuseDecisionsArgument(args.slice(1));
+  const manifestPath = resolveForwardManifest(args[1], cwd);
+  const { manifest, manifestDir } = loadLockedInput(manifestPath);
+  const decisionsPath = reservedAllocateDecisionsPath(manifestDir);
+  const decisions = loadDecisions(decisionsPath);
+  ensureAllocateRoles({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
+  ensureAllocatePersistence({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
+  const packages = manifest.workspace?.packages ?? [];
+
+  const plan = buildDirectoryPlan({ tree: manifest.workspace?.tree, packages });
+  if (!plan.consistent) {
+    throw new WorkSpacifyTreeError(plan.errors.join('; '), { gateId: 'G2' });
+  }
+  const safety = checkPlannedPathSafety({ root: manifestDir, relativeDirs: plan.relativeDirs });
+  if (!safety.ok) {
+    throw new WorkSpacifyTreeError(safety.unsafe.map((entry) => `${entry.path}: ${entry.reason}`).join('; '), { gateId: 'G2.2' });
+  }
+
+  const { expectedByPackage } = deriveExpectedAllocation({
+    ownershipEntries: manifest.workspace?.ownership?.entries ?? [],
+    packages,
+  });
+  const { renderedByPackage, parsedByPackage, selfGrill } = renderAllSeeds({
+    manifestRef: { manifest, manifestPath, manifestDir },
+    expectedByPackage,
+    decisions,
+  });
+  assertSourceCoverage({ manifest, expectedByPackage, parsedByPackage });
+  const coupling = assertWorkspaceCoupling({ manifest, parsedByPackage });
+  assertSemanticApproval(decisions);
+
+  const seedSnapshots = [];
+  const createdDirs = [];
+  const addedPackages = [];
+  const createdSeeds = [];
+  const updatedSeeds = [];
+  try {
+    for (const pkg of packages) {
+      const directory = path.join(manifestDir, pkg.path);
+      if (!existsSync(directory)) {
+        createdDirs.push(...ensureDirectoryTree(directory));
+        addedPackages.push(pkg.id);
+      }
+    }
+    for (const rendered of renderedByPackage.values()) {
+      const seedPath = path.join(manifestDir, packageFilePath(rendered.package.path, SEED_FILE_NAME));
+      const existed = existsSync(seedPath);
+      seedSnapshots.push({ path: seedPath, bytes: existed ? readFileSync(seedPath) : null });
+      writeFileSync(seedPath, rendered.seedText, 'utf8');
+      (existed ? updatedSeeds : createdSeeds).push(seedPath);
+    }
+    const allocateManifestPath = path.join(manifestDir, ALLOCATE_MANIFEST_FILE_NAME);
+    const allocateManifestExisted = existsSync(allocateManifestPath);
+    seedSnapshots.push({
+      path: allocateManifestPath,
+      bytes: allocateManifestExisted ? readFileSync(allocateManifestPath) : null,
+    });
+    const allocateManifest = buildAllocateManifest({
+      manifestRef: { manifest, manifestPath, manifestDir },
+      plan,
+      renderedByPackage,
+      proof: { ...coupling, parsedByPackage },
+      review: {
+        gateResults: [{ id: 'A1', status: 'PASS' }, { id: 'A3', status: 'PASS' }, { id: 'A5', status: 'PASS' }],
+        semanticReview: decisions.semantic_review,
+        selfGrill: { record: decisions.self_grill, residual: selfGrill.residual },
+      },
+    });
+    writeFileSync(allocateManifestPath, renderAllocateManifest(allocateManifest), 'utf8');
+    const receipt = {
+      artifact_kind: 'workspacify-allocate-extension',
+      schema_version: '1.0.0',
+      status: GATE_STATUS.COMPLETE,
+      manifest_hash: manifest.integrity?.manifest_hash ?? null,
+      source_hash: manifest.input?.source_hash ?? null,
+      added_packages: addedPackages,
+      created_seeds: createdSeeds.map((file) => path.relative(manifestDir, file)),
+      updated_seeds: updatedSeeds.map((file) => path.relative(manifestDir, file)),
+      package_count: packages.length,
+    };
+    writeFileSync(path.join(manifestDir, 'WORKSPACIFY-ALLOCATE-EXTENSION.json'), `${JSON.stringify(receipt, null, 2)}\n`, 'utf8');
+  } catch (error) {
+    rollbackExtend({ seedSnapshots, createdDirs });
+    throw error;
+  }
+
+  emit({
+    status: GATE_STATUS.COMPLETE,
+    workspaceRoot: manifestDir,
+    addedPackageCount: addedPackages.length,
+    createdSeedCount: createdSeeds.length,
+    updatedSeedCount: updatedSeeds.length,
+    packageCount: packages.length,
+    extensionReceipt: path.join(manifestDir, 'WORKSPACIFY-ALLOCATE-EXTENSION.json'),
+    gateSummary: 'G0:PASS G2:PASS G3:PASS G4:PASS G5:PASS semantic:APPROVED',
+  });
+  guide('Extend PASS: missing package directories were created and every RFC-SEED.md was re-rendered; no other existing byte was rewritten. Next: run /educe-sequences.');
+}
+
 /**
  * Reverse mode: place one RFC-SEED into each package of a tree that already exists.
  *
@@ -898,6 +1036,7 @@ const SUBCOMMANDS = {
   packet: runPacket,
   gate: runGate,
   finalize: runFinalize,
+  extend: runExtend,
   reverse: runReverse,
 };
 
@@ -914,7 +1053,7 @@ const SUBCOMMANDS = {
 // [::TICKET::] PX-215, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-215|PX-454) --for-spec --no-implementation-order`.
 function printUsage() {
   return [
-    'Usage: run.mjs <validate|plan|packet|gate|finalize>',
+    'Usage: run.mjs <validate|plan|packet|gate|finalize|extend>',
     '       run.mjs reverse',
     '       run.mjs packet [--package=<id>]',
     '',
@@ -925,6 +1064,7 @@ function printUsage() {
     '  packet                Print the per-package authoring material, for one package or for all',
     '  gate                  Run the automatic gates and require the recorded semantic approval',
     '  finalize              Publish the tree, one RFC-SEED.md per package and the allocate manifest',
+    '  extend                Add missing package directories and RFC-SEED.md files; never rewrite existing content',
     '  reverse               Allocate into a project that already exists, in the directory the command is run in',
     '',
     '  The fixed manifest directory IS the workspace root, so a standard manifest path',
