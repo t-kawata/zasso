@@ -306,7 +306,12 @@ test('resolve stage: the RESOLVE ladder bar reaches full after the recorded reso
   }));
   const root = writeWorkspace({
     packages: [{ id: 'pkg-1', path: 'pkg-1' }],
-    files: { '.conver-history.jsonl': [...prerequisites, resolveHistory(null)].map((record) => JSON.stringify(record)).join('\n') + '\n' },
+    files: {
+      // The artifact model is the authority for the final frame: a reviewed
+      // ticket is what makes the implementation ladder reach resolve.
+      'pkg-1/Tickets.json': { phases: [{ id: 0, name: 'P0', tickets: [ticket({ status: 'reviewed' })] }] },
+      '.conver-history.jsonl': [...prerequisites, resolveHistory(null)].map((record) => JSON.stringify(record)).join('\n') + '\n',
+    },
   });
   const model = analyzeWorkspace(root, { sourceScan: false });
   const frames = buildFrames(model, { frames: 40 });

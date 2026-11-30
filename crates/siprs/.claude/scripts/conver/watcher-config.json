@@ -1,6 +1,7 @@
 {
   "timezone": "Asia/Tokyo",
   "intervalMinutes": 15,
+  "runMode": "recurring",
   "filters": [
     {
       "startTime": "19:05",

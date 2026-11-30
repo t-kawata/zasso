@@ -704,6 +704,23 @@ function distributeSegment(events, target, ticketStage) {
  * A stage the reference marks complete but no run explains receives one
  * boundary checkpoint event, not a fabricated command time.
  */
+function attributeUnattributedStageEvents(events, packages) {
+  const packageIds = packages.map((pkg) => pkg.id);
+  const attributed = [];
+  for (const event of events) {
+    const unattributed = event.packageId === null || event.packageId === undefined;
+    if (!unattributed || WORKSPACE_STAGES.has(event.stage)) {
+      attributed.push(event);
+      continue;
+    }
+    // A root-level command records no package id. The per-package distribution
+    // below zeroes a target the artifact model leaves empty, so expanding first
+    // keeps the credit only where the artifact attests the stage.
+    for (const packageId of packageIds) attributed.push({ ...event, packageId });
+  }
+  return attributed;
+}
+
 export function reconcileProgressToReference(events = [], packages = [], options = {}) {
   const { referenceSnapshot = null, cutoffs = {}, initialT = 0, receiptEvents = [] } = options;
   const hasReference = Boolean(referenceSnapshot && Array.isArray(referenceSnapshot.packages));
@@ -711,8 +728,9 @@ export function reconcileProgressToReference(events = [], packages = [], options
     ? Date.parse(referenceSnapshot.generatedAt)
     : Number.POSITIVE_INFINITY;
   const targets = checkpointTargets(packages, referenceSnapshot);
+  const attributedEvents = attributeUnattributedStageEvents(events, packages);
   const grouped = new Map();
-  for (const event of events) {
+  for (const event of attributedEvents) {
     const key = `${event.stage}\u0000${event.packageId ?? ''}`;
     if (!grouped.has(key)) grouped.set(key, []);
     grouped.get(key).push(event);
@@ -790,7 +808,7 @@ export function reconcileProgressToReference(events = [], packages = [], options
       });
     }
   }
-  const nextEvents = [...events, ...checkpointEvents, ...completionEvents]
+  const nextEvents = [...attributedEvents, ...checkpointEvents, ...completionEvents]
     .sort((left, right) => left.t - right.t || STAGE_ORDER.indexOf(left.stage) - STAGE_ORDER.indexOf(right.stage));
   return { events: nextEvents, checkpointEvents, completionEvents, uncovered };
 }

@@ -190,7 +190,7 @@ Report: request id/digest; material paths/digest; spec edits (`anchor`, `mode`, 
   ],
   "boundaries": [],
   "provenance": {
-    "ticket": "PX-463",
+    "ticket": "<ticket-key>",
     "materials": [{ "path": "/abs/brief.md", "sha256": "64-hex", "bytes": 1024, "kind": "file" }],
     "material_digest": "64-hex"
   }
