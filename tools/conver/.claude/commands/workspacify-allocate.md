@@ -428,3 +428,9 @@ A6 folds into A3: provider-packet obligation supplies implementations of package
 **Amendment route (never stop):** every amendment to SPEC, RFC.md, RFC-GRAPH.json, RFC-Dirs-Tree.json or
 Tickets.json goes through `design-amendment.js`; preserve `## Design Amendments` on every re-render.
 absent artifact = skip, exit 0, never a block.
+
+## Mandatory interface roles
+
+Stage two requires the same nine role-suffixed packages: `-core`, `-operation`, `-rest`, `-websocket`, `-cli`, `-grpc`, `-mcp`, `-a2a`, `-conformance`. Checker: `evaluateMandatoryRoles` in `.claude/scripts/workspacify-expand/lib/policy.mjs`, invoked by `ensureAllocateRoles`. Missing roles self-heal; missing seed sections and contract edges are generated from the manifest. Non-interface workspaces are unchanged.
+
+Law: invoke `rust-interface-law` before interface work. Run `applies`; exit 0 → `resolve` then `context`; exit 3 → skip. Keep the law's role and dependency rules in the generated manifest; never bypass `gate`/`attest`.

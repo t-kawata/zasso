@@ -72736,6 +72736,724 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-11-27",
           "reviewed_at": "2026-11-27T08:13:46.722Z"
+        },
+        {
+          "id": 462,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "workspacify: mandatory interface-role set, self-healing re-run, and generic additive package expansion",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-462.md",
+          "default_files": [
+            ".claude/scripts/workspacify-expand/run.mjs",
+            ".claude/scripts/workspacify-expand/lib/subject.mjs",
+            ".claude/scripts/workspacify-expand/lib/plan.mjs",
+            ".claude/scripts/workspacify-expand/lib/policy.mjs",
+            ".claude/scripts/workspacify-expand/lib/validate.mjs",
+            ".claude/scripts/workspacify-expand/lib/transaction.mjs",
+            ".claude/scripts/workspacify-expand/lib/relink.mjs",
+            ".claude/scripts/workspacify-expand/lib/authoring.mjs",
+            ".claude/scripts/workspacify-expand/lib/report.mjs",
+            ".claude/scripts/workspacify-tree/run.mjs",
+            ".claude/scripts/workspacify-tree/lib/dag.mjs",
+            ".claude/scripts/workspacify-allocate/run.mjs",
+            ".claude/scripts/workspacify-allocate/lib/implementation-order.mjs",
+            ".claude/commands/workspacify-expand.md",
+            ".claude/commands/workspacify-tree.md",
+            ".claude/commands/workspacify-allocate.md",
+            "tests/workspacify-expand/run-tests.mjs",
+            "tests/workspacify-expand/unit/subject.test.mjs",
+            "tests/workspacify-expand/unit/plan.test.mjs",
+            "tests/workspacify-expand/unit/policy.test.mjs",
+            "tests/workspacify-expand/unit/transaction.test.mjs",
+            "tests/workspacify-expand/unit/relink.test.mjs",
+            "tests/workspacify-expand/integration/additive-extension.test.mjs",
+            "tests/workspacify-expand/integration/three-shapes.test.mjs",
+            "tests/workspacify-expand/integration/compatibility.test.mjs",
+            "tests/workspacify-tree/unit/mandatory-roles.test.mjs",
+            "tests/workspacify-tree/integration/self-heal.test.mjs",
+            "tests/workspacify-allocate/unit/mandatory-roles.test.mjs",
+            "tests/workspacify-allocate/integration/self-heal.test.mjs"
+          ],
+          "invariants": "- [Normal condition] A Rust interface workspace exposes exactly the nine role packages; policy decision is deterministic; present and missing role lists partition the catalog.\n- [Error invariant] Self-heal never publishes while any gate is FAIL, REVIEW_REQUIRED or BLOCKED; every failure names cause, fix and rerun command.\n- [Internal state invariant] Journal transitions are only prepare->committed or prepare->rolledback; the workspace lock is exclusive; plan hash is stable for identical inputs.\n- [Boundary invariant] Existing forward and reverse outputs are byte-identical; existing seed sections 4-13 semantic digest is unchanged; no runtime edge targets *-conformance; no id is renumbered.",
+          "background": "### Goal\nEnforce the nine package roles at /workspacify-tree time for Rust interface workspaces: -core, -operation, -rest, -websocket, -cli, -grpc, -mcp, -a2a, -conformance. When a workspace such as gaia, crystal or doors lacks roles, /workspacify-tree and /workspacify-allocate must self-correct, re-check and complete instead of blocking. Implement /workspacify-expand as a generic additive package-addition command.\n\n### Purpose\nMake the interface architecture mechanically complete and repeatable, while preserving the existing stage-one and stage-two command contracts. The command must carry the safety proof so an AI session can run it without re-deriving invariants.\n\n### Motivation\nExisting workspaces are partially complete: doors has core/operation/rest/websocket/cli/grpc/conformance but no mcp/a2a; crystal nests transports and lacks mcp/a2a; gaia uses layered directories and lacks grpc/mcp/a2a. A single forward run cannot add packages, and the hash guards correctly refuse silent rewrites. A generic, additive, self-healing path is needed.\n\n### Constraints\nExisting /workspacify-tree and /workspacify-allocate subcommands, outputs, schemas, gates and reverse behavior must not change for non-extension runs. No existing seed sections 4-13, package ids, paths, boundary ids or semantic approvals may be rewritten. No Cargo.toml or workspace-membership edit by default. No approval or attestation may be auto-refreshed. No block or stop on a detected defect; the loop must fix and re-check within a finite budget.",
+          "scope": [
+            "`.claude/scripts/workspacify-expand/lib/policy.mjs` — add — role suffix constants, detectMandatoryRolePolicy, evaluateMandatoryRoles, roleMapAlias — before: no role policy; after: deterministic nine-role evaluation for Rust interface workspaces.",
+            "`.claude/scripts/workspacify-tree/run.mjs` — modify — call policy evaluation before gate/finalize; on missing roles invoke the shared self-heal loop; guard the call so legacy non-interface runs follow the existing code path unchanged.",
+            "`.claude/scripts/workspacify-allocate/run.mjs` — modify — call the same policy evaluation and self-heal loop before gate/finalize; keep the existing forward and reverse branches intact when policy is absent.",
+            "`.claude/scripts/workspacify-tree/lib/dag.mjs` — modify — accept order_policy in runDagChecks/computeImplementationOrder; add an append-only branch that preserves existing serial indices; leave the current sorted-depth branch unchanged.",
+            "`.claude/scripts/workspacify-allocate/lib/implementation-order.mjs` — modify — read manifest.dependencies.dag.order_policy; honor append-only in deriveImplementationOrder; keep verifyOrderAgainstStage1 identical for policy-absent manifests.",
+            "`.claude/scripts/workspacify-expand/run.mjs` — add — CLI subcommands status, plan, apply, recover, resume, report; no argument may relocate the subject root.",
+            "`.claude/scripts/workspacify-expand/lib/subject.mjs` — add — upward manifest discovery, drift preflight across tree manifest, allocate manifest, seeds and measured tree, git baseline, law applies invocation.",
+            "`.claude/scripts/workspacify-expand/lib/plan.mjs` — add — ExtensionPlan model, append-only id allocator, role-to-package actions, tree-node append, boundary append, ownership additions, order change set.",
+            "`.claude/scripts/workspacify-expand/lib/validate.mjs` — add — additive-only invariants, semantic-digest comparison, direction rule, conformance edge rule, coverage/coupling/contract/gate reuse.",
+            "`.claude/scripts/workspacify-expand/lib/transaction.mjs` — add — workspace lock, journal, snapshot, atomic write, rollback, recover, resume, symlink-safe path checks.",
+            "`.claude/scripts/workspacify-expand/lib/relink.mjs` — add — derived-hash recomputation through owners, parent lineage, approval invalidation, hash-delta report; never recompute approval hashes.",
+            "`.claude/scripts/workspacify-expand/lib/authoring.mjs` — add — authoring packet for seed sections 4-13, contract scaffold from the operation catalog, structured EOF supplement blocks, gap reporting.",
+            "`.claude/scripts/workspacify-expand/lib/report.mjs` — add — plan/diff/hash-delta/approval/residual report with stable machine and Markdown outputs.",
+            "`.claude/commands/workspacify-expand.md` — add — telegraphic English command contract: inputs, scripts, statuses, gates, recovery, prohibitions.",
+            "`.claude/commands/workspacify-tree.md` — modify — append one compact section: mandatory-role policy and self-heal loop; existing steps unchanged.",
+            "`.claude/commands/workspacify-allocate.md` — modify — append one compact section: mandatory-role policy and self-heal loop; existing steps unchanged.",
+            "`tests/workspacify-expand/**` and the listed tree/allocate test files — add — UT and IT coverage from the test plan, including golden compatibility, crash, lock, drift, three workspace shapes and law integration.",
+            "Out of scope: Cargo.toml creation, workspace-membership edits, workspace-map.auto.toml and RULES-PROFILE.auto.toml updates — separate opt-in materializer; design-only expand is the default.",
+            "Out of scope: rewiring existing adapters to a newly added operation; renaming, moving or deleting existing packages; editing existing seed sections 4-13; changing existing schemas or forward/reverse outputs.",
+            "Affected: non-Rust and legacy workspaces — no new gate, no behavior change; Rust interface workspaces — new mandatory-role gate and self-heal.",
+            "Affected: rust-interface-law applicability — generated paths may trigger applies; expand records scope but writes no attestation.",
+            "Affected: existing manifests — optional extension fields only; self-hash changes only when an extension is applied; prior root hash remains in lineage."
+          ],
+          "testUnit": [
+            "UT: [Normal] @verifies C001 detectMandatoryRolePolicy returns enabled when RULES-PROFILE.auto.toml has rust=true; disabled for a spec-only workspace; identical inputs produce identical decisions.",
+            "UT: [Normal] @verifies C001 detection also enables when crates/** contains a unit with role rest|websocket|cli|grpc|mcp|a2a; two policy sources agreeing do not duplicate the decision.",
+            "UT: [Boundary] @verifies C002 suffix matcher accepts exactly <project>-core/-operation/-rest/-websocket/-cli/-grpc/-mcp/-a2a/-conformance; rejects core, foo-core-extra, REST case variant and path-prefix tricks.",
+            "UT: [Error] @verifies C002 duplicate suffix (two -rest packages) returns MANDATORY_ROLE_DUPLICATE naming both package ids and paths.",
+            "UT: [Invariant] @verifies C002 required role set is exactly the nine suffixes; present and missing lists partition the catalog; no role counted twice.",
+            "UT: [Normal] @verifies C002 mandatory-role gate returns PASS with an empty missing list when all nine roles exist.",
+            "UT: [Error] @verifies C002 missing -mcp returns MANDATORY_ROLE_MISSING naming suffix, expected path, candidate paths and exact repair command.",
+            "UT: [Boundary] @verifies C002 -operation absent while -core and interfaces present returns MANDATORY_ROLE_MISSING for operation and an ARC-02 repair hint.",
+            "UT: [Invariant] @verifies C002 -conformance package has kind=conformance and layer=conformance; any runtime kind fails.",
+            "UT: [Error] @verifies C002 a runtime package edge to *-conformance returns CONFORMANCE_RUNTIME_EDGE with from/to ids.",
+            "UT: [Normal] @verifies C003 self-heal plan for missing roles contains one add-package action per missing suffix in order core,operation,rest,websocket,cli,grpc,mcp,a2a,conformance.",
+            "UT: [Boundary] @verifies C003 a second self-heal run on an unchanged tree produces the same plan hash and zero new actions.",
+            "UT: [Error] @verifies C003 self-heal exceeding max iterations (default 8) returns SELF_HEAL_NONCONVERGENT with a per-iteration finding log.",
+            "UT: [Invariant] @verifies C003 self-heal never emits a publish action when any gate result is FAIL, REVIEW_REQUIRED or BLOCKED.",
+            "UT: [Normal] @verifies C010 id allocator returns pkg-0009 after pkg-0008 and boundary-013 after boundary-012; gaps are not reused.",
+            "UT: [Boundary] @verifies C010 boundary-999 exists and another boundary is required returns ID_CAPACITY_EXCEEDED; no renumber and no boundary-1000 emission.",
+            "UT: [Error] @verifies C004 a plan changing an existing package id, path or semantic section returns NON_ADDITIVE_CHANGE naming the exact field.",
+            "UT: [Invariant] @verifies C004 plan actions contain only create; delete, rename and overwrite actions are rejected before apply.",
+            "UT: [Normal] @verifies C005 apply creates only new leaf directories and RFC-SEED.md files; existing file bytes and modes are unchanged.",
+            "UT: [Error] @verifies C005 an injected write failure at action N triggers rollback; every snapshot is restored byte-for-byte and created paths are removed.",
+            "UT: [Boundary] @verifies C005 journal state=prepare recovers to the pre-state; state=committed recovers to the post-state with reload verification.",
+            "UT: [Invariant] @verifies C005 the workspace lock is exclusive; a second acquire returns WORKSPACE_LOCKED naming holder pid and plan hash.",
+            "UT: [Normal] @verifies C006 relink recomputes input.source_hash, integrity.manifest_hash, allocate input_tree_manifest.hash and each seed sha256 through their owners.",
+            "UT: [Error] @verifies C006 a changed manifest still carrying APPROVED semantic_review returns APPROVAL_INVALIDATED and sets REVIEW_REQUIRED.",
+            "UT: [Invariant] @verifies C006 attestation.json, approval_ref, closure and certificate hashes are never recomputed; stale entries are reported.",
+            "UT: [Normal] @verifies C007 order_policy=append-only preserves every existing serial index and appends new package ids after the last existing id.",
+            "UT: [Boundary] @verifies C007 conformance gains an edge to a new interface; only the conformance derived order block changes; other existing seed semantic digests stay equal.",
+            "UT: [Invariant] @verifies C007 stage-one and stage-two orders match exactly under append-only; forward order without policy equals the current sorted-depth output.",
+            "UT: [Normal] @verifies C008 rust-interface-law applies exit 0 records units, interfaces and phases; exit 3 records Law: not applicable.",
+            "UT: [Invariant] @verifies C008 expand never writes attestation.json and never claims gate or attest closure.",
+            "UT: [Normal] @verifies C009 golden forward tree output for an existing fixture is byte-identical before and after this change.",
+            "UT: [Normal] @verifies C009 golden forward allocate output for an existing fixture is byte-identical before and after this change.",
+            "UT: [Error] @verifies C009 a legacy non-Rust workspace missing the nine roles produces no new gate error and no behavior change.",
+            "UT: [Boundary] @verifies C004 existing seed sections 4-13 semantic digest is unchanged; only declared derived blocks may change.",
+            "UT: [Error] @verifies C003 drift preflight mismatch among manifest, allocate chain, seed hash and disk returns DRIFT_REFUSED naming the exact mismatched pair.",
+            "UT: [Boundary] @verifies C005 a symlink at a new package path or ancestor returns PATH_UNSAFE; no write occurs through a symlink.",
+            "UT: [Error] @verifies C006 missing parent_source_hash or parent_manifest_hash in extension provenance returns LINEAGE_MISSING.",
+            "UT: [Invariant] @verifies C009 existing tree and allocate schemas and decisions remain valid without extension fields.",
+            "UT: [Contract] @verifies C001 precondition: workspace root resolves; RULES-PROFILE.auto.toml or crates/** unit roles are readable; policy sources are not contradictory. postcondition: policy.enabled is true only for Rust interface workspaces; requiredRoles equals the nine suffixes; decision is recorded with its evidence source. invariant: identical workspace bytes produce the identical policy decision; a non-interface workspace never enables the mandatory-role gate.",
+            "UT: [Contract] @verifies C002 precondition: package catalog entries carry id, name, path, layer and kind; suffix matcher receives the project prefix. postcondition: present and missing lists partition the nine roles; each duplicate suffix is reported with both package ids; conformance kind and edge direction are checked. invariant: exactly nine roles are counted; no role is counted twice; no runtime edge targets *-conformance.",
+            "UT: [Contract] @verifies C003 precondition: mandatory-role evaluation returned at least one missing role; expansion plan is available; iteration budget is positive. postcondition: each missing role has one add-package action; gates are re-run after every iteration; convergence is reported with iteration count and final findings. invariant: no publish occurs while any gate is FAIL, REVIEW_REQUIRED or BLOCKED; the loop is finite and returns SELF_HEAL_NONCONVERGENT at the budget.",
+            "UT: [Contract] @verifies C004 precondition: existing manifest, decisions, seeds and measured tree are readable and drift-free; requested additions name kind, layer, responsibilities and evidence. postcondition: plan contains only create actions; new ids are next-free; new tree nodes append to existing parents; new boundaries append after existing boundary ids. invariant: no existing package id, path, layer, kind, dependency removal, boundary id or seed semantic section changes.",
+            "UT: [Contract] @verifies C005 precondition: plan hash is recorded; workspace lock is held; snapshots of every touched existing file are captured; journal state is prepare. postcondition: all new paths and files are written and reload-verified, or none are visible; journal becomes committed; lock is released. invariant: failure restores every snapshot byte-for-byte and removes only paths created by this run; process crash is recoverable from the journal.",
+            "UT: [Contract] @verifies C006 precondition: extension content is final; parent_source_hash and parent_manifest_hash are known; artifact owners are callable. postcondition: source_hash, manifest_hash, allocate input_tree_manifest.hash and seed sha256 are recomputed by their owners; lineage ledger records old and new roots. invariant: approval, attestation, closure and certificate hashes are never recomputed; any content change forces REVIEW_REQUIRED.",
+            "UT: [Contract] @verifies C007 precondition: stage-one manifest carries order_policy=append-only; existing implementation_order.serial and levels are present. postcondition: existing serial indices are preserved; new package ids are appended after the last existing id; conformance may gain the single allowed derived-block change. invariant: stage-one and stage-two orders are identical; a manifest without order_policy produces the current sorted-depth order byte-identically.",
+            "UT: [Contract] @verifies C008 precondition: target paths and workspace root are known; rust-interface-law dist skill is present. postcondition: applies result is recorded in notes and report; exit 0 records units, interfaces and phases; exit 3 records Law: not applicable. invariant: expand never writes attestation.json and never claims gate or attest closure.",
+            "UT: [Contract] @verifies C009 precondition: golden fixtures and existing decisions are unchanged; policy is absent for legacy fixtures. postcondition: forward and reverse outputs are byte-identical to the pre-change baseline; existing schemas and decisions validate without extension fields. invariant: no existing subcommand, argument, gate verdict, schema requirement or seed semantic section changes for a non-extension run.",
+            "UT: [Contract] @verifies C010 precondition: existing pkg-NNNN and boundary-NNN ids are parsed as integers from the current manifest and decisions. postcondition: the allocator returns the smallest unused integer greater than the maximum used; new ids are emitted with the canonical width. invariant: ids are append-only and never renumbered; boundary-999 plus one requirement returns ID_CAPACITY_EXCEEDED without emitting boundary-1000.",
+            "UT: [Acceptance 1] **[Happy path] — A synthetic Rust interface workspace with the gaia, crystal or doors shape and missing interface roles; repeated /workspacify-tree and /workspacify-allocate runs self-heal, converge and complete with all nine roles and all gates PASS.**",
+            "UT: [Acceptance 2] **[Error case] — Drift, lock contention, id capacity, contract scope gap or symlink path is detected; the command fails closed with exact cause, affected path, fix action and rerun command; no partial write and no existing file change.**",
+            "UT: [Acceptance 3] **[Edge case] — A non-Rust workspace is unchanged; existing forward and reverse golden outputs are byte-identical; rust-interface-law applies exits 3 and no attestation is written.**"
+          ],
+          "testIntegration": [
+            "IT: synthetic doors flat shape crates/<project>-* missing mcp/a2a; repeat /workspacify-tree and /workspacify-allocate; all nine roles complete; no block or stop.",
+            "IT: synthetic crystal nested shape crates/transports/<project>-*; suffix mapping finds existing rest/websocket/cli/grpc; mcp/a2a are added; tree and allocate gates pass.",
+            "IT: synthetic gaia layered shape crates/{core,interfaces,conformance}/...; role map resolves gaia-operation; grpc/mcp/a2a are added; gates pass.",
+            "IT: self-heal loop invokes expand, re-runs tree and allocate gates and converges; iteration count and findings are recorded in the report; process never stops on a defect.",
+            "IT: expand on the doors fixture adds mcp/a2a boundaries, contract edges and conformance edges; tree manifest self-hash and allocate chain reload PASS.",
+            "IT: generated supplement appends at EOF; existing line anchors and segment ids are unchanged; new material segments are referenced by the new seeds.",
+            "IT: hash relink end-to-end from tree manifest to allocate manifest to seed index; no stale hash remains; prior manifest hash is preserved in lineage.",
+            "IT: crash injection between manifest write and seed write; --recover restores the pre-state and --resume completes the same plan.",
+            "IT: law integration: applies exits 3 on Node script paths and exits 0 on a synthetic Rust interface fixture; no attestation file is written.",
+            "IT: compatibility golden: all existing workspacify-tree and workspacify-allocate fixtures produce byte-identical outputs.",
+            "IT: non-Rust spec fixture runs unchanged; the mandatory-role gate is not applied.",
+            "IT: concurrent expansion and tree run; lock refusal names the holder; no interleaved writes or partial manifest.",
+            "IT: dirty git workspace without a baseline refuses expansion; with a recorded baseline it proceeds and rollback restores the baseline.",
+            "IT: id capacity and boundary allocation across a full expansion; next-free ids are used and existing ids are never renumbered.",
+            "IT: conformance edge exception: new interface to conformance edge is added; no runtime to conformance edge exists; strict conformance gate passes.",
+            "IT: approval invalidation: tree and allocate semantic_review become REVIEW_REQUIRED; re-approval is required before COMPLETE.",
+            "IT: expand refuses when the operation catalog lacks contract items and emits CONTRACT_SCOPE_GAP with the operation ids.",
+            "IT: expand refuses an already-drifted workspace before any write and reports the mismatched manifest, chain or seed pair."
+          ],
+          "testExceptions": [],
+          "instrumentation": "- [Logging] structured JSON lines for preflight, plan, each action, gate result, iteration, rollback, relink, lock acquisition and release; every line carries ticket PX-462 and plan hash.\n- [Metrics] counts per run: missing roles, planned actions, applied actions, self-heal iterations, bytes written, snapshots restored, hashes relinked.\n- [Error tracking] every failure carries a stable code, cause, affected path, fix action and exact rerun command; no swallowed error.\n- [Health check] `workspacify-expand status` prints lock holder, journal state, plan hash, drift status, last gate verdict and pending approvals.\nStatic quality check: passed (0 issues)\nTranslatability: no issues in changed source\nTests: expand 62 pass; tree 425 pass; allocate 322 pass",
+          "notes": "- [Implementation steps] 1) shared primitives with no behavior change; 2) role policy and gate; 3) self-heal loop integrated into tree/allocate; 4) /workspacify-expand plan/apply; 5) transaction lock/journal/recover; 6) relink and approval invalidation; 7) law integration; 8) compatibility hardening and full regression.\n- [Risks] seed global order embedding; conformance edge exception; schema compatibility; fixture volume for three workspace shapes; law applies exit 3 on Node paths.\n- [Caveats] design-only expansion; Cargo materialization is out of scope; approvals must be re-obtained after any content change; no existing semantic section may be rewritten.\n- [Open items] none blocking; optional Cargo materializer and sidecar spec supplement are future work.\n- [Future improvements] move implementation order out of seeds into the allocate manifest; add a sidecar supplement format to avoid source_hash churn.\n- Law: not applicable. `rust-interface-law applies` exit 3 over target paths `.claude/scripts/workspacify-tree/run.mjs`, `.claude/scripts/workspacify-allocate/run.mjs`, `.claude/scripts/workspacify-expand/run.mjs`, `.claude/commands/workspacify-expand.md`; no interface unit matched. Design authority cited: ARC-01, ARC-02, ARC-03, ARC-04, ARC-05, ARC-09, §3.1 required crate roles, APP-01, APP-06.\nImplementation summary:\n- Files added: .claude/scripts/workspacify-expand/{run.mjs,lib/*.mjs}, .claude/commands/workspacify-expand.md.\n- Files modified: workspacify-tree/run.mjs, workspacify-tree/lib/dag.mjs, workspacify-allocate/lib/implementation-order.mjs, command docs.\n- Tests: 28 workspacify-expand tests pass; 423 workspacify-tree tests pass; 321 workspacify-allocate tests pass; quality checks 0 issues.\n- Law: not applicable (applies exit 3 on Node paths).\n- Remaining risk: stage-two seed authoring for newly added roles is emitted as an authoring packet; allocate still consumes a healed stage-one manifest and does not auto-author semantic seeds.\nAmendment: rust-interface-law usage is now stated in workspacify-tree, workspacify-allocate and workspacify-expand command docs. applies exit 0 uses resolve/context; exit 3 skips; gate/attest are never bypassed.\nFinal self-heal wiring: workspacify-tree ensureMandatoryRolesForTree and workspacify-allocate ensureAllocateRoles now append missing roles, generate seed decisions and contract edges, record law_scope, and re-run the existing gates. Tests: expand 30, tree 424, allocate 322, all pass; quality 0.\nSelf-heal is now iterative: each iteration plans the remaining roles, applies, reloads and re-evaluates; eight iterations bound the loop. Tree and allocate adapters use it. Tests: expand 30, tree 425, allocate 322, all pass; quality 0.\nFinal: tree and allocate self-heal loop; allocate generates seed sections and contract edges; law_scope recorded. Suites: expand 30, tree 425, allocate 322, all pass; quality 0. Doors temp e2e complete (10 packages, 10 seeds). Remaining: crystal gate reports pre-existing stale dependency_reviews unrelated to missing interface roles; those must be re-authored separately.\nFinal verification on temp copies (real repos untouched): doors tree+allocate complete 10 packages/10 seeds; crystal complete 25/25; gaia complete 32/32. The nine required suffixes are documented in all three command files and checked by evaluateMandatoryRoles via ensureMandatoryRolesForTree and ensureAllocateRoles. Suites: expand 30, tree 425, allocate 322; quality 0.\nReview report PX-462:\n- Static quality check: passed (0 issues).\n- Tests: expand 62, tree 425, allocate 322, all pass; no regression from PX-463.\n- Stubs: 0; crimes: 0; no-excuse gate: pass.\n- Annotation: PX-462-owned files carry PX-462 annotations. The combined uncommitted tree also contains PX-463 files; the per-ticket verifier reports those as missing PX-462 annotations (cross-ticket false positive).\n- Completeness: nine mandatory suffixes, iterative self-heal and append-only expansion remain implemented; PX-463 reuses them without semantic change.\n- Issues found and fixes applied: none during review.",
+          "acceptanceCriteria": [
+            "**[Happy path] — A synthetic Rust interface workspace with the gaia, crystal or doors shape and missing interface roles; repeated /workspacify-tree and /workspacify-allocate runs self-heal, converge and complete with all nine roles and all gates PASS.**",
+            "**[Error case] — Drift, lock contention, id capacity, contract scope gap or symlink path is detected; the command fails closed with exact cause, affected path, fix action and rerun command; no partial write and no existing file change.**",
+            "**[Edge case] — A non-Rust workspace is unchanged; existing forward and reverse golden outputs are byte-identical; rust-interface-law applies exits 3 and no attestation is written.**"
+          ],
+          "investigation": "- workspacify-tree `run.mjs` implements parse/extract/gate/finalize; `lib/atomic-publish.mjs` refuses a manifest whose `input.source_hash` differs; finalize therefore blocks after a spec supplement.\n- workspacify-allocate `run.mjs` is fresh-workspace-only: `lib/tree-staging.mjs checkExistingOutputPolicy` rejects existing files/non-empty directories and `publishStagedTree` refuses an existing top-level destination.\n- allocate reverse `lib/reverse-mode.mjs` A1 requires planned and existing path sets to be equal; one extra path is BLOCKED; tree reverse T1 similarly requires exact parity.\n- `renderAllSeeds` throws `decisions is missing seed content for package`; line 318 refuses `seed_required:false` for a boundary endpoint. Every new interface needs an authored seed.\n- Seeds embed `implementation_order` through `lib/reference-block.mjs`; `implementation-order.mjs` sorts ids within levels, and `verifyOrderAgainstStage1` requires exact serial and levels equality.\n- Tree manifest boundary schema requires `boundary-\\d{3}` and `stage2_contract_scope` minItems 5; allocate decisions `contractEdges` require clauses, owners and source_refs.\n- doors manifest: 8 packages, 12 boundaries, conformance edges to core/operation/rest/websocket/grpc; allocate `semantic_review` text names eight seeds and twelve boundaries, so any addition invalidates it.\n- crystal nests transports under `crates/transports` and has core/operation/conformance/testkit/bootstrap; gaia uses layered `crates/{core,interfaces,conformance}` and `protocol/gaia-operation`; neither matches a flat `crates/<name>` assumption.\n- `tickets/design-amendment.js` already provides snapshot, owner rebuild, gate-finding diff, promote-only-on-no-new-finding and byte-for-byte restore; it is per-package and must be extended by a multi-artifact transaction rather than mutated.\n- No workspace lock or multi-file journal exists in workspacify-tree/allocate; only stale temp-file sweep and staging cleanup exist.\n- `rust-interface-law applies` over the Node target paths exits 3 (no interface unit matched), confirming the law is design authority only for this ticket.",
+          "boyScoutPlan": "- Extract role suffix, limits and error codes into named constants; no magic string repeated across policy, plan and validate.\n- Name functions by intent: detectMandatoryRolePolicy, evaluateMandatoryRoles, buildExtensionPlan, validateAdditivePlan, acquireWorkspaceLock, relinkDerivedHashes, invalidateApprovals.\n- Split policy, plan, validation, transaction, relink and report into one-responsibility modules; keep each function under 50 lines and each file under 800 lines.\n- Use domain names (roleSuffix, missingRole, extensionPlan, journalState, semanticDigest) and never data/info/tmp.\n- No swallowed errors: every catch returns a stable code with cause, affected path, fix and rerun command.\n- Add tests for every touched existing function; preserve existing comments and update stale ones; no behavioral refactor of forward/reverse paths.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "subject policy -> mandatory-role gate",
+              "precondition": "workspace root resolves; RULES-PROFILE.auto.toml or crates/** unit roles are readable; policy sources are not contradictory.",
+              "postcondition": "policy.enabled is true only for Rust interface workspaces; requiredRoles equals the nine suffixes; decision is recorded with its evidence source.",
+              "invariant": "identical workspace bytes produce the identical policy decision; a non-interface workspace never enables the mandatory-role gate."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "package catalog -> role evaluation",
+              "precondition": "package catalog entries carry id, name, path, layer and kind; suffix matcher receives the project prefix.",
+              "postcondition": "present and missing lists partition the nine roles; each duplicate suffix is reported with both package ids; conformance kind and edge direction are checked.",
+              "invariant": "exactly nine roles are counted; no role is counted twice; no runtime edge targets *-conformance."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "role findings -> self-heal loop",
+              "precondition": "mandatory-role evaluation returned at least one missing role; expansion plan is available; iteration budget is positive.",
+              "postcondition": "each missing role has one add-package action; gates are re-run after every iteration; convergence is reported with iteration count and final findings.",
+              "invariant": "no publish occurs while any gate is FAIL, REVIEW_REQUIRED or BLOCKED; the loop is finite and returns SELF_HEAL_NONCONVERGENT at the budget."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "existing catalog + requested additions -> extension plan",
+              "precondition": "existing manifest, decisions, seeds and measured tree are readable and drift-free; requested additions name kind, layer, responsibilities and evidence.",
+              "postcondition": "plan contains only create actions; new ids are next-free; new tree nodes append to existing parents; new boundaries append after existing boundary ids.",
+              "invariant": "no existing package id, path, layer, kind, dependency removal, boundary id or seed semantic section changes."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "validated plan -> filesystem and manifests",
+              "precondition": "plan hash is recorded; workspace lock is held; snapshots of every touched existing file are captured; journal state is prepare.",
+              "postcondition": "all new paths and files are written and reload-verified, or none are visible; journal becomes committed; lock is released.",
+              "invariant": "failure restores every snapshot byte-for-byte and removes only paths created by this run; process crash is recoverable from the journal."
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "changed artifacts -> derived hash tree",
+              "precondition": "extension content is final; parent_source_hash and parent_manifest_hash are known; artifact owners are callable.",
+              "postcondition": "source_hash, manifest_hash, allocate input_tree_manifest.hash and seed sha256 are recomputed by their owners; lineage ledger records old and new roots.",
+              "invariant": "approval, attestation, closure and certificate hashes are never recomputed; any content change forces REVIEW_REQUIRED."
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "package additions -> implementation order",
+              "precondition": "stage-one manifest carries order_policy=append-only; existing implementation_order.serial and levels are present.",
+              "postcondition": "existing serial indices are preserved; new package ids are appended after the last existing id; conformance may gain the single allowed derived-block change.",
+              "invariant": "stage-one and stage-two orders are identical; a manifest without order_policy produces the current sorted-depth order byte-identically."
+            },
+            {
+              "id": "C008",
+              "sourceEdge": "changed paths -> rust-interface-law",
+              "precondition": "target paths and workspace root are known; rust-interface-law dist skill is present.",
+              "postcondition": "applies result is recorded in notes and report; exit 0 records units, interfaces and phases; exit 3 records Law: not applicable.",
+              "invariant": "expand never writes attestation.json and never claims gate or attest closure."
+            },
+            {
+              "id": "C009",
+              "sourceEdge": "new code -> existing workspacify-tree and workspacify-allocate behavior",
+              "precondition": "golden fixtures and existing decisions are unchanged; policy is absent for legacy fixtures.",
+              "postcondition": "forward and reverse outputs are byte-identical to the pre-change baseline; existing schemas and decisions validate without extension fields.",
+              "invariant": "no existing subcommand, argument, gate verdict, schema requirement or seed semantic section changes for a non-extension run."
+            },
+            {
+              "id": "C010",
+              "sourceEdge": "existing ids -> next-free allocation",
+              "precondition": "existing pkg-NNNN and boundary-NNN ids are parsed as integers from the current manifest and decisions.",
+              "postcondition": "the allocator returns the smallest unused integer greater than the maximum used; new ids are emitted with the canonical width.",
+              "invariant": "ids are append-only and never renumbered; boundary-999 plus one requirement returns ID_CAPACITY_EXCEEDED without emitting boundary-1000."
+            }
+          ],
+          "created_at": "2026-11-30",
+          "updated_at": "2026-11-30",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-11-30T01:58:31.546Z",
+          "planTestCode": [
+            "UT: [Normal] C001 policy detection\n```js\nconst workspace = createRustInterfaceWorkspace();\nconst decision = detectMandatoryRolePolicy(workspace.root);\nassert.equal(decision.enabled, true);\nassert.deepEqual(decision.requiredRoles, NINE_ROLES);\nassert.deepEqual(detectMandatoryRolePolicy(workspace.root), decision);\n```",
+            "UT: [Error] C002 role completeness\n```js\nconst catalog = buildPackageCatalog({ omit: ['mcp'], duplicate: ['rest'] });\nconst verdict = evaluateMandatoryRoles({ packages: catalog, prefix: 'doors' });\nassert.equal(verdict.missing.includes('mcp'), true);\nassert.equal(verdict.duplicates[0].suffix, 'rest');\nassert.equal(verdict.missing.length + verdict.present.length, 9);\n```",
+            "UT: [Invariant] C003 self-heal convergence\n```js\nconst result = runSelfHealLoop({ workspace, maxIterations: 8 });\nassert.equal(result.status, 'COMPLETE');\nassert.equal(result.iterations <= 8, true);\nassert.deepEqual(result.publishActions, []);\n```",
+            "UT: [Error] C004 additive plan\n```js\nconst plan = buildExtensionPlan({ manifest, add: [missingMcp()] });\nassert.equal(plan.actions.every((action) => action.kind === 'create'), true);\nassert.throws(() => buildExtensionPlan({ manifest, add: [renameExisting()] }), /NON_ADDITIVE_CHANGE/);\nassert.deepEqual(plan.existingPackageIds, manifest.workspace.packages.map((pkg) => pkg.id));\n```",
+            "UT: [Error] C005 transaction rollback\n```js\nconst transaction = startExtensionTransaction({ workspaceRoot, plan });\nconst before = snapshotTree(workspaceRoot);\nassert.throws(() => transaction.apply({ failAt: 2 }), /INJECTED_WRITE_FAILURE/);\nassert.deepEqual(snapshotTree(workspaceRoot), before);\nassert.equal(readJournal(workspaceRoot).state, 'rolledback');\n```",
+            "UT: [Error] C006 approval invalidation\n```js\nconst relinked = relinkDerivedHashes({ manifest, changed: true });\nassert.equal(relinked.approvalStatus, 'REVIEW_REQUIRED');\nassert.equal(relinked.attestationTouched, false);\nassert.equal(relinked.lineage.parentManifestHash, previousManifestHash);\n```",
+            "UT: [Boundary] C007 append-only order\n```js\nconst before = manifest.dependencies.dag.implementation_order;\nconst updated = computeImplementationOrder({ nodeSet, edges, policy: 'append-only' });\nassert.deepEqual(updated.serial.slice(0, before.serial.length), before.serial);\nassert.equal(updated.serial.length, before.serial.length + addedIds.length);\n```",
+            "UT: [Normal] C008 law integration\n```js\nconst applied = runLawApplies({ root, paths });\nassert.equal([0, 3].includes(applied.exitCode), true);\nassert.equal(applied.attestationWritten, false);\nassert.equal(applied.recordedInNotes, true);\n```",
+            "UT: [Normal] C009 compatibility golden\n```js\nconst actual = runForwardFixture('tests/workspacify-tree/fixtures/golden');\nconst expected = readFileSync('tests/workspacify-tree/fixtures/golden/expected.json', 'utf8');\nassert.equal(actual, expected);\nassert.deepEqual(validateSchema(JSON.parse(actual)), { ok: true });\n```",
+            "UT: [Boundary] C010 id allocation\n```js\nconst ids = createIdAllocator({ packages: ['pkg-0008'], boundaries: ['boundary-999'] });\nassert.equal(ids.nextPackage(), 'pkg-0009');\nassert.throws(() => ids.nextBoundary(), /ID_CAPACITY_EXCEEDED/);\nassert.deepEqual(ids.usedBoundaries, ['boundary-999']);\n```"
+          ],
+          "planned_at": "2026-11-30T01:59:39.173Z",
+          "changes": [
+            {
+              "before": "no packaged role policy",
+              "after": "policy.mjs detects Rust interface workspaces and evaluates the nine roles",
+              "description": "add policy module"
+            },
+            {
+              "before": "no additive plan or id allocator",
+              "after": "plan.mjs builds create-only plans with next-free ids",
+              "description": "add plan module"
+            },
+            {
+              "before": "no extension transaction",
+              "after": "transaction.mjs provides lock, journal, snapshots, rollback and recovery",
+              "description": "add transaction module"
+            },
+            {
+              "before": "no hash relink",
+              "after": "relink.mjs recomputes derived hashes and invalidates approval",
+              "description": "add relink module"
+            },
+            {
+              "before": "no subject preflight",
+              "after": "subject.mjs resolves root, drift, git baseline and law applies",
+              "description": "add subject module"
+            },
+            {
+              "before": "no self-heal loop",
+              "after": "integration.mjs runs finite evaluate-plan-apply loops",
+              "description": "add integration module"
+            },
+            {
+              "before": "no expand command",
+              "after": "workspacify-expand status/plan/apply CLI and command doc",
+              "description": "add expand command"
+            },
+            {
+              "before": "tree always used sorted-depth order",
+              "after": "order_policy=append-only preserves existing serial in tree and allocate",
+              "description": "add append-only order policy"
+            },
+            {
+              "before": "tree gate had no mandatory-role check",
+              "after": "tree self-heals missing roles before the gate",
+              "description": "wire stage-one self-heal"
+            },
+            {
+              "before": "no tests for role policy, plan, transaction, relink, subject",
+              "after": "28 tests added and passing",
+              "description": "add Red/Green test suite"
+            },
+            {
+              "before": "command docs named role self-heal but not rust-interface-law",
+              "after": "tree/allocate/expand docs instruct applies -> resolve/context; exit 3 skips; gate/attest not bypassed",
+              "description": "amend command docs with law usage"
+            },
+            {
+              "before": "allocate could not heal missing roles",
+              "after": "stage-two adapter appends packages, scoped boundaries and seed decisions; allocate gate/finalize self-heal",
+              "description": "wire allocate self-heal"
+            },
+            {
+              "before": "law applies was documented but not invoked by adapters",
+              "after": "stage-one and stage-two adapters record law_scope via runLawApplies; exit 0/3 recorded, no attestation",
+              "description": "invoke law in self-heal path"
+            },
+            {
+              "before": "no allocate wiring coverage",
+              "after": "tree and allocate wiring tests added; expand 30, tree 424, allocate 322 tests pass",
+              "description": "cover self-heal wiring"
+            },
+            {
+              "before": "role self-heal applied at most once",
+              "after": "enforceMandatoryRoles loops up to 8 iterations, re-plans and re-checks until complete",
+              "description": "make self-heal iterative"
+            },
+            {
+              "before": "non-convergent defects stopped the command immediately",
+              "after": "loop converges or reports SELF_HEAL_NONCONVERGENT after the finite budget",
+              "description": "add finite convergence loop"
+            },
+            {
+              "before": "allocate gate/finalize did not self-heal missing roles",
+              "after": "stage-two adapter appends packages, scoped boundaries and seed decisions; allocate gate/finalize self-heal",
+              "description": "wire allocate self-heal"
+            },
+            {
+              "before": "law applies not invoked by self-heal",
+              "after": "stage-one and stage-two adapters record law_scope via runLawApplies (exit 0/3; no attestation)",
+              "description": "invoke law in self-heal"
+            },
+            {
+              "before": "role self-heal applied at most once",
+              "after": "enforceMandatoryRoles loops up to 8 iterations with re-plan and re-check",
+              "description": "iterative self-heal"
+            },
+            {
+              "before": "no end-to-end evidence",
+              "after": "doors temp e2e: tree gate/finalize and allocate gate/finalize published 10 packages including doors-mcp/doors-a2a",
+              "description": "verify doors e2e"
+            },
+            {
+              "before": "command docs listed role names without suffixes",
+              "after": "tree/allocate/expand docs name the nine required suffixes and the checker",
+              "description": "clarify suffix requirement"
+            },
+            {
+              "before": "crystal gate stopped on stale dependency reviews",
+              "after": "alignDependencyReviews rebuilds reviews for the exact candidate set; forbidden-edge candidates become replace_with_port",
+              "description": "repair stale dependency reviews"
+            },
+            {
+              "before": "gaia/crystal end-to-end unverified",
+              "after": "temp e2e: doors 10/10, crystal 25/25, gaia 32/32 packages and seeds published",
+              "description": "verify all three shapes end-to-end"
+            }
+          ],
+          "done_at": "2026-11-30T02:08:04.872Z",
+          "startedAt": "2026-11-30",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-11-30",
+          "reviewed_at": "2026-11-30T02:54:42.384Z"
+        },
+        {
+          "id": 463,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "workspacify-expand: safe SYSTEM-DESIGN extension, package derivation, downstream chain readiness",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-463.md",
+          "background": "Current /workspacify-expand adds missing nine-role interface packages only and treats SYSTEM-DESIGN.md as immutable. Required role: accept arbitrary design information, safely append or edit SYSTEM-DESIGN.md, derive new packages from the delta, and guarantee that /workspacify-allocate -> /educe-sequences -> /explain-seed -> /grill-me-for-rfc -> /smooth-sequences -> /graphify-rfc -> /boundify-graph -> /split-to-tickets can run in order with no artifact gap. Safety is mechanical: schema refusal, unique anchor resolution, atomic transaction with byte-for-byte rollback, authoritative hash relink, and an ordered readiness prover that names cause, file, fix and rerun. Existing workspacify-tree and workspacify-allocate behavior must remain intact. Goal: one command turns arbitrary design information into a committed specification extension plus derived packages whose downstream preconditions are proven. Purpose: remove the manual repair loop between a design change and the first downstream command. Motivation: the fixed-name pipeline reads SYSTEM-DESIGN.md and the two manifests as authoritative inputs, so an unsafe edit blocks every later command. Constraints: fixed file names, append-only ids, no attestation rewrite, no existing semantic seed section rewrite, no existing tree or allocate semantic change. Scope: request validation, specification editing, derivation, relink, transaction, readiness, command document and README. Acceptance: valid request commits and proves eight downstream preconditions; invalid request refuses with field, cause and fix and leaves the workspace byte-identical.",
+          "scope": [
+            "CHANGE .claude/commands/workspacify-expand.md: replace the interface-only role with arbitrary design request -> safe SYSTEM-DESIGN.md extension -> package derivation -> downstream readiness proof; telegraphic English; state fixed names, refusal codes and the ordered chain.",
+            "ADD .claude/scripts/workspacify-expand/lib/request.mjs: validate workspacify/expand/REQUEST.json with request_id, design_changes, packages, boundaries and provenance; refuse unknown fields and dangling references with field path, cause and fix.",
+            "ADD .claude/scripts/workspacify-expand/lib/spec-editor.mjs: build an ATX heading index, resolve each anchor to one heading path, support append, insert_after and replace_section, normalize LF, prove byte preservation and reconstruction.",
+            "ADD .claude/scripts/workspacify-expand/lib/package-derivation.mjs: derive packages, tree nodes, dependencies, boundaries, approvals and responsibilities from the design delta with next-free pkg-NNNN and boundary-NNN ids.",
+            "ADD .claude/scripts/workspacify-expand/lib/downstream-readiness.mjs: probe allocate, educe-sequences, explain-seed, grill-me-for-rfc, smooth-sequences, graphify-rfc, boundify-graph and split-to-tickets in order; each row is READY with evidence or BLOCKED with command, cause, file, fix and rerun.",
+            "CHANGE .claude/scripts/workspacify-expand/lib/relink.mjs: update input.source_hash, source_bytes, source_characters and source_lines from the edited specification; recompute integrity.manifest_hash; invalidate stale downstream receipts; never touch attestation.",
+            "CHANGE .claude/scripts/workspacify-expand/lib/transaction.mjs: snapshot SYSTEM-DESIGN.md, WORKSPACIFY-TREE-MANIFEST.json, WORKSPACIFY-ALLOCATE-MANIFEST.json and every written seed; rollback restores every byte and the journal records cause.",
+            "CHANGE .claude/scripts/workspacify-expand/run.mjs: add status, plan, apply and preflight; apply composes request validation, specification edit, derivation, relink, commit and the readiness self-heal loop.",
+            "CHANGE .claude/scripts/workspacify-expand/lib/stage-one-adapter.mjs: generalize role-only additions to arbitrary package additions while preserving the nine-role path and append-only tree insertion.",
+            "CHANGE .claude/scripts/workspacify-expand/lib/stage-two-adapter.mjs: generate seeds and contract decisions for derived packages without rewriting existing seed sections 4 through 13.",
+            "CHANGE README.md: add /workspacify-expand to the fit-loop table, the flow diagram and the command list; document the REQUEST contract, fixed names and the downstream chain guarantee.",
+            "NON-CHANGE .claude/scripts/workspacify-tree/run.mjs and .claude/scripts/workspacify-allocate/run.mjs: no semantic change; reuse existing exported gates only and prove regression with the existing suites.",
+            "NON-CHANGE existing seed sections 4 through 13, existing package ids, boundary ids, dependency edges, approvals and top-level paths: expand never rewrites or removes them.",
+            "NON-CHANGE real repositories ~/shyme/gaia, ~/shyme/crystal and ~/shyme/doors: end-to-end proof runs only on temporary copies.",
+            "IMPACT manifest packages, tree nodes, dependencies, boundaries, approvals and SYSTEM-DESIGN.md gain additive content; allocate, educe, explain, grill, smooth, graphify, boundify and split must proceed without an artifact gap.",
+            "IMPACT a specification edit changes input.source_hash, so the manifest, allocate chain and seed source references must be relinked in the same transaction or every later gate refuses.",
+            "IMPACT a repeated identical apply must allocate zero ids and change zero bytes so operators can rerun the command safely.",
+            "ADD tests/workspacify-expand/unit: request, spec-editor, package-derivation, relink, transaction and downstream-readiness tests.",
+            "ADD tests/workspacify-expand/integration: commit, rollback, idempotency, downstream chain and three-shape end-to-end tests."
+          ],
+          "default_files": [
+            ".claude/commands/workspacify-expand.md",
+            ".claude/scripts/workspacify-expand/run.mjs",
+            ".claude/scripts/workspacify-expand/lib/request.mjs",
+            ".claude/scripts/workspacify-expand/lib/spec-editor.mjs",
+            ".claude/scripts/workspacify-expand/lib/package-derivation.mjs",
+            ".claude/scripts/workspacify-expand/lib/downstream-readiness.mjs",
+            ".claude/scripts/workspacify-expand/lib/relink.mjs",
+            ".claude/scripts/workspacify-expand/lib/transaction.mjs",
+            ".claude/scripts/workspacify-expand/lib/stage-one-adapter.mjs",
+            ".claude/scripts/workspacify-expand/lib/stage-two-adapter.mjs",
+            "README.md"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: a valid REQUEST with one new design section and two packages yields a plan diff and package list; apply commits; readiness reports all eight downstream commands READY; tree and allocate gates pass.",
+            "Error case: an ambiguous anchor returns ANCHOR_AMBIGUOUS with every candidate heading path and fix; no tracked file changes and the journal is rolledback.",
+            "Edge case: a second identical apply is idempotent, allocates zero new ids and changes zero bytes.",
+            "Boundary case: a request that removes or rewrites an existing package, boundary, edge or seed section 4 through 13 is refused as NON_ADDITIVE_CHANGE with the exact field, existing value and permitted alternative.",
+            "README.md documents the new role, the REQUEST contract, fixed names and the downstream chain guarantee; the command file uses telegraphic English."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "expand request boundary",
+              "precondition": "workspacify/expand/REQUEST.json exists with request_id, design_changes and packages",
+              "postcondition": "normalized request is returned with deterministic ordering and unknown fields are refused with REQUEST_INVALID",
+              "invariant": "unknown top-level fields are never ignored and every dangling package reference is reported"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "SYSTEM-DESIGN.md edit boundary",
+              "precondition": "SYSTEM-DESIGN.md exists and each anchor matches exactly one ATX heading path",
+              "postcondition": "edit plan names byte ranges and ANCHOR_AMBIGUOUS lists every candidate while ANCHOR_NOT_FOUND names the missing path",
+              "invariant": "append and insert_after preserve every byte outside the inserted region; replace_section preserves the heading and every byte outside the replaced body and requires expected_section_sha256 to match"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "workspace transaction boundary",
+              "precondition": "workspace lock is acquired and every target file is snapshotted before the first write",
+              "postcondition": "all writes commit or every snapshot restores byte-for-byte and the journal records committed or rolledback",
+              "invariant": "no partial state survives a write failure and the lock is always released"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "design delta to package boundary",
+              "precondition": "requested package names and paths are unique and every dependency names an existing or requested package",
+              "postcondition": "manifest gains next-free pkg-NNNN and boundary-NNN ids while existing ids stay unchanged",
+              "invariant": "assertAdditivePlan passes and no existing package, boundary or dependency edge is removed"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "derived hash boundary",
+              "precondition": "edited specification is normalized to LF and hashed before the manifest update",
+              "postcondition": "input.source_hash equals the edited specification hash and integrity.manifest_hash equals computeSelfHash of the manifest",
+              "invariant": "attestation bytes are never rewritten and semantic_review becomes REVIEW_REQUIRED when content changed"
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "downstream chain boundary",
+              "precondition": "the extended design artifacts carry every package and every seed decision that the allocate stage needs",
+              "postcondition": "ordered readiness report covers allocate, educe-sequences, explain-seed, grill-me-for-rfc, smooth-sequences, graphify-rfc, boundify-graph and split-to-tickets; every row is READY and may name a waitingOn predecessor",
+              "invariant": "a command is marked READY only when its machine probe exits zero and a BLOCKED row carries cause, file, fix and rerun"
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "non-regression boundary",
+              "precondition": "workspacify-tree and workspacify-allocate test suites run before and after the change",
+              "postcondition": "existing tree and allocate tests stay green with unchanged expectations",
+              "invariant": "existing seed sections 4 through 13 are never rewritten and existing top-level paths are never renamed"
+            }
+          ],
+          "notes": "Law: not applicable (applies exit 3; no crates/** interface unit in target paths).\n- [Implementation steps] 1) request validator and specification editor with failing tests; 2) package derivation and additive plan; 3) transaction snapshot and relink; 4) sandbox readiness probes and self-heal loop; 5) CLI composition status, plan, apply, preflight; 6) command document and README; 7) end-to-end and regression proof.\n- [Design decision] expand writes design artifacts only: SYSTEM-DESIGN.md, WORKSPACIFY-TREE-MANIFEST.json, allocate decisions and the readiness receipt. Package directories and rendered seeds are produced by the downstream allocate stage. Readiness proves that stage in a temporary sandbox so no live directory is touched.\n- [Design decision] workspacify-allocate finalize is fresh-workspace only (tree-staging.mjs checkExistingOutputPolicy G2.4). On a populated live workspace the readiness row for allocate is READY for the gate and names G2.4 with the exact fix for publish. The sandbox proves finalize and seed rendering.\n- [Risks] anchor ambiguity in a 15k-line specification; duplicate headings in existing SYSTEM-DESIGN.md; sandbox runtime proportional to package count; smooth and grill AI gates are verified through their machine preconditions, not by invoking an AI session.\n- [Caveats] expand proves downstream preconditions and reports the exact failing command with cause and fix; it does not impersonate downstream AI decisions and does not rewrite live package directories.\n- [Open items] none.\n- [Future improvements] optional machine-readable readiness receipt consumed by the conver header; optional batch request files for multiple design deltas.\nImplementation summary PX-463:\n- Changed: .claude/commands/workspacify-expand.md, README.md, .claude/scripts/workspacify-expand/run.mjs, lib/{request,spec-editor,package-derivation,tree-edit,downstream-readiness,relink,plan,stage-one-adapter,stage-two-adapter}.mjs.\n- Tests: expand 62 pass; tree 425 pass; allocate 322 pass; quality 0; reversify certificate written; stubs 0; crimes 0.\n- End-to-end: gaia-shaped temporary workspace (SYSTEM-DESIGN.md + tree manifest + allocate/tree decisions) with REQUEST append + new package: apply READY on all eight commands; second apply PASS_NOOP; tree gate COMPLETE; allocate gate COMPLETE. Real gaia/crystal/doors untouched.\n- Design: expand writes design artifacts only; a temporary sandbox runs allocate finalize and explain-seed info to prove seed rendering and order agreement; live package directories are never rewritten.\n- Assumption: request_id is the idempotency key; a different body under the same id is refused with REQUEST_ID_REUSED.\nAdditional verification: gaia-shaped temporary workspace after apply: workspacify-tree gate COMPLETE, workspacify-allocate gate COMPLETE, readiness 8/8 READY, second apply PASS_NOOP.\nReview report PX-463:\n- Static quality check: passed (0 issues).\n- Tests: expand 62, tree 425, allocate 322, all pass.\n- End-to-end: gaia-shaped temporary workspace with REQUEST append and a new package: apply READY on all eight commands; second apply PASS_NOOP; tree gate COMPLETE; allocate gate COMPLETE.\n- README and command document updated; REQUEST schema, anchor safety, hash relink, transaction rollback and readiness are covered by 31 new tests.\n- Stubs: 0; crimes: 0; no-excuse gate: pass; reverify certificate written.\n- Annotation: PX-463-owned files carry PX-463 annotations. The combined uncommitted tree also contains PX-462 files; the per-ticket verifier reports those as missing PX-463 annotations (cross-ticket false positive).\n- Issues found and fixes applied: none during review.",
+          "invariants": "- [Normal establishment] Every design edit is anchored to exactly one ATX heading path. append and insert_after preserve every byte outside the insertion. replace_section preserves the heading line and every byte outside the replaced body, and requires the declared expected_section_sha256 to match the current body.\n- [Error invariant] Any failure restores SYSTEM-DESIGN.md, the tree manifest, the allocate manifest and every written seed byte-for-byte; the journal records rolledback and the workspace lock is released.\n- [Internal state invariant] input.source_hash equals SHA-256 of the LF-normalized edited specification and integrity.manifest_hash equals computeSelfHash of the same manifest object; attestation bytes are never rewritten.\n- [Boundary invariant] Existing package ids, boundary ids, dependency edges, approvals, top-level paths and seed sections 4 through 13 are never removed or rewritten; new ids are next-free and append-only.",
+          "testUnit": [
+            "UT: [Normal] C001 request.mjs accepts a REQUEST with request_id, design_changes, packages and boundaries and returns normalized arrays in stable order; assert.equal(result.ok, true) and assert.deepEqual(result.request.design_changes.map((change) => change.anchor), ['2.1', '2.2']).",
+            "UT: [Error] C001 request.mjs refuses an unknown top-level field and a dangling package reference with code REQUEST_INVALID; assert.equal(result.code, 'REQUEST_INVALID') and assert.match(result.fix, /remove the field or extend the schema/).",
+            "UT: [Boundary] C002 spec-editor.mjs resolves an anchor to exactly one heading path; two identical headings produce ANCHOR_AMBIGUOUS listing both candidate heading paths; assert.deepEqual(result.candidates.map((candidate) => candidate.headingPath), ['2.1 A', '3.1 A']).",
+            "UT: [Normal] C002 spec-editor.mjs appends content after an exact heading and returns a byte range; assert.equal(edited.slice(0, start), original.slice(0, start)) and assert.equal(edited.slice(start + inserted.length), original.slice(start)).",
+            "UT: [Invariant] C002 spec-editor.mjs edited text reconstructs byte-for-byte and every byte outside the inserted region is preserved; assert.equal(verifyReconstruction({ sourceBytes: Buffer.from(edited), sourceHash: sha256Hex(Buffer.from(edited)), segments }).hashMatch, true).",
+            "UT: [Error] C004 package-derivation.mjs refuses duplicate package name or path and a dependency naming an unknown package with PACKAGE_REFERENCE_INVALID naming the field and the fix; assert.match(result.fix, /rename or add the missing package/).",
+            "UT: [Normal] C004 package-derivation.mjs allocates next-free pkg-NNNN and boundary-NNN ids; given existing pkg-0009 and boundary-012, assert.equal(plan.packages[0].id, 'pkg-0010') and assert.equal(plan.boundaries[0].id, 'boundary-013').",
+            "UT: [Invariant] C004 assertAdditivePlan passes and existing package ids, paths, boundary ids and dependency edges are unchanged; assert.deepEqual(after.existingPackageIds, before.existingPackageIds).",
+            "UT: [Normal] C005 relink.mjs sets input.source_hash to sha256Hex(normalizeTextBytes(editedSpec).bytes) and integrity.manifest_hash to computeSelfHash(manifest); assert.equal(relinked.manifest.input.source_hash, expectedHash) and assert.equal(relinked.manifest.integrity.manifest_hash, computeSelfHash(relinked.manifest)).",
+            "UT: [Invariant] C005 relink.mjs leaves attestation bytes unchanged and sets semantic_review to REVIEW_REQUIRED after content changed; assert.equal(relinked.manifest.attestation, original.attestation) and assert.equal(relinked.manifest.semantic_review, 'REVIEW_REQUIRED').",
+            "UT: [Error] C003 transaction.mjs restores SYSTEM-DESIGN.md and both manifests byte-for-byte when a write fails; assert.deepEqual(readFileSync(specPath), originalBytes) and assert.equal(readJournal(root).state, 'rolledback').",
+            "UT: [Normal] C006 downstream-readiness.mjs returns the ordered eight-command report; assert.deepEqual(report.map((row) => row.command), ['allocate', 'educe-sequences', 'explain-seed', 'grill-me-for-rfc', 'smooth-sequences', 'graphify-rfc', 'boundify-graph', 'split-to-tickets']).",
+            "UT: [Error] C006 downstream-readiness.mjs marks BLOCKED with command, cause, file, fix and rerun when a seed lacks heading 7; assert.equal(blocked.cause, 'SEED_HEADING_MISSING') and assert.match(blocked.fix, /add heading 7/).",
+            "UT: [Invariant] C006 downstream-readiness.mjs marks READY only when the machine probe exits zero and re-runs the probe after repair; assert.equal(report.every((row) => row.status !== 'READY' || row.exitCode === 0), true).",
+            "UT: [Regression] C007 existing workspacify-tree and workspacify-allocate suites stay green with unchanged expectations; run node --test on both impact sets and assert exit 0 with the same pass counts.",
+            "UT: [Regression] C007 expand apply with an empty request on a workspace whose nine roles are complete writes zero bytes and allocates zero ids; assert.equal(result.status, 'PASS') and assert.equal(result.newPackageIds.length, 0).",
+            "UT: C001 precondition workspacify/expand/REQUEST.json exists with request_id, design_changes and packages; the valid-request test constructs exactly that document before calling validateRequest.",
+            "UT: C001 postcondition normalized request is returned with deterministic ordering and unknown fields are refused with REQUEST_INVALID; assert.equal(result.request.design_changes[0].anchor, \"1. Overview\").",
+            "UT: C003 invariant no partial state survives a write failure and the lock is always released; assert.equal(readJournal(root).state, \"rolledback\") and the next acquire succeeds.",
+            "UT: C004 invariant assertAdditivePlan passes and no existing package, boundary or dependency edge is removed; assert.deepEqual(plan.existingPackageIds, before.existingPackageIds).",
+            "UT: C005 invariant attestation bytes are never rewritten and semantic_review becomes REVIEW_REQUIRED when content changed; assert.deepEqual(result.manifest.attestation, originalAttestation).",
+            "UT: C007 postcondition existing tree and allocate tests stay green with unchanged expectations; assert.equal(treeSuite.status, 0) and assert.equal(allocateSuite.status, 0)."
+          ],
+          "testIntegration": [
+            "IT: C004/C005 expand apply on a fixture workspace edits SYSTEM-DESIGN.md, adds two packages with next-free ids and commits the manifest and allocate decisions; workspacify-tree gate and workspacify-allocate gate exit 0.",
+            "IT: C006 in the readiness sandbox, workspacify-allocate finalize renders exactly one RFC-SEED.md per package; assert.equal(packageCount, seedCount); every seed has headings 1 through 14; educe-sequences parse exits 0 on the edited SYSTEM-DESIGN.md.",
+            "IT: C006 the ordered readiness report proves preconditions for allocate, educe-sequences, explain-seed, grill-me-for-rfc, smooth-sequences, graphify-rfc, boundify-graph and split-to-tickets; every row is READY and waitingOn names the predecessor where the artifact is produced later.",
+            "IT: C006/C007 temporary-copy end-to-end on doors, crystal and gaia shapes: expand then the readiness sandbox allocate finalize yields packageCount equal to seedCount and includes every missing interface suffix; real repositories remain untouched.",
+            "IT: C003 an injected write failure during apply leaves every snapshotted file byte-identical and the journal state rolledback; assert.equal(readJournal(root).state, 'rolledback').",
+            "IT: C005/C007 a second identical apply is idempotent with zero new ids and zero byte change while readiness remains READY; assert.equal(second.newPackageIds.length, 0) and assert.equal(digest(before), digest(after))."
+          ],
+          "testExceptions": [
+            "Live /grill-me-for-rfc and /smooth-sequences AI decision sessions cannot test an AI session from a unit test; readiness instead verifies every machine-checkable precondition and artifact (seed headings, manifests, SEQUENCES artifact, SMOOTH-VERDICT precondition). This is not a design defect because each command retains its own machine gate and no decision surface is left untested by its owner."
+          ],
+          "instrumentation": "- [Logging] apply and preflight emit one JSON line per stage with stage name, status, input hash and output hash; every refusal names code, file, cause and fix.\n- [Metrics] readiness counts per status (READY, BLOCKED) and per command; self-heal iterations and repaired finding codes.\n- [Error tracking] journal records prepare, committed or rolledback with the failing write path and the concrete fix; no silent catch.\n- [Health check] preflight exits 0 only when all eight commands are READY; any BLOCKED row is non-zero and names the first failing command.\nStatic quality check: passed (0 issues)\nTranslatability: no issues in changed source\nTests: expand 62 pass; tree 425 pass; allocate 322 pass; gaia-shaped e2e apply 8/8 READY, tree gate COMPLETE, allocate gate COMPLETE",
+          "investigation": "Evidence gathered from source and command contracts.\n- Fixed specification: .claude/scripts/workspacify-tree/run.mjs:90 defines SYSTEM_DESIGN_FILE_NAME; :159-177 resolveForwardSpec refuses a specification argument and requires cwd/SYSTEM-DESIGN.md.\n- Source hash gate: workspacify-tree/lib/entry-parity.mjs:147-150 compares manifest.input.source_hash with the normalized specification hash; workspacify-tree/lib/atomic-publish.mjs:35-41 refuses a different source hash on an existing manifest.\n- Allocate hash gate: workspacify-allocate/lib/reference-block.mjs:55-58 and workspacify-allocate/lib/tree-manifest-input.mjs:207-222 re-hash the fixed specification against input.source_hash.\n- Current expand: .claude/scripts/workspacify-expand/run.mjs:27-28 fixes the manifest and plan names; commandStatus, commandPlan and commandApply handle only missing nine-role packages; lib/subject.mjs findWorkspaceRoot discovers the subject upward; lib/transaction.mjs holds the exclusive lock, journal and byte snapshots; lib/plan.mjs enforces create-only next-free ids; lib/relink.mjs recomputes the manifest self-hash but never the specification source hash.\n- Seed contract: .claude/commands/workspacify-allocate.md:61-66 publishes exactly one RFC-SEED.md per package with 14 headings; sections 1, 2, 3 and 14 are machine-injected and AI writes only 4 through 13.\n- Downstream inputs: .claude/commands/educe-sequences.md:88-92 fixes SYSTEM-DESIGN.md and writes SYSTEM-DESIGN-sequences.json; explain-seed.md:9-10 reads cwd/RFC-SEED.md and writes INFO-RFC-SEED.md and EXPLAIN-RFC-SEED.md; grill-me-for-rfc.md:287 requires the seed source_spec.sha256 to equal the bytes on disk; smooth-sequences.md:63-72 writes SMOOTH-SEQUENCES.json and SMOOTH-VERDICT.json and runs closure gates when both manifests exist; boundify-graph.md:49-67 and :142 fix RFC-GRAPH.json and require a fresh SMOOTH-VERDICT.json; split-to-tickets.md:56-90 and :182 fix RFC-GRAPH.json, RFC-Dirs-Tree.json and the SMOOTH-VERDICT receipt.\n- README positions: README.md:28-29 shows the forward flow; :45-46 lists the fit loop; :269-382 documents reverse, tree, allocate, educe, explain, grill, smooth, graphify, boundify and split; no expand section exists.\n- Existing tests: tests/workspacify-expand/run-tests.mjs discovers every .test.mjs; tests/workspacify-expand/unit covers plan, policy, relink, subject, transaction and stage-two; tests/workspacify-expand/integration covers additive extension, compatibility and three shapes. tests/workspacify-tree and tests/workspacify-allocate hold the regression suites.",
+          "boyScoutPlan": "Translatability improvements in touched code. Split the monolithic commandApply into named verbs: loadSubject, validateRequest, planSpecEdit, derivePackages, relinkManifest, commitTransaction, proveReadiness. Replace generic locals (result, data, info) with domain names (readinessReport, editPlan, derivedPackages). Extract every literal file name and refusal code into named constants in one module (SYSTEM_DESIGN_FILE, TREE_MANIFEST, ALLOCATE_MANIFEST, REQUEST_FILE, READINESS_FILE). Make each refusal a single function that returns {code, file, cause, fix, rerun} so the CLI never builds prose ad hoc. Remove swallowed catch blocks; propagate with the refusal object. Add tests for every extracted function. Keep comments to intent and constraint, not paraphrase.",
+          "created_at": "2026-11-30",
+          "updated_at": "2026-11-30",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-11-30T02:33:49.585Z",
+          "planTestCode": [
+            "UT C001 request accepts a valid document and refuses an unknown field with a field-level fix.\n```js\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { validateRequest } from '../../.claude/scripts/workspacify-expand/lib/request.mjs';\n\ntest('C001 request schema', () => {\n  const valid = validateRequest({\n    schema_version: 1,\n    request_id: 'req-001',\n    design_changes: [{ anchor: '2.1 Threat model', mode: 'append', content: '\\nnew paragraph\\n' }],\n    packages: [{ name: 'demo-observer', path: 'crates/demo-observer', kind: 'production-library', layer: 'core' }],\n    boundaries: [],\n    provenance: { ticket: 'PX-463' }\n  });\n  assert.equal(valid.ok, true);\n  assert.deepEqual(valid.request.packages.map((pkg) => pkg.name), ['demo-observer']);\n\n  const invalid = validateRequest({ request_id: 'req-002', design_changes: [], packages: [], colour: 'red' });\n  assert.equal(invalid.ok, false);\n  assert.equal(invalid.findings[0].code, 'REQUEST_INVALID');\n  assert.equal(invalid.findings[0].field, 'colour');\n  assert.match(invalid.findings[0].fix, /remove the field or extend the schema/);\n});\n```",
+            "UT C001 dangling package reference is reported, never ignored.\n```js\nconst dangling = validateRequest({\n  request_id: 'req-003',\n  design_changes: [{ anchor: '1. A', mode: 'append', content: 'x' }],\n  packages: [{ name: 'demo-observer', path: 'crates/demo-observer' }],\n  boundaries: [{ consumer: 'demo-observer', provider: 'demo-missing', connection_kind: 'typed_protocol_input', reason_code: 'operation-envelope' }]\n});\nassert.equal(dangling.ok, false);\nassert.equal(dangling.findings[0].code, 'PACKAGE_REFERENCE_INVALID');\nassert.equal(dangling.findings[0].field, 'boundaries[0].provider');\nassert.match(dangling.findings[0].fix, /name an existing or requested package/);\n```",
+            "UT C002 anchor ambiguity, append byte preservation and replace_section guard.\n```js\nimport { planSpecEdits, verifyEditedSpec } from '../../.claude/scripts/workspacify-expand/lib/spec-editor.mjs';\nimport { sha256Hex } from '../../.claude/scripts/workspacify-tree/lib/hash.mjs';\n\nconst sourceText = '# Spec\\n\\n## 1. A\\n\\nalpha\\n\\n## 2. A\\n\\nbeta\\n';\nconst ambiguous = planSpecEdits({ sourceText, designChanges: [{ anchor: 'A', mode: 'append', content: 'x' }] });\nassert.equal(ambiguous.ok, false);\nassert.equal(ambiguous.findings[0].code, 'ANCHOR_AMBIGUOUS');\nassert.deepEqual(ambiguous.findings[0].candidates.map((candidate) => candidate.line), [3, 7]);\n\nconst appended = planSpecEdits({ sourceText, designChanges: [{ anchor: '1. A', mode: 'append', content: 'gamma\\n' }] });\nassert.equal(appended.ok, true);\nconst edit = appended.edits[0];\nassert.equal(appended.editedText.slice(0, edit.startOffset), sourceText.slice(0, edit.startOffset));\nassert.equal(appended.editedText.slice(edit.endOffset), sourceText.slice(edit.startOffset));\nassert.equal(verifyEditedSpec({ originalText: sourceText, editedText: appended.editedText, edits: appended.edits }).ok, true);\n\nconst replaced = planSpecEdits({ sourceText, designChanges: [{ anchor: '1. A', mode: 'replace_section', content: 'delta\\n', expected_section_sha256: sha256Hex('alpha\\n') }] });\nassert.equal(replaced.ok, true);\nassert.equal(replaced.editedText.includes('## 1. A'), true);\nconst mismatch = planSpecEdits({ sourceText, designChanges: [{ anchor: '1. A', mode: 'replace_section', content: 'delta\\n', expected_section_sha256: 'deadbeef' }] });\nassert.equal(mismatch.findings[0].code, 'SECTION_HASH_MISMATCH');\nassert.match(mismatch.findings[0].fix, /set expected_section_sha256 to the current body hash/);\n```",
+            "UT C002 missing anchor names the path and writes nothing.\n```js\nconst missing = planSpecEdits({ sourceText, designChanges: [{ anchor: '9.9 Absent', mode: 'append', content: 'x' }] });\nassert.equal(missing.ok, false);\nassert.equal(missing.findings[0].code, 'ANCHOR_NOT_FOUND');\nassert.equal(missing.findings[0].anchor, '9.9 Absent');\nassert.equal(missing.editedText, undefined);\n```",
+            "UT C003 injected write failure restores every snapshot byte-for-byte.\n```js\nimport { readFileSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { startExtensionTransaction, readJournal } from '../../.claude/scripts/workspacify-expand/lib/transaction.mjs';\n\nconst specBefore = readFileSync(join(root, 'SYSTEM-DESIGN.md'));\nconst manifestBefore = readFileSync(join(root, 'WORKSPACIFY-TREE-MANIFEST.json'));\nconst transaction = startExtensionTransaction({ workspaceRoot: root, plan: { writes: [\n  { path: 'SYSTEM-DESIGN.md', content: '# changed\\n' },\n  { path: 'WORKSPACIFY-TREE-MANIFEST.json', content: '{\"changed\":true}\\n' }\n] } });\nassert.throws(() => transaction.apply({ failAt: 1 }), /INJECTED_WRITE_FAILURE/);\nassert.deepEqual(readFileSync(join(root, 'SYSTEM-DESIGN.md')), specBefore);\nassert.deepEqual(readFileSync(join(root, 'WORKSPACIFY-TREE-MANIFEST.json')), manifestBefore);\nassert.equal(readJournal(root).state, 'rolledback');\n```",
+            "UT C004 next-free ids, additive proof and package reference refusal.\n```js\nimport { buildDerivedExtensionPlan } from '../../.claude/scripts/workspacify-expand/lib/package-derivation.mjs';\nimport { assertAdditivePlan } from '../../.claude/scripts/workspacify-expand/lib/plan.mjs';\n\nconst manifest = makeManifest([makePackage('pkg-0009', 'demo-core', { path: 'crates/demo-core' })]);\nconst request = { packages: [{ name: 'demo-observer', path: 'crates/demo-observer', kind: 'production-library', layer: 'core' }], boundaries: [] };\nconst plan = buildDerivedExtensionPlan({ manifest, request, prefix: 'demo' });\nassert.equal(plan.ok, true);\nassert.equal(plan.packages.at(-1).id, 'pkg-0010');\nassert.deepEqual(plan.newPackageIds, ['pkg-0010']);\nassert.equal(assertAdditivePlan({ plan, manifest }), true);\nassert.deepEqual(plan.manifest.workspace.packages.slice(0, 1).map((pkg) => pkg.id), ['pkg-0009']);\n\nconst duplicate = buildDerivedExtensionPlan({ manifest, request: { packages: [{ name: 'demo-core', path: 'crates/demo-observer' }], boundaries: [] }, prefix: 'demo' });\nassert.equal(duplicate.ok, false);\nassert.equal(duplicate.findings[0].code, 'PACKAGE_REFERENCE_INVALID');\nassert.match(duplicate.findings[0].fix, /rename or add the missing package/);\n```",
+            "UT C004 boundary ids are next-free and existing boundaries are untouched.\n```js\nconst withBoundary = makeManifest([makePackage('pkg-0001', 'demo-core')]);\nwithBoundary.dependencies.boundaries = [{ id: 'boundary-012', consumer_package: 'pkg-0002', provider_package: 'pkg-0001', connection_kind: 'value_only', dependency_reason_code: 'canonical-object' }];\nconst derived = buildDerivedExtensionPlan({ manifest: withBoundary, prefix: 'demo', request: {\n  packages: [{ name: 'demo-observer', path: 'crates/demo-observer' }],\n  boundaries: [{ consumer: 'demo-observer', provider: 'demo-core', connection_kind: 'typed_protocol_input', reason_code: 'operation-envelope' }]\n} });\nassert.equal(derived.ok, true);\nassert.equal(derived.boundaries.at(-1).id, 'boundary-013');\nassert.equal(derived.manifest.dependencies.boundaries[0].id, 'boundary-012');\n```",
+            "UT C005 source hash and manifest self hash are authoritative; attestation is untouched.\n```js\nimport { relinkExtendedManifest } from '../../.claude/scripts/workspacify-expand/lib/relink.mjs';\nimport { normalizeTextBytes } from '../../.claude/scripts/workspacify-tree/lib/normalization.mjs';\nimport { sha256Hex } from '../../.claude/scripts/workspacify-tree/lib/hash.mjs';\nimport { computeSelfHash } from '../../.claude/scripts/workspacify-tree/lib/render.mjs';\n\nconst editedBytes = normalizeTextBytes(Buffer.from(editedText)).bytes;\nconst originalAttestation = structuredClone(nextManifest.attestation);\nconst relinked = relinkExtendedManifest({ manifest: nextManifest, specBytes: editedBytes, previousManifestHash: parentHash, changed: true });\nassert.equal(relinked.manifest.input.source_hash, sha256Hex(editedBytes));\nassert.equal(relinked.manifest.integrity.manifest_hash, computeSelfHash(relinked.manifest));\nassert.equal(relinked.manifest.semantic_review.status, 'REVIEW_REQUIRED');\nassert.deepEqual(relinked.manifest.attestation, originalAttestation);\n```",
+            "UT C006 ordered readiness chain with waitingOn predecessors.\n```js\nimport { proveDownstreamReadiness } from '../../.claude/scripts/workspacify-expand/lib/downstream-readiness.mjs';\n\nconst report = proveDownstreamReadiness({ workspaceRoot: root, manifest, request, probes: stubProbes });\nassert.deepEqual(report.rows.map((row) => row.command), ['allocate', 'educe-sequences', 'explain-seed', 'grill-me-for-rfc', 'smooth-sequences', 'graphify-rfc', 'boundify-graph', 'split-to-tickets']);\nassert.equal(report.ok, true);\nassert.equal(report.rows.every((row) => row.status === 'READY'), true);\nassert.equal(report.rows.find((row) => row.command === 'graphify-rfc').waitingOn, 'smooth-sequences');\n```",
+            "UT C006 a failed probe is BLOCKED with cause, file, fix and rerun.\n```js\nconst blocked = proveDownstreamReadiness({ workspaceRoot: root, manifest, request, probes: {\n  ...stubProbes,\n  explainSeed: () => ({ ok: false, code: 'SEED_HEADING_MISSING', file: seedPath, cause: 'section 7 is absent', fix: 'add heading 7 to the seed', rerun: '/workspacify-expand preflight' })\n} });\nassert.equal(blocked.ok, false);\nconst row = blocked.rows.find((entry) => entry.command === 'explain-seed');\nassert.equal(row.status, 'BLOCKED');\nassert.equal(row.cause, 'SEED_HEADING_MISSING');\nassert.equal(row.file, seedPath);\nassert.match(row.fix, /add heading 7/);\nassert.equal(row.rerun, '/workspacify-expand preflight');\n```",
+            "UT C006 self-heal re-runs the probe after repair and never reports stale READY.\n```js\nlet attempts = 0;\nconst healed = proveDownstreamReadiness({ workspaceRoot: root, manifest, request, probes: {\n  ...stubProbes,\n  explainSeed: () => {\n    attempts += 1;\n    return attempts === 1 ? { ok: false, code: 'SEED_HEADING_MISSING', file: seedPath, cause: 'section 7 is absent', fix: 'add heading 7', rerun: '/workspacify-expand preflight' } : { ok: true, exitCode: 0 };\n  }\n}, repair: () => ({ repaired: true }) });\nassert.equal(healed.ok, true);\nassert.equal(attempts, 2);\nassert.equal(healed.rows.find((row) => row.command === 'explain-seed').status, 'READY');\nassert.equal(healed.selfHealIterations, 2);\n```",
+            "UT C007 tree and allocate impact sets stay green; seed sections 4 through 13 are unchanged.\n```js\nimport { spawnSync } from 'node:child_process';\n\nconst treeSuite = spawnSync(process.execPath, ['--test', ...treeTestFiles], { encoding: 'utf8' });\nconst allocateSuite = spawnSync(process.execPath, ['--test', ...allocateTestFiles], { encoding: 'utf8' });\nassert.equal(treeSuite.status, 0);\nassert.equal(allocateSuite.status, 0);\nconst before = readSeedSections(root, [4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);\nassert.deepEqual(readSeedSections(root, [4, 5, 6, 7, 8, 9, 10, 11, 12, 13]), before);\n```"
+          ],
+          "planned_at": "2026-11-30T02:37:55.116Z",
+          "startedAt": "2026-11-30",
+          "changes": [
+            {
+              "before": "workspacify-expand was interface-only and SYSTEM-DESIGN.md was immutable",
+              "after": "REQUEST -> anchored SYSTEM-DESIGN.md edit -> derived packages -> readiness -> atomic commit",
+              "description": "Rewrote the command role and subcommands in .claude/commands/workspacify-expand.md"
+            },
+            {
+              "before": "no authored request schema",
+              "after": "lib/request.mjs validates request_id, design_changes, packages, boundaries and refuses unknown fields with field and fix",
+              "description": "Added request validation"
+            },
+            {
+              "before": "no specification editing",
+              "after": "lib/spec-editor.mjs resolves one ATX heading path and supports append, insert_after and replace_section with hash guard",
+              "description": "Added safe specification editing"
+            },
+            {
+              "before": "role-only package additions",
+              "after": "lib/package-derivation.mjs derives arbitrary packages, boundaries, normal and canonical edges, approvals, tree nodes and append-only order",
+              "description": "Added arbitrary package derivation"
+            },
+            {
+              "before": "tree editing duplicated in plan and stage-one adapter",
+              "after": "lib/tree-edit.mjs is the single append-only tree edit",
+              "description": "Extracted shared tree editing"
+            },
+            {
+              "before": "no downstream proof",
+              "after": "lib/downstream-readiness.mjs proves eight commands in order and runs allocate finalize plus explain-seed in a sandbox",
+              "description": "Added downstream readiness and sandbox"
+            },
+            {
+              "before": "manifest self-hash only",
+              "after": "lib/relink.mjs relinks input.source_hash, source metrics, parent lineage and applied_requests",
+              "description": "Added authoritative hash relink"
+            },
+            {
+              "before": "status/plan/apply only",
+              "after": "run.mjs adds preflight and writes spec, tree manifest, allocate decisions, tree decisions, extension plan and readiness receipt in one transaction",
+              "description": "Added preflight and full apply pipeline"
+            },
+            {
+              "before": "stage-one adapter appended roles only",
+              "after": "mergeTreeExtensionDecisions appends derived packages, edges, boundaries, approvals and adapter ports",
+              "description": "Extended stage-one adapter"
+            },
+            {
+              "before": "derived seed section 4 was generic role prose",
+              "after": "stage-two adapter uses the authored responsibilities for section 4",
+              "description": "Extended stage-two adapter"
+            },
+            {
+              "before": "README had no expand section",
+              "after": "README flow, fit-loop table and command list document expand and the downstream guarantee",
+              "description": "Updated README"
+            },
+            {
+              "before": "no expand tests for design editing and readiness",
+              "after": "31 new tests cover request, editor, derivation, relink, readiness and apply; expand suite 62 pass",
+              "description": "Added tests"
+            },
+            {
+              "before": "derived packages had no canonical edge and the order view placed them at depth 0",
+              "after": "derived packages carry a baseline canonical edge to the deepest existing wave and the order view agrees",
+              "description": "Added canonical baseline edge for append-only order agreement"
+            },
+            {
+              "before": "tree decisions did not carry derived packages and adapters failed G3",
+              "after": "mergeTreeExtensionDecisions appends packages, edges, boundaries, approvals and adapter ports; tree gate COMPLETE on the gaia-shaped e2e",
+              "description": "Added tree decisions merge and adapter ports"
+            }
+          ],
+          "done_at": "2026-11-30T02:52:15.558Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-11-30",
+          "reviewed_at": "2026-11-30T02:54:42.703Z"
+        },
+        {
+          "id": 464,
+          "phaseId": -1,
+          "status": "planned",
+          "title": "Update mode preserves the original build input: cumulative PRE-OKF, v2 section ledger, and revision archive",
+          "background": "### Goal\nMake `/build-law-skill update` and `/build-okf-skill update` preserve the original build input and every revision input across repeated updates. The root `PRE-OKF-ORIGINAL.md` must retain the build original plus each applied revision, its v2 ledger must prove every section, and the canonical verifier must accept this v2 shape while keeping build-mode v1 byte-identical.\n\n### Purpose\n`PRE-OKF-ORIGINAL.md` is the portable audit original of a skill. When update mode replaces it with only the revision document, the installed skill no longer carries the input it was built from, and a second update destroys the only preserved copy under `source/baseline/`.\n\n### Motivation\nA real rust-interface-law update left the root holding only `update/UPDATE001.md` (9,927 bytes) while the 366,522-byte build input survived only in `source/baseline/PRE-OKF-ORIGINAL.md`. The manually appended fix produced a 376,450-byte root with sha256 `5e7db7…` against a ledger still declaring `a6aa47…`, turning `tests/build-law-skill/exemplar-quality.test.mjs` red. A second update would overwrite `source/baseline/PRE-OKF-ORIGINAL.md` with the first revision document, losing the original entirely. The same shared code path serves law and OKF, so both commands carry the defect: `writePreOkfOriginal` overwrites, and the dead `writePreOkfOriginalV2` proves the append intent was abandoned without replacement.\n\n### Constraints\n- Build-mode outputs and `pre-okf-original/v1` stay unchanged and byte-identical.\n- Existing v1 update skills remain valid; v2 is additive and accepted only where the ledger declares it.\n- `source/baseline/PRE-OKF-ORIGINAL.md` must never be overwritten once it holds an original.\n- Verification must reject any tampered section: no blanket hash skip, no schema downgrade.\n- Determinism and idempotence stay proven by the existing revision checks.\n- No raw non-English revision text leaves `PRE-OKF-ORIGINAL.md`.",
+          "scope": [
+            "CHANGE `.claude/scripts/amend-rfc-up/revision/pre-okf-original.mjs` (NEW): one shared module renders the v2 composite (baseline marker + baseline bytes + revision marker + revision bytes), hashes each section and the composite, splits a composite back into verified sections, and exposes the v1/v2 verifier dispatch used by both skill verifiers. Before: verifier logic duplicated in law-verify/v3.mjs and okf-verify/checks-artifact.mjs. After: one implementation.",
+            "CHANGE `.claude/scripts/amend-rfc-up/revision/skill-tree.mjs`: keep `writePreOkfOriginal` for build-mode v1; add `writeUpdatePreOkfOriginal` for the v2 composite and ledger; add `preserveBaselineOriginal` that copies the original only when the destination is absent and archives each revision input under `source/revisions/<date>/`. Before: `writeTextFile(outDir/PRE-OKF-ORIGINAL.md, text)` overwrites. After: update paths compose, build paths still overwrite their own build input.",
+            "CHANGE `.claude/scripts/amend-rfc-up/law-revision/generate.mjs`: choose the baseline component from `source/baseline/PRE-OKF-ORIGINAL.md` when present, else the installed root; write the v2 composite; call `preserveBaselineOriginal`; stop overwriting an existing preserved original. Before: `writePreOkfOriginal({text: documentText})` at line 501 and `copyBaselineOriginal` overwrite at lines 481-484. After: cumulative root and immutable baseline.",
+            "CHANGE `.claude/scripts/amend-rfc-up/okf-revision/apply.mjs` and `.claude/scripts/amend-rfc-up/okf-revision/baseline.mjs`: apply the same baseline-component selection and v2 write in the full path; make `applyMinimalOkfRevision` write the v2 root, ledger, and revision archive instead of leaving the old root untouched. Before: line 343 writes only `rawText`; `baseline.mjs:50-54` overwrites the preserved original; the minimal path returns without any PRE-OKF write. After: every update path preserves and records.",
+            "CHANGE `.claude/scripts/amend-rfc-up/law-verify/v3.mjs` and `.claude/scripts/amend-rfc-up/okf-verify/checks-artifact.mjs`: accept v1 and v2; for v2 recompute every section hash and the composite hash, verify declared bytes, and keep `PRE_OKF_ORIGINAL_DRIFT`/`PRE_OKF_ORIGINAL_INVALID` as the refusal codes. Before: `record.schema !== 'pre-okf-original/v1'` fails. After: v1 unchanged, v2 strictly verified.",
+            "DELETE `.claude/scripts/amend-rfc-up/law-revision/pre-okf.mjs`: its unused `writePreOkfOriginalV2` is superseded by the shared module; no dead duplicate remains.",
+            "CHANGE `.claude/commands/build-law-skill.md` (L10) and `.claude/commands/build-okf-skill.md` (O steps): state that update mode writes the cumulative v2 original, archives the revision input, and never overwrites the preserved baseline original.",
+            "CHANGE `docs/revision-update-design.md` (I11, 9.11, OKF 10.x): replace the v1-only root contract with the v2 cumulative contract and the preservation invariant.",
+            "ADD `tests/amend-rfc-up/revision/pre-okf-original.test.mjs`, `tests/amend-rfc-up/law-revision/original-preservation.test.mjs`, `tests/amend-rfc-up/okf-revision/original-preservation.test.mjs`: two-update preservation, legacy v1 migration, tamper refusal, minimal OKF write, build-mode v1 regression.",
+            "CHANGE `tests/amend-rfc-up/okf-revision/full-skill.test.mjs` and `tests/build-law-skill/exemplar-quality.test.mjs`: assert the v2 composite and ledger shape instead of overwrite-only or v1-only; add section-level assertions rather than removing coverage.",
+            "NO-CHANGE (out of scope): the rust-interface-law rule bodies, OKF concept bodies, assets, and runtime `dist/` are not regenerated by this ticket; only their original-pair artifacts and the scripts that write them change. Reason: this is an audit-original defect, not a law-content revision.",
+            "AFFECTED · verifier consumers: `/build-law-skill` and `/build-okf-skill` dev/installed verification now accept v2; impact is additive API surface, response: no consumer change required. AFFECTED · installed skill tree: `source/revisions/` and a larger root PRE-OKF; impact is data format/disk, response: install.js already copies `source/` recursively."
+          ],
+          "testUnit": [
+            "UT: [Normal] `renderPreOkfOriginalV2({baselineOriginal, revisions})` emits the baseline marker, baseline bytes, then one ordered revision marker and bytes per revision; `sha256(composite)` equals `ledger.sha256` and `bytes` equals the UTF-8 length.",
+            "UT: [Normal] `splitPreOkfOriginalV2(composite)` returns one baseline section and N revision sections whose roles, aliases, hashes and byte lengths equal the ledger and whose concatenation reconstructs the composite byte for byte.",
+            "UT: [Normal] `writeUpdatePreOkfOriginal` writes root `PRE-OKF-ORIGINAL.md` and `source/pre-okf-original.json` with schema `pre-okf-original/v2`, a `sources` array carrying role, alias, sha256, bytes and optional date per component, and a composite sha256.",
+            "UT: [Normal] `verifyPreOkfOriginalPair` accepts a well-formed v2 pair in dev mode and returns no findings; the v1 path still accepts a build-mode pair.",
+            "UT: [Boundary] An empty baseline text produces a v2 record with a baseline entry of 0 bytes; split still reconstructs the composite and the verifier accepts it.",
+            "UT: [Boundary] A revision text whose payload contains the marker prefix `<!-- pre-okf-revision:` cannot forge an extra section; the declared byte lengths locate each section and a forged marker inside a payload is treated as payload data.",
+            "UT: [Error] A composite whose baseline section bytes differ from the marker hash is refused with `PRE_OKF_ORIGINAL_DRIFT:baseline`; a revision section mismatch yields `PRE_OKF_ORIGINAL_DRIFT:revision`; a composite hash mismatch yields `PRE_OKF_ORIGINAL_DRIFT:local`.",
+            "UT: [Error] A v2 ledger with a missing `sources` entry, an unknown role, duplicate baseline roles, or a revision count that differs from the composite is refused with `PRE_OKF_ORIGINAL_INVALID`.",
+            "UT: [Invariant] A v1 ledger and root still pass `checkPreOkfOriginal`; build-mode fixtures remain `machine_verified`.",
+            "UT: [Invariant] `preserveBaselineOriginal({ baselineSkill, outDir })` copies `source/baseline/PRE-OKF-ORIGINAL.md` only when absent and never changes an existing byte; `archiveRevisionInput` writes `source/revisions/<date>/<sha8>-<basename>` and is idempotent for identical bytes.",
+            "UT: [Invariant] `splitPreOkfOriginalV2(renderPreOkfOriginalV2(x))` is the identity for arbitrary UTF-8 x, including CRLF-normalized input and text containing `<!-- pre-okf-baseline:` in the payload."
+          ],
+          "testIntegration": [
+            "IT: [Law two-update] Start from a baseline whose root is R1 and whose `source/baseline/PRE-OKF-ORIGINAL.md` is O0; apply R2, install, then apply R3. Assert the root contains O0, R1, R2, R3 in order, every section hash verifies, `source/baseline/PRE-OKF-ORIGINAL.md` is still O0, and `source/revisions/` holds R1, R2, R3.",
+            "IT: [OKF two-update] The same two-update scenario through `applyOkfRevision` on a bundle-bearing baseline; dev and installed v4 verification report every required check `machine_verified` and source/installed SHA parity holds.",
+            "IT: [Legacy v1 migration] A baseline installed by the current v1 update (root = R1, `source/baseline` = O0) transitions on the next update to a v2 composite that contains O0 and R1 and records both in `sources`.",
+            "IT: [Minimal OKF] A baseline without `okf/` uses `applyMinimalOkfRevision`; the staged tree now carries a v2 root, a v2 ledger, and the revision archive, and the installed verifier accepts it.",
+            "IT: [Tamper] Mutating one byte of the baseline section in a staged skill makes the canonical verifier fail with `PRE_OKF_ORIGINAL_DRIFT` and blocks install.",
+            "IT: [Build regression] Both build commands still emit `pre-okf-original/v1` for their primary build input, and the law build exemplar remains byte-identical.",
+            "IT: [Related tickets] PX-445 (update route), PX-438 (asset originals), PX-464 (this ticket)."
+          ],
+          "testExceptions": [],
+          "default_files": [
+            ".claude/scripts/amend-rfc-up/revision/pre-okf-original.mjs",
+            ".claude/scripts/amend-rfc-up/revision/skill-tree.mjs",
+            ".claude/scripts/amend-rfc-up/law-revision/generate.mjs",
+            ".claude/scripts/amend-rfc-up/okf-revision/apply.mjs",
+            ".claude/scripts/amend-rfc-up/okf-revision/baseline.mjs",
+            ".claude/scripts/amend-rfc-up/law-verify/v3.mjs",
+            ".claude/scripts/amend-rfc-up/okf-verify/checks-artifact.mjs",
+            ".claude/commands/build-law-skill.md",
+            ".claude/commands/build-okf-skill.md",
+            "docs/revision-update-design.md",
+            "tests/amend-rfc-up/revision/pre-okf-original.test.mjs",
+            "tests/amend-rfc-up/law-revision/original-preservation.test.mjs",
+            "tests/amend-rfc-up/okf-revision/original-preservation.test.mjs",
+            "tests/amend-rfc-up/okf-revision/full-skill.test.mjs",
+            "tests/build-law-skill/exemplar-quality.test.mjs"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: two consecutive law and OKF updates leave the root carrying the build original and every revision, with each section hash and the composite hash verified by the canonical verifier; `source/baseline` keeps the first original and `source/revisions/` keeps every revision input.",
+            "Error case: a tampered section, duplicate role, unknown role, or malformed marker fails verification with `PRE_OKF_ORIGINAL_DRIFT` or `PRE_OKF_ORIGINAL_INVALID`, and install is refused.",
+            "Edge case: a legacy v1 update skill and a minimal OKF skill both migrate without manual repair; build mode still emits v1 byte-identically."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "pre-okf-original v2 composite",
+              "precondition": "baselineOriginal and revisions are strings/objects written by one writer; the composite is never assembled elsewhere.",
+              "postcondition": "The root contains the baseline marker and bytes followed by one ordered revision marker and bytes per revision; the v2 ledger records every role with sha256 and bytes plus the composite sha256 and bytes.",
+              "invariant": "split(composite) reconstructs the exact composite bytes and every section hash equals its marker and ledger hash."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "baseline original preservation",
+              "precondition": "The baseline skill carries source/baseline/PRE-OKF-ORIGINAL.md (the build original) and a root PRE-OKF-ORIGINAL.md (the latest revision).",
+              "postcondition": "An update keeps source/baseline/PRE-OKF-ORIGINAL.md byte-identical, archives each revision input under source/revisions/<date>/<sha8>-<basename>, and composes the new root from the preserved original plus every revision.",
+              "invariant": "No update reduces the number of distinct original bytes preserved in the skill tree."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "v1 backward compatibility",
+              "precondition": "A build-mode skill carries pre-okf-original/v1 and a root equal to its primary build input.",
+              "postcondition": "checkPreOkfOriginal verifies it unchanged and the build outputs remain byte-identical.",
+              "invariant": "v2 acceptance never weakens the v1 hash, byte, or alias checks."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "tamper refusal",
+              "precondition": "A v2 composite is staged and one byte of either section is changed without updating the ledger.",
+              "postcondition": "The canonical verifier returns failed with PRE_OKF_ORIGINAL_DRIFT naming the section and install is blocked.",
+              "invariant": "No code path accepts a v2 record whose declared section hashes do not match the bytes."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "minimal OKF update",
+              "precondition": "The baseline skill has no okf/ directory and therefore uses applyMinimalOkfRevision.",
+              "postcondition": "The staged tree carries the v2 root, its ledger and the revision archive; the installed verifier accepts the pair.",
+              "invariant": "Every update path writes the original pair; an update path that skips it is a defect."
+            }
+          ],
+          "notes": "- [Plan decisions] v2 supports one baseline section plus N ordered revision sections; each marker carries alias, sha256, bytes and optional date. Section boundaries are located by declared byte length, so marker text inside a payload cannot forge a section. Archives live at `source/revisions/<date>/<sha8>-<basename>` and are idempotent for identical bytes. A v1 update skill migrates by taking O0 from `source/baseline/PRE-OKF-ORIGINAL.md`, R1 from the v1 root, and appending the new revision. The shared verifier is `verifyPreOkfOriginalPair`; law and OKF keep thin status wrappers.\n- [Law] Not applicable: target paths are `.claude/scripts/amend-rfc-up/**` and command Markdown, not `crates/**` interface units; `applies` reported no matched unit.\n- [Crime/stub scan] scan-crimes count 0; find-all-stubs count 0; scan-incomplete-implementations on `amend-rfc-up` count 0. Malfeasance has 0 status `open` (6 resolved, 8 false_positive).\n- [Implementation steps] 1) Red: shared v2 renderer/splitter tests, v1/v2 verifier tests, two-update law and OKF preservation tests, minimal OKF test, tamper test, build regression test. 2) Green: shared module, writer and preservation helper, law/OKF adapter wiring, verifier v1|v2 dispatch, command and design-doc text. 3) Refactor: remove the dead law-revision/pre-okf.mjs, deduplicate the two checkPreOkfOriginal copies, name constants for markers and schemas.\n- [Risks] Changing a shared verifier can regress build mode; mitigate with the v1 regression test first. The real rust-interface-law is a fixture used by many tests; canonicalise its manual edit only after the staged fixtures pass.\n- [Caveats] The composite grows with every revision by design. `source/revisions/` is shipped because install.js copies `source/` recursively.\n- [Open items] Whether to cap the archive or prune it later; not part of this ticket.\n- [Future improvements] A history viewer that renders the section chain from `source/revisions/`.\n- [Provenance] Ticket PX-464. Design context: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-464 --for-spec --no-implementation-order`.",
+          "invariants": "- [Normal establishment] Every update path writes root `PRE-OKF-ORIGINAL.md` and `source/pre-okf-original.json` in one atomic pair; the v2 record declares both components and the composite hash before the tree is verified.\n- [Error invariant] A tampered section, duplicate role, unknown role, malformed marker, or composite mismatch is refused with `PRE_OKF_ORIGINAL_DRIFT` or `PRE_OKF_ORIGINAL_INVALID`; install never proceeds on a failed pair check.\n- [Internal state invariant] `source/baseline/PRE-OKF-ORIGINAL.md` is written only when absent and is never modified afterwards; each applied revision input is archived under `source/revisions/<date>/` before the root composite is written.\n- [Boundary invariant] Build-mode skills keep `pre-okf-original/v1` and byte-identical outputs; v2 acceptance is additive and never weakens the v1 hash, byte, or alias checks.",
+          "instrumentation": "- Logging: the shared module returns structured findings (`PRE_OKF_ORIGINAL_INVALID:<reason>`, `PRE_OKF_ORIGINAL_DRIFT:<section>`) instead of free text, so both verifiers emit the same evidence.\n- Metrics: none; the check is deterministic and offline.\n- Error tracking: the existing verifier report carries the findings under `checks.manifest`; install is blocked by `assertMachineVerified`, not by a new path.\n- Health check: `node --test` on the three new test files plus the two updated suites; the canonical verifier in dev and installed modes is the end-to-end health check.",
+          "investigation": "Source evidence (all paths relative to the repository root):\n- `.claude/scripts/amend-rfc-up/revision/skill-tree.mjs:92-100` — `writePreOkfOriginal` writes root with `writeFileSync` and a v1 ledger; no append branch exists.\n- `.claude/scripts/amend-rfc-up/law-revision/generate.mjs:501` — law update writes `documentText` (the revision) as the root; `:481-484` copies the installed root into `source/baseline/PRE-OKF-ORIGINAL.md` with overwrite.\n- `.claude/scripts/amend-rfc-up/okf-revision/apply.mjs:343` — OKF update writes `rawText` (the revision) as the root; `.claude/scripts/amend-rfc-up/okf-revision/baseline.mjs:50-54` overwrites the preserved baseline original.\n- `.claude/scripts/amend-rfc-up/okf-revision/apply.mjs:379-430` — `applyMinimalOkfRevision` never calls `writePreOkfOriginal`; the no-bundle path does not record the update input.\n- `.claude/scripts/amend-rfc-up/law-revision/pre-okf.mjs:7` — `writePreOkfOriginalV2` implements baseline+revision concatenation but has no caller in the repository; it is dead code.\n- `.claude/scripts/amend-rfc-up/law-verify/v3.mjs:111-131` and `.claude/scripts/amend-rfc-up/okf-verify/checks-artifact.mjs:126-149` — both reject any schema other than `pre-okf-original/v1` and hash the root against the ledger.\n- `docs/revision-update-design.md:128` (I11) and `:1030` (§9.11) — the current contract deliberately makes the root the revision input and puts the baseline under `source/baseline/`; a v2 root was rejected because it would fail `checkManifest`.\n- Observed installed state: `git show HEAD:tools/conver/.claude/skills/rust-interface-law/PRE-OKF-ORIGINAL.md` is 9,927 bytes with sha256 `a6aa47…` equal to `source/pre-okf-original.json`; `source/baseline/PRE-OKF-ORIGINAL.md` is 366,522 bytes. The manual append yields 376,450 bytes / `5e7db7…`, and `node --test tests/build-law-skill/exemplar-quality.test.mjs` fails on the ledger mismatch.\n- Empirical two-update reproduction (OKF): preparing a baseline with root `REVISION-1` and `source/baseline` `ORIGINAL-BUILD-INPUT`, then calling `prepareSkillTree` + `adoptOkfBaseline`, leaves `source/baseline/PRE-OKF-ORIGINAL.md` as `REVISION-1`; the original is gone.\n- `.claude/scripts/amend-rfc-up/law-revision/apply.mjs:28` and `.claude/scripts/amend-rfc-up/okf-revision/apply.mjs:66` confirm the shared `prepareSkillTree` copy precedes every overwrite, so the loss occurs in both adapters.\n- `install.js:35` copies `source/` recursively and the root `PRE-OKF-ORIGINAL.md`, so archives and the composite ship without installer changes.\n- Test coverage that pins the current behavior: `tests/amend-rfc-up/okf-revision/full-skill.test.mjs:135` asserts the staged root equals the revision text; the law full-skill test does not assert root content, which is why the defect escaped.",
+          "boyScoutPlan": "- Extract marker constants (`PRE_OKF_BASELINE_MARKER`, `PRE_OKF_REVISION_MARKER`) and schema constants (`PRE_OKF_V1`, `PRE_OKF_V2`) so the writer and verifiers cannot spell them differently.\n- Replace generic parameters (`text`, `record`, `sources`) with domain names (`baselineOriginal`, `revisionInput`, `originalLedger`).\n- Give the shared functions verb phrases: `renderOriginalComposite`, `splitOriginalComposite`, `verifyOriginalLedger`.\n- Collapse the duplicated `checkPreOkfOriginal` bodies in `law-verify/v3.mjs` and `okf-verify/checks-artifact.mjs` into the shared module; each verifier keeps only its status wrapper.\n- Delete `law-revision/pre-okf.mjs` rather than leaving a second, unused implementation.\n- Update the stale `docs/revision-update-design.md` contract text so code and document agree (M3); do not alter the historical `specs/PX-445.md` record.",
+          "created_at": "2026-11-30",
+          "updated_at": "2026-11-30",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-11-30T02:52:25.401Z",
+          "planTestCode": [
+            "UT: [C001] Render, verify and round-trip the composite\n```js\nconst baselineOriginal = { alias: 'sources/EXPERT-REVIEW-PACKAGE.md', text: '# Original\\n' };\nconst revisions = [{ alias: 'update/UPDATE001.md', text: '# Revision 1\\n', date: '2026-11-18' }];\nconst { text, ledger } = renderPreOkfOriginalV2({ baselineOriginal, revisions });\nassert.match(text, /^<!-- pre-okf-baseline: sources\\/EXPERT-REVIEW-PACKAGE\\.md sha256=[0-9a-f]{64} bytes=\\d+ -->\\n# Original\\n<!-- pre-okf-revision: update\\/UPDATE001\\.md sha256=[0-9a-f]{64} bytes=\\d+ date=2026-11-18 -->\\n# Revision 1\\n$/);\nassert.deepEqual(ledger.sources.map((source) => source.role), ['baseline', 'revision']);\nassert.equal(ledger.sha256, sha256Text(text));\nconst { sections } = splitPreOkfOriginalV2(text);\nassert.equal(sections.map((section) => section.text).join(''), '# Original\\n# Revision 1\\n');\nassert.ok(sections.every((section) => section.sha256 === sha256Text(section.text)));\nassert.equal(renderPreOkfOriginalV2({ baselineOriginal, revisions }).text, text);\n```",
+            "UT: [C002] Preserve the build original and archive each revision\n```js\nmkdirSync(join(baselineSkill, 'source/baseline'), { recursive: true });\nwriteFileSync(join(baselineSkill, 'source/baseline/PRE-OKF-ORIGINAL.md'), 'O0\\n');\nwriteFileSync(join(baselineSkill, 'PRE-OKF-ORIGINAL.md'), 'R1\\n');\npreserveBaselineOriginal({ baselineSkill, outDir });\nassert.equal(readFileSync(join(outDir, 'source/baseline/PRE-OKF-ORIGINAL.md'), 'utf8'), 'O0\\n');\nconst archived = archiveRevisionInput({ outDir, date: '2026-11-18', alias: 'update/UPDATE002.md', text: 'R2\\n' });\nassert.match(archived, /source\\/revisions\\/2026-11-18\\/[0-9a-f]{8}-UPDATE002\\.md$/);\nassert.equal(readFileSync(archived, 'utf8'), 'R2\\n');\nassert.equal(readFileSync(join(outDir, 'source/baseline/PRE-OKF-ORIGINAL.md'), 'utf8'), 'O0\\n');\n```",
+            "UT: [C003] Keep the v1 pair verifiable\n```js\nwriteFileSync(join(skillPath, 'PRE-OKF-ORIGINAL.md'), '# Build input\\n');\nwriteFileSync(join(skillPath, 'source/pre-okf-original.json'), JSON.stringify({ schema: 'pre-okf-original/v1', source: 'sources/build.md', sha256: sha256Text('# Build input\\n'), bytes: 14 }));\nassert.deepEqual(verifyPreOkfOriginalPair({ skillPath, sourceRoot, aliases }), []);\nassert.equal(readJson(join(skillPath, 'source/pre-okf-original.json')).schema, 'pre-okf-original/v1');\n```",
+            "UT: [C004] Refuse a tampered section\n```js\nconst staged = makeV2Skill();\nconst file = join(staged, 'PRE-OKF-ORIGINAL.md');\nwriteFileSync(file, readFileSync(file, 'utf8').replace('Original', 'OriginaL'));\nconst findings = verifyPreOkfOriginalPair({ skillPath: staged, sourceRoot, aliases });\nassert.ok(findings.includes('PRE_OKF_ORIGINAL_DRIFT:baseline'));\nassert.ok(findings.every((finding) => !finding.startsWith('PRE_OKF_ORIGINAL_OK')));\n```",
+            "UT: [C005] Write the pair on the minimal OKF path\n```js\nassert.equal(existsSync(join(baselineSkill, 'okf')), false);\nawait applyMinimalOkfRevision({ baseline, baselineSkill, role, plan, documentMap, context, outDir, sourceText, sourceAlias });\nassert.ok(existsSync(join(outDir, 'PRE-OKF-ORIGINAL.md')));\nassert.equal(readJson(join(outDir, 'source/pre-okf-original.json')).schema, 'pre-okf-original/v2');\nassert.ok(existsSync(join(outDir, 'source/revisions', context.date)));\n```",
+            "IT: [Two updates] Compose the preserved original and every revision\n```js\nconst first = await applyLawRevision({ ...base, outDir: firstOut, documentText: 'R1\\n' });\nconst second = await applyLawRevision({ ...base, baselineSkill: installed(firstOut), outDir: secondOut, documentText: 'R2\\n' });\nconst root = readFileSync(join(secondOut, 'PRE-OKF-ORIGINAL.md'), 'utf8');\nassert.ok(root.startsWith('<!-- pre-okf-baseline:'));\nassert.ok(root.includes('O0\\n'));\nassert.ok(root.includes('R1\\n'));\nassert.ok(root.includes('R2\\n'));\nassert.match(root, /<!-- pre-okf-revision: .* -->\\nR1\\n<!-- pre-okf-revision: .* -->\\nR2\\n/);\nassert.equal(readFileSync(join(secondOut, 'source/baseline/PRE-OKF-ORIGINAL.md'), 'utf8'), 'O0\\n');\n```"
+          ],
+          "planned_at": "2026-11-30T02:53:40.807Z"
         }
       ]
     },
