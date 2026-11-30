@@ -7,16 +7,29 @@
 import type { WorkspaceModel } from "../workspace.js";
 import type { CurrentActivity, ProgressSnapshot } from "./model.js";
 import chalk from "chalk";
-import { HEADER_BACKGROUND, renderActivityLine, renderHeader, visibleColumns } from "./layout.js";
+import {
+  HEADER_BACKGROUND,
+  renderActivityLine,
+  renderEmptyHeaderRow,
+  renderHeader,
+  visibleColumns,
+} from "./layout.js";
 import { stripCommonPrefix } from "./short-name.js";
 
-// [::TICKET::] PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-404 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-404, PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-404|PX-471) --for-spec --no-implementation-order`.
 export interface DashboardOptions {
   workspace: WorkspaceModel;
   intervalMs: number;
   isTty: boolean;
   write: (chunk: string) => void;
-  readSnapshot: () => ProgressSnapshot;
+  /** Read the snapshot of the model the header is about to paint. */
+  readSnapshot: (workspace: WorkspaceModel) => ProgressSnapshot;
+  /**
+   * Re-read the workspace while it still has no packages. A workspacify-first run
+   * starts empty and fills once the stage publishes its manifests, so the header
+   * cannot freeze the model it was constructed with.
+   */
+  readWorkspace?: () => WorkspaceModel;
   terminalSize: () => { columns: number; rows: number };
   now: () => number;
   setInterval?: typeof setInterval;
@@ -30,6 +43,8 @@ export interface DashboardOptions {
 const LOG_MIN_ROWS = 4;
 /** The NOW row is always present, idle or running. */
 export const NOW_ROWS = 1;
+/** A workspace with no packages still owns one header row: the empty navy area. */
+const EMPTY_HEADER_ROWS = 1;
 /** Up and down hidden-package indicators, reserved only when they fit. */
 const INDICATOR_ROWS = 2;
 const SAVE_CURSOR = "\x1b7";
@@ -85,7 +100,7 @@ function padTo(columns: number, line: string): string {
 }
 
 // [::TICKET::] PX-404, PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-404|PX-449) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-467, PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-467|PX-471) --for-spec --no-implementation-order`.
 export class ProgressDashboard {
   readonly #options: DashboardOptions;
   #timer: ReturnType<typeof setInterval> | null = null;
@@ -101,10 +116,12 @@ export class ProgressDashboard {
   #running = false;
   #activity: CurrentActivity | null = null;
   #reportedReadFailures = new Set<string>();
+  #workspaceModel: WorkspaceModel;
 
-// [::TICKET::] PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-404 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-404, PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-404|PX-471) --for-spec --no-implementation-order`.
   constructor(options: DashboardOptions) {
     this.#options = options;
+    this.#workspaceModel = options.workspace;
   }
 
   /** Start polling and draw the first header. Non-TTY is a no-op. */
@@ -154,7 +171,7 @@ export class ProgressDashboard {
 
   /** Follow the package named by the runner. */
   follow(packageName: string): void {
-    const index = this.#options.workspace.packages.findIndex(
+    const index = this.#workspaceModel.packages.findIndex(
       (packageEntry) => packageEntry.name === packageName,
     );
     if (index >= 0) this.#activeIndex = index;
@@ -202,7 +219,7 @@ export class ProgressDashboard {
         this.#redraw();
         return;
       case "f":
-        this.follow(this.#options.workspace.packages[this.#activeIndex]?.name ?? "");
+        this.follow(this.#workspaceModel.packages[this.#activeIndex]?.name ?? "");
         return;
       default:
         return;
@@ -210,7 +227,7 @@ export class ProgressDashboard {
   }
 
   #packageCount(): number {
-    return this.#options.workspace.packages.length;
+    return this.#workspaceModel.packages.length;
   }
 
   /**
@@ -231,26 +248,50 @@ export class ProgressDashboard {
   }
 
   // [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
-  #readSnapshot(): ProgressSnapshot {
+  // [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
+  #reportReadFailure(error: unknown): void {
+    const detail = error instanceof Error ? error.message : String(error);
+    if (this.#reportedReadFailures.has(detail)) return;
+    this.#reportedReadFailures.add(detail);
+    (this.#options.log ?? console.error)(`[conver] progress read failed: ${detail}`);
+  }
+
+  /**
+   * The model this redraw paints. A provider is consulted on every poll so a
+   * workspacify-first run can fill; a failed poll keeps the previous model.
+   */
+  // [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
+  #readWorkspaceModel(): WorkspaceModel {
+    if (this.#options.readWorkspace === undefined) return this.#workspaceModel;
     try {
-      this.#snapshot = this.#options.readSnapshot();
+      this.#workspaceModel = this.#options.readWorkspace();
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      if (!this.#reportedReadFailures.has(detail)) {
-        this.#reportedReadFailures.add(detail);
-        (this.#options.log ?? console.error)(`[conver] progress read failed: ${detail}`);
-      }
+      this.#reportReadFailure(error);
+    }
+    return this.#workspaceModel;
+  }
+
+  // [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+  // [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
+  #readSnapshot(workspace: WorkspaceModel): ProgressSnapshot {
+    try {
+      this.#snapshot = this.#options.readSnapshot(workspace);
+    } catch (error) {
+      this.#reportReadFailure(error);
     }
     return this.#snapshot ?? { packages: [] };
   }
 
   #redraw(): void {
     if (!this.#options.isTty || !this.#running) return;
-    const snapshot = this.#readSnapshot();
+    const workspace = this.#readWorkspaceModel();
+    const snapshot = this.#readSnapshot(workspace);
     const packages = snapshot.packages;
     const { columns, rows } = this.#options.terminalSize();
-    const budget = computeFixedBudget(rows, packages.length);
-    if (budget.fixedRows === 0 || packages.length === 0) {
+    // A zero-package workspace still owns one fixed row: the empty navy area that
+    // tells the operator the run started before the first package is known.
+    const budget = computeFixedBudget(rows, Math.max(EMPTY_HEADER_ROWS, packages.length));
+    if (budget.fixedRows === 0) {
       this.#releaseFixedRegion();
       return;
     }
@@ -274,21 +315,25 @@ export class ProgressDashboard {
       : Math.min(packages.length, start + budget.packageRows);
 
     const visible = packages.slice(start, end);
-    const workspaceNames = this.#options.workspace.packages.map((entry) => entry.name);
+    const workspaceNames = workspace.packages.map((entry) => entry.name);
     const shortNames = stripCommonPrefix(workspaceNames).names;
     const activityIndex = this.#activity === null
       ? -1
       : workspaceNames.findIndex((name) => name === this.#activity?.packageName);
     const activityShortName = activityIndex >= 0 ? shortNames[activityIndex] : undefined;
-    const header = renderHeader(
-      { packages: visible },
-      {
-        terminalWidth: columns,
-        color: true,
-        shortNames: shortNames.slice(start, end),
-        highlightNames: this.#options.highlightPackages,
-      },
-    );
+    const header = packages.length === 0
+      ? (budget.packageRows > 0
+        ? [renderEmptyHeaderRow({ terminalWidth: columns, color: true })]
+        : [])
+      : renderHeader(
+        { packages: visible },
+        {
+          terminalWidth: columns,
+          color: true,
+          shortNames: shortNames.slice(start, end),
+          highlightNames: this.#options.highlightPackages,
+        },
+      );
     const indicator = (text: string): string =>
       chalk.bgHex(HEADER_BACKGROUND)(padTo(columns, text));
     // The budget reserves two indicator rows. Paint both whenever it does, so

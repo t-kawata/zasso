@@ -51,6 +51,7 @@ import { DisplayLifecycle } from "./display/lifecycle.js";
 import { toDisplayEvent } from "./display/events.js";
 import { ProgressDashboard } from "./progress/dashboard.js";
 import { readProgressSnapshot } from "./progress/model.js";
+import { createProgressWorkspaceReader } from "./progress/workspace-source.js";
 import { setAgentStderrSink } from "./session.js";
 import { checkRuntimeDependencies } from "./runtime-dependencies.js";
 import type { DisplayHooks } from "./runner.js";
@@ -250,7 +251,7 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
   });
 }
 
-// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471) --for-spec --no-implementation-order`.
 type WatcherModeResult = "terminated" | "endpoint" | "stopped" | "config-error";
 
 /** A completion reason that lets the watcher stop without another tick. */
@@ -543,7 +544,11 @@ export async function main(): Promise<void> {
         intervalMs: options.dashboardIntervalSeconds * 1000,
         isTty: true,
         write: (chunk) => process.stdout.write(chunk),
-        readSnapshot: () => readProgressSnapshot(model),
+        // The dashboard owns which model is current: it refreshes the reader and
+        // hands that same model to the snapshot, so rows and tokens cannot disagree.
+        // [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
+        readWorkspace: createProgressWorkspaceReader(model, plan),
+        readSnapshot: (currentWorkspace) => readProgressSnapshot(currentWorkspace),
         terminalSize: () => ({
           columns: process.stdout.columns ?? DEFAULT_TERMINAL_WIDTH,
           rows: process.stdout.rows ?? DEFAULT_TERMINAL_ROWS,

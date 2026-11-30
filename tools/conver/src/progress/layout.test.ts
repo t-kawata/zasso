@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import chalk from "chalk";
-import { renderActivityLine, renderHeader, visibleColumns } from "./layout.js";
+import { renderActivityLine, renderEmptyHeaderRow, renderHeader, visibleColumns } from "./layout.js";
 import type { CurrentActivity, ProgressSnapshot } from "./model.js";
 
 // [::TICKET::] PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-404 --for-spec --no-implementation-order`.
@@ -584,5 +584,25 @@ describe("renderHeader stage bracket", () => {
   it("C003 leaves a row without stages unchanged", () => {
     const lines = renderHeader(snapshot(), { terminalWidth: 80, color: false });
     assert.doesNotMatch(lines[0] ?? "", /\[W,W/);
+  });
+});
+
+// [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
+describe("renderEmptyHeaderRow", () => {
+  it("C001 pads one row to the terminal width with the navy background", () => {
+    const previousLevel = chalk.level;
+    chalk.level = 1;
+    try {
+      const line = renderEmptyHeaderRow({ terminalWidth: 80, color: true });
+      assert.strictEqual(visibleColumns(line), 80);
+      assert.ok(line.startsWith("\x1b["));
+    } finally {
+      chalk.level = previousLevel;
+    }
+    assert.strictEqual(
+      renderEmptyHeaderRow({ terminalWidth: 80, color: false }),
+      " ".repeat(80),
+    );
+    assert.strictEqual(renderEmptyHeaderRow({ terminalWidth: 0, color: true }), "");
   });
 });

@@ -4,7 +4,7 @@ import { describe, it, mock, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 // [::TICKET::] PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-471) --for-spec --no-implementation-order`.
 interface MockCli {
   apiKey: string;
   model: string;
@@ -17,6 +17,8 @@ interface MockCli {
   verbose: boolean;
   timeoutMs: number;
   bindReviewInOneSession: boolean;
+  dashboardIntervalSeconds: number;
+  noDashboard: boolean;
   noFind: boolean;
   watcherConfig?: string;
   tasks?: string;
@@ -104,6 +106,8 @@ const state: {
     verbose: false,
     timeoutMs: 1000,
     bindReviewInOneSession: true,
+    dashboardIntervalSeconds: 5,
+    noDashboard: false,
     noFind: false,
   },
   workspace: { root: "/ws", name: "ws", packages: [] },
@@ -166,6 +170,7 @@ mock.module("./workspace.js", {
       return state.workspace;
     },
     readWorkspaceForStagePlan: () => state.workspace,
+    readProgressWorkspace: () => null,
     validateImplementationOrder: () => {},
     readWorkspace: () => {
       state.readWorkspaceCalls += 1;
@@ -399,6 +404,35 @@ describe("main", () => {
     }
 
     assert.ok(stdout.chunks.join("").includes("  targetPackages=(all)\n"));
+  });
+
+  // [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
+  it("C002 paints the fixed header before a workspacify-first run starts", async () => {
+    mockExit();
+    state.cli.tasks = "workspacify,educe";
+    state.workspace = { root: "/ws", name: "ws", packages: [] };
+    const saved = {
+      isTTY: Object.getOwnPropertyDescriptor(process.stdout, "isTTY"),
+      columns: Object.getOwnPropertyDescriptor(process.stdout, "columns"),
+      rows: Object.getOwnPropertyDescriptor(process.stdout, "rows"),
+    };
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    Object.defineProperty(process.stdout, "columns", { value: 80, configurable: true });
+    Object.defineProperty(process.stdout, "rows", { value: 24, configurable: true });
+    const stdout = captureStream(process.stdout);
+    try {
+      await main();
+    } finally {
+      stdout.restore();
+      for (const [key, descriptor] of Object.entries(saved)) {
+        if (descriptor === undefined) delete (process.stdout as unknown as Record<string, unknown>)[key];
+        else Object.defineProperty(process.stdout, key, descriptor);
+      }
+    }
+
+    const output = stdout.chunks.join("");
+    assert.ok(output.includes("NOW: idle"), "the empty header paints from the first poll");
+    assert.ok(output.includes("\x1b[3;24r"), "NOW and the empty navy row reserve two fixed rows");
   });
 
   it("exits 1 when the workspace gate fails", async () => {

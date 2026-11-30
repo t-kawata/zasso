@@ -1,3 +1,4 @@
+// [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-460 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-460 --for-spec --no-implementation-order`.
 // shared-modules.d.ts — the typed boundary to the shared .mjs pipeline modules.
@@ -18,6 +19,8 @@ declare module "*workspacify-order/lib/counters.mjs" {
 }
 
 declare module "*workspacify-order/lib/workspace.mjs" {
+  export const TREE_MANIFEST_FILE_NAME: string;
+  export const ALLOCATE_MANIFEST_FILE_NAME: string;
   export function artifactStem(input: { root: string; packagePath: string }): string | null;
   export function loadWorkspace(root: string): {
     root: string;
