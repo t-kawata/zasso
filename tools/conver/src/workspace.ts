@@ -442,6 +442,37 @@ export function readInitialWorkspaceForPlan(
 }
 
 /**
+ * The packages the progress header can show before the workspace is complete.
+ *
+ * /workspacify-allocate publishes the order and the ledgers, but /workspacify-tree
+ * already names every package. Reading only the tree manifest lets the header
+ * fill during a long workspacify run instead of staying empty until restart.
+ *
+ * This is a display model, not a gate: it never feeds the stage engine. An absent,
+ * INCOMPLETE or malformed manifest answers null so the caller keeps its previous
+ * model; the stage engine reports the real gate failure when it reaches one.
+ */
+// [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
+export function readProgressWorkspace(
+  root: string,
+  io: WorkspaceIo = nodeIo,
+): WorkspaceModel | null {
+  try {
+    const tree = asCompleteManifest(io.readJson(path.join(root, TREE_MANIFEST)), TREE_MANIFEST);
+    const packages = readPackages(tree);
+    return buildWorkspaceModel({
+      root,
+      tree,
+      orderedIds: packages.map((entry) => entry.id),
+      io,
+      requireTickets: false,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The order the stage that is about to run must use.
  *
  * Before split the authority is the allocate manifest's recorded build order;

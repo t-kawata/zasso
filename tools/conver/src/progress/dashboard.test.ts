@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import chalk from "chalk";
 import stringWidth from "string-width";
 import { computeFixedBudget, ProgressDashboard } from "./dashboard.js";
+import { HEADER_BACKGROUND } from "./layout.js";
 import type { ProgressSnapshot } from "./model.js";
 import type { WorkspaceModel } from "../workspace.js";
 
@@ -609,6 +610,147 @@ describe("stage bracket in the fixed header", () => {
     const output = writes.join("");
     assert.ok(output.includes("P0 [ 1 ]"), "phase block");
     assert.ok(!output.includes("[W,"), "no stage bracket");
+    dashboard.stop();
+  });
+});
+
+// [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
+describe("ProgressDashboard empty workspace", () => {
+  it("C001 paints NOW and one empty navy row before any package exists", () => {
+    const previousLevel = chalk.level;
+    chalk.level = 1;
+    try {
+      const timer = fakeTimer();
+      const writes: string[] = [];
+      const dashboard = new ProgressDashboard({
+        workspace: workspace(0),
+        intervalMs: 5000,
+        isTty: true,
+        write: (chunk) => writes.push(chunk),
+        readSnapshot: () => ({ packages: [] }),
+        terminalSize: () => ({ columns: 80, rows: 24 }),
+        now: () => 0,
+        setInterval: timer.setInterval,
+        clearInterval: timer.clearInterval,
+        setRawMode: () => {},
+      });
+      dashboard.start();
+      const output = writes.join("");
+      assert.ok(output.includes("\x1b[3;24r"), "two fixed rows start the log at row 3");
+      assert.ok(output.includes("NOW: idle"));
+      assert.ok(output.includes("\x1b[2;1H\x1b[2K"), "the empty header row is painted");
+      assert.ok(
+        output.includes(chalk.bgHex(HEADER_BACKGROUND)(" ".repeat(80))),
+        "the empty header row carries the navy background",
+      );
+      assert.ok(
+        !output.includes("\x1b7\x1b[r\x1b8\x1b[?25h"),
+        "a zero-package workspace must not release the fixed region",
+      );
+
+      writes.length = 0;
+      for (let tick = 0; tick < 3; tick += 1) timer.callback?.();
+      assert.strictEqual(
+        (writes.join("").match(/\x1b\[2;1H\x1b\[2K/g) ?? []).length,
+        3,
+        "the empty header row is repainted on every poll",
+      );
+      assert.ok(!writes.join("").includes("\x1b[r"), "the region is never released");
+      dashboard.stop();
+    } finally {
+      chalk.level = previousLevel;
+    }
+  });
+
+  it("C001 boundary paints only NOW on a five-row terminal", () => {
+    const timer = fakeTimer();
+    const writes: string[] = [];
+    const dashboard = new ProgressDashboard({
+      workspace: workspace(0),
+      intervalMs: 5000,
+      isTty: true,
+      write: (chunk) => writes.push(chunk),
+      readSnapshot: () => ({ packages: [] }),
+      terminalSize: () => ({ columns: 80, rows: 5 }),
+      now: () => 0,
+      setInterval: timer.setInterval,
+      clearInterval: timer.clearInterval,
+      setRawMode: () => {},
+    });
+    dashboard.start();
+    const output = writes.join("");
+    assert.ok(output.includes("NOW: idle"));
+    assert.ok(output.includes("\x1b[2;5r"));
+    assert.ok(!output.includes("\x1b[3;5r"));
+    assert.ok(!output.includes("\x1b[2;1H\x1b[2K"));
+    dashboard.stop();
+  });
+
+  it("C002 fills the rows on the poll after the tree model appears", () => {
+    const timer = fakeTimer();
+    const writes: string[] = [];
+    const seenModels: WorkspaceModel[] = [];
+    let current = workspace(0);
+    const dashboard = new ProgressDashboard({
+      workspace: current,
+      intervalMs: 5000,
+      isTty: true,
+      write: (chunk) => writes.push(chunk),
+      readWorkspace: () => current,
+      readSnapshot: (model) => {
+        seenModels.push(model);
+        return snapshot(model.packages.length);
+      },
+      terminalSize: () => ({ columns: 80, rows: 24 }),
+      now: () => 0,
+      setInterval: timer.setInterval,
+      clearInterval: timer.clearInterval,
+      setRawMode: () => {},
+    });
+    dashboard.start();
+    assert.ok(!writes.join("").includes("P0 ["));
+    current = workspace(3);
+    timer.callback?.();
+    const output = writes.join("");
+    assert.strictEqual((output.match(/P0 \[/g) ?? []).length, 3);
+    assert.deepStrictEqual(
+      seenModels.at(-1)?.packages.map((entry) => entry.path),
+      ["crates/pkg-0", "crates/pkg-1", "crates/pkg-2"],
+    );
+    dashboard.stop();
+  });
+
+  it("C005 keeps the previous model when the provider throws", () => {
+    const timer = fakeTimer();
+    const writes: string[] = [];
+    let providerCalls = 0;
+    const dashboard = new ProgressDashboard({
+      workspace: workspace(0),
+      intervalMs: 5000,
+      isTty: true,
+      write: (chunk) => writes.push(chunk),
+      readWorkspace: () => {
+        providerCalls += 1;
+        if (providerCalls > 1) throw new Error("provider failed");
+        return workspace(2);
+      },
+      readSnapshot: (model) => snapshot(model.packages.length),
+      terminalSize: () => ({ columns: 80, rows: 24 }),
+      now: () => 0,
+      setInterval: timer.setInterval,
+      clearInterval: timer.clearInterval,
+      setRawMode: () => {},
+      log: () => {},
+    });
+    dashboard.start();
+    assert.strictEqual((writes.join("").match(/P0 \[/g) ?? []).length, 2);
+    writes.length = 0;
+    assert.doesNotThrow(() => timer.callback?.());
+    assert.strictEqual(
+      (writes.join("").match(/P0 \[/g) ?? []).length,
+      2,
+      "the previous model is painted again after a failed provider read",
+    );
     dashboard.stop();
   });
 });

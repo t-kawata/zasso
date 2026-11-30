@@ -1,3 +1,4 @@
+// [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
 // @verifies C001 — PX-460 shared workspacify-order cells
 // @verifies C002 — PX-460 compact token format
 // @verifies C004 — PX-460 degradation on a failed model build
@@ -8,6 +9,9 @@
 // and this module. It is the test that makes "shared, not copied" falsifiable.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   createOnceReporter,
@@ -120,10 +124,27 @@ describe("readStageTokens", () => {
     assert.equal(tokens.has("crates/not-there"), false);
   });
 
-  it("C004 a missing model yields no tokens, one report and no throw", () => {
+  it("C003 a root without stage manifests yields no tokens and no report", () => {
     const reports: string[] = [];
-    const source: StageSource = { root: "/definitely/not/a/workspace", packages: [{ path: "a" }] };
+    const root = mkdtempSync(join(tmpdir(), "conver-stage-absent-"));
+    const source: StageSource = { root, packages: [{ path: "a" }] };
     const tokens = readStageTokens(source, (message) => reports.push(message));
+    assert.equal(tokens.size, 0);
+    assert.deepEqual(reports, []);
+  });
+
+  it("C003 an unreadable present manifest still reports once", (t) => {
+    const { fixture } = stageFixture();
+    t.after(() => fixture.remove());
+    writeFileSync(join(fixture.root, "WORKSPACIFY-ALLOCATE-MANIFEST.json"), "{not json", "utf8");
+    const reports: string[] = [];
+    const source: StageSource = {
+      root: fixture.root,
+      packages: [{ path: fixture.pathOf.get("pkg-0001")! }],
+    };
+
+    const tokens = readStageTokens(source, (message) => reports.push(message));
+
     assert.equal(tokens.size, 0);
     assert.equal(reports.length, 1);
   });

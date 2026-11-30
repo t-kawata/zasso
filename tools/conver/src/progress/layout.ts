@@ -290,6 +290,22 @@ function renderRowContent(input: RowContentInput): string {
   return content + " ".repeat(Math.max(0, contentWidth - used));
 }
 
+/**
+ * Render the one fixed row the header keeps while the workspace has no packages.
+ *
+ * The navy area must exist before the first package does: a header that appears
+ * and disappears during workspacify is indistinguishable from a stalled run.
+ */
+// [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
+export function renderEmptyHeaderRow(options: {
+  terminalWidth: number;
+  color: boolean;
+}): string {
+  if (options.terminalWidth <= 0) return "";
+  const blank = " ".repeat(options.terminalWidth);
+  return options.color ? chalk.bgHex(HEADER_BACKGROUND)(blank) : blank;
+}
+
 /** Render the header; color mode adds ANSI and a dark-navy background. */
 export function renderHeader(
   snapshot: ProgressSnapshot,

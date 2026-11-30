@@ -9,6 +9,7 @@ import {
   WorkspaceGateError,
   hasCompleteStageManifests,
   readInitialWorkspaceForPlan,
+  readProgressWorkspace,
   readWorkspace,
   readWorkspaceForStagePlan,
   resolveStageOrderSource,
@@ -406,5 +407,51 @@ describe("workspace package families", () => {
         role,
       );
     }
+  });
+});
+
+// [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
+describe("readProgressWorkspace", () => {
+  it("C002 returns the tree packages in declaration order without Tickets.json", () => {
+    const io = fakeIo({
+      files: new Set([ROOT]),
+      manifests: {
+        [`${ROOT}/${TREE_MANIFEST}`]: tree([
+          { id: "pkg-1", name: "doors-core", path: "crates/doors-core" },
+          { id: "pkg-2", name: "doors-operation", path: "crates/doors-operation" },
+        ]),
+      },
+    });
+
+    const model = readProgressWorkspace(ROOT, io);
+
+    assert.ok(model !== null);
+    assert.deepStrictEqual(model.packages.map((entry) => entry.id), ["pkg-1", "pkg-2"]);
+    assert.strictEqual(model.packages[0]?.directory, `${ROOT}/crates/doors-core`);
+    assert.strictEqual(model.packages[0]?.ticketsPath, `${ROOT}/crates/doors-core/Tickets.json`);
+    assert.strictEqual(model.familyIndex !== undefined, true);
+  });
+
+  it("C005 answers null for an absent tree manifest", () => {
+    const io = fakeIo({ files: new Set([ROOT]), manifests: {} });
+    assert.strictEqual(readProgressWorkspace(ROOT, io), null);
+  });
+
+  it("C005 answers null for an INCOMPLETE tree manifest", () => {
+    const io = fakeIo({
+      files: new Set([ROOT]),
+      manifests: {
+        [`${ROOT}/${TREE_MANIFEST}`]: { status: "INCOMPLETE", workspace: { packages: [] } },
+      },
+    });
+    assert.strictEqual(readProgressWorkspace(ROOT, io), null);
+  });
+
+  it("C005 answers null for a malformed tree manifest", () => {
+    const io = fakeIo({
+      files: new Set([ROOT]),
+      manifests: { [`${ROOT}/${TREE_MANIFEST}`]: 42 },
+    });
+    assert.strictEqual(readProgressWorkspace(ROOT, io), null);
   });
 });

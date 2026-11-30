@@ -5,13 +5,20 @@
 // the workspacify-order model with the same loaders its command uses, reads each package's
 // cells through the shared `readPipelineCells`, and compacts them for one header row. A
 // workspace that cannot be read yields no tokens, never a wrong bracket.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 import {
   readManifestPackages,
   readPipelineCells,
   readPipelineStageMarks,
 } from "../../.claude/scripts/workspacify-order/lib/pipeline-cells.mjs";
 import type { PipelineCell, PipelineStageMarks } from "../../.claude/scripts/workspacify-order/lib/pipeline-cells.mjs";
-import { loadWorkspace } from "../../.claude/scripts/workspacify-order/lib/workspace.mjs";
+import {
+  ALLOCATE_MANIFEST_FILE_NAME,
+  TREE_MANIFEST_FILE_NAME,
+  loadWorkspace,
+} from "../../.claude/scripts/workspacify-order/lib/workspace.mjs";
 
 /** The workspace root and the package paths conver renders. */
 // [::TICKET::] PX-460 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-460 --for-spec --no-implementation-order`.
@@ -71,6 +78,17 @@ export function readStageTokens(
   workspace: StageSource,
   report: (message: string) => void = () => {},
 ): Map<string, string[]> {
+  // A workspacify-first run polls this before either manifest exists. Absence is
+  // the expected intermediate, not a read failure, so it must not reach the
+  // once-reporter that exists for genuinely unreadable workspaces.
+  // [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
+  if (
+    !existsSync(join(workspace.root, TREE_MANIFEST_FILE_NAME))
+    || !existsSync(join(workspace.root, ALLOCATE_MANIFEST_FILE_NAME))
+  ) {
+    return new Map();
+  }
+
   let marks: PipelineStageMarks;
   let packages: Array<{ id: string; path: string }>;
   try {
