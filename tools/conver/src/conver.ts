@@ -11,13 +11,15 @@ import {
 import type { WorkspaceLoopOptions, WorkspaceLoopResult } from "./runner.js";
 import { runCommand, withSession } from "./session.js";
 import {
+  CANONICAL_STAGE_DEFINITIONS,
   isImplementationGroupPlan,
   parseStagePlan,
+  listRelativeStageNames,
   StagePlanError,
 } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
 import { runStagePlan } from "./stage-engine.js";
-import type { PipelineStepRecord } from "./stage-engine.js";
+import type { PipelineStepRecord, RelativeProgressRecord } from "./stage-engine.js";
 import type { StageEngineDeps, StageRunRecord } from "./stage-engine.js";
 import { loadWatcherConfig } from "./watcher.js";
 import type { WatcherConfig } from "./watcher.js";
@@ -35,7 +37,6 @@ import {
   WorkspaceGateError,
 } from "./workspace.js";
 import type { WorkspaceModel } from "./workspace.js";
-import { CANONICAL_STAGE_DEFINITIONS } from "./stage-plan.js";
 import {
   resolvePackageSelection,
   resolveRequestedPackages,
@@ -151,7 +152,7 @@ interface StageModeInput {
   readonly watcherConfig?: WatcherConfig;
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-466) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-466|PX-469) --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<PipelineCompletionReason> {
   const { cli, plan, root, initialModel, display, watcherConfig } = input;
   const sessionConfig = { apiKey: cli.apiKey, model: cli.model, baseUrl: cli.baseUrl };
@@ -219,11 +220,21 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
       process.stdout.write(`[stage] ${record.stage} round=${record.round} ${target}\n`);
     },
     onPipelineStep: (record: PipelineStepRecord) => {
+      if (record.relative !== undefined) {
+        process.stdout.write(
+          `[plan] relative stage=${record.stage ?? "-"} targets=${record.relative.targets} attempts=${record.relative.attempts} total=${record.relative.targets * record.relative.attempts}\n`,
+        );
+      }
       const detail = record.decision === "complete"
         ? `reason=${record.reason ?? "-"} runs=${record.runs} skips=${record.skips} cycles=${record.cycles}`
         : `command=${record.command ?? "-"} round=${record.round ?? "-"}`;
       process.stdout.write(
         `[pipeline] phase=${record.phase} stage=${record.stage ?? "-"} package=${record.packageId ?? "-"} decision=${record.decision} ${detail}\n`,
+      );
+    },
+    onRelativeProgress: (record: RelativeProgressRecord) => {
+      process.stdout.write(
+        `[relative] stage=${record.stage} package=${record.packageId ?? "-"} attempt=${record.round} progress=${record.changed ? "advanced" : "unchanged"}\n`,
       );
     },
   };
@@ -239,7 +250,7 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
   });
 }
 
-// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469) --for-spec --no-implementation-order`.
 type WatcherModeResult = "terminated" | "endpoint" | "stopped" | "config-error";
 
 // [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
@@ -402,6 +413,19 @@ export async function main(): Promise<void> {
       return;
     }
     throw error;
+  }
+
+  // A watcher reuses this plan on every tick, so a relative count would add M
+  // executions per tick. Refuse before reading the workspace or starting cron.
+  if (options.watcherConfig !== undefined) {
+    const relativeStages = listRelativeStageNames(plan);
+    if (relativeStages.length > 0) {
+      process.stderr.write(
+        `conver.js — -T relative counts (+M) are not supported with --watcher: ${relativeStages.join(",")}. Run the plan once without --watcher.\n`,
+      );
+      process.exit(1);
+      return;
+    }
   }
 
   const usesImplementationGroupPlan = isImplementationGroupPlan(plan);

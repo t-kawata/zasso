@@ -16,6 +16,7 @@ import {
   isDefaultImplementationPlan,
   isImplementationGroupPlan,
   parseStagePlan,
+  listRelativeStageNames,
   resolveStageGate,
   stageDefinition,
   stageForCommand,
@@ -111,6 +112,110 @@ describe("parseStagePlan", () => {
       false,
     );
     assert.strictEqual(isDefaultImplementationPlan(group), true, "the deprecated alias still answers");
+  });
+});
+
+// @verifies C001
+// @verifies C002
+// @verifies C006
+// @verifies C007
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+describe("relative -T counts", () => {
+  it("C001: parses +M for all eight upstream stages with independent counts", () => {
+    const plan = parseStagePlan(
+      "workspacify+1,educe+2,explain+1,grill+3,smooth+2,graphify+1,boundify+1,split+2",
+    );
+    const byName = new Map(plan.selections.map((selection) => [selection.name, selection]));
+    const expected: Array<[string, number]> = [
+      ["workspacify", 1],
+      ["educe", 2],
+      ["explain", 1],
+      ["grill", 3],
+      ["smooth", 2],
+      ["graphify", 1],
+      ["boundify", 1],
+      ["split", 2],
+    ];
+    for (const [name, count] of expected) {
+      assert.strictEqual(byName.get(name as never)?.mode, "relative", name);
+      assert.strictEqual(byName.get(name as never)?.count, count, name);
+    }
+  });
+
+  it("C001: keeps bare and :N tokens absolute in a mixed plan", () => {
+    const plan = parseStagePlan("educe:3,explain+2,grill");
+    assert.strictEqual(plan.selections[0]?.mode, undefined);
+    assert.strictEqual(plan.selections[0]?.count, 3);
+    assert.strictEqual(plan.selections[1]?.mode, "relative");
+    assert.strictEqual(plan.selections[1]?.count, 2);
+    assert.strictEqual(plan.selections[2]?.mode, undefined);
+    assert.strictEqual(plan.selections[2]?.count, 1);
+  });
+
+  it("C001: accepts +1 and +99 and rejects malformed or out-of-range counts", () => {
+    assert.strictEqual(parseStagePlan("educe+1").selections[0]?.count, 1);
+    assert.strictEqual(parseStagePlan("educe+99").selections[0]?.count, 99);
+    for (const raw of [
+      "educe+0",
+      "educe+100",
+      "educe+",
+      "educe++",
+      "educe+x",
+      "educe:2+3",
+      "educe+2:3",
+      "+2",
+    ]) {
+      assert.throws(
+        () => parseStagePlan(raw),
+        (error: unknown) =>
+          error instanceof StagePlanError
+          && (error.code === "INVALID_RELATIVE_COUNT" || error.code === "INVALID_COUNT"),
+        raw,
+      );
+    }
+  });
+
+  it("C002: rejects +M outside the eight upstream stages", () => {
+    for (const raw of [
+      "make+2",
+      "plan+2",
+      "start+2",
+      "review+2",
+      "resolve+2",
+      "consolidate+2",
+      "find+2",
+      "crystalize+2",
+      "drill+2",
+    ]) {
+      assert.throws(
+        () => parseStagePlan(raw),
+        (error: unknown) => error instanceof StagePlanError && error.code === "RELATIVE_COUNT_NOT_ALLOWED",
+        raw,
+      );
+    }
+  });
+
+  it("C002: keeps :N rejected on workspacify and explain", () => {
+    for (const raw of ["workspacify:2", "explain:2"]) {
+      assert.throws(
+        () => parseStagePlan(raw),
+        (error: unknown) => error instanceof StagePlanError && error.code === "COUNT_NOT_ALLOWED",
+        raw,
+      );
+    }
+  });
+
+  it("C006: listRelativeStageNames lists only relative selections", () => {
+    assert.deepStrictEqual(listRelativeStageNames(parseStagePlan("explain+2,grill+1")), ["explain", "grill"]);
+    assert.deepStrictEqual(listRelativeStageNames(parseStagePlan("grill:2,smooth")), []);
+  });
+
+  it("C007: leaves the default plan and pure :N plans unchanged", () => {
+    assert.deepStrictEqual(parseStagePlan(undefined), parseStagePlan(DEFAULT_STAGE_PLAN_RAW));
+    assert.deepStrictEqual(
+      parseStagePlan("educe:2,explain,grill:1,smooth").selections.map((selection) => selection.mode),
+      [undefined, undefined, undefined, undefined],
+    );
   });
 });
 

@@ -14,6 +14,7 @@ import {
 } from "./pipeline-action.js";
 import type { PipelineRunState } from "./pipeline-action.js";
 import type { PipelinePackageSnapshot, PipelineSnapshot } from "./pipeline-snapshot.js";
+import { parseStagePlan } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
 import type { TicketsJson } from "./tickets.js";
 
@@ -49,7 +50,7 @@ function createSnapshot(
   return { root: "/ws", packages, rootCounts, plan: selected };
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 function state(overrides: Partial<PipelineRunState> = {}): PipelineRunState {
   return {
     phase: "upstream",
@@ -60,6 +61,7 @@ function state(overrides: Partial<PipelineRunState> = {}): PipelineRunState {
     remainingBudget: 100,
     implementationRan: false,
     implementationSettled: false,
+    relativeProgress: new Map(),
     ...overrides,
   };
 }
@@ -436,6 +438,129 @@ describe("initial state", () => {
       remainingBudget: 7,
       implementationRan: false,
       implementationSettled: false,
+      relativeProgress: new Map(),
     });
+  });
+});
+
+// @verifies C003
+// @verifies C004
+// @verifies C005
+// @verifies C007
+describe("relative upstream counts", () => {
+  it("C003: schedules exactly M attempts per package in round-major order", () => {
+    const selected = parseStagePlan("grill+2");
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a"), createPackage("pkg-b"), createPackage("pkg-c")],
+      selected,
+    );
+    let current = createInitialPipelineState(selected, 100);
+    const scheduled: string[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      const step = deriveNextPipelineStep(snapshot, current);
+      assert.equal(step.action.kind, "stage");
+      if (step.action.kind !== "stage") break;
+      scheduled.push(`${step.action.round}:${step.action.packageId}`);
+      current = step.nextState;
+    }
+    assert.deepEqual(scheduled, [
+      "1:pkg-a",
+      "1:pkg-b",
+      "1:pkg-c",
+      "2:pkg-a",
+      "2:pkg-b",
+      "2:pkg-c",
+    ]);
+    assert.deepEqual(deriveNextPipelineStep(snapshot, current).action, {
+      kind: "complete",
+      reason: "no-selected-work",
+    });
+  });
+
+  it("C003: the recorded counter never suppresses a relative attempt", () => {
+    const selected = parseStagePlan("grill+2");
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a", { counts: new Map([["grill", 99]]) })],
+      selected,
+    );
+    const step = deriveNextPipelineStep(snapshot, createInitialPipelineState(selected, 100));
+    assert.equal(step.action.kind, "stage");
+    if (step.action.kind === "stage") {
+      assert.equal(step.action.stage, "grill");
+      assert.equal(step.action.round, 1);
+    }
+  });
+
+  it("C003: applies an independent M to each stage of one plan", () => {
+    const selected = parseStagePlan("explain+2,grill+1");
+    const snapshot = createSnapshot([createPackage("pkg-a"), createPackage("pkg-b")], selected);
+    let current = createInitialPipelineState(selected, 100);
+    const scheduled: string[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      const step = deriveNextPipelineStep(snapshot, current);
+      assert.equal(step.action.kind, "stage");
+      if (step.action.kind !== "stage") break;
+      scheduled.push(`${step.action.stage}:${step.action.round}:${step.action.packageId}`);
+      current = step.nextState;
+    }
+    assert.deepEqual(scheduled, [
+      "explain:1:pkg-a",
+      "explain:1:pkg-b",
+      "explain:2:pkg-a",
+      "explain:2:pkg-b",
+      "grill:1:pkg-a",
+      "grill:1:pkg-b",
+    ]);
+  });
+
+  it("C004: uses one root target for a workspace stage", () => {
+    const selected = parseStagePlan("educe+2");
+    const snapshot = createSnapshot([createPackage("pkg-a")], selected);
+    const step = deriveNextPipelineStep(snapshot, createInitialPipelineState(selected, 100));
+    assert.equal(step.action.kind, "stage");
+    if (step.action.kind === "stage") {
+      assert.equal(step.action.packageId, null);
+      assert.equal(step.action.round, 1);
+    }
+  });
+
+  it("C004: excludes a package that owes no seed from explain and grill", () => {
+    const selected = parseStagePlan("explain+1");
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a", { seedRequired: false })],
+      selected,
+    );
+    const step = deriveNextPipelineStep(snapshot, createInitialPipelineState(selected, 100));
+    assert.deepEqual(step.action, { kind: "complete", reason: "no-selected-work" });
+  });
+
+  it("C005: reports the attempt index as the round and exposes the first-action summary", () => {
+    const selected = parseStagePlan("grill+2");
+    const snapshot = createSnapshot([createPackage("pkg-a")], selected);
+    const first = deriveNextPipelineStep(snapshot, createInitialPipelineState(selected, 100));
+    assert.strictEqual(first.action.kind, "stage");
+    if (first.action.kind === "stage") {
+      assert.strictEqual(first.action.round, 1);
+    }
+    assert.deepEqual(first.relative, { targets: 1, attempts: 2 });
+    const second = deriveNextPipelineStep(snapshot, first.nextState);
+    assert.strictEqual(second.action.kind, "stage");
+    if (second.action.kind === "stage") {
+      assert.strictEqual(second.action.round, 2);
+    }
+    assert.strictEqual(second.relative, undefined);
+  });
+
+  it("C007: leaves an absolute plan on the recorded-count path", () => {
+    const selected = parseStagePlan("grill:2,smooth");
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a", { counts: new Map([["grill", 1]]) })],
+      selected,
+    );
+    const step = deriveNextPipelineStep(snapshot, createInitialPipelineState(selected, 100));
+    assert.strictEqual(step.action.kind, "stage");
+    if (step.action.kind === "stage") {
+      assert.strictEqual(step.action.round, 2);
+    }
   });
 });

@@ -895,3 +895,105 @@ describe("package reference injection", () => {
     assert.doesNotMatch(explain?.packageReference ?? "", /doors-core=domain API/);
   });
 });
+
+// @verifies C003
+// @verifies C004
+// @verifies C005
+// @verifies C008
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+describe("relative stage counts", () => {
+  it("C003 C005: grill+2 runs every package twice, round-major, with resume on attempt 2", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await runStagePlan({
+      plan: parseStagePlan("grill+2"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+    const grill = fake.records.filter((record) => record.stage === "grill");
+    assert.deepStrictEqual(
+      grill.map((record) => `${record.round}:${record.packageId}`),
+      ["1:pkg-a", "1:pkg-b", "2:pkg-a", "2:pkg-b"],
+    );
+    assert.deepStrictEqual(grill.map((record) => record.isResume), [false, false, true, true]);
+  });
+
+  it("C003: workspacify+2 runs both commands twice", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await runStagePlan({
+      plan: parseStagePlan("workspacify+2"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+    assert.deepStrictEqual(
+      fake.records.map((record) => record.command),
+      ["/workspacify-tree", "/workspacify-allocate", "/workspacify-tree", "/workspacify-allocate"],
+    );
+  });
+
+  it("C004: explain+1 runs only for packages that owe a seed", async () => {
+    const fake = createFakeDeps(createFakeState(), {
+      readSnapshot: ({ root, plan, workspace: snapModel }) => ({
+        root,
+        plan,
+        rootCounts: new Map(),
+        packages: snapModel.packages.map((pkg) => ({
+          id: pkg.id,
+          path: pkg.path,
+          directory: pkg.directory,
+          tickets: null,
+          ticketSetDigest: `sha256:${pkg.id}`,
+          endpoint: false,
+          seedRequired: pkg.id === "pkg-a",
+          counts: new Map(),
+        })),
+      }),
+    });
+    await runStagePlan({
+      plan: parseStagePlan("explain+1"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+    assert.deepStrictEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}`),
+      ["explain:pkg-a"],
+    );
+  });
+
+  it("C008: records advanced when the progress fingerprint changes", async () => {
+    const fake = createFakeDeps(createFakeState());
+    fake.deps.readProgress = () => String(fake.records.length);
+    const progress: Array<{ stage: string; changed: boolean }> = [];
+    await runStagePlan({
+      plan: parseStagePlan("grill+2"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onRelativeProgress: (record) => {
+        progress.push({ stage: record.stage, changed: record.changed });
+      },
+    });
+    assert.strictEqual(progress.length, 4);
+    assert.ok(progress.every((record) => record.changed));
+  });
+
+  it("C008: records unchanged without changing the scheduled count", async () => {
+    const fake = createFakeDeps(createFakeState());
+    fake.deps.readProgress = () => "counter";
+    const progress: Array<{ stage: string; changed: boolean }> = [];
+    await runStagePlan({
+      plan: parseStagePlan("grill+2"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onRelativeProgress: (record) => {
+        progress.push({ stage: record.stage, changed: record.changed });
+      },
+    });
+    assert.strictEqual(fake.records.filter((record) => record.stage === "grill").length, 4);
+    assert.strictEqual(progress.length, 4);
+    assert.ok(progress.every((record) => record.changed === false));
+  });
+});

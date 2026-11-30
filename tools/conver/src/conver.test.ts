@@ -683,3 +683,24 @@ describe("reportFatalError / installCrashHandlers", () => {
     process.removeAllListeners("unhandledRejection");
   });
 });
+
+// @verifies C006
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+describe("relative -T in watcher mode", () => {
+  it("C006: exits 1 before reading the workspace and names the relative stages", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "grill+1";
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    const text = stderr.chunks.join("");
+    assert.ok(text.includes("grill"), text);
+    assert.strictEqual(state.readInitialWorkspaceCalls, 0);
+    assert.strictEqual(state.readWorkspaceCalls, 0);
+  });
+});

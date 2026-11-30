@@ -27,14 +27,16 @@ import type {
 import { readPipelineSnapshot } from "./pipeline-snapshot.js";
 import type { PipelineSnapshot } from "./pipeline-snapshot.js";
 import type { WorkspaceLoopOptions, WorkspaceLoopResult } from "./runner.js";
-import { IMPLEMENTATION_STAGES, stageDefinition } from "./stage-plan.js";
+import { IMPLEMENTATION_STAGES, isRelativeSelection, stageDefinition } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
+import { readStageProgress } from "./stage-progress.js";
+import type { StageProgressInput } from "./stage-progress.js";
 import { EMPTY_FAMILY_INDEX, renderPackageReference } from "./package-relationship.js";
 import type { WorkspaceModel, WorkspacePackage } from "./workspace.js";
 
 const IMPLEMENTATION_STAGE_SET = new Set<StageName>(IMPLEMENTATION_STAGES);
 
-// [::TICKET::] PX-455, PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-456) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-456, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-456|PX-469) --for-spec --no-implementation-order`.
 export type StageEngineErrorCode =
   | "MISSING_STAGE_INPUT"
   | "MISSING_STAGE_ARTIFACT"
@@ -70,6 +72,15 @@ export interface StageCommandInput {
   isResume?: boolean;
 }
 
+/** One relative attempt's observed progress, emitted after the commands ran. */
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+export interface RelativeProgressRecord {
+  readonly stage: StageName;
+  readonly packageId: string | null;
+  readonly round: number;
+  readonly changed: boolean;
+}
+
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 export type StageCommandRunner = (input: StageCommandInput) => Promise<void>;
 
@@ -80,7 +91,7 @@ export interface StageCheckInput {
   workspace: WorkspaceModel;
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 export interface StageEngineDeps {
   /** One command execution seam; the production adapter uses withSession/runCommand. */
   runStageCommand: StageCommandRunner;
@@ -103,10 +114,12 @@ export interface StageEngineDeps {
   /** Optional fail-fast gates; omitted means the defaults below run. */
   assertPrecondition?: (input: StageCheckInput) => void;
   assertArtifact?: (input: StageCheckInput) => void;
+  /** Optional progress reader; omitted means the real artifact/counter reader runs. */
+  readProgress?: (input: StageProgressInput) => string;
 }
 
 /** One scheduler decision, emitted before the command it describes. */
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 export interface PipelineStepRecord {
   readonly phase: PipelinePhase;
   readonly stage: StageName | null;
@@ -118,9 +131,11 @@ export interface PipelineStepRecord {
   readonly runs: number;
   readonly skips: number;
   readonly cycles: number;
+  /** Present only on the first action of a relative stage. */
+  readonly relative?: { readonly targets: number; readonly attempts: number };
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 export interface RunStagePlanInput {
   plan: StagePlan;
   workspace: WorkspaceModel;
@@ -129,6 +144,8 @@ export interface RunStagePlanInput {
   onStageStart?: (record: StageRunRecord) => void;
   onStageEnd?: (record: StageRunRecord) => void;
   onPipelineStep?: (record: PipelineStepRecord) => void;
+  /** Called after every relative attempt with the observed progress. */
+  onRelativeProgress?: (record: RelativeProgressRecord) => void;
 }
 
 /** The override a stage appends to the shared prompt, or undefined. */
@@ -273,7 +290,7 @@ function stageActionSignature(action: {
   return `${action.layer}:${action.stage}:${action.packageId ?? ""}:${action.round}`;
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 interface StageActionInput {
   action: Extract<PipelineAction, { kind: "stage" }>;
   workspace: WorkspaceModel;
@@ -282,9 +299,13 @@ interface StageActionInput {
   runStageCommand: StageCommandRunner;
   onStageStart?: (record: StageRunRecord) => void;
   onStageEnd?: (record: StageRunRecord) => void;
+  /** True when the plan selected this stage with a relative count. */
+  isRelative: boolean;
+  readProgress?: (input: StageProgressInput) => string;
+  onRelativeProgress?: (record: RelativeProgressRecord) => void;
 }
 
-// [::TICKET::] PX-455, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-466, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466|PX-469) --for-spec --no-implementation-order`.
 async function runStageAction(input: StageActionInput): Promise<void> {
   const { action } = input;
   const definition = stageDefinition(action.stage);
@@ -304,6 +325,17 @@ async function runStageAction(input: StageActionInput): Promise<void> {
     round: action.round,
     packageId: action.packageId,
   };
+
+  const progressInput: StageProgressInput = {
+    stage: action.stage,
+    root: input.workspace.root,
+    ...(pkg === null ? {} : { packagePath: pkg.path, directory: pkg.directory }),
+    cwd,
+    packageId: action.packageId,
+  };
+  const progressBefore = input.isRelative
+    ? input.readProgress?.(progressInput) ?? null
+    : null;
 
   input.onStageStart?.(record);
   input.checkPrecondition({ stage: action.stage, cwd, pkg, workspace: input.workspace });
@@ -328,6 +360,16 @@ async function runStageAction(input: StageActionInput): Promise<void> {
   }
   input.checkArtifact({ stage: action.stage, cwd, pkg, workspace: input.workspace });
   input.onStageEnd?.(record);
+
+  if (progressBefore !== null) {
+    const progressAfter = input.readProgress?.(progressInput) ?? null;
+    input.onRelativeProgress?.({
+      stage: action.stage,
+      packageId: action.packageId,
+      round: action.round,
+      changed: progressBefore !== progressAfter,
+    });
+  }
 }
 
 /**
@@ -341,6 +383,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
   const checkPrecondition = input.deps.assertPrecondition ?? defaultAssertPrecondition;
   const checkArtifact = input.deps.assertArtifact ?? defaultAssertArtifact;
   const readSnapshot = input.deps.readSnapshot ?? readPipelineSnapshot;
+  const readProgress = input.deps.readProgress ?? readStageProgress;
 
   const implementationSelections = input.plan.selections.filter((selection) =>
     IMPLEMENTATION_STAGE_SET.has(selection.name),
@@ -451,6 +494,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         runs,
         skips,
         cycles,
+        ...(step.relative === undefined ? {} : { relative: step.relative }),
       });
 
       await runStageAction({
@@ -461,6 +505,9 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         runStageCommand: input.deps.runStageCommand,
         onStageStart: input.onStageStart,
         onStageEnd: input.onStageEnd,
+        isRelative: isRelativeSelection(input.plan, step.action.stage),
+        readProgress,
+        onRelativeProgress: input.onRelativeProgress,
       });
 
       if (createsWorkspaceInputs(step.action.stage)) {

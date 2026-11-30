@@ -289,3 +289,25 @@ describe("usageText", () => {
     );
   });
 });
+
+// @verifies C007
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+describe("relative -T help", () => {
+  it("C007: documents +M, the 1..99 cap and the watcher restriction", () => {
+    const usage = (cliModule as { usageText?: () => string }).usageText?.() ?? "";
+    const normalized = usage.replace(/\s+/g, " ");
+    assert.ok(normalized.includes("+M"), "the help must document +M");
+    assert.ok(normalized.includes("1..99"), "the help must document the relative cap");
+    assert.ok(
+      normalized.includes("+M is rejected with --watcher"),
+      "the help must document the watcher restriction",
+    );
+  });
+
+  it("C007: carries a relative -T value unchanged", () => {
+    assert.strictEqual(
+      parseCliOptions(["node", "conver.js", "-k", "k", "-s", "s", "-T", "grill+2"]).tasks,
+      "grill+2",
+    );
+  });
+});

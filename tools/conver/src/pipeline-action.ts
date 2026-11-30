@@ -4,10 +4,14 @@
 // action and the state after it. A phase transition happens only when the cursor
 // has passed the last package, so the next step re-reads the workspace before any
 // command of the next phase is sent.
-import type { PipelineSnapshot } from "./pipeline-snapshot.js";
+import type { PipelinePackageSnapshot, PipelineSnapshot } from "./pipeline-snapshot.js";
 import { decideStageRun } from "./stage-counters.js";
-import { IMPLEMENTATION_STAGES } from "./stage-plan.js";
-import type { StageName, StagePlan } from "./stage-plan.js";
+import {
+  IMPLEMENTATION_STAGES,
+  UPSTREAM_STAGE_NAMES,
+  stageDefinition,
+} from "./stage-plan.js";
+import type { StageName, StagePlan, StageSelection } from "./stage-plan.js";
 import { isKnownTicketStatus, ticketKeyOf } from "./ticket-status.js";
 
 /** The workspace-wide loops in execution order. */
@@ -17,15 +21,28 @@ export type PipelinePhase = "upstream" | "implement" | "ship" | "evolve" | "comp
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 export type PipelineStopReason = "budget-exhausted" | "implementation-stopped";
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 export type PipelineCompletionReason =
   | "workspace-complete"
   | "no-selected-work"
   | "implementation-not-selected"
   | PipelineStopReason;
 
+/**
+ * The round-major cursor of one relative stage.
+ *
+ * The target list is captured at the stage's first derivation and never grows
+ * during the stage, so a relative run is bounded even if the workspace changes.
+ */
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+export interface RelativeStageProgress {
+  readonly targets: readonly (string | null)[];
+  readonly attempt: number;
+  readonly targetIndex: number;
+}
+
 /** The minimal in-run state; every other fact is re-read from the snapshot. */
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 export interface PipelineRunState {
   readonly phase: PipelinePhase;
   readonly shipIndex: number;
@@ -35,6 +52,7 @@ export interface PipelineRunState {
   readonly remainingBudget: number;
   readonly implementationRan: boolean;
   readonly implementationSettled: boolean;
+  readonly relativeProgress: ReadonlyMap<StageName, RelativeStageProgress>;
   readonly stopReason?: PipelineStopReason;
 }
 
@@ -61,14 +79,16 @@ export interface PipelineSkip {
   readonly packageId: string | null;
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 export interface PipelineStep {
   readonly action: PipelineAction;
   readonly nextState: PipelineRunState;
   readonly skipped: readonly PipelineSkip[];
+  /** Present only on the first action of a relative stage. */
+  readonly relative?: { readonly targets: number; readonly attempts: number };
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 export type PipelineActionErrorCode =
   | "IMPLEMENTATION_NOT_SETTLED"
   | "INVALID_TICKET_STATUS"
@@ -85,23 +105,33 @@ export class PipelineActionError extends Error {
   }
 }
 
-/** The upstream stages in canonical order. */
-const UPSTREAM_STAGES: readonly StageName[] = [
-  "workspacify",
-  "educe",
-  "explain",
-  "grill",
-  "smooth",
-  "graphify",
-  "boundify",
-  "split",
-];
-
-const WORKSPACE_SCOPED_STAGES: ReadonlySet<StageName> = new Set(["workspacify", "educe", "smooth"]);
-
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 function selectedCounts(plan: StagePlan): Map<StageName, number> {
   return new Map(plan.selections.map((selection) => [selection.name, selection.count]));
+}
+
+/** The same selections, kept whole so a relative stage can read its mode. */
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+function indexSelectionsByName(plan: StagePlan): Map<StageName, StageSelection> {
+  return new Map(plan.selections.map((selection) => [selection.name, selection]));
+}
+
+/** False only for a package that explicitly owes no seed. */
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+function owesSeed(pkg: PipelinePackageSnapshot): boolean {
+  return pkg.seedRequired !== false;
+}
+
+/** The targets a relative stage must execute, in implementation order. */
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+function captureRelativeTargets(
+  stage: StageName,
+  snapshot: PipelineSnapshot,
+): readonly (string | null)[] {
+  if (stageDefinition(stage).scope === "workspace") return [null];
+  return snapshot.packages
+    .filter((pkg) => (stage === "explain" || stage === "grill" ? owesSeed(pkg) : true))
+    .map((pkg) => pkg.id);
 }
 
 export function createInitialPipelineState(plan: StagePlan, budget: number): PipelineRunState {
@@ -114,6 +144,7 @@ export function createInitialPipelineState(plan: StagePlan, budget: number): Pip
     remainingBudget: budget,
     implementationRan: false,
     implementationSettled: false,
+    relativeProgress: new Map(),
   };
 }
 
@@ -181,16 +212,51 @@ function assertKnownTicketStatuses(snapshot: PipelineSnapshot): void {
 }
 
 /** The first upstream (stage, package) that still owes a run, plus the pairs already satisfied. */
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 interface UpstreamDecision {
   readonly action: PipelineAction | null;
   readonly skipped: readonly PipelineSkip[];
+  readonly relativeProgress: ReadonlyMap<StageName, RelativeStageProgress>;
+  readonly relative?: { readonly targets: number; readonly attempts: number };
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+/**
+ * Derive the next relative action, or null when the stage has run M times.
+ *
+ * The recorded counter is deliberately not consulted. A relative selection is
+ * an execution request from the current state, not an absolute generation
+ * target; consulting the counter is what makes the old `:N` form skip an
+ * advanced workspace.
+ */
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+function deriveRelativeAction(
+  stage: StageName,
+  selection: StageSelection,
+  snapshot: PipelineSnapshot,
+  progress: RelativeStageProgress | undefined,
+): { action: PipelineAction; progress: RelativeStageProgress } | null {
+  const targets = progress?.targets ?? captureRelativeTargets(stage, snapshot);
+  if (targets.length === 0) return null;
+  const current = progress ?? { targets, attempt: 1, targetIndex: 0 };
+  if (current.attempt > selection.count) return null;
+  const packageId = current.targets[current.targetIndex] ?? null;
+  const nextIndex = current.targetIndex + 1;
+  const wrapped = nextIndex >= current.targets.length;
+  return {
+    action: { kind: "stage", layer: "upstream", stage, packageId, round: current.attempt },
+    progress: {
+      targets: current.targets,
+      attempt: wrapped ? current.attempt + 1 : current.attempt,
+      targetIndex: wrapped ? 0 : nextIndex,
+    },
+  };
+}
+
+// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 function deriveUpstreamAction(
   snapshot: PipelineSnapshot,
-  counts: ReadonlyMap<StageName, number>,
+  selections: ReadonlyMap<StageName, StageSelection>,
+  relativeProgress: ReadonlyMap<StageName, RelativeStageProgress>,
 ): UpstreamDecision {
   const skipped: PipelineSkip[] = [];
   const recorded = new Set<string>();
@@ -201,33 +267,49 @@ function deriveUpstreamAction(
     skipped.push({ stage, packageId });
   };
 
-  for (const stage of UPSTREAM_STAGES) {
-    const target = counts.get(stage);
-    if (target === undefined) continue;
+  for (const stage of UPSTREAM_STAGE_NAMES) {
+    const selection = selections.get(stage);
+    if (selection === undefined) continue;
+
+    if (selection.mode === "relative") {
+      const wasCaptured = relativeProgress.has(stage);
+      const derived = deriveRelativeAction(stage, selection, snapshot, relativeProgress.get(stage));
+      if (derived === null) continue;
+      const nextProgress = new Map(relativeProgress);
+      nextProgress.set(stage, derived.progress);
+      return {
+        action: derived.action,
+        skipped,
+        relativeProgress: nextProgress,
+        ...(wasCaptured
+          ? {}
+          : { relative: { targets: derived.progress.targets.length, attempts: selection.count } }),
+      };
+    }
 
     // The target is cumulative, but the existing pipeline's round shape is kept:
     // every package receives round r before any package receives round r+1.
-    for (let round = 1; round <= target; round++) {
-      if (WORKSPACE_SCOPED_STAGES.has(stage)) {
+    for (let round = 1; round <= selection.count; round++) {
+      if (stageDefinition(stage).scope === "workspace") {
         const count = snapshot.rootCounts.get(stage) ?? null;
         if (decideStageRun({ count, target: round }) === "run") {
-          return { action: { kind: "stage", layer: "upstream", stage, packageId: null, round }, skipped };
+          return { action: { kind: "stage", layer: "upstream", stage, packageId: null, round }, skipped, relativeProgress };
         }
         recordSkip(stage, null);
         continue;
       }
 
       for (const pkg of snapshot.packages) {
-        if ((stage === "explain" || stage === "grill") && !pkg.seedRequired) continue;
+        if ((stage === "explain" || stage === "grill") && !owesSeed(pkg)) continue;
         const count = pkg.counts.get(stage) ?? null;
         if (decideStageRun({ count, target: round }) === "run") {
-          return { action: { kind: "stage", layer: "upstream", stage, packageId: pkg.id, round }, skipped };
+          return { action: { kind: "stage", layer: "upstream", stage, packageId: pkg.id, round }, skipped, relativeProgress };
         }
         recordSkip(stage, pkg.id);
       }
     }
   }
-  return { action: null, skipped };
+  return { action: null, skipped, relativeProgress };
 }
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -363,15 +445,21 @@ export function deriveNextPipelineStep(
   }
 
   const counts = selectedCounts(snapshot.plan);
+  const selections = indexSelectionsByName(snapshot.plan);
   const hasImplementation = IMPLEMENTATION_STAGES.some((name) => counts.has(name));
   const hasCrystalize = counts.has("crystalize");
   const hasDrill = counts.has("drill");
   const shipPasses = shipPassesOf(counts);
 
   if (state.phase === "upstream") {
-    const upstream = deriveUpstreamAction(snapshot, counts);
+    const upstream = deriveUpstreamAction(snapshot, selections, state.relativeProgress);
     if (upstream.action !== null) {
-      return { action: upstream.action, nextState: state, skipped: upstream.skipped };
+      return {
+        action: upstream.action,
+        nextState: { ...state, relativeProgress: upstream.relativeProgress },
+        skipped: upstream.skipped,
+        ...(upstream.relative === undefined ? {} : { relative: upstream.relative }),
+      };
     }
     if (hasImplementation) {
       return {

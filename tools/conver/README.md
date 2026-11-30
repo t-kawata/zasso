@@ -686,7 +686,7 @@ workspacify 起点の計画は `SYSTEM-DESIGN.md` の存在だけを、educe 起
 | `-b`, `--bind-review-in-one-session` | make/plan/start/review を同一セッションに結合（0/1） | `1` |
 | `-w`, `--watcher` | Watcher 設定ファイルのパス（指定時は Watcher モード起動。各 tick で選択した計画を実行し、計画完了で exit 0） | — |
 | `-n`, `--no-find` | 全 reviewed 後の find をスキップ（consolidate は実行）（0/1） | `0` |
-| `-T`, `--tasks` | 実行する段階の連続区間。正準順序の部分列のみ。再実行可能な段階だけが `:N` を受け取る | `workspacify,educe:2,explain,grill:2,smooth:2,graphify:1,boundify:1,split:1,make,plan,start,review,resolve,consolidate,find,crystalize,drill` |
+| `-T`, `--tasks` | 実行する段階の連続区間。正準順序の部分列のみ。再実行可能な段階だけが `:N`（累積目標）を受け取り、upstream 8段は `+M`（現在地から M 回追加、1..99）も受け取る。`+M` は `-w` と併用不可 | `workspacify,educe:2,explain,grill:2,smooth:2,graphify:1,boundify:1,split:1,make,plan,start,review,resolve,consolidate,find,crystalize,drill` |
 | `--max-find-rounds` | パッケージごとに find を実行できる回数。上限到達で停止して Slack 通知 | `5` |
 | `--no-dashboard` | 固定進捗ヘッダーを無効化 | 無効（ヘッダー表示） |
 | `--dashboard-interval` | ヘッダーのポーリング間隔（秒） | `5` |
@@ -706,12 +706,13 @@ make, plan, start, review, resolve, consolidate, find, crystalize, drill
 
 - **連続性**: 段階を飛ばした区間（gap）、逆順、重複は起動時に拒否され、セッションは開始されません。
 - **`:N`**: 再実行可能な段階（educe, grill, smooth, graphify, boundify, split, crystalize）だけが回数を受け取ります。それ以外の段階に `:N` を付けると拒否されます。N は**累積目標回数**です。段階の記録済み実行回数が N に達していれば skip、未満なら実行し、記録が読めない場合は実行します（未完了を証明できないため）。パッケージスコープはパッケージ単位で判定し、同じ round を全パッケージに配ってから次の round へ進みます。ワークスペーススコープ（workspacify, educe, smooth）は root の記録で判定します。crystalize の `:N` は同一サイクル内の出荷パスの回数で、累積カウンタではありません。
+- **`+M`**: upstream 8段（workspacify, educe, explain, grill, smooth, graphify, boundify, split）だけが相対回数を受け取ります。M は 1..99 の正整数で、**その実行時点の状態から M 回追加で実行**します。`:N` が記録済み回数を目標に skip するのに対し、`+M` は記録済み回数を参照せず、各対象を M 回実行します（round-major: 全対象に attempt r を配ってから r+1）。対象はワークスペーススコープ（workspacify, educe, smooth）が root、パッケージスコープ（explain, grill, graphify, boundify, split）が各パッケージです（explain/grill は `seed_required: false` を除外）。`+M` は make 以降・crystalize・drill には付けられません。各実行後に `[relative] stage=... package=... attempt=... progress=advanced|unchanged` を出力し、`[plan] relative stage=... targets=... attempts=... total=...` で合計を事前表示します。workspacify/explain は 0/1 完了カウンタのため、成果物の SHA-256 で前進を判定します。`+M` は非冪等で、再実行するとその時点からさらに M 回追加されます。`-w/--watcher` との併用は拒否されます（tick ごとに M 回増えるため）。
 - **workspacify**: `/workspacify-tree` → `/workspacify-allocate` を1段階として順に実行します。`/workspacify-reverse` は含まれません。
 - **cwd**: workspacify, educe, smooth はワークスペースルート、それ以外（drill を含む）はパッケージルートで実行します。
 - **実装順**: split より前は `WORKSPACIFY-ALLOCATE-MANIFEST.json` の `implementation_order.levels`、make 以降は `WORKSPACIFY-IMPLEMENTATION-ORDER.json` の `implementationOrder.levels` を読みます。workspacify・split・drill の後は入力を読み直します。
 - **位相**: 適合・上流の後、全パッケージが実装 endpoint（全チケット終端かつ find がチケットを追加しない digest 一致）に達して初めて出荷へ進みます。crystalize は全パッケージに順に実行し、それが終わってから drill を全パッケージに順に実行します。drill 後に全パッケージの ticket-set digest を比較し、1つでも変化があれば実装へ戻り、変化がなければ完了します。crystalize と drill は回数や実行済みフラグではなく、この位相到達でのみ実行されます。
 - **drill**: `/drill-rfc-down` を**引数なし**でパッケージルートから実行します。`crystalize` を含まない `-T drill` は拒否されます。
-- **非対話**: 適合・上流の段階は記録済み回数で skip されます。educe には固定 `SYSTEM-DESIGN.md` の契約を、explain・grill・drill には人間の判断を求めず最後まで完了する指示を conver が付加します。
+- **非対話**: 絶対 `:N` の適合・上流段階は記録済み回数で skip されます。`+M` の段階は記録済み回数で skip せず、指定回数を実行します。educe には固定 `SYSTEM-DESIGN.md` の契約を、explain・grill・drill には人間の判断を求めず最後まで完了する指示を conver が付加します。
 - **既定との互換**: `-T` を省略した場合は全段計画を実行します（通常モード・Watcher モード共通）。実装グループだけを実行したい場合は `-T make,plan,start,review,resolve,consolidate,find` を明示します。Watcher は各 tick で選択した計画を実行し、計画が完了した時点で exit 0 します。
 
 ### 実行アーキテクチャ — 5層・厳格順序

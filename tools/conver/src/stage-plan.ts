@@ -5,7 +5,7 @@
 // silently skipped stage. Everything in this module is pure: it reads no file and
 // opens no session, which is what makes the refusal deterministic.
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454, PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-469) --for-spec --no-implementation-order`.
 export type StageName =
   | "workspacify"
   | "educe"
@@ -25,7 +25,7 @@ export type StageName =
   | "crystalize"
   | "drill";
 
-// [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-469) --for-spec --no-implementation-order`.
 export type StageScope = "workspace" | "package";
 
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
@@ -36,10 +36,18 @@ export interface StageDefinition {
   readonly commands: readonly string[];
 }
 
-// [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+export type StageCountMode = "relative";
+
+// [::TICKET::] PX-454, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-469) --for-spec --no-implementation-order`.
 export interface StageSelection {
   readonly name: StageName;
   readonly count: number;
+  /**
+   * Absent means the existing absolute cumulative target. "relative" means the
+   * count is a number of additional executions from the state at run start.
+   */
+  readonly mode?: StageCountMode;
 }
 
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
@@ -47,7 +55,7 @@ export interface StagePlan {
   readonly selections: readonly StageSelection[];
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-469) --for-spec --no-implementation-order`.
 export type StagePlanErrorCode =
   | "UNKNOWN_STAGE"
   | "DUPLICATE_STAGE"
@@ -55,6 +63,8 @@ export type StagePlanErrorCode =
   | "OUT_OF_ORDER"
   | "COUNT_NOT_ALLOWED"
   | "INVALID_COUNT"
+  | "RELATIVE_COUNT_NOT_ALLOWED"
+  | "INVALID_RELATIVE_COUNT"
   | "DRILL_REQUIRES_CRYSTALIZE";
 
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
@@ -118,6 +128,32 @@ export const IMPLEMENTATION_STAGES: readonly StageName[] = Object.freeze([
   "find",
 ]);
 
+/**
+ * The upstream stages.
+ *
+ * A relative count is an execution request rather than a generation target, so
+ * it is legal on exactly these stages: every one of them can be invoked again
+ * under its own command guards. The implementation group is delegated to the
+ * ticket loop and never reads a selection count, so +M there would be a silent
+ * no-op.
+ */
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+export const UPSTREAM_STAGE_NAMES: readonly StageName[] = Object.freeze([
+  "workspacify",
+  "educe",
+  "explain",
+  "grill",
+  "smooth",
+  "graphify",
+  "boundify",
+  "split",
+]);
+
+export const RELATIVE_STAGE_NAMES: readonly StageName[] = UPSTREAM_STAGE_NAMES;
+
+/** A relative count is bounded so a typo cannot become an unbounded run. */
+export const MAX_RELATIVE_RUNS = 99;
+
 const COUNTED_TOKEN = /^[1-9]\d*$/;
 
 export function stageDefinition(name: StageName): StageDefinition {
@@ -132,6 +168,21 @@ export function stageDefinition(name: StageName): StageDefinition {
 export function stageForCommand(command: string): StageName | null {
   const base = command.trim().split(/\s+/, 1)[0] ?? "";
   return STAGE_FOR_COMMAND.get(base) ?? null;
+}
+
+/** The stages whose selections carry a relative count. */
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+export function listRelativeStageNames(plan: StagePlan): readonly StageName[] {
+  return plan.selections
+    .filter((selection) => selection.mode === "relative")
+    .map((selection) => selection.name);
+}
+
+/** True when the plan selects this stage with a relative count. */
+export function isRelativeSelection(plan: StagePlan, stage: StageName): boolean {
+  return plan.selections.some(
+    (selection) => selection.name === stage && selection.mode === "relative",
+  );
 }
 
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
@@ -184,12 +235,90 @@ export function isImplementationGroupPlan(plan: StagePlan): boolean {
 /** @deprecated Use isImplementationGroupPlan; the default plan is the full pipeline. */
 export const isDefaultImplementationPlan = isImplementationGroupPlan;
 
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+type ParsedCount =
+  | { readonly kind: "bare" }
+  | { readonly kind: "absolute"; readonly count: number }
+  | { readonly kind: "relative"; readonly count: number };
+
+/**
+ * Parse one -T token into a stage name and a count form.
+ *
+ * A token carries exactly one suffix: `:N` for the existing absolute target or
+ * `+M` for M additional executions. The two forms never mix on one token, and a
+ * relative count is bounded so a typo cannot become an unbounded run.
+ */
+// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+function parseStageToken(raw: string): { namePart: string; count: ParsedCount } {
+  const plusIndex = raw.indexOf("+");
+  const colonIndex = raw.indexOf(":");
+  if (plusIndex >= 0 && colonIndex >= 0) {
+    throw new StagePlanError(
+      "INVALID_COUNT",
+      `a stage token carries one suffix, not both: ${raw}`,
+    );
+  }
+
+  if (plusIndex >= 0) {
+    if (raw.indexOf("+", plusIndex + 1) !== -1) {
+      throw new StagePlanError(
+        "INVALID_RELATIVE_COUNT",
+        `a stage token carries one + and a count: ${raw}`,
+      );
+    }
+    const namePart = raw.slice(0, plusIndex).trim();
+    const countPart = raw.slice(plusIndex + 1).trim();
+    if (namePart === "" || !COUNTED_TOKEN.test(countPart)) {
+      throw new StagePlanError(
+        "INVALID_RELATIVE_COUNT",
+        `a relative count needs a stage and a positive integer: ${raw}`,
+      );
+    }
+    const count = Number.parseInt(countPart, 10);
+    if (!Number.isSafeInteger(count) || count > MAX_RELATIVE_RUNS) {
+      throw new StagePlanError(
+        "INVALID_RELATIVE_COUNT",
+        `a relative count must be 1..${MAX_RELATIVE_RUNS}: ${raw}`,
+      );
+    }
+    return { namePart, count: { kind: "relative", count } };
+  }
+
+  if (colonIndex >= 0) {
+    const parts = raw.split(":");
+    if (parts.length > 2) {
+      throw new StagePlanError(
+        "INVALID_COUNT",
+        `a stage token carries at most one count: ${raw}`,
+      );
+    }
+    const countPart = parts[1] ?? "";
+    if (!COUNTED_TOKEN.test(countPart)) {
+      throw new StagePlanError(
+        "INVALID_COUNT",
+        `a stage count must be a positive integer: ${raw}`,
+      );
+    }
+    const count = Number.parseInt(countPart, 10);
+    if (!Number.isSafeInteger(count)) {
+      throw new StagePlanError(
+        "INVALID_COUNT",
+        `a stage count must be a safe positive integer: ${raw}`,
+      );
+    }
+    return { namePart: (parts[0] ?? "").trim(), count: { kind: "absolute", count } };
+  }
+
+  return { namePart: raw, count: { kind: "bare" } };
+}
+
 /**
  * Parse a -T value into a plan.
  *
  * An absent or empty value is the default full-pipeline plan. Every other token
- * must name a stage, may carry a count only on a repeatable stage, and the whole
- * list must be a contiguous slice of the canonical order.
+ * must name a stage and may carry one suffix: `:N` is the absolute cumulative
+ * target, `+M` is M additional executions on an upstream stage. The whole list
+ * must be a contiguous slice of the canonical order.
  */
 export function parseStagePlan(raw: string | undefined): StagePlan {
   if (raw === undefined || raw.trim() === "") {
@@ -209,20 +338,12 @@ export function parseStagePlan(raw: string | undefined): StagePlan {
       );
     }
 
-    const parts = trimmed.split(":");
-    if (parts.length > 2) {
-      throw new StagePlanError(
-        "INVALID_COUNT",
-        `a stage token carries at most one count: ${trimmed}`,
-      );
-    }
-
-    const namePart = parts[0]?.trim() ?? "";
+    const parsed = parseStageToken(trimmed);
     const definition = CANONICAL_STAGE_DEFINITIONS.find(
-      (candidate) => candidate.name === namePart,
+      (candidate) => candidate.name === parsed.namePart,
     );
     if (definition === undefined) {
-      throw new StagePlanError("UNKNOWN_STAGE", `unknown stage: ${namePart}`);
+      throw new StagePlanError("UNKNOWN_STAGE", `unknown stage: ${parsed.namePart}`);
     }
     if (seen.has(definition.name)) {
       throw new StagePlanError(
@@ -232,25 +353,24 @@ export function parseStagePlan(raw: string | undefined): StagePlan {
     }
     seen.add(definition.name);
 
-    let count = 1;
-    if (parts.length === 2) {
-      const countPart = parts[1] ?? "";
-      if (!COUNTED_TOKEN.test(countPart)) {
-        throw new StagePlanError(
-          "INVALID_COUNT",
-          `a stage count must be a positive integer: ${trimmed}`,
-        );
-      }
-      if (!definition.repeatable) {
-        throw new StagePlanError(
-          "COUNT_NOT_ALLOWED",
-          `stage does not accept a count: ${definition.name}`,
-        );
-      }
-      count = Number.parseInt(countPart, 10);
+    if (parsed.count.kind === "relative" && !RELATIVE_STAGE_NAMES.includes(definition.name)) {
+      throw new StagePlanError(
+        "RELATIVE_COUNT_NOT_ALLOWED",
+        `stage does not accept a relative count: ${definition.name}`,
+      );
+    }
+    if (parsed.count.kind === "absolute" && !definition.repeatable) {
+      throw new StagePlanError(
+        "COUNT_NOT_ALLOWED",
+        `stage does not accept a count: ${definition.name}`,
+      );
     }
 
-    selections.push({ name: definition.name, count });
+    selections.push({
+      name: definition.name,
+      count: parsed.count.kind === "bare" ? 1 : parsed.count.count,
+      ...(parsed.count.kind === "relative" ? { mode: "relative" as const } : {}),
+    });
   }
 
   const names = selections.map((selection) => selection.name);
