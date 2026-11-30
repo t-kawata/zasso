@@ -12,6 +12,7 @@
  */
 
 /** Every clause name stage 2 may use. */
+// [::TICKET::] PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-465 --for-spec --no-implementation-order`.
 export const CONTRACT_CLAUSES = Object.freeze([
   'input',
   'output',
@@ -27,6 +28,11 @@ export const CONTRACT_CLAUSES = Object.freeze([
   'canonicalization',
   'signature',
   'proof_verification',
+  'construction',
+  'connection_ownership',
+  'engine_validation',
+  'migration',
+  'error_mapping',
   'tests',
 ]);
 
@@ -49,6 +55,7 @@ export const CORE_CONTRACT_CLAUSES = Object.freeze([
  * tree finalize refuses to write a boundary before the kind is registered.
  */
 // [::TICKET::] PX-300 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-300 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-465 --for-spec --no-implementation-order`.
 export const CLAUSES_BY_CONNECTION_KIND = Object.freeze({
   value_only: Object.freeze(['errors', 'canonicalization', 'tests']),
   typed_protocol_input: Object.freeze(['errors', 'canonicalization', 'signature', 'tests']),
@@ -59,6 +66,8 @@ export const CLAUSES_BY_CONNECTION_KIND = Object.freeze({
   port_contract: Object.freeze(['errors', 'canonicalization', 'tests']),
   'checkpoint-reference': Object.freeze(['errors', 'tests']),
   'adapter-implementation': Object.freeze(['errors', 'tests']),
+  store_port: Object.freeze(['errors', 'canonicalization', 'signature', 'tests']),
+  store_adapter: Object.freeze(['errors', 'construction', 'connection_ownership', 'engine_validation', 'migration', 'error_mapping', 'tests']),
   conformance: Object.freeze(['errors', 'tests']),
 });
 

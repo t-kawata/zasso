@@ -79,9 +79,10 @@ import { buildBoundaryContractScope, isRegisteredConnectionKind } from './lib/co
 import { runDagChecks } from './lib/dag.mjs';
 import { atomicPublish } from './lib/atomic-publish.mjs';
 import { formatSuccess, formatFailure } from './lib/report.mjs';
-import { enforceMandatoryRoles } from '../workspacify-expand/lib/integration.mjs';
+import { enforceMandatoryRoles, enforcePersistenceMatrix } from '../workspacify-expand/lib/integration.mjs';
+import { detectPersistencePolicy } from '../workspacify-expand/lib/persistence-policy.mjs';
 import { inferProjectPrefix } from '../workspacify-expand/lib/policy.mjs';
-import { applyTreeRolePlan } from '../workspacify-expand/lib/stage-one-adapter.mjs';
+import { applyTreePersistencePlan, applyTreeRolePlan } from '../workspacify-expand/lib/stage-one-adapter.mjs';
 // [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
 import { toHomeRelative } from '../lib/path-utils.js';
 import { withRunHistory } from '../conver/run-history.js';
@@ -246,7 +247,7 @@ function refusePositionalArguments(args) {
   );
 }
 
-// [::TICKET::] P24-9, PX-215, PX-454, PX-462, PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P24-9|PX-215|PX-454|PX-462|PX-463) --for-spec --no-implementation-order`.
+// [::TICKET::] P24-9, PX-215, PX-454, PX-462, PX-463, PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P24-9|PX-215|PX-454|PX-462|PX-463|PX-465) --for-spec --no-implementation-order`.
 function runGate(args) {
   refuseDecisionsArgument(args.slice(1));
   refusePositionalArguments(args.slice(1));
@@ -259,6 +260,7 @@ function runGate(args) {
     throw new Error(`decision schema invalid at ${decisionsPath}: ${schemaReport.errors.map((entry) => entry.message).join('; ')}`);
   }
   ensureMandatoryRolesForTree({ decisions, decisionsPath });
+  ensurePersistenceMatrixForTree({ decisions, decisionsPath });
   const inventory = prepareInventory(analysis, decisions);
   // The pulse is computed once and handed to the pipeline, so the defect gate sees
   // exactly the candidate set the manifest will publish.
@@ -450,7 +452,52 @@ export function ensureMandatoryRolesForTree({ decisions, decisionsPath }) {
   return result;
 }
 
-// [::TICKET::] PX-462, PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-462|PX-463) --for-spec --no-implementation-order`.
+/**
+ * Self-heal the five persistence entries before the gate judges the tree.
+ *
+ * A non-relational workspace is skipped and left byte-identical. A declaration
+ * that cannot be repaired by adding a package is refused with its exact code.
+ */
+export function ensurePersistenceMatrixForTree({ decisions, decisionsPath }) {
+  const databasePolicy = decisions.adapters?.databasePolicy ?? null;
+  const packages = decisions.workspace ?? [];
+  const policy = detectPersistencePolicy({ databasePolicy, packages });
+  if (!policy.enabled) {
+    return { status: 'SKIPPED', policy, before: null, missing: [], findings: [] };
+  }
+  const applyPlan = (plan) => applyTreePersistencePlan({
+    decisions,
+    decisionsPath: path.resolve(decisionsPath),
+    plan,
+    portPackage: databasePolicy?.port_package,
+    backendPrefix: databasePolicy?.backend_prefix,
+  });
+  const result = enforcePersistenceMatrix({
+    packages,
+    databasePolicy,
+    apply: applyPlan,
+    reload: () => decisions.workspace,
+  });
+  if (result.status === 'PASS') {
+    // The package set is complete; repair a missing injection contract or port
+    // binding without allocating a new id.
+    applyPlan({ additions: [] });
+    return result;
+  }
+  if (result.status === 'REVIEW_REQUIRED') {
+    const first = result.findings?.[0] ?? result.before?.findings?.[0] ?? null;
+    throw new WorkSpacifyTreeError(
+      `${first?.code ?? 'PERSISTENCE_REVIEW_REQUIRED'}: ${first?.detail ?? 'the persistence matrix requires an authored declaration'}`,
+      { gateId: 'G3', code: first?.code },
+    );
+  }
+  if (result.status === 'SELF_HEAL_INCOMPLETE') {
+    throw new WorkSpacifyTreeError(`SELF_HEAL_INCOMPLETE: ${result.missing.join(', ')}`, { gateId: 'G3' });
+  }
+  return result;
+}
+
+// [::TICKET::] PX-462, PX-463, PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-462|PX-463|PX-465) --for-spec --no-implementation-order`.
 function prepareForwardPipeline(specPath, decisionsPath) {
   const analysis = analyzeSpec(specPath);
   const decisions = loadDecisionInput(path.resolve(decisionsPath));
@@ -459,6 +506,7 @@ function prepareForwardPipeline(specPath, decisionsPath) {
     throw new Error(`decision schema invalid at ${decisionsPath}: ${schemaReport.errors.map((entry) => entry.message).join('; ')}`);
   }
   ensureMandatoryRolesForTree({ decisions, decisionsPath });
+  ensurePersistenceMatrixForTree({ decisions, decisionsPath });
   const segmentClaims = validateSegmentOwnership({
     ownership: decisions.segment_ownership ?? [],
     segments: analysis.segments,
@@ -1098,12 +1146,13 @@ function prepareInventory(analysis, decisions) {
   };
 }
 
-function buildAdaptersSection(decisions) {
+export function buildAdaptersSection(decisions) {
   const adapters = decisions.adapters;
   return {
     ports: Array.isArray(adapters.ports) ? adapters.ports : [],
     leaf_packages: [],
     database_policy: adapters.databasePolicy ?? { applicable: false, raw_sql_prohibited: true },
+    store_contract: adapters.store_contract ?? {},
   };
 }
 
@@ -1277,11 +1326,12 @@ function buildStage2Handoff(inventory, decisions, dependencyReview) {
   };
 }
 
-function buildPipelineAdapters(decisions) {
+export function buildPipelineAdapters(decisions) {
   const adapters = decisions.adapters;
   return {
     ports: Array.isArray(adapters.ports) ? adapters.ports : [],
     databasePolicy: adapters.databasePolicy ?? {},
+    store_contract: adapters.store_contract ?? {},
   };
 }
 

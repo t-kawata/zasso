@@ -76,6 +76,7 @@ test('C002 validateContractScope rejects unknown, duplicate and missing core cla
 });
 
 // [::TICKET::] PX-300 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-300 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-465 --for-spec --no-implementation-order`.
 const GRAPH_KINDS = Object.freeze([
   'value_only',
   'typed_protocol_input',
@@ -86,6 +87,8 @@ const GRAPH_KINDS = Object.freeze([
   'port_contract',
   'checkpoint-reference',
   'adapter-implementation',
+  'store_port',
+  'store_adapter',
   'conformance',
 ]);
 

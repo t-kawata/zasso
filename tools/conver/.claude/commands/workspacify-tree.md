@@ -140,6 +140,18 @@ For multi-package input: declare all packages in `workspace`, `tree`, `ownership
 
 Guidance: object owner is protocol/domain, never sole foundation/adapter/core/interface; generic proof owns shared mechanism, never all domain semantics; core orchestrates; adapter does external I/O; neither canonical validity. Over-splitting signs—shared state, split intermediate value, unavoidable mutual dependency, invariant reimplementation, huge snapshot—→ merge. DB: shared store port for memory/SQLite/PostgreSQL/MySQL; SeaORM 2.x; no raw SQL; migration atomicity ≠ domain atomicity.
 
+### Persistence matrix (RDB only)
+
+A workspace that declares a relational domain store or a required relational operational store must publish five entries: one StorePort package, bound by `database_policy.port_package` (free prefix), plus `<backend_prefix>-memory`, `<backend_prefix>-sqlite`, `<backend_prefix>-postgres` and `<backend_prefix>-mysql`.
+
+- RDB only: only SQLite, PostgreSQL and MySQL are SeaORM targets. KVS, LadyBugDB graph, document, object and non-relational serverless stores keep their own seam, conformance and test backend. Never assign them a SQL backend and never wrap them in a SQL abstraction.
+- Status: `memory` and `sqlite` are always `required`; `postgres` and `mysql` are `required` or `deferred`; every `deferred` entry carries `backend_status_reason`. `deferred` means manifest entry only: no ticket, no default binary, no product dependency.
+- StorePort purity: no `sea_orm`, `sqlx`, `DatabaseConnection` or `DatabaseTransaction` in StorePort signatures. One port per store role; no port spans two stores; no backend names another backend.
+- Injection: every backend declares `open(config)` and `from_connection(DatabaseConnection)`. The injection boundary is the adapter constructor, never the StorePort. `from_connection` uses the supplied connection as-is, creates no second pool, and never closes it; the caller owns pool, close and health. Engine mismatch fails closed at construction. No global singleton, no ambient connection, no `DatabaseTransaction` across crate boundaries; each operation obtains its own transaction.
+- Shared conformance: one suite package, referenced by every required backend. Engine-specific tests may extend but never weaken it.
+- Skill rule: before implementing any RDB path, use the `seaorm-okf` skill and follow R1 through R11. Read `store-port-boundary`, `connection-injection`, `connection-lifecycle-ownership`, `migration-with-injected-connection`, `backend-conformance-suite`, `workspacify-tree-persistence-gate`, `authority-map` and `cross-store-consistency`.
+- Gate: missing entries self-heal before G3/G5; an unbound port, role-suffix collision, invalid suffix or status, missing reason or non-RDB SQL assignment fails closed with the exact code.
+
 ### The AI final approval checklist (non-deterministic; the machine enforces only that APPROVED exists)
 
 Before APPROVED, check all:

@@ -43,9 +43,14 @@ import { walkSeedContracts } from './walk-seed-contracts.mjs';
 import { adviseFailure } from '../workspacify-tree/lib/gate-advice.mjs';
 import { buildAllocateManifest, renderAllocateManifest } from './lib/allocate-manifest.mjs';
 import { publishWorkspace, publishedTopLevelNames, rollbackPublication } from './publish-allocate-manifest.mjs';
-import { enforceMandatoryRoles } from '../workspacify-expand/lib/integration.mjs';
+import { enforceMandatoryRoles, enforcePersistenceMatrix } from '../workspacify-expand/lib/integration.mjs';
+import { detectPersistencePolicy } from '../workspacify-expand/lib/persistence-policy.mjs';
 import { inferProjectPrefix } from '../workspacify-expand/lib/policy.mjs';
-import { applyAllocateRolePlan, ensureSeedDecisions } from '../workspacify-expand/lib/stage-two-adapter.mjs';
+import {
+  applyAllocatePersistencePlan,
+  applyAllocateRolePlan,
+  ensureSeedDecisions,
+} from '../workspacify-expand/lib/stage-two-adapter.mjs';
 import { removeWorkspaceArtifacts } from './cleanup-workspace-artifacts.mjs';
 import { reloadAndVerify } from './lib/allocate-reload.mjs';
 import { renderSeed } from './lib/seed-render.mjs';
@@ -479,6 +484,61 @@ export function ensureAllocateRoles({ manifest, manifestPath, manifestDir, decis
   return manifest.workspace?.packages ?? [];
 }
 
+/**
+ * Self-heal the five persistence entries in the stage-two subject.
+ *
+ * A non-relational workspace is returned unchanged. A declaration that cannot
+ * be repaired by adding a package is refused with its exact code.
+ */
+// [::TICKET::] PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-465 --for-spec --no-implementation-order`.
+export function ensureAllocatePersistence({ manifest, manifestPath, manifestDir, decisions, decisionsPath }) {
+  const databasePolicy = manifest.adapters?.database_policy ?? decisions.adapters?.databasePolicy ?? null;
+  const packages = manifest.workspace?.packages ?? [];
+  const policy = detectPersistencePolicy({ databasePolicy, packages });
+  if (!policy.enabled) return packages;
+
+  const applyPlan = (plan) => {
+    const applied = applyAllocatePersistencePlan({
+      manifest,
+      plan,
+      decisions,
+      portPackage: databasePolicy?.port_package,
+      backendPrefix: databasePolicy?.backend_prefix,
+      manifestPath,
+      decisionsPath,
+    });
+    manifest.workspace = applied.manifest.workspace;
+    manifest.dependencies = applied.manifest.dependencies;
+    manifest.integrity = applied.manifest.integrity;
+    manifest.adapters = applied.manifest.adapters;
+    manifest.law_scope = applied.manifest.law_scope;
+    return applied.packages;
+  };
+  const result = enforcePersistenceMatrix({
+    packages,
+    databasePolicy,
+    apply: applyPlan,
+    reload: () => manifest.workspace?.packages ?? [],
+  });
+  if (result.status === 'PASS') {
+    // The package set is complete; repair a missing injection contract, port
+    // binding or boundary without allocating a new id.
+    applyPlan({ additions: [] });
+    return manifest.workspace?.packages ?? [];
+  }
+  if (result.status === 'REVIEW_REQUIRED') {
+    const first = result.findings?.[0] ?? result.before?.findings?.[0] ?? null;
+    throw new WorkSpacifyTreeError(
+      `${first?.code ?? 'PERSISTENCE_REVIEW_REQUIRED'}: ${first?.detail ?? 'the persistence matrix requires an authored declaration'}`,
+      { gateId: 'G5', code: first?.code },
+    );
+  }
+  if (result.status === 'SELF_HEAL_INCOMPLETE') {
+    throw new WorkSpacifyTreeError(`SELF_HEAL_INCOMPLETE: ${result.missing.join(', ')}`, { gateId: 'G5' });
+  }
+  return manifest.workspace?.packages ?? [];
+}
+
 export function runGate(args, cwd = process.cwd()) {
   refuseDecisionsArgument(args.slice(1));
   const manifestPath = resolveForwardManifest(args[1], cwd);
@@ -486,6 +546,7 @@ export function runGate(args, cwd = process.cwd()) {
   const decisionsPath = reservedAllocateDecisionsPath(manifestDir);
   const decisions = loadDecisions(decisionsPath);
   ensureAllocateRoles({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
+  ensureAllocatePersistence({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
   const { expectedByPackage } = deriveExpectedAllocation({ ownershipEntries: manifest.workspace?.ownership?.entries ?? [], packages: manifest.workspace?.packages ?? [] });
   const gateRun = renderAllSeeds({ manifestRef: { manifest, manifestPath, manifestDir }, expectedByPackage, decisions });
   assertSourceCoverage({ manifest, expectedByPackage, parsedByPackage: gateRun.parsedByPackage });
@@ -502,7 +563,8 @@ export function runFinalize(args, cwd = process.cwd()) {
   const { manifest, manifestDir } = loadLockedInput(manifestPath);
   const decisionsPath = reservedAllocateDecisionsPath(manifestDir);
   const decisions = loadDecisions(decisionsPath);
-  const packages = ensureAllocateRoles({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
+  ensureAllocateRoles({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
+  const packages = ensureAllocatePersistence({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
 
   const plan = buildDirectoryPlan({ tree: manifest.workspace?.tree, packages });
   if (!plan.consistent) {
