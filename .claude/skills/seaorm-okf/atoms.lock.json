@@ -9,6 +9,27 @@
       "body_sha256": "b6b43a79297e5c549143b47006b8a7c9afb0d1a52364a331d22b0370f795923a"
     },
     {
+      "id": "pages/seaorm-guide/authority-map",
+      "path": "pages/seaorm-guide/authority-map.md",
+      "title": "Authority map",
+      "type": "Page",
+      "body_sha256": "b39f26b6b8547ed840671db9b598fce48242ec7f5f8e51cf8fe93d0475f6c3c6"
+    },
+    {
+      "id": "pages/seaorm-guide/backend-conformance-suite",
+      "path": "pages/seaorm-guide/backend-conformance-suite.md",
+      "title": "Backend conformance suite",
+      "type": "Page",
+      "body_sha256": "b868b73cd5e37b82c251047f6c225a5db6f306927006a16199b87e0bb7f90b6d"
+    },
+    {
+      "id": "pages/seaorm-guide/backend-status-required-deferred",
+      "path": "pages/seaorm-guide/backend-status-required-deferred.md",
+      "title": "Backend status: required and deferred",
+      "type": "Page",
+      "body_sha256": "21b6e8b8fa1558b56854b12ac67a5117f51a706d9b0f71464f59403f3c875cca"
+    },
+    {
       "id": "pages/seaorm-guide/capability-boundary",
       "path": "pages/seaorm-guide/capability-boundary.md",
       "title": "Capability boundary",
@@ -20,7 +41,35 @@
       "path": "pages/seaorm-guide/connection-handling.md",
       "title": "Connection handling",
       "type": "Page",
-      "body_sha256": "158c6c33ca460ca47bddda1a694c6711c2b61b8abb4959166133f14e5f378570"
+      "body_sha256": "77d1a918f8b5bb4de2e96c6794b54f1d17a742cfce0bd0714600e7c8b8850a5d"
+    },
+    {
+      "id": "pages/seaorm-guide/connection-injection",
+      "path": "pages/seaorm-guide/connection-injection.md",
+      "title": "Connection injection",
+      "type": "Page",
+      "body_sha256": "898262264a71148e46f0fd513f02cc95d2f450376062d367816a679c4ff6cdac"
+    },
+    {
+      "id": "pages/seaorm-guide/connection-lifecycle-ownership",
+      "path": "pages/seaorm-guide/connection-lifecycle-ownership.md",
+      "title": "Connection lifecycle ownership",
+      "type": "Page",
+      "body_sha256": "719c68abedc4922d7235435810e13f5abdeca0fdbe46fe6c2540525cae665d8a"
+    },
+    {
+      "id": "pages/seaorm-guide/cross-store-consistency",
+      "path": "pages/seaorm-guide/cross-store-consistency.md",
+      "title": "Cross-store consistency",
+      "type": "Page",
+      "body_sha256": "0fedb3891dc0831fe480e645472cf7c503e083c7cbafe41e48a4a2b6188ced25"
+    },
+    {
+      "id": "pages/seaorm-guide/deferred-backend-feature-gating",
+      "path": "pages/seaorm-guide/deferred-backend-feature-gating.md",
+      "title": "Deferred backend feature gating",
+      "type": "Page",
+      "body_sha256": "12b0e62a720315dd6c9df4727c9a8ef2db3699d3da128631ab0633b57a9a8d56"
     },
     {
       "id": "pages/seaorm-guide/dependencies",
@@ -28,6 +77,13 @@
       "title": "Dependencies",
       "type": "Page",
       "body_sha256": "0d5b2749b9c4999fd9dda9cc8219661ad9d112c1986e449b1ca611cee5df3ebc"
+    },
+    {
+      "id": "pages/seaorm-guide/engine-mismatch-refusal",
+      "path": "pages/seaorm-guide/engine-mismatch-refusal.md",
+      "title": "Engine mismatch refusal",
+      "type": "Page",
+      "body_sha256": "2279a01f4298483529932e2f75c351a5503a4f9fa02b2bd3949778ade1630af4"
     },
     {
       "id": "pages/seaorm-guide/entity-definition",
@@ -48,7 +104,7 @@
       "path": "pages/seaorm-guide/error-handling.md",
       "title": "Error handling",
       "type": "Page",
-      "body_sha256": "928324150419cc78a166f8066366f19b31c9ba265f1550b29bba6a2ab0512ee1"
+      "body_sha256": "d43f1e68b18664fcffef1cffc6887855d49dbaafc62e3d67d3cad025546e629a"
     },
     {
       "id": "pages/seaorm-guide/hooks-and-validation",
@@ -58,11 +114,25 @@
       "body_sha256": "0687456b541182cc2b3329f337f2824b3b1d5cfd64805f2d1ab98cca17c8296f"
     },
     {
+      "id": "pages/seaorm-guide/migration-with-injected-connection",
+      "path": "pages/seaorm-guide/migration-with-injected-connection.md",
+      "title": "Migration with an injected connection",
+      "type": "Page",
+      "body_sha256": "4889c456563fe362a1d6b22cbd998ed72ce69dcd1d2dc25ed7d6a7a2522e4cd0"
+    },
+    {
       "id": "pages/seaorm-guide/minimal-end-to-end-skeleton",
       "path": "pages/seaorm-guide/minimal-end-to-end-skeleton.md",
       "title": "Minimal end-to-end skeleton",
       "type": "Page",
       "body_sha256": "b6f70b893f6dad5f2bd42c0b0448fd3e680c9151d6ad34d31f34a45a4abd882a"
+    },
+    {
+      "id": "pages/seaorm-guide/non-relational-domain-store",
+      "path": "pages/seaorm-guide/non-relational-domain-store.md",
+      "title": "Non-relational domain store",
+      "type": "Page",
+      "body_sha256": "a0612c3acffe2c84441c9c35f16956c099de45baf2bddba0663924b175697fa8"
     },
     {
       "id": "pages/seaorm-guide/portable-crud",
@@ -90,7 +160,7 @@
       "path": "pages/seaorm-guide/query-portability.md",
       "title": "Query portability",
       "type": "Page",
-      "body_sha256": "b74ee42219f04e57acce00fff1712edc97a5bcd81e7e1b5ec10532aecb036d4b"
+      "body_sha256": "df36309971a7571e51aa6645c3158fb6961217dc0fc35d3f38b7873acb1f9c4d"
     },
     {
       "id": "pages/seaorm-guide/recommended-layout",
@@ -125,28 +195,56 @@
       "path": "pages/seaorm-guide/review-gates.md",
       "title": "Review gates",
       "type": "Page",
-      "body_sha256": "1939d680d36e540d40cb59b83f0c20345dfbde2904f002613035555e958a2012"
+      "body_sha256": "0e9dd12c233ab817169725fe57b525ce7de905ca96ced0025e11b367e4ee36a0"
+    },
+    {
+      "id": "pages/seaorm-guide/shared-persistence-matrix",
+      "path": "pages/seaorm-guide/shared-persistence-matrix.md",
+      "title": "Shared persistence matrix",
+      "type": "Page",
+      "body_sha256": "f7a84e1a991991535ef5366d71329fb531a6b17dc1a72fa8b67ff8b196da9948"
+    },
+    {
+      "id": "pages/seaorm-guide/store-port-boundary",
+      "path": "pages/seaorm-guide/store-port-boundary.md",
+      "title": "StorePort boundary",
+      "type": "Page",
+      "body_sha256": "7cbfa97798ab84035d65948eca25f665d34c52e234114937f5551e0413d8056d"
     },
     {
       "id": "pages/seaorm-guide/testing-matrix",
       "path": "pages/seaorm-guide/testing-matrix.md",
       "title": "Testing matrix",
       "type": "Page",
-      "body_sha256": "2b940ab544989ea440b32308ae3626c6f21248d2497a073c35eecdec8d5ba7ce"
+      "body_sha256": "a5d634e828674704efe882c854975ad0ebd3b8f6d9774ec664185863e80ca616"
+    },
+    {
+      "id": "pages/seaorm-guide/transaction-boundary-across-crates",
+      "path": "pages/seaorm-guide/transaction-boundary-across-crates.md",
+      "title": "Transaction boundary across crates",
+      "type": "Page",
+      "body_sha256": "8a6d9f252b488489de13d3b4cd4bf0a7478997d56586ff31b1deff847a626682"
     },
     {
       "id": "pages/seaorm-guide/transactions",
       "path": "pages/seaorm-guide/transactions.md",
       "title": "Transactions",
       "type": "Page",
-      "body_sha256": "88f8a575e9cec3eb6fb507eed714c101a4f54d92d946ff1e27d99caa300e381f"
+      "body_sha256": "5985c06844872f6522c9243d64819ca4ba5e8d501618ed215e8acfdce7accbd3"
     },
     {
       "id": "pages/seaorm-guide/versioned-entity-first-migrations",
       "path": "pages/seaorm-guide/versioned-entity-first-migrations.md",
       "title": "Versioned entity-first migrations",
       "type": "Page",
-      "body_sha256": "3fcd84e0ae37298bc6dd02286662ed4bed2804bcc4c26b5caeba4999cb74e7cc"
+      "body_sha256": "c85eb0a4c7d93ef35ee142cdb72d51bdc4a7c400f6d2eec4908ce7a692887eb7"
+    },
+    {
+      "id": "pages/seaorm-guide/workspacify-tree-persistence-gate",
+      "path": "pages/seaorm-guide/workspacify-tree-persistence-gate.md",
+      "title": "Workspacify tree persistence gate",
+      "type": "Page",
+      "body_sha256": "6769f189112a26df6b809c5132de99055cb67266cbc652f57d81abf11159c492"
     }
   ]
 }

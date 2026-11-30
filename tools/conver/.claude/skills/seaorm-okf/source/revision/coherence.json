@@ -1,0 +1,41 @@
+{
+  "schema": "revision-coherence/v1",
+  "profile": "okf",
+  "required": [
+    "body",
+    "source",
+    "graph",
+    "index",
+    "log",
+    "freshness",
+    "trust",
+    "asset"
+  ],
+  "dispositions": {
+    "body": {
+      "op": "add-concept"
+    },
+    "source": {
+      "op": "add-concept"
+    },
+    "graph": {
+      "op": "add-concept"
+    },
+    "index": {
+      "op": "add-concept"
+    },
+    "log": {
+      "op": "add-concept"
+    },
+    "freshness": {
+      "op": "add-concept"
+    },
+    "trust": {
+      "unchanged": "every concept keeps a valid trust tier"
+    },
+    "asset": {
+      "unchanged": "the revision supplies no execution asset"
+    }
+  },
+  "gaps": []
+}

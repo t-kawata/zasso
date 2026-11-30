@@ -1,0 +1,23 @@
+{
+  "schema": "okf-source-coverage/v1",
+  "records": [
+    {
+      "source": "sources/seaorm-guide.md",
+      "lines": 1254,
+      "concepts": 35,
+      "preamble": 1,
+      "unmappedHeadings": 0,
+      "unmappedPreamble": 0,
+      "unmappedLines": 0,
+      "revision_source": "sources/seaorm-okf-revision.md"
+    }
+  ],
+  "counts": {
+    "lines": 1254,
+    "concepts": 35,
+    "preamble": 1,
+    "unmappedHeadings": 0,
+    "unmappedPreamble": 0,
+    "unmappedLines": 0
+  }
+}

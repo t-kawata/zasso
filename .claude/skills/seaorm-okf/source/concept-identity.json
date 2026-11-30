@@ -1,0 +1,110 @@
+{
+  "schema": "okf-concept-identity/v1",
+  "concepts": {
+    "pages/seaorm-guide/authority-map": {
+      "path": "pages/seaorm-guide/authority-map.md",
+      "status": "added",
+      "new_body_sha256": "b39f26b6b8547ed840671db9b598fce48242ec7f5f8e51cf8fe93d0475f6c3c6"
+    },
+    "pages/seaorm-guide/backend-conformance-suite": {
+      "path": "pages/seaorm-guide/backend-conformance-suite.md",
+      "status": "added",
+      "new_body_sha256": "b868b73cd5e37b82c251047f6c225a5db6f306927006a16199b87e0bb7f90b6d"
+    },
+    "pages/seaorm-guide/backend-status-required-deferred": {
+      "path": "pages/seaorm-guide/backend-status-required-deferred.md",
+      "status": "added",
+      "new_body_sha256": "21b6e8b8fa1558b56854b12ac67a5117f51a706d9b0f71464f59403f3c875cca"
+    },
+    "pages/seaorm-guide/connection-handling": {
+      "path": "pages/seaorm-guide/connection-handling.md",
+      "status": "updated",
+      "new_body_sha256": "77d1a918f8b5bb4de2e96c6794b54f1d17a742cfce0bd0714600e7c8b8850a5d"
+    },
+    "pages/seaorm-guide/connection-injection": {
+      "path": "pages/seaorm-guide/connection-injection.md",
+      "status": "added",
+      "new_body_sha256": "898262264a71148e46f0fd513f02cc95d2f450376062d367816a679c4ff6cdac"
+    },
+    "pages/seaorm-guide/connection-lifecycle-ownership": {
+      "path": "pages/seaorm-guide/connection-lifecycle-ownership.md",
+      "status": "added",
+      "new_body_sha256": "719c68abedc4922d7235435810e13f5abdeca0fdbe46fe6c2540525cae665d8a"
+    },
+    "pages/seaorm-guide/cross-store-consistency": {
+      "path": "pages/seaorm-guide/cross-store-consistency.md",
+      "status": "added",
+      "new_body_sha256": "0fedb3891dc0831fe480e645472cf7c503e083c7cbafe41e48a4a2b6188ced25"
+    },
+    "pages/seaorm-guide/deferred-backend-feature-gating": {
+      "path": "pages/seaorm-guide/deferred-backend-feature-gating.md",
+      "status": "added",
+      "new_body_sha256": "12b0e62a720315dd6c9df4727c9a8ef2db3699d3da128631ab0633b57a9a8d56"
+    },
+    "pages/seaorm-guide/engine-mismatch-refusal": {
+      "path": "pages/seaorm-guide/engine-mismatch-refusal.md",
+      "status": "added",
+      "new_body_sha256": "2279a01f4298483529932e2f75c351a5503a4f9fa02b2bd3949778ade1630af4"
+    },
+    "pages/seaorm-guide/error-handling": {
+      "path": "pages/seaorm-guide/error-handling.md",
+      "status": "updated",
+      "new_body_sha256": "d43f1e68b18664fcffef1cffc6887855d49dbaafc62e3d67d3cad025546e629a"
+    },
+    "pages/seaorm-guide/migration-with-injected-connection": {
+      "path": "pages/seaorm-guide/migration-with-injected-connection.md",
+      "status": "added",
+      "new_body_sha256": "4889c456563fe362a1d6b22cbd998ed72ce69dcd1d2dc25ed7d6a7a2522e4cd0"
+    },
+    "pages/seaorm-guide/non-relational-domain-store": {
+      "path": "pages/seaorm-guide/non-relational-domain-store.md",
+      "status": "added",
+      "new_body_sha256": "a0612c3acffe2c84441c9c35f16956c099de45baf2bddba0663924b175697fa8"
+    },
+    "pages/seaorm-guide/query-portability": {
+      "path": "pages/seaorm-guide/query-portability.md",
+      "status": "updated",
+      "new_body_sha256": "df36309971a7571e51aa6645c3158fb6961217dc0fc35d3f38b7873acb1f9c4d"
+    },
+    "pages/seaorm-guide/review-gates": {
+      "path": "pages/seaorm-guide/review-gates.md",
+      "status": "updated",
+      "new_body_sha256": "0e9dd12c233ab817169725fe57b525ce7de905ca96ced0025e11b367e4ee36a0"
+    },
+    "pages/seaorm-guide/shared-persistence-matrix": {
+      "path": "pages/seaorm-guide/shared-persistence-matrix.md",
+      "status": "added",
+      "new_body_sha256": "f7a84e1a991991535ef5366d71329fb531a6b17dc1a72fa8b67ff8b196da9948"
+    },
+    "pages/seaorm-guide/store-port-boundary": {
+      "path": "pages/seaorm-guide/store-port-boundary.md",
+      "status": "added",
+      "new_body_sha256": "7cbfa97798ab84035d65948eca25f665d34c52e234114937f5551e0413d8056d"
+    },
+    "pages/seaorm-guide/testing-matrix": {
+      "path": "pages/seaorm-guide/testing-matrix.md",
+      "status": "updated",
+      "new_body_sha256": "a5d634e828674704efe882c854975ad0ebd3b8f6d9774ec664185863e80ca616"
+    },
+    "pages/seaorm-guide/transaction-boundary-across-crates": {
+      "path": "pages/seaorm-guide/transaction-boundary-across-crates.md",
+      "status": "added",
+      "new_body_sha256": "8a6d9f252b488489de13d3b4cd4bf0a7478997d56586ff31b1deff847a626682"
+    },
+    "pages/seaorm-guide/transactions": {
+      "path": "pages/seaorm-guide/transactions.md",
+      "status": "updated",
+      "new_body_sha256": "5985c06844872f6522c9243d64819ca4ba5e8d501618ed215e8acfdce7accbd3"
+    },
+    "pages/seaorm-guide/versioned-entity-first-migrations": {
+      "path": "pages/seaorm-guide/versioned-entity-first-migrations.md",
+      "status": "updated",
+      "new_body_sha256": "c85eb0a4c7d93ef35ee142cdb72d51bdc4a7c400f6d2eec4908ce7a692887eb7"
+    },
+    "pages/seaorm-guide/workspacify-tree-persistence-gate": {
+      "path": "pages/seaorm-guide/workspacify-tree-persistence-gate.md",
+      "status": "added",
+      "new_body_sha256": "6769f189112a26df6b809c5132de99055cb67266cbc652f57d81abf11159c492"
+    }
+  }
+}

@@ -501,14 +501,14 @@ The default path remains build mode. The update subroute is opt-in and runs only
 - O2 Document: measure the reference or update document; keep raw non-English text only in the original.
 - O3 Plan: add-source, update-source, reference-only, concept operations, and coherence.
 - O4 Coverage: every heading, preamble block, code block, and line has a disposition or interpretation.
-- O5 Bundle: copy the baseline skill tree to staging; apply source and concept operations to `okf/`; rewrite links; recompute requires and indexes; keep the runtime (`dist/`, `okf-core/`, `scripts/`) byte-identical to the baseline.
+- O5 Bundle: copy the baseline skill tree to staging; apply source and concept operations to `okf/`; rewrite links; recompute requires and indexes; keep the runtime (`dist/`, `okf-core/`, `scripts/`) byte-identical to the baseline; write the cumulative `pre-okf-original/v2` pair, archive each revision input under `source/revisions/<date>/`, and never overwrite `source/baseline/PRE-OKF-ORIGINAL.md`.
 - O6 Freshness: set generated, verified, and stale-after metadata; append the dated log.
 - O7 Assets: reconcile asset roots, concepts, and ledgers.
 - O8 Verify: run the canonical verifier in `--kind update --mode dev`; every required v4 check must be `machine_verified`.
 - O9 Install: atomic replace with backup and rollback. Run `--kind update --mode installed`; source/installed SHA must match.
 - O10 Report: record the role, version, concept counts, coverage, asset parity, closures, and install path.
 
-Execution: call `applyOkfRevision` from `okf-revision/apply.mjs` with `{baselineSkill, role, plan, documentMap, context, outDir, sourceText, sourceAlias, sourceRoot, revisionPath, aliasPath}`. It copies the baseline tree, writes changed concepts under `okf/`, rebuilds `atoms.lock.json`, `source/concept-inventory.json`, `source/coverage.json`, the combined `source/source.baseline.md`, the manifest, the indexes, and the log. Verify dev with `verify-okf-skill.mjs --kind update --mode dev --source-root <root> --path-alias <staging alias>`. Install with `installWithRollback` from `revision/install.mjs`. Verify installed with `--kind update --mode installed` and compare `sha256Tree` source/installed.
+Execution: call `applyOkfRevision` from `okf-revision/apply.mjs` with `{baselineSkill, role, plan, documentMap, context, outDir, sourceText, sourceAlias, sourceRoot, revisionPath, aliasPath}`. It copies the baseline tree, writes changed concepts under `okf/`, rebuilds `atoms.lock.json`, `source/concept-inventory.json`, `source/coverage.json`, the combined `source/source.baseline.md`, the manifest, the indexes, and the log, and writes the cumulative `pre-okf-original/v2` pair with the revision archive while keeping `source/baseline/PRE-OKF-ORIGINAL.md` unchanged. Verify dev with `verify-okf-skill.mjs --kind update --mode dev --source-root <root> --path-alias <staging alias>`. Install with `installWithRollback` from `revision/install.mjs`. Verify installed with `--kind update --mode installed` and compare `sha256Tree` source/installed.
 
 ## Verification Gates
 
@@ -528,7 +528,7 @@ Execution: call `applyOkfRevision` from `okf-revision/apply.mjs` with `{baseline
 | Usage | 13 sections + 10 scenarios |
 | Determinism | `rebuild` prints byte-identical |
 | Distribution | shared module hashes match; alias map outside the skill tree |
-| Pre-OKF original | `PRE-OKF-ORIGINAL.md` + `source/pre-okf-original.json` present; local hash/bytes match the ledger; dev re-hash matches the source; installed copy present |
+| Pre-OKF original | `PRE-OKF-ORIGINAL.md` + `source/pre-okf-original.json` present; build mode keeps v1 and its hash/bytes/source checks; update mode writes v2 and every section hash, the composite hash, and the declared bytes must match; the preserved baseline original and `source/revisions/` copies are present and the installed copy matches |
 | Install | installed `dist/skill.mjs` resolves sibling `okf/` |
 | Acceptance record | `$OKF_OUT/okf-builds.json` matches the current `check_set_version` and carries a build entry with dev/installed counts and closures |
 | Acceptance | strict record + generality mutations pass |

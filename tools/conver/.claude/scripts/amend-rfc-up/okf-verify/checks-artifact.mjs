@@ -20,6 +20,7 @@ import {
   sha256Text,
   status,
 } from '../law-verify/source.mjs';
+import { verifyPreOkfOriginalPair } from '../revision/pre-okf-original.mjs';
 import {
   loadBundle,
   getOutgoing,
@@ -94,6 +95,7 @@ export function checkLayer({ skillPath, mode }) {
   return missing.length === 0 ? verified('required layers present') : failed('LAYER_MISSING', `missing: ${missing.join(', ')}`);
 }
 
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
 export function checkManifest({ skillPath, sourceRoot, aliasPath }) {
   if (!sourceRoot) return status('unverifiable', 'manifest needs --source-root', { codes: ['SOURCE_ROOT_REQUIRED'] });
   const manifestPath = join(skillPath, 'source/manifest.toml');
@@ -114,39 +116,12 @@ export function checkManifest({ skillPath, sourceRoot, aliasPath }) {
     }
     if (sha256Text(normalizeLf(readFileSync(absolute, 'utf8'))) !== file.sha256) findings.push(`${file.path}:DRIFT`);
   }
-  findings.push(...checkPreOkfOriginal({ skillPath, sourceRoot, aliases: aliasMap.aliases ?? {} }));
+  findings.push(...verifyPreOkfOriginalPair({ skillPath, sourceRoot, aliases: aliasMap.aliases ?? {} }));
   const preFindings = findings.filter((finding) => finding.startsWith('PRE_OKF'));
   const sourceFindings = findings.filter((finding) => !finding.startsWith('PRE_OKF'));
   if (sourceFindings.length > 0) return failed('SOURCE_VIEW_DRIFT', findings.join(', '));
   if (preFindings.length > 0) return failed(preFindings[0].split(':')[0], preFindings.join(', '));
   return verified('manifest hashes match sources');
-}
-
-/**
- * PRE-OKF-ORIGINAL.md is the portable copy of the build input. A skill that
- * ships the OKF form without the original is not independently auditable.
- */
-function checkPreOkfOriginal({ skillPath, sourceRoot, aliases }) {
-  const findings = [];
-  const originalPath = join(skillPath, 'PRE-OKF-ORIGINAL.md');
-  const ledgerPath = join(skillPath, 'source/pre-okf-original.json');
-  if (!exists(originalPath)) findings.push('PRE_OKF_ORIGINAL_MISSING:file');
-  if (!exists(ledgerPath)) findings.push('PRE_OKF_ORIGINAL_MISSING:ledger');
-  if (findings.length > 0) return findings;
-  const record = readJson(ledgerPath);
-  if (record.schema !== 'pre-okf-original/v1') findings.push('PRE_OKF_ORIGINAL_INVALID:schema');
-  const text = normalizeLf(readFileSync(originalPath, 'utf8'));
-  const hash = sha256Text(text);
-  if (record.sha256 !== hash) findings.push('PRE_OKF_ORIGINAL_DRIFT:local');
-  if (record.bytes !== Buffer.byteLength(text, 'utf8')) findings.push('PRE_OKF_ORIGINAL_DRIFT:bytes');
-  const original = aliases[record.source];
-  if (!original) findings.push('PRE_OKF_ORIGINAL_SOURCE_UNMAPPED');
-  else {
-    const absolute = resolve(sourceRoot, original);
-    if (!exists(absolute)) findings.push('PRE_OKF_ORIGINAL_SOURCE_MISSING');
-    else if (sha256Text(normalizeLf(readFileSync(absolute, 'utf8'))) !== hash) findings.push('PRE_OKF_ORIGINAL_DRIFT:source');
-  }
-  return findings;
 }
 
 export async function checkLock({ skillPath }) {
@@ -209,6 +184,7 @@ export function checkRegistry({ skillPath }) {
     : failed('REGISTRY_MISMATCH', missing.map((entry) => entry.id).join(','));
 }
 
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
 export function checkBoundary({ skillPath, aliasPath }) {
   const findings = [];
   const scanned = [
@@ -217,7 +193,9 @@ export function checkBoundary({ skillPath, aliasPath }) {
     join(skillPath, 'IMPLEMENTATION-LEFTOVERS.md'),
     ...listFiles(join(skillPath, 'okf')),
     ...listFiles(join(skillPath, 'source')),
-  ].filter((file) => exists(file));
+  ].filter((file) => exists(file))
+    // Revision archives are unredacted update inputs, like PRE-OKF-ORIGINAL.md.
+    .filter((file) => !file.includes('/source/revisions/'));
   for (const file of scanned) {
     const text = readFileSync(file, 'utf8');
     for (const [pattern, code] of FORBIDDEN) if (pattern.test(text)) findings.push(`${code}:${relative(skillPath, file)}`);

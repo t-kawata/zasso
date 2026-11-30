@@ -6,6 +6,9 @@ sources:
   - resource: "sources/seaorm-guide.md"
     id: "seaorm-guide-12"
     title: "Query portability"
+  - resource: "sources/seaorm-okf-revision.md"
+    id: "seaorm-okf-revision-r5"
+    title: "R5 Migration contract"
 generated: 
   by: "build-okf-skill"
   at: "2026-11-30"
@@ -14,8 +17,10 @@ verified:
     at: "2026-11-30"
 status: "stable"
 stale_after: "2027-11-30"
-x-content-sha256: "b74ee42219f04e57acce00fff1712edc97a5bcd81e7e1b5ec10532aecb036d4b"
+x-content-sha256: "df36309971a7571e51aa6645c3158fb6961217dc0fc35d3f38b7873acb1f9c4d"
 x-requires: [pages/seaorm-guide/portable-crud]
+x-revision-alias: "sources/seaorm-okf-revision.md"
+x-revision-span: "95-108"
 x-source-alias: "sources/seaorm-guide.md"
 x-source-span: "668-695"
 x-topic: "seaorm-guide"
@@ -51,4 +56,8 @@ Even when SeaQuery can render syntax for several engines, database semantics may
 [^seaorm-guide-12]
 
 [^seaorm-guide-12]: Query portability — sources/seaorm-guide.md, lines 668-695.
+
+### Persistence revision: portable subset
+
+Shared code uses the intersection of SQLite, PostgreSQL, and MySQL. It uses no backend-native arrays, enums, operators, unsigned integers, returning-dependent flows, or engine-specific transaction configuration. Engine-specific DDL, PRAGMA, WAL, collation, and driver types stay inside the adapter. Application paths use ORM and query APIs only; raw SQL is prohibited. A fixed-engine product moves its SQLite DDL, PRAGMA, and migration into the adapter.
 

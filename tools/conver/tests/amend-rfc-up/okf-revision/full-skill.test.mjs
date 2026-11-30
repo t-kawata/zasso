@@ -18,6 +18,7 @@ import { buildDocumentMap } from '../../../.claude/scripts/amend-rfc-up/revision
 import { inferRevisionContext, validateRevisionContext } from '../../../.claude/scripts/amend-rfc-up/revision/context.mjs';
 import { installWithRollback } from '../../../.claude/scripts/amend-rfc-up/revision/install.mjs';
 import { sha256Tree } from '../../../.claude/scripts/amend-rfc-up/revision/determinism.mjs';
+import { splitPreOkfOriginalV2 } from '../../../.claude/scripts/amend-rfc-up/revision/pre-okf-original.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(here, '../../..');
@@ -39,6 +40,7 @@ function sha256(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
 test('C003/C009/C011/C013: the OKF adapter produces a full skill that passes dev and installed v4', async () => {
   const workspace = mkdtempSync(join(tmpdir(), 'okf-full-skill-'));
   try {
@@ -132,8 +134,14 @@ test('C003/C009/C011/C013: the OKF adapter produces a full skill that passes dev
     const manifest = readFileSync(join(staged, 'source/manifest.toml'), 'utf8');
     assert.equal((manifest.match(/\[\[file\]\]/g) ?? []).length, 1);
     assert.match(manifest, new RegExp(sha256(combined)));
-    assert.equal(readFileSync(join(staged, 'PRE-OKF-ORIGINAL.md'), 'utf8'), text);
-    assert.equal(readJson(join(staged, 'source/pre-okf-original.json')).sha256, documentMap.sha256);
+    const originalText = readFileSync(join(staged, 'PRE-OKF-ORIGINAL.md'), 'utf8');
+    const originalRecord = readJson(join(staged, 'source/pre-okf-original.json'));
+    assert.equal(originalRecord.schema, 'pre-okf-original/v2');
+    const originalSections = splitPreOkfOriginalV2(originalText).sections;
+    assert.deepEqual(originalSections.map((section) => section.role), ['baseline', 'revision']);
+    assert.equal(originalSections.at(-1).text, text);
+    assert.equal(originalRecord.sha256, sha256(originalText));
+    assert.equal(originalRecord.sources.at(-1).sha256, documentMap.sha256);
 
     const dev = await verifyOkfSkill({
       skillPath: staged,

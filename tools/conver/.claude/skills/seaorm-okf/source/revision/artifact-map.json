@@ -1,0 +1,7 @@
+{
+  "schema": "revision-artifact-map/v1",
+  "artifacts": {
+    "bundle": "okf/",
+    "lock": "atoms.lock.json"
+  }
+}

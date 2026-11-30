@@ -6,6 +6,9 @@ sources:
   - resource: "sources/seaorm-guide.md"
     id: "seaorm-guide-14"
     title: "Transactions"
+  - resource: "sources/seaorm-okf-revision.md"
+    id: "seaorm-okf-revision-r6"
+    title: "R6 Transaction and error rules"
 generated: 
   by: "build-okf-skill"
   at: "2026-11-30"
@@ -14,8 +17,10 @@ verified:
     at: "2026-11-30"
 status: "stable"
 stale_after: "2027-11-30"
-x-content-sha256: "88f8a575e9cec3eb6fb507eed714c101a4f54d92d946ff1e27d99caa300e381f"
+x-content-sha256: "5985c06844872f6522c9243d64819ca4ba5e8d501618ed215e8acfdce7accbd3"
 x-requires: [pages/seaorm-guide/relations-and-loading]
+x-revision-alias: "sources/seaorm-okf-revision.md"
+x-revision-span: "110-117"
 x-source-alias: "sources/seaorm-guide.md"
 x-source-span: "725-765"
 x-topic: "seaorm-guide"
@@ -64,4 +69,13 @@ Do not promise identical concurrency behavior across the engines. Locking, isola
 [^seaorm-guide-14]
 
 [^seaorm-guide-14]: Transactions — sources/seaorm-guide.md, lines 725-765.
+
+### Persistence revision: transaction boundary
+
+- No transaction object crosses a crate boundary.
+- Each port operation obtains its own transaction; ambient inheritance is prohibited.
+- Every backend error maps to exactly one port error through a total match. No catch-all success branch exists.
+- A commit failure is ambiguous, never a fabricated success.
+- A missing object returns a declared missing-context error, never empty success.
+- No silent retry changes observable semantics.
 

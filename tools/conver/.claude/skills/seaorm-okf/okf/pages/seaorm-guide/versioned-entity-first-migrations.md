@@ -6,6 +6,9 @@ sources:
   - resource: "sources/seaorm-guide.md"
     id: "seaorm-guide-9"
     title: "Versioned entity-first migrations"
+  - resource: "sources/seaorm-okf-revision.md"
+    id: "seaorm-okf-revision-r5"
+    title: "R5 Migration contract"
 generated: 
   by: "build-okf-skill"
   at: "2026-11-30"
@@ -14,8 +17,10 @@ verified:
     at: "2026-11-30"
 status: "stable"
 stale_after: "2027-11-30"
-x-content-sha256: "3fcd84e0ae37298bc6dd02286662ed4bed2804bcc4c26b5caeba4999cb74e7cc"
+x-content-sha256: "c85eb0a4c7d93ef35ee142cdb72d51bdc4a7c400f6d2eec4908ce7a692887eb7"
 x-requires: [pages/seaorm-guide/entity-registration]
+x-revision-alias: "sources/seaorm-okf-revision.md"
+x-revision-span: "95-108"
 x-source-alias: "sources/seaorm-guide.md"
 x-source-span: "370-509"
 x-topic: "seaorm-guide"
@@ -163,4 +168,8 @@ SeaORM migration execution is atomic on PostgreSQL, but the documented migration
 [^seaorm-guide-9]
 
 [^seaorm-guide-9]: Versioned entity-first migrations — sources/seaorm-guide.md, lines 370-509.
+
+### Persistence revision: verification with an injected connection
+
+An adapter verifies the schema version and migration checksum before its first operation for both injected and internally opened connections. Missing schema, stale version, or checksum mismatch is refused, never repaired silently. Per-engine migrations are immutable snapshots. Shared code uses only the portable subset. Engine-specific DDL, PRAGMA, WAL, collation, and driver types stay inside the adapter. A fixed-engine product moves its SQLite DDL, PRAGMA, and migration into the adapter; no shared DDL remains.
 

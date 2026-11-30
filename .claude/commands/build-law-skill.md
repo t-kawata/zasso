@@ -472,13 +472,13 @@ The default path remains build mode (`Step 0`–`Step 14`). The update subroute 
 - L7 Authorization: destructive or weakening operations carry document evidence; external approval is optional.
 - L8 Generate: copy the baseline skill tree to staging; patch only the rule, lock, delivery, coverage, index, and log artifacts the revision changes; keep the runtime (`dist/`, `okf-core/`, `scripts/`) byte-identical to the baseline.
 - L9 Ledger: hash the canonical ledger; record baseline and document digests.
-- L10 Original: write the raw revision input to `PRE-OKF-ORIGINAL.md` and `source/pre-okf-original/v1`; keep the baseline artifacts under `source/baseline/`.
+- L10 Original: write the cumulative `pre-okf-original/v2` pair — the preserved build input plus every applied revision, each with alias, sha256, bytes and optional date; copy each revision input under `source/revisions/<date>/`; never overwrite `source/baseline/PRE-OKF-ORIGINAL.md`.
 - L11 Version and freshness: bump the version, write the log, and set freshness metadata.
 - L12 Verify: run the canonical verifier in `--kind update --mode dev` with the staging alias map; every required v4 check must be `machine_verified`.
 - L13 Install: atomic replace with backup and rollback; a failure leaves the baseline untouched. Run the verifier in `--kind update --mode installed` on the installed tree; source/installed SHA must match.
 - L14 Report: record the baseline digest, role, version, change counts, closures, and install path.
 
-Execution: call `applyLawRevision` from `law-revision/apply.mjs` with `{baselineSkill, plan, documentMap, context, outDir, documentText, documentAlias, sourceRoot, revisionPath, aliasPath, baselineAliasPath}`. It copies the baseline tree, patches changed rule pages, rebuilds `atoms.lock.json`, `source/rule-concepts.json`, `source/coverage-v3.json`, `source/delivery.json`, the OKF indexes, and the log. Verify dev with `verify-law-skill.mjs --kind update --mode dev --source-root <root> --path-alias <staging alias>`. Install with `installWithRollback` from `revision/install.mjs`. Verify installed with `--kind update --mode installed --path-alias <staging alias>` and compare `sha256Tree` source/installed.
+Execution: call `applyLawRevision` from `law-revision/apply.mjs` with `{baselineSkill, plan, documentMap, context, outDir, documentText, documentAlias, sourceRoot, revisionPath, aliasPath, baselineAliasPath}`. It copies the baseline tree, patches changed rule pages, rebuilds `atoms.lock.json`, `source/rule-concepts.json`, `source/coverage-v3.json`, `source/delivery.json`, the OKF indexes, and the log, and writes the cumulative `pre-okf-original/v2` pair with the revision archive while keeping `source/baseline/PRE-OKF-ORIGINAL.md` unchanged. Verify dev with `verify-law-skill.mjs --kind update --mode dev --source-root <root> --path-alias <staging alias>`. Install with `installWithRollback` from `revision/install.mjs`. Verify installed with `--kind update --mode installed --path-alias <staging alias>` and compare `sha256Tree` source/installed.
 
 ## Verification Gates
 
@@ -496,7 +496,7 @@ Execution: call `applyLawRevision` from `law-revision/apply.mjs` with `{baseline
 | Audit | `check audit --lock` exit 0 |
 | Reproduction | `rebuild` prints byte-identical |
 | Boundary | forbidden-token scan zero; alias map outside the skill tree; `PRE-OKF-ORIGINAL.md` exempt and otherwise unredacted |
-| Pre-OKF original | `PRE-OKF-ORIGINAL.md` + `source/pre-okf-original.json` present; local hash/bytes match the ledger; dev re-hash matches the primary source; installed copy present |
+| Pre-OKF original | `PRE-OKF-ORIGINAL.md` + `source/pre-okf-original.json` present; build mode keeps v1 and its hash/bytes/source checks; update mode writes v2 and every section hash, the composite hash, and the declared bytes must match; the preserved baseline original and `source/revisions/` copies are present and the installed copy matches |
 | Frontier executable | every rule frontier action command is executable as printed; `template` carries `--interface` and `--unit`, never `--rule` |
 | Implementation evidence | `implementation-check` renders one row per finding, not only a count |
 | Obligation coverage | the conformance obligation list names every rule in the registry |

@@ -25,7 +25,7 @@ conver はこの問題を、**「正典 RFC」を中心とした4つのループ
 
 ```mermaid
 flowchart TD
-    L5["適合ループ（第五層・workspacify・人間＋AI 実行）<br/>入力: 空＋仕様書（パターン4） / 既存実装（パターン1・2・3）<br/>/workspacify-reverse → /workspacify-tree<br/>→ /workspacify-allocate<br/>→ 実ディレクトリ ＋ 各パッケージの RFC-SEED.md<br/>workspacify-order: 実装順を表示・検査<br/>/educe-sequences: 全シーケンス・全オペレーションを台帳化<br/>→ 各パッケージの SEQUENCES.md / SEQUENCES.json"]
+    L5["適合ループ（第五層・workspacify・人間＋AI 実行）<br/>入力: 空＋仕様書（パターン4） / 既存実装（パターン1・2・3）<br/>/workspacify-reverse → /workspacify-tree<br/>→ /workspacify-expand（設計拡張・下流準備）<br/>→ /workspacify-allocate<br/>→ 実ディレクトリ ＋ 各パッケージの RFC-SEED.md<br/>workspacify-order: 実装順を表示・検査<br/>/educe-sequences: 全シーケンス・全オペレーションを台帳化<br/>→ 各パッケージの SEQUENCES.md / SEQUENCES.json"]
     UP["上流ループ（分解・人間＋AI 実行）<br/>各パッケージで /explain-seed → /grill-me-for-rfc<br/>→ 正典 RFC.md<br/>ワークスペースルートで /smooth-sequences（受理証明）<br/>各パッケージで /graphify-rfc → /boundify-graph<br/>→ /split-to-tickets<br/>→ RFC-GRAPH.json → RFC-Dirs-Tree.json<br/>→ Tickets.json"]
     IM["実装ループ（収束・AI 自動実行）<br/>make → plan → start → review<br/>→ resolve → consolidate → find<br/>→ omission を Tickets.json へマージ<br/>収束するまで再実装"]
     SH["出荷ループ（商品化判定・人間＋AI 実行）<br/>/crystalize-readme（RFC-GRAPH.json 固定・引数なし）<br/>パッケージ＋ワークスペース README をセクション単位で判定"]
@@ -42,7 +42,7 @@ flowchart TD
 
 | 層（ループ） | 実行主体 | コマンド | 責務 |
 |--------|----------|----------|------|
-| **適合ループ（第五層）** | 人間＋AI（Claude Code 上で実行） | `/workspacify-reverse` → `/workspacify-tree` → `/workspacify-allocate` → `workspacify-order`（実装順の表示・検査） → `/educe-sequences`（要求台帳） | 入力（空＋仕様書 / 既存実装）を4つのループが回る形へ適合させ、**4つのループをパッケージディレクトリごとに再実体化**する。全シーケンス・全オペレーションを台帳化し、安全な実装順を機械的に示す。一周で終わらず、内側が実装を進めるたびに繰り返す |
+| **適合ループ（第五層）** | 人間＋AI（Claude Code 上で実行） | `/workspacify-reverse` → `/workspacify-tree` → `/workspacify-expand` → `/workspacify-allocate` → `workspacify-order`（実装順の表示・検査） → `/educe-sequences`（要求台帳） | 入力（空＋仕様書 / 既存実装）を4つのループが回る形へ適合させ、**4つのループをパッケージディレクトリごとに再実体化**する。`expand` は REQUEST から SYSTEM-DESIGN.md を安全に拡張し、新規パッケージと下流全コマンドの準備を一括で証明する。全シーケンス・全オペレーションを台帳化し、安全な実装順を機械的に示す。一周で終わらず、内側が実装を進めるたびに繰り返す |
 | **上流ループ** | 人間＋AI（`/smooth-sequences` は AI 自動実行） | `/explain-seed` → `/grill-me-for-rfc` → `/smooth-sequences` → `/graphify-rfc` → `/boundify-graph` → `/split-to-tickets` | 種の事実と説明 → RFC 設計書の作成 → **全パッケージ横断の受理証明**（列挙・契約・配布の閉包） → 論理グラフ化 → ディレクトリ境界生成 → チケット分解 |
 | **実装ループ** | AI（`conver.js` が自動実行） | `/make-ticket` → `/plan-ticket` → `/start-ticket` → `/review-ticket` → `/resolve-ticket` → `/consolidate-stubs` → `/find-omissions` | チケット実装（冒頭の前提ゲートで依存順を強制） → 品質検証 → 警告・犯罪・スタブ解決 → スタブのチケット単位束ね直し → 契約ギャップ計測 → 収束 |
 | **出荷ループ** | 人間＋AI（`-T` では conver.js が自動実行） | `/crystalize-readme` | 使い方 README をセクション単位で「ユーザーにとって素敵か」の視点で検証し、書けないセクションを RESIDUE として洗い出す。コマンドは全セクション complete|residue・marker 文法正常・residue レジストリ整合で収束する（RESIDUE 0 を待たない）。RESIDUE を `/drill-rfc-down` で実装補強した後、外側の出荷判定が RESIDUE 0 と実装・テストの充足を確認して出荷 |
@@ -286,6 +286,21 @@ flowchart TD
 - AI が書く decisions 文書は `workspacify/tree/DECISIONS.json` から読みます。これは**staging**（成功した publish が機械的に削除する中間成果物）で、記録は公開された manifest です
 - **逆対応（リバースモード）**: 既存ディレクトリ構造を完全に守って manifest を生成します
 
+#### `/workspacify-expand`
+
+stage one manifest を持つワークスペースに、**任意の設計情報から SYSTEM-DESIGN.md の安全な拡張と新規パッケージ追加**を行い、後続の全コマンドが規定順に実行できることを証明します。インターフェース専用の追加器ではありません。
+
+- **入力**: 引数は取りません。REQUEST は固定名 `workspacify/expand/REQUEST.json`、仕様書は固定名 `SYSTEM-DESIGN.md` です
+- **REQUEST**: `request_id` / `design_changes`（`anchor` + `mode` = `append` | `insert_after` | `replace_section` + `content`）/ `packages` / `boundaries` / `provenance`。未知フィールド・参照切れ・重複名は**具体 field と修正方法**付きで拒否します
+- **編集の安全性**: アンカーは ATX 見出しパスに一意一致。`ANCHOR_AMBIGUOUS` は全候補の行番号を返します。`replace_section` は現在の本文ハッシュ `expected_section_sha256` の一致を要求し、見出し行は変更しません
+- **パッケージ導出**: `pkg-NNNN` / `boundary-NNN` の next-free id、tree node、依存辺、承認、seed decisions を追記専用で生成します。既存 id・path・edge・seed §4–13 は不変です
+- **ハッシュ再連結**: 編集後の `input.source_hash`、source metrics、manifest 自己ハッシュを所有者経由で再計算します。attestation は書き換えません
+- **下流 readiness**: `allocate → educe-sequences → explain-seed → grill-me-for-rfc → smooth-sequences → graphify-rfc → boundify-graph → split-to-tickets` を順序付きで検査し、各行を `READY` / `BLOCKED`（command / code / file / cause / fix / rerun）で返します。後段が生成する成果物に依存する行は `waitingOn` で前任者を名指しします
+- **原子性**: SYSTEM-DESIGN.md・manifest・allocate decisions・拡張計画・readiness 受領書を1トランザクションで書き、失敗時は全バイトを復元して journal に `rolledback` を残します
+- **冪等**: 同じ `request_id` と同じ内容の再実行は `PASS_NOOP`（新規 id 0・バイト変更 0）。同じ id で内容が違えば `REQUEST_ID_REUSED` で拒否します
+- **サブコマンド**: `status` / `plan` / `apply` / `preflight`。`plan` は書き込みません
+- **注意**: allocate の finalize は fresh workspace 専用（`G2.4`）です。既存ディレクトリが埋まったワークスペースでは gate を READY とし、publish は `G2.4` と修正方法を明示します。readiness サンドボックスが finalize と seed 描画を証明します
+
 #### `/workspacify-allocate`
 
 **stage two**。stage one の manifest を唯一の入力に、**manifest と同じディレクトリ**に実ディレクトリツリーを生成し、各パッケージディレクトリへ**ちょうど1つ** `RFC-SEED.md` を置きます。
@@ -297,7 +312,7 @@ flowchart TD
 - AI が書く decisions 文書は `workspacify/allocate/DECISIONS.json` から読みます（tree と同じく staging）
 - **逆対応（リバースモード）**: 既存構造を守ったまま、全ディレクトリへ `RFC-SEED.md` を配置します
 
-**引数の面の規則**（適合ループの3コマンドに共通）: 仕様書と stage-one manifest は**ワークスペースルートの固定名**（`SYSTEM-DESIGN.md` / `WORKSPACIFY-TREE-MANIFEST.json`）としてスクリプト内部で導出され、**引数としては受け取りません**。非空の引数は名前で拒否されます。パスを自分で導出できる引数（出力先・グラフ・実測値・サイドカー・差分・事前分割・decisions の在処）もすべて受け付けず、**名前で拒否**されます。**撤退と拒否は同じ規則の裏表**です — 黙って無視された引数は「効かなかった」と読めますが、黙って落とされた問いは「答えられた問い」と全く同じに見えるためです。`workspacify-order` は実装順の表示・検査のための任意の seed path だけを受け取り、`/educe-sequences` は固定 `SYSTEM-DESIGN.md` のみを読みます。
+**引数の面の規則**（適合ループの各コマンドに共通）: 仕様書と stage-one manifest は**ワークスペースルートの固定名**（`SYSTEM-DESIGN.md` / `WORKSPACIFY-TREE-MANIFEST.json`）としてスクリプト内部で導出され、**引数としては受け取りません**。`/workspacify-expand` の REQUEST も固定名 `workspacify/expand/REQUEST.json` です。非空の引数は名前で拒否されます。パスを自分で導出できる引数（出力先・グラフ・実測値・サイドカー・差分・事前分割・decisions の在処）もすべて受け付けず、**名前で拒否**されます。**撤退と拒否は同じ規則の裏表**です — 黙って無視された引数は「効かなかった」と読めますが、黙って落とされた問いは「答えられた問い」と全く同じに見えるためです。`workspacify-order` は実装順の表示・検査のための任意の seed path だけを受け取り、`/educe-sequences` は固定 `SYSTEM-DESIGN.md` のみを読みます。
 
 #### `workspacify-order`（`.claude/scripts/workspacify-order/run.mjs`）
 

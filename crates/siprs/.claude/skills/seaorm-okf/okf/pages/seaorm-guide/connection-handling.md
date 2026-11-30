@@ -6,6 +6,9 @@ sources:
   - resource: "sources/seaorm-guide.md"
     id: "seaorm-guide-10"
     title: "Connection handling"
+  - resource: "sources/seaorm-okf-revision.md"
+    id: "seaorm-okf-revision-r4"
+    title: "R4 Adapter construction and injection"
 generated: 
   by: "build-okf-skill"
   at: "2026-11-30"
@@ -14,8 +17,10 @@ verified:
     at: "2026-11-30"
 status: "stable"
 stale_after: "2027-11-30"
-x-content-sha256: "158c6c33ca460ca47bddda1a694c6711c2b61b8abb4959166133f14e5f378570"
+x-content-sha256: "77d1a918f8b5bb4de2e96c6794b54f1d17a742cfce0bd0714600e7c8b8850a5d"
 x-requires: [pages/seaorm-guide/versioned-entity-first-migrations]
+x-revision-alias: "sources/seaorm-okf-revision.md"
+x-revision-span: "84-93"
 x-source-alias: "sources/seaorm-guide.md"
 x-source-span: "510-550"
 x-topic: "seaorm-guide"
@@ -64,4 +69,10 @@ Do not also call live-entity `sync` after the migrator in production. Doing both
 [^seaorm-guide-10]
 
 [^seaorm-guide-10]: Connection handling — sources/seaorm-guide.md, lines 510-550.
+
+### Persistence revision: injected connections
+
+A backend adapter accepts a caller-supplied connection at construction. Both `open` and `from_connection` are mandatory and produce the same behavior. An injected connection is never closed by the adapter; the caller owns the pool and its health. The adapter validates the connection engine variant at construction and fails closed on a mismatch. A global singleton or ambient connection is prohibited.
+
+Each port operation obtains its own transaction. A transaction object never crosses a crate boundary.
 

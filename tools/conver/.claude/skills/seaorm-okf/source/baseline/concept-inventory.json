@@ -1,0 +1,131 @@
+{
+  "schema": "okf-concept-inventory/v1",
+  "entries": [
+    {
+      "id": "pages/seaorm-guide/ai-implementation-contract",
+      "path": "pages/seaorm-guide/ai-implementation-contract.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "861-898"
+    },
+    {
+      "id": "pages/seaorm-guide/capability-boundary",
+      "path": "pages/seaorm-guide/capability-boundary.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "22-36"
+    },
+    {
+      "id": "pages/seaorm-guide/connection-handling",
+      "path": "pages/seaorm-guide/connection-handling.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "510-550"
+    },
+    {
+      "id": "pages/seaorm-guide/dependencies",
+      "path": "pages/seaorm-guide/dependencies.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "37-77"
+    },
+    {
+      "id": "pages/seaorm-guide/entity-definition",
+      "path": "pages/seaorm-guide/entity-definition.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "117-260"
+    },
+    {
+      "id": "pages/seaorm-guide/entity-registration",
+      "path": "pages/seaorm-guide/entity-registration.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "335-369"
+    },
+    {
+      "id": "pages/seaorm-guide/error-handling",
+      "path": "pages/seaorm-guide/error-handling.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "766-783"
+    },
+    {
+      "id": "pages/seaorm-guide/hooks-and-validation",
+      "path": "pages/seaorm-guide/hooks-and-validation.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "784-804"
+    },
+    {
+      "id": "pages/seaorm-guide/minimal-end-to-end-skeleton",
+      "path": "pages/seaorm-guide/minimal-end-to-end-skeleton.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "899-937"
+    },
+    {
+      "id": "pages/seaorm-guide/portable-crud",
+      "path": "pages/seaorm-guide/portable-crud.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "551-667"
+    },
+    {
+      "id": "pages/seaorm-guide/preamble",
+      "path": "pages/seaorm-guide/preamble.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "1-2"
+    },
+    {
+      "id": "pages/seaorm-guide/purpose-and-hard-constraints",
+      "path": "pages/seaorm-guide/purpose-and-hard-constraints.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "3-21"
+    },
+    {
+      "id": "pages/seaorm-guide/query-portability",
+      "path": "pages/seaorm-guide/query-portability.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "668-695"
+    },
+    {
+      "id": "pages/seaorm-guide/recommended-layout",
+      "path": "pages/seaorm-guide/recommended-layout.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "78-116"
+    },
+    {
+      "id": "pages/seaorm-guide/references",
+      "path": "pages/seaorm-guide/references.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "962-1019"
+    },
+    {
+      "id": "pages/seaorm-guide/relations",
+      "path": "pages/seaorm-guide/relations.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "261-334"
+    },
+    {
+      "id": "pages/seaorm-guide/relations-and-loading",
+      "path": "pages/seaorm-guide/relations-and-loading.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "696-724"
+    },
+    {
+      "id": "pages/seaorm-guide/review-gates",
+      "path": "pages/seaorm-guide/review-gates.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "938-961"
+    },
+    {
+      "id": "pages/seaorm-guide/testing-matrix",
+      "path": "pages/seaorm-guide/testing-matrix.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "805-860"
+    },
+    {
+      "id": "pages/seaorm-guide/transactions",
+      "path": "pages/seaorm-guide/transactions.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "725-765"
+    },
+    {
+      "id": "pages/seaorm-guide/versioned-entity-first-migrations",
+      "path": "pages/seaorm-guide/versioned-entity-first-migrations.md",
+      "source": "sources/seaorm-guide.md",
+      "span": "370-509"
+    }
+  ]
+}

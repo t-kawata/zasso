@@ -11,11 +11,25 @@
  */
 /** Derive the providers-first wave order from the verified graph. */
 export function deriveImplementationOrder({ graph, manifest }) {
+// [::TICKET::] PX-462 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-462 --for-spec --no-implementation-order`.
   const hasCycle = (graph?.cycles ?? []).length > 0;
   if (hasCycle) {
     return { serial: [], levels: [] };
   }
   const nodeIds = (manifest?.workspace?.packages ?? []).map((pkg) => pkg.id);
+  // Extension manifests publish an append-only policy: existing serial indices are
+  // preserved and new packages are appended as a terminal wave. A manifest without
+  // the policy keeps the original sorted-depth derivation byte-identically.
+  const dag = manifest?.dependencies?.dag ?? {};
+  if (dag.order_policy === 'append-only' && dag.implementation_order) {
+    const existingSerial = dag.implementation_order.serial ?? [];
+    const existingIds = new Set(existingSerial);
+    const appended = nodeIds.filter((id) => !existingIds.has(id)).sort();
+    return {
+      serial: [...existingSerial, ...appended],
+      levels: [...(dag.implementation_order.levels ?? []).map((level) => [...level]), ...(appended.length > 0 ? [appended] : [])],
+    };
+  }
   const nodeSet = new Set(nodeIds);
   const providersByConsumer = new Map(nodeIds.map((id) => [id, []]));
   for (const edge of graph?.edges ?? []) {

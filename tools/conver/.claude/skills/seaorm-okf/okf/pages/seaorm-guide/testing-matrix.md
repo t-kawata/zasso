@@ -6,6 +6,9 @@ sources:
   - resource: "sources/seaorm-guide.md"
     id: "seaorm-guide-17"
     title: "Testing matrix"
+  - resource: "sources/seaorm-okf-revision.md"
+    id: "seaorm-okf-revision-r9"
+    title: "R9 Backend conformance"
 generated: 
   by: "build-okf-skill"
   at: "2026-11-30"
@@ -14,8 +17,10 @@ verified:
     at: "2026-11-30"
 status: "stable"
 stale_after: "2027-11-30"
-x-content-sha256: "2b940ab544989ea440b32308ae3626c6f21248d2497a073c35eecdec8d5ba7ce"
+x-content-sha256: "a5d634e828674704efe882c854975ad0ebd3b8f6d9774ec664185863e80ca616"
 x-requires: [pages/seaorm-guide/hooks-and-validation]
+x-revision-alias: "sources/seaorm-okf-revision.md"
+x-revision-span: "84-93"
 x-source-alias: "sources/seaorm-guide.md"
 x-source-span: "805-860"
 x-topic: "seaorm-guide"
@@ -79,4 +84,8 @@ Do not use `--all-features` if it activates backend-specific model features in t
 [^seaorm-guide-17]
 
 [^seaorm-guide-17]: Testing matrix — sources/seaorm-guide.md, lines 805-860.
+
+### Persistence revision: shared conformance
+
+One shared conformance suite runs for memory, SQLite, PostgreSQL, and MySQL. The same suite source passes unchanged on all four. It covers byte preservation, key ordering, put and get, range scan, compare-and-swap, atomic batch, commit and rollback, error mapping, and migration checksum. Engine-specific tests extend the suite and never weaken it. The memory backend passes every deterministic case and declares no durability. A backend that fails the suite is not registered. Adapter tests cover injected in-memory SQLite, an injected mock connection, a mismatched engine refusal, and an injected connection that stays open after drop. A deferred backend has no conformance run until its status flips to required.
 

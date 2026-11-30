@@ -6,6 +6,9 @@ sources:
   - resource: "sources/seaorm-guide.md"
     id: "seaorm-guide-20"
     title: "Review gates"
+  - resource: "sources/seaorm-okf-revision.md"
+    id: "seaorm-okf-revision-r10"
+    title: "R10 workspacify-tree gate"
 generated: 
   by: "build-okf-skill"
   at: "2026-11-30"
@@ -14,8 +17,10 @@ verified:
     at: "2026-11-30"
 status: "stable"
 stale_after: "2027-11-30"
-x-content-sha256: "1939d680d36e540d40cb59b83f0c20345dfbde2904f002613035555e958a2012"
+x-content-sha256: "0e9dd12c233ab817169725fe57b525ce7de905ca96ced0025e11b367e4ee36a0"
 x-requires: [pages/seaorm-guide/minimal-end-to-end-skeleton]
+x-revision-alias: "sources/seaorm-okf-revision.md"
+x-revision-span: "158-194"
 x-source-alias: "sources/seaorm-guide.md"
 x-source-span: "938-961"
 x-topic: "seaorm-guide"
@@ -47,4 +52,18 @@ The central invariant is simple: **Rust entities define the portable logical sch
 [^seaorm-guide-20]
 
 [^seaorm-guide-20]: Review gates — sources/seaorm-guide.md, lines 938-961.
+
+### Persistence revision: matrix gates
+
+Add these checks before accepting persistence code:
+
+- All five manifest entries exist with exact backend suffixes.
+- The backend status is `required` or `deferred`; every deferred entry carries a reason and has no tickets, default build, or product dependency.
+- No StorePort signature mentions an engine module, connection type, or transaction type.
+- A shared conformance suite exists and is referenced.
+- The authority map is present before product integration and assigns one authority per fact.
+- `domain_store` and `operational_store` are declared and valid.
+- A design-doc domain engine is not forced into the SQL matrix.
+- Serverless storage is classified by role and engine model.
+- No backend names another backend.
 

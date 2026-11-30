@@ -16,6 +16,7 @@ import { buildDocumentMap } from '../../../.claude/scripts/amend-rfc-up/revision
 import { inferRevisionContext, validateRevisionContext } from '../../../.claude/scripts/amend-rfc-up/revision/context.mjs';
 import { installWithRollback } from '../../../.claude/scripts/amend-rfc-up/revision/install.mjs';
 import { sha256Tree } from '../../../.claude/scripts/amend-rfc-up/revision/determinism.mjs';
+import { splitPreOkfOriginalV2 } from '../../../.claude/scripts/amend-rfc-up/revision/pre-okf-original.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(here, '../../..');
@@ -33,6 +34,7 @@ function writeText(path, text) {
   writeFileSync(path, text);
 }
 
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
 test('C003/C011/C012: the law adapter produces a full skill that passes dev and installed v4', async () => {
   const workspace = mkdtempSync(join(tmpdir(), 'law-full-skill-'));
   try {
@@ -129,7 +131,11 @@ test('C003/C011/C012: the law adapter produces a full skill that passes dev and 
     assert.equal(lock.rules.length, 501);
     assert.ok(lock.rules.some((rule) => rule.rule_id === 'REST-22'));
     assert.match(readFileSync(join(staged, 'okf/rules/c/index.md'), 'utf8'), /REST-22/);
-    assert.equal(readJson(join(staged, 'source/pre-okf-original.json')).sha256, documentMap.sha256);
+    const originalRecord = readJson(join(staged, 'source/pre-okf-original.json'));
+    assert.equal(originalRecord.schema, 'pre-okf-original/v2');
+    const originalSections = splitPreOkfOriginalV2(readFileSync(join(staged, 'PRE-OKF-ORIGINAL.md'), 'utf8')).sections;
+    assert.equal(originalSections.at(-1).sha256, documentMap.sha256);
+    assert.equal(originalRecord.sources.at(-1).sha256, documentMap.sha256);
 
     const dev = await verifyLawSkill({
       skillPath: staged,

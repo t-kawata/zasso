@@ -126,6 +126,90 @@
       "path": "pages/seaorm-guide/versioned-entity-first-migrations.md",
       "source": "sources/seaorm-guide.md",
       "span": "370-509"
+    },
+    {
+      "id": "pages/seaorm-guide/authority-map",
+      "path": "pages/seaorm-guide/authority-map.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "119-133"
+    },
+    {
+      "id": "pages/seaorm-guide/backend-conformance-suite",
+      "path": "pages/seaorm-guide/backend-conformance-suite.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "148-156"
+    },
+    {
+      "id": "pages/seaorm-guide/backend-status-required-deferred",
+      "path": "pages/seaorm-guide/backend-status-required-deferred.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "21-40"
+    },
+    {
+      "id": "pages/seaorm-guide/connection-injection",
+      "path": "pages/seaorm-guide/connection-injection.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "75-93"
+    },
+    {
+      "id": "pages/seaorm-guide/connection-lifecycle-ownership",
+      "path": "pages/seaorm-guide/connection-lifecycle-ownership.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "75-93"
+    },
+    {
+      "id": "pages/seaorm-guide/cross-store-consistency",
+      "path": "pages/seaorm-guide/cross-store-consistency.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "119-133"
+    },
+    {
+      "id": "pages/seaorm-guide/deferred-backend-feature-gating",
+      "path": "pages/seaorm-guide/deferred-backend-feature-gating.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "21-40"
+    },
+    {
+      "id": "pages/seaorm-guide/engine-mismatch-refusal",
+      "path": "pages/seaorm-guide/engine-mismatch-refusal.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "75-93"
+    },
+    {
+      "id": "pages/seaorm-guide/migration-with-injected-connection",
+      "path": "pages/seaorm-guide/migration-with-injected-connection.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "95-108"
+    },
+    {
+      "id": "pages/seaorm-guide/non-relational-domain-store",
+      "path": "pages/seaorm-guide/non-relational-domain-store.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "135-146"
+    },
+    {
+      "id": "pages/seaorm-guide/shared-persistence-matrix",
+      "path": "pages/seaorm-guide/shared-persistence-matrix.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "21-64"
+    },
+    {
+      "id": "pages/seaorm-guide/store-port-boundary",
+      "path": "pages/seaorm-guide/store-port-boundary.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "66-73"
+    },
+    {
+      "id": "pages/seaorm-guide/transaction-boundary-across-crates",
+      "path": "pages/seaorm-guide/transaction-boundary-across-crates.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "110-117"
+    },
+    {
+      "id": "pages/seaorm-guide/workspacify-tree-persistence-gate",
+      "path": "pages/seaorm-guide/workspacify-tree-persistence-gate.md",
+      "source": "sources/seaorm-okf-revision.md",
+      "span": "158-194"
     }
   ]
 }

@@ -11,6 +11,16 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, join, relative, resolve } from 'node:path';
 import { sha256Text } from './determinism.mjs';
 import { failRevision } from './errors.mjs';
+import {
+  PRE_OKF_V1,
+  PRE_OKF_V2,
+  collectPriorRevisions,
+  normalizeOriginalText,
+  renderPreOkfOriginalV2,
+  resolveBaselineOriginal,
+} from './pre-okf-original.mjs';
+
+const ARCHIVE_HASH_PREFIX_LENGTH = 8;
 
 export function prepareSkillTree({ baselineSkill, outDir }) {
   if (!existsSync(baselineSkill)) {
@@ -89,14 +99,135 @@ function renderManifestEntry({ alias, sha256, bytes, lines }) {
   return linesOut.join('\n');
 }
 
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
 export function writePreOkfOriginal({ outDir, text, alias }) {
   writeTextFile(join(outDir, 'PRE-OKF-ORIGINAL.md'), text);
   writeJsonFile(join(outDir, 'source/pre-okf-original.json'), {
-    schema: 'pre-okf-original/v1',
+    schema: PRE_OKF_V1,
     source: alias,
     sha256: sha256Text(text),
     bytes: Buffer.byteLength(text, 'utf8'),
   });
+}
+
+/**
+ * Write the cumulative v2 original. Build mode keeps `writePreOkfOriginal`;
+ * this writer is only for the update subroute.
+ */
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
+export function writeUpdatePreOkfOriginal({ outDir, baselineOriginal, revisions }) {
+  const { text, ledger } = renderPreOkfOriginalV2({ baselineOriginal, revisions });
+  writeTextFile(join(outDir, 'PRE-OKF-ORIGINAL.md'), text);
+  writeJsonFile(join(outDir, 'source/pre-okf-original.json'), ledger);
+  return ledger;
+}
+
+/**
+ * Seed `source/baseline/PRE-OKF-ORIGINAL.md` once and never overwrite it.
+ * A build skill has no preserved original, so its build input becomes one.
+ */
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
+export function preserveBaselineOriginal({ baselineSkill, outDir }) {
+  const resolved = resolveBaselineOriginal({ baselineSkill });
+  if (!resolved.exists) return resolved;
+
+  const destination = join(outDir, 'source/baseline/PRE-OKF-ORIGINAL.md');
+  if (!existsSync(destination)) writeTextFile(destination, resolved.text);
+
+  const ledgerDestination = join(outDir, 'source/baseline/pre-okf-original.json');
+  if (!existsSync(ledgerDestination)) {
+    writeJsonFile(ledgerDestination, {
+      schema: PRE_OKF_V1,
+      source: resolved.alias,
+      sha256: sha256Text(resolved.text),
+      bytes: Buffer.byteLength(resolved.text, 'utf8'),
+    });
+  }
+  return { ...resolved, path: destination };
+}
+
+/**
+ * Keep one immutable copy of a revision input. The path is deterministic:
+ * date directory, short content hash, original basename.
+ */
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
+export function archiveRevisionInput({ outDir, date, alias, text }) {
+  const normalized = normalizeOriginalText(text);
+  const contentHash = sha256Text(normalized);
+  const basename = String(alias).split('/').pop().replace(/[^A-Za-z0-9._-]/g, '_') || 'revision.md';
+  const path = join(outDir, 'source/revisions', date || 'legacy', `${contentHash.slice(0, ARCHIVE_HASH_PREFIX_LENGTH)}-${basename}`);
+  if (existsSync(path)) {
+    if (readFileSync(path, 'utf8') !== normalized) {
+      throw Object.assign(
+        new Error(`archive collision at ${path}`),
+        { code: 'PRE_OKF_ORIGINAL_INVALID', finding: 'PRE_OKF_ORIGINAL_INVALID:archive-collision' },
+      );
+    }
+    return path;
+  }
+  writeTextFile(path, normalized);
+  return path;
+}
+
+/**
+ * Select the baseline component and every revision for the next update, and
+ * archive the revision inputs before the composite is written.
+ */
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
+export function prepareOriginalSections({ baselineSkill, outDir, date, revision }) {
+  const baselineOriginal = resolveBaselineOriginal({ baselineSkill });
+  preserveBaselineOriginal({ baselineSkill, outDir });
+
+  const rootPath = join(baselineSkill, 'PRE-OKF-ORIGINAL.md');
+  const ledgerPath = join(baselineSkill, 'source/pre-okf-original.json');
+  const rootText = existsSync(rootPath) ? readFileSync(rootPath, 'utf8') : null;
+  const rootLedger = existsSync(ledgerPath) ? readJsonFile(ledgerPath) : null;
+  const priorRevisions = collectPriorRevisions({ skillPath: baselineSkill, rootText, rootLedger });
+
+  for (const prior of priorRevisions) {
+    archiveRevisionInput({ outDir, date: prior.date ?? date, alias: prior.alias, text: prior.text });
+  }
+  archiveRevisionInput({ outDir, date, alias: revision.alias, text: revision.text });
+
+  return {
+    baselineOriginal: { alias: baselineOriginal.alias, text: baselineOriginal.text },
+    revisions: [...priorRevisions, revision],
+  };
+}
+
+/**
+ * Convert an installed v1 update skill into the v2 cumulative shape. The build
+ * original comes from `source/baseline/`, the legacy revision from the root.
+ */
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
+export function migrateInstalledPreOkfOriginal({ skillPath }) {
+  const ledgerPath = join(skillPath, 'source/pre-okf-original.json');
+  if (!existsSync(ledgerPath)) return { migrated: false, reason: 'no-ledger' };
+
+  const ledger = readJsonFile(ledgerPath);
+  if (ledger.schema === PRE_OKF_V2) return { migrated: false, reason: 'already-v2', ledger };
+  if (ledger.schema !== PRE_OKF_V1) return { migrated: false, reason: 'unknown-schema', ledger };
+
+  const resolved = resolveBaselineOriginal({ baselineSkill: skillPath });
+  const rootPath = join(skillPath, 'PRE-OKF-ORIGINAL.md');
+  if (!resolved.path || resolved.path === rootPath) {
+    return { migrated: false, reason: 'no-preserved-original', ledger };
+  }
+
+  const rootText = readFileSync(rootPath, 'utf8');
+  const priorRevisions = collectPriorRevisions({ skillPath, rootText, rootLedger: ledger });
+  if (priorRevisions.length === 0) return { migrated: false, reason: 'no-revision', ledger };
+
+  for (const prior of priorRevisions) {
+    archiveRevisionInput({ outDir: skillPath, date: prior.date ?? 'legacy', alias: prior.alias, text: prior.text });
+  }
+  const { text, ledger: migratedLedger } = renderPreOkfOriginalV2({
+    baselineOriginal: { alias: resolved.alias, text: resolved.text },
+    revisions: priorRevisions,
+  });
+  writeTextFile(rootPath, text);
+  writeJsonFile(ledgerPath, migratedLedger);
+  return { migrated: true, ledger: migratedLedger };
 }
 
 export function appendInputLedger({ outDir, entry }) {

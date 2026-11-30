@@ -260,3 +260,9 @@ Prohibitions:
 **Amendment route (never stop):** every amendment to SPEC, RFC.md, RFC-GRAPH.json, RFC-Dirs-Tree.json or
 Tickets.json goes through `design-amendment.js`; preserve `## Design Amendments` on every re-render.
 absent artifact = skip, exit 0, never a block.
+
+## Mandatory interface roles
+
+Rust interface workspaces require nine role-suffixed packages: `-core`, `-operation`, `-rest`, `-websocket`, `-cli`, `-grpc`, `-mcp`, `-a2a`, `-conformance`. Checker: `evaluateMandatoryRoles` in `.claude/scripts/workspacify-expand/lib/policy.mjs`, invoked by `ensureMandatoryRolesForTree`. Missing roles self-heal before the gate; the loop re-runs the gate after each append and never publishes a red state. Non-interface workspaces are unchanged.
+
+Law: invoke `rust-interface-law` when interface work is in scope. Run `applies` on changed/target paths; exit 0 → `resolve` then `context`; exit 3 → skip. Use its rule text for interface design; never bypass its `gate`/`attest`.

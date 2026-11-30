@@ -1,0 +1,161 @@
+{
+  "schema": "revision-ledger/v1",
+  "baseline": {
+    "version": "0.1.0",
+    "digest": "528b2f9b429336c64d688a139dd3e8d41c1cbd2e8c19df9a89f09919d4415f51"
+  },
+  "revision": {
+    "sha256": "169eb8777af772a1cc09a704dc9b55acdbb796190f077f1a5d81be2bf6a36382",
+    "plan_sha256": "d7aca87a897551c30eae7987d7cd60573122524d993d3b99b0c157bc358629fe"
+  },
+  "rules": {
+    "pages/seaorm-guide/ai-implementation-contract": {
+      "concept_id": "pages/seaorm-guide/ai-implementation-contract",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/authority-map": {
+      "concept_id": "pages/seaorm-guide/authority-map",
+      "status": "added"
+    },
+    "pages/seaorm-guide/backend-conformance-suite": {
+      "concept_id": "pages/seaorm-guide/backend-conformance-suite",
+      "status": "added"
+    },
+    "pages/seaorm-guide/backend-status-required-deferred": {
+      "concept_id": "pages/seaorm-guide/backend-status-required-deferred",
+      "status": "added"
+    },
+    "pages/seaorm-guide/capability-boundary": {
+      "concept_id": "pages/seaorm-guide/capability-boundary",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/connection-handling": {
+      "concept_id": "pages/seaorm-guide/connection-handling",
+      "status": "updated"
+    },
+    "pages/seaorm-guide/connection-injection": {
+      "concept_id": "pages/seaorm-guide/connection-injection",
+      "status": "added"
+    },
+    "pages/seaorm-guide/connection-lifecycle-ownership": {
+      "concept_id": "pages/seaorm-guide/connection-lifecycle-ownership",
+      "status": "added"
+    },
+    "pages/seaorm-guide/cross-store-consistency": {
+      "concept_id": "pages/seaorm-guide/cross-store-consistency",
+      "status": "added"
+    },
+    "pages/seaorm-guide/deferred-backend-feature-gating": {
+      "concept_id": "pages/seaorm-guide/deferred-backend-feature-gating",
+      "status": "added"
+    },
+    "pages/seaorm-guide/dependencies": {
+      "concept_id": "pages/seaorm-guide/dependencies",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/engine-mismatch-refusal": {
+      "concept_id": "pages/seaorm-guide/engine-mismatch-refusal",
+      "status": "added"
+    },
+    "pages/seaorm-guide/entity-definition": {
+      "concept_id": "pages/seaorm-guide/entity-definition",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/entity-registration": {
+      "concept_id": "pages/seaorm-guide/entity-registration",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/error-handling": {
+      "concept_id": "pages/seaorm-guide/error-handling",
+      "status": "updated"
+    },
+    "pages/seaorm-guide/hooks-and-validation": {
+      "concept_id": "pages/seaorm-guide/hooks-and-validation",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/migration-with-injected-connection": {
+      "concept_id": "pages/seaorm-guide/migration-with-injected-connection",
+      "status": "added"
+    },
+    "pages/seaorm-guide/minimal-end-to-end-skeleton": {
+      "concept_id": "pages/seaorm-guide/minimal-end-to-end-skeleton",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/non-relational-domain-store": {
+      "concept_id": "pages/seaorm-guide/non-relational-domain-store",
+      "status": "added"
+    },
+    "pages/seaorm-guide/portable-crud": {
+      "concept_id": "pages/seaorm-guide/portable-crud",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/preamble": {
+      "concept_id": "pages/seaorm-guide/preamble",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/purpose-and-hard-constraints": {
+      "concept_id": "pages/seaorm-guide/purpose-and-hard-constraints",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/query-portability": {
+      "concept_id": "pages/seaorm-guide/query-portability",
+      "status": "updated"
+    },
+    "pages/seaorm-guide/recommended-layout": {
+      "concept_id": "pages/seaorm-guide/recommended-layout",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/references": {
+      "concept_id": "pages/seaorm-guide/references",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/relations-and-loading": {
+      "concept_id": "pages/seaorm-guide/relations-and-loading",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/relations": {
+      "concept_id": "pages/seaorm-guide/relations",
+      "status": "unchanged"
+    },
+    "pages/seaorm-guide/review-gates": {
+      "concept_id": "pages/seaorm-guide/review-gates",
+      "status": "updated"
+    },
+    "pages/seaorm-guide/shared-persistence-matrix": {
+      "concept_id": "pages/seaorm-guide/shared-persistence-matrix",
+      "status": "added"
+    },
+    "pages/seaorm-guide/store-port-boundary": {
+      "concept_id": "pages/seaorm-guide/store-port-boundary",
+      "status": "added"
+    },
+    "pages/seaorm-guide/testing-matrix": {
+      "concept_id": "pages/seaorm-guide/testing-matrix",
+      "status": "updated"
+    },
+    "pages/seaorm-guide/transaction-boundary-across-crates": {
+      "concept_id": "pages/seaorm-guide/transaction-boundary-across-crates",
+      "status": "added"
+    },
+    "pages/seaorm-guide/transactions": {
+      "concept_id": "pages/seaorm-guide/transactions",
+      "status": "updated"
+    },
+    "pages/seaorm-guide/versioned-entity-first-migrations": {
+      "concept_id": "pages/seaorm-guide/versioned-entity-first-migrations",
+      "status": "updated"
+    },
+    "pages/seaorm-guide/workspacify-tree-persistence-gate": {
+      "concept_id": "pages/seaorm-guide/workspacify-tree-persistence-gate",
+      "status": "added"
+    }
+  },
+  "authorizations": [],
+  "counts": {
+    "unchanged": 14,
+    "updated": 7,
+    "added": 14,
+    "retired": 0
+  },
+  "ledger_sha256": "36231429558e9cb2759b4d1d0e40fd6c58a57f6a8bece0366fc749ceac257990"
+}

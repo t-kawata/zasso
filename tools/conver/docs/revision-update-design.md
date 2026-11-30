@@ -125,7 +125,7 @@ The current commands rebuild a skill from a source set but have no revision sema
 | I8 | Same baseline plus same revision plan produces byte-identical lock, bundle, coverage, and dist. |
 | I9 | Re-applying an already applied revision reports `NO_CHANGES` and does not install. |
 | I10 | The installed tree is replaced only after dev and installed verification pass. |
-| I11 | The root `PRE-OKF-ORIGINAL.md` pair records the revision package in the v1 contract the canonical verifier reads; the baseline original and its ledger stay under `source/baseline/`. |
+| I11 | The root `PRE-OKF-ORIGINAL.md` pair records the cumulative original in the v2 contract: one baseline section (the build input) followed by one section per applied revision, each with alias, sha256, bytes and optional date; the composite carries its own sha256 and bytes. The preserved baseline copy and its ledger stay under `source/baseline/` and are never overwritten. Build mode keeps the v1 contract unchanged. |
 | I12 | Check-set v4 is the only pass for update mode; build mode remains check-set v3. |
 
 ### 4.1 Build mode contract
@@ -1004,20 +1004,27 @@ The revision document is the authorization. The ledger records the document hash
 
 ### 9.11 Step L10: Pre-OKF original and baseline preservation
 
-The root pair is the update input in the v1 shape the canonical verifier reads:
+The root pair is the cumulative original in the v2 shape the canonical verifier reads:
 
 ```text
-PRE-OKF-ORIGINAL.md        # raw revision package (exempt from boundary and CJK scans)
+PRE-OKF-ORIGINAL.md        # build input + every revision (exempt from boundary and CJK scans)
+<!-- pre-okf-baseline: sources/EXPERT-REVIEW-PACKAGE.md sha256=<hex> bytes=<n> -->
+<build input bytes>
+<!-- pre-okf-revision: sources/REVISION-2026-11-18.md sha256=<hex> bytes=<n> date=2026-11-18 -->
+<revision bytes>
 source/pre-okf-original.json
 {
-  "schema": "pre-okf-original/v1",
-  "source": "sources/REVISION-2026-11-18.md",
-  "sha256": "<revision hash>",
-  "bytes": 8400
+  "schema": "pre-okf-original/v2",
+  "sources": [
+    { "role": "baseline", "alias": "sources/EXPERT-REVIEW-PACKAGE.md", "sha256": "<hex>", "bytes": 366522 },
+    { "role": "revision", "alias": "sources/REVISION-2026-11-18.md", "sha256": "<hex>", "bytes": 8400, "date": "2026-11-18" }
+  ],
+  "sha256": "<composite hash>",
+  "bytes": 375211
 }
 ```
 
-The baseline original and its ledger are copied beside the baseline ledgers:
+The preserved original and its ledger stay beside the baseline ledgers and are never overwritten:
 
 ```text
 source/baseline/PRE-OKF-ORIGINAL.md
@@ -1025,11 +1032,14 @@ source/baseline/pre-okf-original.json
 source/baseline/rule-concepts.json
 source/baseline/registry.json
 source/baseline/atoms.lock.json
+source/revisions/<date>/<sha8>-<basename>   # one copy per applied revision input
 ```
 
-This keeps both inputs auditable without changing the v3 verifier's v1 contract. A v2 combined ledger at the root would fail `checkManifest`; it is therefore not written.
+Section boundaries come from the declared byte lengths, not from scanning for the next marker, so marker-like text inside a payload cannot forge a section. The verifier recomputes every section hash, the composite hash, and the declared bytes; a mismatch is `PRE_OKF_ORIGINAL_DRIFT`. Build mode still writes the v1 pair and remains byte-identical.
 
-The unredacted revision text lives only in the root `PRE-OKF-ORIGINAL.md`. `source/revision/document.map.json` carries the language, original hash, line count, and per-line hashes; it contains no raw non-English text. The delivered `source/source-view.md` and `source/source.baseline.md` contain the English effective view: the raw document when it is English, otherwise the plan's English bodies plus a pointer to the raw original. They never contain raw non-English text.
+A legacy v1 update skill migrates on its next update: the build original is read from `source/baseline/PRE-OKF-ORIGINAL.md`, the legacy revision from the v1 root and its ledger, and the new revision is appended. A build skill with no preserved original uses its v1 root as the baseline section.
+
+The unredacted revision text lives only in the root `PRE-OKF-ORIGINAL.md` and its `source/revisions/` copies. `source/revision/document.map.json` carries the language, original hash, line count, and per-line hashes; it contains no raw non-English text. The delivered `source/source-view.md` and `source/source.baseline.md` contain the English effective view: the raw document when it is English, otherwise the plan's English bodies plus a pointer to the raw original. They never contain raw non-English text.
 
 ### 9.12 Step L11: Version and freshness
 
@@ -1089,8 +1099,9 @@ Same as L0: a positional `update` token or `update: true` / `revision: true` fro
 
 1. Resolve and verify the baseline skill in installed mode.
 2. Copy `source/concept-inventory.json`, `atoms.lock.json`, `source/coverage.json`, and `source/okf-log.json` into `source/baseline/`.
-3. Compute the baseline digest.
-4. Write `source/baseline.json`.
+3. Keep `source/baseline/PRE-OKF-ORIGINAL.md` when it exists; seed it from the v1 root only when absent. Never overwrite it.
+4. Compute the baseline digest.
+5. Write `source/baseline.json`.
 
 ### 10.3 Step O2: Measure
 

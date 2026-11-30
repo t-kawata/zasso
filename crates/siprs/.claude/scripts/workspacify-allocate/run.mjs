@@ -43,6 +43,9 @@ import { walkSeedContracts } from './walk-seed-contracts.mjs';
 import { adviseFailure } from '../workspacify-tree/lib/gate-advice.mjs';
 import { buildAllocateManifest, renderAllocateManifest } from './lib/allocate-manifest.mjs';
 import { publishWorkspace, publishedTopLevelNames, rollbackPublication } from './publish-allocate-manifest.mjs';
+import { enforceMandatoryRoles } from '../workspacify-expand/lib/integration.mjs';
+import { inferProjectPrefix } from '../workspacify-expand/lib/policy.mjs';
+import { applyAllocateRolePlan, ensureSeedDecisions } from '../workspacify-expand/lib/stage-two-adapter.mjs';
 import { removeWorkspaceArtifacts } from './cleanup-workspace-artifacts.mjs';
 import { reloadAndVerify } from './lib/allocate-reload.mjs';
 import { renderSeed } from './lib/seed-render.mjs';
@@ -76,8 +79,10 @@ const DECISIONS_SCHEMA_PATH = fileURLToPath(new URL('./schemas/workspacify-alloc
 /** Gate that judges the self-grill loop and the reachability of its residuals. */
 const SELF_GRILL_GATE_ID = 'G3.7';
 
-// [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-463) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-462 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-462 --for-spec --no-implementation-order`.
 function guide(message) {
+// [::TICKET::] PX-462 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-462 --for-spec --no-implementation-order`.
   process.stderr.write(`[guide] ${message}\n`);
 }
 
@@ -449,11 +454,38 @@ export function runPacket(args, cwd = process.cwd()) {
   guide('Packet PASS: authoring material printed for the requested packages. Next: write the decisions input from this material.');
 }
 
+/**
+ * Self-heal the nine interface roles in the stage-two subject, then make sure
+ * every package has a seed decision. Existing seeds and packages are preserved.
+ */
+export function ensureAllocateRoles({ manifest, manifestPath, manifestDir, decisions, decisionsPath }) {
+  const prefix = inferProjectPrefix(manifest.workspace?.packages ?? []);
+  if (prefix !== null) {
+    enforceMandatoryRoles({
+      packages: manifest.workspace?.packages ?? [],
+      prefix,
+      apply: (plan) => {
+        const applied = applyAllocateRolePlan({ manifest, plan, decisions, prefix, manifestPath, decisionsPath });
+        manifest.workspace = applied.manifest.workspace;
+        manifest.dependencies = applied.manifest.dependencies;
+        manifest.integrity = applied.manifest.integrity;
+        manifest.law_scope = applied.manifest.law_scope;
+        return applied.packages;
+      },
+      reload: () => manifest.workspace?.packages ?? [],
+    });
+    ensureSeedDecisions({ manifest, decisions, prefix });
+  }
+  return manifest.workspace?.packages ?? [];
+}
+
 export function runGate(args, cwd = process.cwd()) {
   refuseDecisionsArgument(args.slice(1));
   const manifestPath = resolveForwardManifest(args[1], cwd);
   const { manifest, manifestDir } = loadLockedInput(manifestPath);
-  const decisions = loadDecisions(reservedAllocateDecisionsPath(manifestDir));
+  const decisionsPath = reservedAllocateDecisionsPath(manifestDir);
+  const decisions = loadDecisions(decisionsPath);
+  ensureAllocateRoles({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
   const { expectedByPackage } = deriveExpectedAllocation({ ownershipEntries: manifest.workspace?.ownership?.entries ?? [], packages: manifest.workspace?.packages ?? [] });
   const gateRun = renderAllSeeds({ manifestRef: { manifest, manifestPath, manifestDir }, expectedByPackage, decisions });
   assertSourceCoverage({ manifest, expectedByPackage, parsedByPackage: gateRun.parsedByPackage });
@@ -470,7 +502,7 @@ export function runFinalize(args, cwd = process.cwd()) {
   const { manifest, manifestDir } = loadLockedInput(manifestPath);
   const decisionsPath = reservedAllocateDecisionsPath(manifestDir);
   const decisions = loadDecisions(decisionsPath);
-  const packages = manifest.workspace?.packages ?? [];
+  const packages = ensureAllocateRoles({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
 
   const plan = buildDirectoryPlan({ tree: manifest.workspace?.tree, packages });
   if (!plan.consistent) {

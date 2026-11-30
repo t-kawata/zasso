@@ -12,6 +12,11 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  PRE_OKF_V1,
+  PRE_OKF_V2,
+  splitPreOkfOriginalV2,
+} from '../../.claude/scripts/amend-rfc-up/revision/pre-okf-original.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const skill = join(here, '../../.claude/skills/rust-interface-law');
@@ -82,18 +87,28 @@ test('the WebSocket conformance list names every WebSocket rule', () => {
   }
 });
 
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
 test('the skill carries a byte-identical PRE-OKF-ORIGINAL.md and its ledger', () => {
   const original = join(skill, 'PRE-OKF-ORIGINAL.md');
   const ledger = join(skill, 'source/pre-okf-original.json');
   assert.ok(existsSync(original), 'PRE-OKF-ORIGINAL.md is absent');
   assert.ok(existsSync(ledger), 'source/pre-okf-original.json is absent');
   const record = JSON.parse(readFileSync(ledger, 'utf8'));
-  assert.equal(record.schema, 'pre-okf-original/v1');
   const text = readFileSync(original, 'utf8').replace(/\r\n?/g, '\n');
   const hash = createHash('sha256').update(text, 'utf8').digest('hex');
+  assert.ok([PRE_OKF_V1, PRE_OKF_V2].includes(record.schema), `unexpected schema: ${record.schema}`);
   assert.equal(record.sha256, hash);
   assert.equal(record.bytes, Buffer.byteLength(text, 'utf8'));
-  assert.ok(record.source, 'the ledger must name the source alias');
+  if (record.schema === PRE_OKF_V1) {
+    assert.ok(record.source, 'the v1 ledger must name the source alias');
+  } else {
+    const sections = splitPreOkfOriginalV2(text).sections;
+    assert.ok(sections.length >= 2, 'a v2 original keeps the build input and at least one revision');
+    assert.equal(sections[0].role, 'baseline');
+    assert.ok(sections.slice(1).every((section) => section.role === 'revision'));
+    assert.deepEqual(record.sources.map((source) => source.sha256), sections.map((section) => section.sha256));
+    assert.deepEqual(record.sources.map((source) => source.alias), sections.map((section) => section.alias));
+  }
 });
 
 test('the installer ships the pre-OKF original to the installed tree', () => {

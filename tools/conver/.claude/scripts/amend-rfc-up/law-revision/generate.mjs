@@ -17,14 +17,16 @@ import {
   aliasPathFor,
   appendInputLedger,
   appendSourceView,
+  prepareOriginalSections,
+  preserveBaselineOriginal,
   readJsonFile,
   syncGeneratedRuleCount,
   updatePackageVersion,
   upsertManifestFile,
   writeAliasFile,
   writeJsonFile,
-  writePreOkfOriginal,
   writeTextFile,
+  writeUpdatePreOkfOriginal,
 } from '../revision/skill-tree.mjs';
 
 const RULE_FILE_EXTENSION = '.md';
@@ -35,7 +37,11 @@ export async function generateLawBundleRevision({ baseline, revision, output }) 
   const date = context.date;
   const ruleConcepts = buildRuleConcepts({ baseline, registry, plan, context, documentAlias });
   const hasBundle = existsSync(join(outDir, 'okf/rules'));
-  if (hasBundle) await patchLawConceptPages({ outDir, baseline, ruleConcepts, plan, documentAlias, date });
+  if (hasBundle) await patchLawConceptPages({
+    outDir,
+    baseline,
+    revision: { ruleConcepts, plan, documentAlias, date },
+  });
   else writeRuleConcepts({ outDir, ruleConcepts, date });
 
   const lock = hasBundle
@@ -68,9 +74,16 @@ export async function generateLawBundleRevision({ baseline, revision, output }) 
     baseline_digest: baseline.digest,
     revision_sha256: documentMap.sha256,
   });
-  writeRevisionArtifacts({ outDir, plan, context, documentMap, coverage, coherence, authorizations, ledger, policy, identity: effectiveIdentity });
+  writeRevisionArtifacts({
+    outDir,
+    artifacts: { plan, context, documentMap, coverage, coherence, authorizations, ledger, policy, identity: effectiveIdentity },
+  });
   writeBaselineArtifacts({ baseline, outDir });
-  writeManifestAndAlias({ baseline, output, context, documentMap, documentText, documentAlias, date });
+  writeManifestAndAlias({
+    baseline,
+    output,
+    revision: { context, documentMap, documentText, documentAlias, date },
+  });
   if (hasBundle) {
     await regenerateIndexesAndLog({ outDir, date, version: context.version });
     syncGeneratedRuleCount({
@@ -197,8 +210,9 @@ function rewriteRequires({ byRule, aliases, tombstones }) {
   }
 }
 
-// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
-async function patchLawConceptPages({ outDir, baseline, ruleConcepts, plan, documentAlias, date }) {
+// [::TICKET::] PX-445, PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-445|PX-464) --for-spec --no-implementation-order`.
+async function patchLawConceptPages({ outDir, baseline, revision }) {
+  const { ruleConcepts, plan, documentAlias, date } = revision;
   const bundle = await loadBundle(join(outDir, 'okf'));
   const conceptByRule = new Map(bundle.concepts.filter((concept) => concept.frontmatter?.['x-rule-id']).map((concept) => [concept.frontmatter['x-rule-id'], concept]));
   const changed = changedRuleIds({ plan, ruleConcepts, baseline });
@@ -209,7 +223,7 @@ async function patchLawConceptPages({ outDir, baseline, ruleConcepts, plan, docu
       if (existing) rmSync(join(outDir, 'okf', existing.path), { force: true });
       continue;
     }
-    upsertRuleConcept({ outDir, rule, existing, plan, documentAlias, date });
+    upsertRuleConcept({ outDir, rule, existing, revision });
   }
   rewriteConceptReferences({ outDir, baseline, ruleConcepts });
 }
@@ -235,8 +249,9 @@ function changedRuleIds({ plan, ruleConcepts, baseline }) {
   return [...ids];
 }
 
-// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
-function upsertRuleConcept({ outDir, rule, existing, plan, documentAlias, date }) {
+// [::TICKET::] PX-445, PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-445|PX-464) --for-spec --no-implementation-order`.
+function upsertRuleConcept({ outDir, rule, existing, revision }) {
+  const { plan, documentAlias, date } = revision;
   const operation = findRuleOperation(plan.operations ?? [], rule.rule_id);
   const concept = existing
     ? updateConceptModel({ existing, rule, operation })
@@ -429,8 +444,9 @@ function buildLawBundle({ baseline, registry, context, documentAlias }) {
   return { ...existing, schema: existing.schema ?? 'law-bundle/v1', skill: context.skill, generated_at: context.date, rules: registry.length, sources: [...sources] };
 }
 
-// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
-function writeRevisionArtifacts({ outDir, plan, context, documentMap, coverage, coherence, authorizations, ledger, policy, identity }) {
+// [::TICKET::] PX-445, PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-445|PX-464) --for-spec --no-implementation-order`.
+function writeRevisionArtifacts({ outDir, artifacts }) {
+  const { plan, context, documentMap, coverage, coherence, authorizations, ledger, policy, identity } = artifacts;
   writeJsonFile(join(outDir, 'source/revision/context.json'), context);
   writeJsonFile(join(outDir, 'source/revision/plan.json'), plan);
   writeJsonFile(join(outDir, 'source/revision/document.map.json'), documentMap);
@@ -457,12 +473,12 @@ function writeRevisionArtifacts({ outDir, plan, context, documentMap, coverage, 
   writeJsonFile(join(outDir, 'source/revision/effective-registry.json'), { schema: 'revision-effective-registry/v1', rows: Object.values(identity.rules) });
 }
 
-// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-445, PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-445|PX-464) --for-spec --no-implementation-order`.
 function writeBaselineArtifacts({ baseline, outDir }) {
   writeJsonFile(join(outDir, 'source/baseline/rule-concepts.json'), baseline.ruleConcepts);
   writeJsonFile(join(outDir, 'source/baseline/registry.json'), baseline.registry);
   writeJsonFile(join(outDir, 'source/baseline/atoms.lock.json'), baseline.lock);
-  copyBaselineOriginal({ baseline, outDir });
+  preserveBaselineOriginal({ baselineSkill: baseline.skill, outDir });
   writeJsonFile(join(outDir, 'source/baseline.json'), {
     schema: 'revision-baseline/v1',
     skill: baseline.skill.split('/').pop(),
@@ -472,22 +488,10 @@ function writeBaselineArtifacts({ baseline, outDir }) {
   });
 }
 
-/**
- * The canonical verifier reserves the root PRE-OKF pair for the update input.
- * The baseline original stays beside the baseline ledgers so both inputs remain
- * auditable without changing the v1 contract.
- */
-// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
-function copyBaselineOriginal({ baseline, outDir }) {
-  const original = join(baseline.skill, 'PRE-OKF-ORIGINAL.md');
-  const ledger = join(baseline.skill, 'source/pre-okf-original.json');
-  if (existsSync(original)) writeTextFile(join(outDir, 'source/baseline/PRE-OKF-ORIGINAL.md'), readFileSync(original, 'utf8'));
-  if (existsSync(ledger)) writeJsonFile(join(outDir, 'source/baseline/pre-okf-original.json'), JSON.parse(readFileSync(ledger, 'utf8')));
-}
-
-// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
-function writeManifestAndAlias({ baseline, output, context, documentMap, documentText, documentAlias, date }) {
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
+function writeManifestAndAlias({ baseline, output, revision }) {
   const { outDir, sourceRoot, revisionPath, aliasPath, baselineAliasPath } = output;
+  const { context, documentMap, documentText, documentAlias, date } = revision;
   upsertManifestFile({
     manifestPath: join(outDir, 'source/manifest.toml'),
     alias: documentAlias,
@@ -498,7 +502,13 @@ function writeManifestAndAlias({ baseline, output, context, documentMap, documen
   const baselineAliases = readOptionalJson(baselineAliasPath)?.aliases ?? {};
   const aliases = { ...baselineAliases, [documentAlias]: aliasPathFor({ sourceRoot, targetPath: revisionPath ?? documentAlias }) };
   writeAliasFile({ aliasPath, schema: 'law-path-alias/v1', skill: context.skill, aliases });
-  writePreOkfOriginal({ outDir, text: documentText, alias: documentAlias });
+  const originalSections = prepareOriginalSections({
+    baselineSkill: baseline.skill,
+    outDir,
+    date,
+    revision: { alias: documentAlias, text: documentText, date },
+  });
+  writeUpdatePreOkfOriginal({ outDir, ...originalSections });
   appendInputLedger({
     outDir,
     entry: {

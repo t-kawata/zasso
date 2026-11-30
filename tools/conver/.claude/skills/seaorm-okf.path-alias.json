@@ -1,0 +1,11 @@
+{
+  "schema": "okf-path-alias/v1",
+  "skill": "seaorm-okf",
+  "input_roots": [
+    "/Users/kawata/shyme/zasso/tools/conver/target/okf-build/seaorm-okf"
+  ],
+  "aliases": {
+    "sources/seaorm-guide.md": "/Users/kawata/shyme/zasso/tools/conver/target/okf-build/seaorm-okf/source/source.baseline.md",
+    "sources/seaorm-okf-revision.md": "/Users/kawata/shyme/zasso/tools/conver/docs/seaorm-okf-revision.md"
+  }
+}

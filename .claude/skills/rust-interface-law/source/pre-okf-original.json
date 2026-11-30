@@ -1,6 +1,20 @@
 {
-  "schema": "pre-okf-original/v1",
-  "source": "update/UPDATE001.md",
-  "sha256": "a6aa47dbbe59bc87af5ee438be5b15162291ff9b58eeff8c3fb790726b0b1c32",
-  "bytes": 9927
+  "schema": "pre-okf-original/v2",
+  "sources": [
+    {
+      "role": "baseline",
+      "alias": "sources/EXPERT-REVIEW-PACKAGE.md",
+      "sha256": "1b82eb34fd3f8a3ea7c0073d015a36e4d1694549a7de24ff28581d485eccb6b5",
+      "bytes": 366522
+    },
+    {
+      "role": "revision",
+      "alias": "update/UPDATE001.md",
+      "sha256": "a6aa47dbbe59bc87af5ee438be5b15162291ff9b58eeff8c3fb790726b0b1c32",
+      "bytes": 9927,
+      "date": "2026-11-18"
+    }
+  ],
+  "sha256": "8aaee7a34412a607ff12ea6fbccd3328840cb6bfa409dcf6d2a2c7e71144bb99",
+  "bytes": 376740
 }

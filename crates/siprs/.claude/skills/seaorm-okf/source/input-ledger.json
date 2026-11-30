@@ -9,10 +9,15 @@
       "original": "target/okf/inputs/seaorm/SeaORM_2.x_Cross-Database_Entity-First_Guide.md",
       "status": "included",
       "reason": "English Markdown guide; byte-identical repository staging of the external input"
+    },
+    {
+      "path": "sources/seaorm-okf-revision.md",
+      "status": "included",
+      "reason": "revision input"
     }
   ],
   "counts": {
-    "included": 1,
+    "included": 2,
     "excluded": 0
   }
 }

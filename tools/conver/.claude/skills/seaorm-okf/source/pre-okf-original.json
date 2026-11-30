@@ -1,6 +1,20 @@
 {
-  "schema": "pre-okf-original/v1",
-  "source": "sources/seaorm-guide.md",
-  "sha256": "ade65ab5f25c6c2b18a064b4f4466e211736ab868ef7fe10a9c649a0a2b61e86",
-  "bytes": 45091
+  "schema": "pre-okf-original/v2",
+  "sources": [
+    {
+      "role": "baseline",
+      "alias": "sources/seaorm-guide.md",
+      "sha256": "ade65ab5f25c6c2b18a064b4f4466e211736ab868ef7fe10a9c649a0a2b61e86",
+      "bytes": 45091
+    },
+    {
+      "role": "revision",
+      "alias": "sources/seaorm-okf-revision.md",
+      "sha256": "169eb8777af772a1cc09a704dc9b55acdbb796190f077f1a5d81be2bf6a36382",
+      "bytes": 11407,
+      "date": "2026-11-30"
+    }
+  ],
+  "sha256": "267823fa05c61e832b6c6f0823aef23dc7b7e34d050205cd2d019dd8e63109cb",
+  "bytes": 56791
 }

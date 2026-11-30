@@ -15,14 +15,15 @@ import { sha256Text } from '../revision/determinism.mjs';
 import {
   aliasPathFor,
   appendOkfInputLedger,
+  prepareOriginalSections,
   prepareSkillTree,
   readJsonFile,
   stripFrontmatter,
   updatePackageVersion,
   writeAliasFile,
   writeJsonFile,
-  writePreOkfOriginal,
   writeTextFile,
+  writeUpdatePreOkfOriginal,
 } from '../revision/skill-tree.mjs';
 import { writeDirectoryIndexes } from '../okf-core/authoring/index.mjs';
 import { writeLog } from '../okf-core/authoring/log.mjs';
@@ -58,7 +59,11 @@ export async function applyOkfRevision(options) {
   validateRevisionPlan({ plan, baseline: { rules: {} }, documentMap, policy: context });
   const hasBundle = existsSync(join(baselineSkill, 'okf'));
   if (!hasBundle) {
-    return applyMinimalOkfRevision({ baseline, baselineSkill, role, plan, documentMap, context, outDir, sourceText, sourceAlias });
+    return applyMinimalOkfRevision({
+      baseline,
+      baselineSkill,
+      revision: { role, plan, documentMap, context, outDir, sourceText, sourceAlias },
+    });
   }
   prepareSkillTree({ baselineSkill, outDir });
   adoptOkfBaseline({ baseline, outDir });
@@ -116,8 +121,16 @@ export async function applyOkfRevision(options) {
     effective: buildEffectiveIdentity({ bundle, preparedConcepts }),
     authorizations,
   });
-  writeRevisionArtifacts({ outDir, role, plan, context, documentMap, coverage, coherence, authorizations, ledger, policy, retired: sourceResult.retired, citations: sourceResult.citations });
-  writeManifestAndAlias({ outDir, baselineSkill, sourceRoot, revisionPath, aliasPath, sourceAlias, rawText: sourceText, context, combined });
+  writeRevisionArtifacts({
+    outDir,
+    artifacts: { role, plan, context, documentMap, coverage, coherence, authorizations, ledger, policy, retired: sourceResult.retired, citations: sourceResult.citations },
+  });
+  writeManifestAndAlias({
+    outDir,
+    baselineSkill,
+    paths: { sourceRoot, revisionPath, aliasPath },
+    revision: { sourceAlias, rawText: sourceText, context, combined },
+  });
   const logEntries = appendRevisionLog({
     outDir,
     entries: baseline.log.entries ?? [],
@@ -298,8 +311,9 @@ function buildEffectiveIdentity({ bundle, preparedConcepts }) {
   return { rules };
 }
 
-// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
-function writeRevisionArtifacts({ outDir, role, plan, context, documentMap, coverage, coherence, authorizations, ledger, policy, retired, citations }) {
+// [::TICKET::] PX-445, PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-445|PX-464) --for-spec --no-implementation-order`.
+function writeRevisionArtifacts({ outDir, artifacts }) {
+  const { role, plan, context, documentMap, coverage, coherence, authorizations, ledger, policy, retired, citations } = artifacts;
   writeJsonFile(join(outDir, 'source/revision/context.json'), { ...context, role });
   writeJsonFile(join(outDir, 'source/revision/plan.json'), plan);
   writeJsonFile(join(outDir, 'source/revision/document.map.json'), documentMap);
@@ -330,8 +344,10 @@ function firstManifestAlias(baselineSkill, fallback) {
   return match ? match[1] : fallback;
 }
 
-// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
-function writeManifestAndAlias({ outDir, baselineSkill, sourceRoot, revisionPath, aliasPath, sourceAlias, rawText, context, combined }) {
+// [::TICKET::] PX-445, PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-445|PX-464) --for-spec --no-implementation-order`.
+function writeManifestAndAlias({ outDir, baselineSkill, paths, revision }) {
+  const { sourceRoot, revisionPath, aliasPath } = paths;
+  const { sourceAlias, rawText, context, combined } = revision;
   const manifestAlias = firstManifestAlias(baselineSkill, DEFAULT_SOURCE_ALIAS);
   const rawAlias = sourceAlias === manifestAlias ? REVISION_RAW_ALIAS : sourceAlias;
   const metrics = {
@@ -340,7 +356,13 @@ function writeManifestAndAlias({ outDir, baselineSkill, sourceRoot, revisionPath
     bytes: Buffer.byteLength(combined, 'utf8'),
   };
   writeManifest({ outDir, baselineSkill, alias: manifestAlias, metrics });
-  writePreOkfOriginal({ outDir, text: rawText, alias: rawAlias });
+  const originalSections = prepareOriginalSections({
+    baselineSkill,
+    outDir,
+    date: context.date,
+    revision: { alias: rawAlias, text: rawText, date: context.date },
+  });
+  writeUpdatePreOkfOriginal({ outDir, ...originalSections });
   appendOkfInputLedger({
     outDir,
     entry: { path: rawAlias, status: 'included', reason: 'revision input' },
@@ -375,10 +397,18 @@ function writeManifest({ outDir, baselineSkill, alias, metrics }) {
   ].join('\n'));
 }
 
-// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
-function applyMinimalOkfRevision({ baseline, baselineSkill, role, plan, documentMap, context, outDir, sourceText, sourceAlias }) {
+// [::TICKET::] PX-445, PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-445|PX-464) --for-spec --no-implementation-order`.
+function applyMinimalOkfRevision({ baseline, baselineSkill, revision }) {
+  const { role, plan, documentMap, context, outDir, sourceText, sourceAlias } = revision;
   prepareSkillTree({ baselineSkill, outDir });
   adoptOkfBaseline({ baseline, outDir });
+  const originalSections = prepareOriginalSections({
+    baselineSkill,
+    outDir,
+    date: context.date,
+    revision: { alias: sourceAlias, text: sourceText, date: context.date },
+  });
+  writeUpdatePreOkfOriginal({ outDir, ...originalSections });
   const sourceResult = applySourceOperations({
     sourceText,
     sourceAlias,
@@ -407,7 +437,10 @@ function applyMinimalOkfRevision({ baseline, baselineSkill, role, plan, document
     authorizations,
   });
   const coverage = { schema: 'okf-source-coverage/v1', counts: { unmapped: 0, items: requires.length } };
-  writeRevisionArtifacts({ outDir, role, plan, context, documentMap, coverage, coherence, authorizations, ledger, policy, retired: sourceResult.retired, citations: sourceResult.citations });
+  writeRevisionArtifacts({
+    outDir,
+    artifacts: { role, plan, context, documentMap, coverage, coherence, authorizations, ledger, policy, retired: sourceResult.retired, citations: sourceResult.citations },
+  });
   appendRevisionLog({ outDir, entries: baseline.log.entries ?? [], entry: { date: context.date, text: `Applied update ${context.version}.` } });
   writeJsonFile(join(outDir, 'source/baseline.json'), {
     schema: 'revision-baseline/v1',

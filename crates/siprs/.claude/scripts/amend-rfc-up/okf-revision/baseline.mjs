@@ -29,13 +29,13 @@ export function loadOkfBaseline({ baselineSkill }) {
   };
 }
 
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
 export function adoptOkfBaseline({ baseline, outDir }) {
   const baselineDir = join(outDir, 'source/baseline');
   mkdirSync(baselineDir, { recursive: true });
   writeJson(join(baselineDir, 'concept-inventory.json'), baseline.inventory);
   writeJson(join(baselineDir, 'atoms.lock.json'), baseline.lock);
   writeJson(join(baselineDir, 'coverage.json'), baseline.coverage);
-  copyBaselineOriginal({ baseline, baselineDir });
   writeJson(join(outDir, 'source/baseline.json'), {
     schema: 'revision-baseline/v1',
     skill: baseline.skill.split('/').pop(),
@@ -44,14 +44,6 @@ export function adoptOkfBaseline({ baseline, outDir }) {
     digest: baseline.digest,
   });
   return baseline;
-}
-
-// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
-function copyBaselineOriginal({ baseline, baselineDir }) {
-  const original = join(baseline.skill, 'PRE-OKF-ORIGINAL.md');
-  const ledger = join(baseline.skill, 'source/pre-okf-original.json');
-  if (existsSync(original)) writeFileSync(join(baselineDir, 'PRE-OKF-ORIGINAL.md'), readFileSync(original, 'utf8'));
-  if (existsSync(ledger)) writeFileSync(join(baselineDir, 'pre-okf-original.json'), readFileSync(ledger, 'utf8'));
 }
 
 // [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.

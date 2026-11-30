@@ -23,6 +23,7 @@ import {
   loadProfile,
 } from '../okf-core/index.mjs';
 import { conceptBody } from '../okf-core/context/assemble.mjs';
+import { verifyPreOkfOriginalPair } from '../revision/pre-okf-original.mjs';
 import { status } from './source.mjs';
 
 const REQUIRED_SECTIONS = [
@@ -80,6 +81,7 @@ export function checkLayer({ skillPath, mode }) {
   return missing.length === 0 ? verified('required layers present') : failed('LAYER_MISSING', `missing: ${missing.join(', ')}`);
 }
 
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
 export async function checkManifest({ skillPath, sourceRoot, aliasPath }) {
   if (!sourceRoot) return unverifiable('SOURCE_ROOT_REQUIRED', 'manifest needs --source-root');
   const manifestPath = join(skillPath, 'source/manifest.toml');
@@ -96,39 +98,12 @@ export async function checkManifest({ skillPath, sourceRoot, aliasPath }) {
     if (!existsSync(absolute)) { findings.push(`${file.path}:MISSING`); continue; }
     if (sha256(readFileSync(absolute, 'utf8').replace(/\r\n?/g, '\n')) !== file.sha256) findings.push(`${file.path}:DRIFT`);
   }
-  findings.push(...checkPreOkfOriginal({ skillPath, sourceRoot, aliases }));
+  findings.push(...verifyPreOkfOriginalPair({ skillPath, sourceRoot, aliases }));
   const preFindings = findings.filter((finding) => finding.startsWith('PRE_OKF'));
   const sourceFindings = findings.filter((finding) => !finding.startsWith('PRE_OKF'));
   if (sourceFindings.length > 0) return failed('MANIFEST_HASH_MISMATCH', findings.join(', '));
   if (preFindings.length > 0) return failed(preFindings[0].split(':')[0], preFindings.join(', '));
   return verified(`${files.length} sources re-hashed`);
-}
-
-/**
- * PRE-OKF-ORIGINAL.md is the portable copy of the build input. A skill that
- * ships the OKF form without the original is not independently auditable.
- */
-function checkPreOkfOriginal({ skillPath, sourceRoot, aliases }) {
-  const findings = [];
-  const originalPath = join(skillPath, 'PRE-OKF-ORIGINAL.md');
-  const ledgerPath = join(skillPath, 'source/pre-okf-original.json');
-  if (!existsSync(originalPath)) findings.push('PRE_OKF_ORIGINAL_MISSING:file');
-  if (!existsSync(ledgerPath)) findings.push('PRE_OKF_ORIGINAL_MISSING:ledger');
-  if (findings.length > 0) return findings;
-  const record = readJson(ledgerPath);
-  if (record.schema !== 'pre-okf-original/v1') findings.push('PRE_OKF_ORIGINAL_INVALID:schema');
-  const text = readFileSync(originalPath, 'utf8').replace(/\r\n?/g, '\n');
-  const hash = sha256(text);
-  if (record.sha256 !== hash) findings.push('PRE_OKF_ORIGINAL_DRIFT:local');
-  if (record.bytes !== Buffer.byteLength(text, 'utf8')) findings.push('PRE_OKF_ORIGINAL_DRIFT:bytes');
-  const original = aliases[record.source];
-  if (!original) findings.push('PRE_OKF_ORIGINAL_SOURCE_UNMAPPED');
-  else {
-    const absolute = resolve(sourceRoot, original);
-    if (!existsSync(absolute)) findings.push('PRE_OKF_ORIGINAL_SOURCE_MISSING');
-    else if (sha256(readFileSync(absolute, 'utf8').replace(/\r\n?/g, '\n')) !== hash) findings.push('PRE_OKF_ORIGINAL_DRIFT:source');
-  }
-  return findings;
 }
 
 export async function checkLock({ skillPath }) {
@@ -175,6 +150,7 @@ export function checkRegistry({ skillPath }) {
     : failed('REGISTRY_MISMATCH', `rules=${rules.length} ids=${ids.size} concepts=${concepts.size}`);
 }
 
+// [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
 export function checkGenericBoundary({ skillPath }) {
   const findings = [];
   const patterns = [
@@ -187,6 +163,8 @@ export function checkGenericBoundary({ skillPath }) {
     // The pre-OKF original is the unredacted build input. It is the one file
     // that must retain the real identifiers; every generated artifact is clean.
     if (file.endsWith('/PRE-OKF-ORIGINAL.md')) continue;
+    // Revision archives are the same unredacted input, one document per update.
+    if (file.includes('/source/revisions/')) continue;
     if (!file.endsWith('.md') && !file.endsWith('.mjs') && !file.endsWith('.json')) continue;
     const text = readFileSync(file, 'utf8').replace(/^.*\[::(?:TICKET|AMBIGUOUS)::\].*$/gm, '');
     for (const [pattern, code] of patterns) {

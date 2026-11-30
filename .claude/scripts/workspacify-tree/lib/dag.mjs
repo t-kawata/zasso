@@ -17,6 +17,7 @@ import { LAYER_FORBIDDEN_TARGETS, PRODUCTION_KINDS } from './workspace-model.mjs
  * @returns {Array<{ path: string[] }>} one entry per distinct cycle
  */
 export function detectCycles(nodeIds, edges) {
+// [::TICKET::] PX-462 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-462 --for-spec --no-implementation-order`.
   const adjacency = new Map(nodeIds.map((id) => [id, []]));
   for (const edge of edges) {
     if (adjacency.has(edge.from) && adjacency.has(edge.to)) {
@@ -68,7 +69,7 @@ export function detectCycles(nodeIds, edges) {
  * @param {{ packages: Array<object>, edges: Array<object>, forbiddenEdges?: Array<object> }} input
  * @returns {object} dag report with counts and a topological order
  */
-export function runDagChecks({ packages, edges, forbiddenEdges = [] }) {
+export function runDagChecks({ packages, edges, forbiddenEdges = [], orderPolicy = null, existingOrder = null }) {
   const nodeIds = (packages ?? []).map((pkg) => pkg.id);
   const nodeSet = new Set(nodeIds);
   const packageById = new Map((packages ?? []).map((pkg) => [pkg.id, pkg]));
@@ -132,7 +133,7 @@ export function runDagChecks({ packages, edges, forbiddenEdges = [] }) {
     cycles: cycleList,
     topological_order: topologicalOrder,
     canonical_edges: canonicalizeEdges(edgeList),
-    implementation_order: computeImplementationOrder(nodeSet, edgeList, cycleList.length),
+    implementation_order: computeImplementationOrder(nodeSet, edgeList, cycleList.length, orderPolicy, existingOrder),
   };
 }
 
@@ -156,9 +157,19 @@ export function canonicalizeEdges(edges) {
  * @param {number} cycleCount - a cyclic graph has no implementation order
  * @returns {{ serial: string[], levels: string[][] }}
  */
-function computeImplementationOrder(nodeSet, edges, cycleCount) {
+export function computeImplementationOrder(nodeSet, edges, cycleCount, orderPolicy = null, existingOrder = null) {
   if (cycleCount > 0) {
     return { serial: [], levels: [] };
+  }
+  // An extension never renumbers an existing package. The append-only policy keeps
+  // the published serial prefix and appends new ids as a terminal wave.
+  if (orderPolicy === 'append-only' && existingOrder) {
+    const existingSerial = existingOrder.serial ?? [];
+    const existingIds = new Set(existingSerial);
+    const appended = [...nodeSet].filter((id) => !existingIds.has(id)).sort();
+    const serial = [...existingSerial, ...appended];
+    const levels = [...(existingOrder.levels ?? []).map((level) => [...level]), ...(appended.length > 0 ? [appended] : [])];
+    return { serial, levels };
   }
   const providersByConsumer = new Map([...nodeSet].map((id) => [id, []]));
   for (const edge of edges) {

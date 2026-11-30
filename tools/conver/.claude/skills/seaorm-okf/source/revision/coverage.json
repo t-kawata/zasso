@@ -1,0 +1,2136 @@
+{
+  "schema": "revision-coverage/v1",
+  "document": "sources/seaorm-okf-revision.md",
+  "items": [
+    {
+      "kind": "heading",
+      "line": 1,
+      "line_sha256": "5b4668d4565019f134e06090dfe8b7cdb3c951404e415958696f18e60ce114a6",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 3,
+      "line_sha256": "c207e8720a5ff7e940ea35eb0d025acac02e8c3fa3dde5f92d60567500730317",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 4,
+      "line_sha256": "4a6c0515e61e018222fab923170fc652625b5524de082e64cee57978340191e0",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 5,
+      "line_sha256": "f3628701f77cdebcf60af0fcb453dbe4464ffbbfe3d7285b112bd2d8b1decb21",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 6,
+      "line_sha256": "eec0bf8027418bc964407c086ad6a04d152e378e4bac6c6363d41c459dcc2f77",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 8,
+      "line_sha256": "c96f8a0418fdad85592eb9d22a7cb51fcc6135b11ddffcab4ff163069c592f6e",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 10,
+      "line_sha256": "b7e1b325cc2e2c073a8b14127efbf40cb6aa9f2e32505f7761b8505d0e88679f",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 11,
+      "line_sha256": "4199ba454d6d3ae83657120c2bb6bd674eefc0dd7d3cd4cc844171dc6725135b",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 12,
+      "line_sha256": "497a2ff187aa234a52e803df58e92f7d68aabc3adeb1bab36e63b9d93e4ecf9b",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 13,
+      "line_sha256": "3229036f97207fd38dc411f5b2ed88a4c41061c01d25d346b743b9b12138a9b9",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 14,
+      "line_sha256": "cfe34529f5176aa82b1f885738ed8466c6bf81ec18c1c403e14a001355776057",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 15,
+      "line_sha256": "1c5876a35dc0296e4c354d804f139dd43d1657e8af19e472877cc3d5bbc1dcf3",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 16,
+      "line_sha256": "b7b380c7c4d6b0913dc362efb8aa396123bf226d59d70f809ebfe2251f4627d0",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 17,
+      "line_sha256": "18162505bbb6a0ae540c30918fea4b10943c23db3d6862fd147d97de49d78a09",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 18,
+      "line_sha256": "31e8eacdd12f56f6498294be0ae6631da747b9e5f6bde3d208f6ede70219bbee",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 19,
+      "line_sha256": "4a6667ffeff646c38c4bf43f737d6253126b9af44e5c53f37e96ba5687987ea3",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 21,
+      "line_sha256": "d62db880f234e5a7cf76428e3d5151d4ce62ec0d2dfce4cd71f7f6f92415f8f8",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 23,
+      "line_sha256": "ce93388809933a263cf4fc005d88947394e7a4d7d1b60b2cd0d08be65c2a6663",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 25,
+      "line_sha256": "b4a313791c1fbca2c1410d1d5b1190af4087723ec1b6c1c4ba776298d6dd6228",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 26,
+      "line_sha256": "2644c10eb45e3b6977007404004754f2422cdafe09f9dcbf0c5ba1419cdc0cc8",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 27,
+      "line_sha256": "24ac3bfe2eaaffdb31041648becacb6e0e90f9059fe2f54dd2a8203036f74282",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 28,
+      "line_sha256": "bb1793082703c85d9ac3bc930ec0130cb327850fe4f7fb5cecbdda7e2a796ef3",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 29,
+      "line_sha256": "98b4b73a1d6b36a67d6c37ce6081edb77d956fde3004b41c8e7d19497518dc89",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 30,
+      "line_sha256": "563c363b95715b8714d9afe7a80269125c07667a8af898351d90ce4bd3c6b917",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 31,
+      "line_sha256": "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 33,
+      "line_sha256": "60b9ac49341611f6d210dc7f141235031ab2993d52cab2c0e56ce47514547bfa",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/shared-persistence-matrix"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 34,
+      "line_sha256": "38d4d856362f9633317b2d6b6f6f4d3874cad0b84e916fe65e61037b4aa2335e",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 35,
+      "line_sha256": "fcc7866d9d555a17c4a79acb71fd5e998ff8e0a4eb69f6292dbc804b35302e38",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 36,
+      "line_sha256": "30677d42aa6d7b8acf7c71c454725ac94e85df720296779b6c5eacaae4137b00",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/backend-status-required-deferred"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 37,
+      "line_sha256": "a2cb3af4de640fdd9aa1292c2b17b6ec8984fe01f45c601f06025693a29898fb",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 38,
+      "line_sha256": "6f18e1c94072c1364358249d53f42b1e5188e122d00f0ff22c6648cae9a9866f",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 39,
+      "line_sha256": "fdecf78406e747d9fb18937674370d1c9e3a337be74882e63478eec0d840139c",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/deferred-backend-feature-gating"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 40,
+      "line_sha256": "ad0c3517770dce27a28bc76f21e8cc6905df994172eb34376578c35d8942393a",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 42,
+      "line_sha256": "eada72a417595aa21f635168f3a9f8a668c8919ad8fa3927b020926fe6c85a46",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 44,
+      "line_sha256": "1b0b1153a9ac38c0bfe4c64601c7405327e53f37f86ecff36f88331a3ff9fe5a",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 46,
+      "line_sha256": "8f8e0b1e2de94ab6346f8c33cb1a442a1b6209fe8a34e5a3a38d2b2209a84fc6",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 47,
+      "line_sha256": "d21c269e44b1a0301a26e3d96f0fb1dba09e2654d803ead07f26982a8161b5d2",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 48,
+      "line_sha256": "01ae9fbef7f750c5ffc62e4b0118c1b87882a5b43b27d8db36956e98666138fe",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 49,
+      "line_sha256": "55624cf3d0e686dc5e47502b07d14bf99154239d11793745fe15b417c5ced71b",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 50,
+      "line_sha256": "d831c6826e2541b04247b7c0942413b40e6c0abb0c49e496eb86613bddc09068",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 51,
+      "line_sha256": "6c6418a3758a0295c9827b6fd2937c9bd0fa6098c0c1db3e89f2876d723a9fcd",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 52,
+      "line_sha256": "73c0c97710f8976ca9d7ba179c0505f17cffda906ff2ec15cbc77ffa2eb0e3b4",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 53,
+      "line_sha256": "c8b43b13a83a089c6336abaabf48f1b07dbe89310a21f5c5c8a74626ba0ee14f",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 54,
+      "line_sha256": "553633810caf7fba9166a55c78ed890a90fb293467f4ada51c2e56cdbccab0d5",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 55,
+      "line_sha256": "2e8cceed454c2482d1f8e2847862e2a791389eb470549f6096ae9f4d37a6c237",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 56,
+      "line_sha256": "eea87be530bdab4a613dff575a8f2d805315043184ebb2594dba25cc2244979a",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 57,
+      "line_sha256": "0993e132fce6ddc34c5e9fb5eb85c36a4d214f914e6d770f8838cad2793039cb",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 58,
+      "line_sha256": "54499c0b115183b61d3781450f8c4a01634c4510d8a9706edaa16c10f45690ea",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 59,
+      "line_sha256": "61b95d24be2d28f6b779e72a6fc093a31e8e41562a6bf8d57eb5e8a4a2a48fb8",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 60,
+      "line_sha256": "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 62,
+      "line_sha256": "503c24ded74230aad30e9fe01a34327ebb1abaf8ba6d44073d45d23f5521a17d",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 63,
+      "line_sha256": "ff7e1c169e0ea2375b63f4d4f7ec95c2f409182a240b1ca58098fe1023dec594",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 64,
+      "line_sha256": "4f390f123c269e9260fa8b9f88f268738fde2a24fd58d590c9c50e9953bf3a2e",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 66,
+      "line_sha256": "4b50fb72173e305a26677a10f89de2188ac812fff7e6b262dd21b697f49304da",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 68,
+      "line_sha256": "123752af100d50149a7d71229c7d9bdb9800b16ba67b29da154f93d8c255dc6f",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/store-port-boundary"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 69,
+      "line_sha256": "5b6065daddb97f86aea4c468631b4f09590b8c5fa73d8fdecbed9da6d60bacfb",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 70,
+      "line_sha256": "cb92f9c84a1833e65cd62ccd575160fb095ab0a21196a56ba296040186b3e6b8",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 71,
+      "line_sha256": "70e307f021525e5eefd6d761063039131f70ba36a70033694a62be2b26b64341",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 72,
+      "line_sha256": "8de22a1cd8b712f75f28e7d6a62fec2b1eab81fd3e6d92db884ecbebe2e6f510",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 73,
+      "line_sha256": "49329c48adb06f0a752a050b9ac799800febdb5f801750f913e3b53adeddab14",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 75,
+      "line_sha256": "d864b4f6cc1b2e9fc8afd02753e34c3a43e26ee886800a8ac14638f1a6994a2e",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 77,
+      "line_sha256": "a7cf402a6a76bbecfd18e7627263a16b7800b7677428a2f3856b45a5c4fcd4ab",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 79,
+      "line_sha256": "704a963b30cbc716405e7b16f5814284acc07ca8ba697d22c2d8da5d5b712369",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 80,
+      "line_sha256": "704dc9b0df21c96d2fcc68da587c25bd92f72c8617ebbbc7c8e07e8ebdebb14b",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 81,
+      "line_sha256": "4d7144b53a39d29cdc1262fee1df5d7174f9c8865e0dd7151532b41b721068c6",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "code-block",
+      "line": 82,
+      "line_sha256": "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 84,
+      "line_sha256": "a59d184eb243c2eb38781ed9463dd47b31905fc629cae56ddd7ac321ef585573",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/connection-injection"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 85,
+      "line_sha256": "161c2c99bc1755365fac72ce6e1fa1aa50a1fe0999900e2c51f4c8ba6f7d35cd",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 86,
+      "line_sha256": "38373bbf091273c469e4efa8998c81f79c662606466fab951d444014e282eea3",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 87,
+      "line_sha256": "d2c61cd31a3724641f054208776df4c9384608fb8d7c1dc3985559bf30f1fdab",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/engine-mismatch-refusal"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 88,
+      "line_sha256": "9d1a149bf03c7cfc07fb103b6821a1eac76f9eed027386b896392c621ea1be7a",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/connection-lifecycle-ownership"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 89,
+      "line_sha256": "08879d21cd69612c3669504b6c3ec853581268a3be473c4cb130714822fe1e4d",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 90,
+      "line_sha256": "e2196bdb0cc0ded61c8027136745a54cf10ced58bc7b38690f851f0cd7f24b57",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/connection-handling"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 91,
+      "line_sha256": "c01457b2733ec3bb36b68c45929dade16d4a7380bfc320722a3af60fa9088980",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/transaction-boundary-across-crates"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 92,
+      "line_sha256": "b76f7afcacf72ca6173a0e1d4e1f048f6c72a3dfdfdec0dbaea27ff92b273742",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 93,
+      "line_sha256": "259d971365e97939efd3566791fec88cecc1001e37534e438a368663185ed2f1",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/testing-matrix"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 95,
+      "line_sha256": "5c7eed6e03feb40dc4ed417a2be1dec7c4f0c409e7ad3ec829a0ff6f1a24e0a4",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 97,
+      "line_sha256": "f33421ef0fe03a4b6302e61f7e30c6fce964ca4d0e37caa731a6404779138d3d",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 98,
+      "line_sha256": "9443c47bae48e9ad594cdff5b41b40f183da190833962cdda3aa7e3ca7f7a197",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 99,
+      "line_sha256": "6a3c03a965bada131ba60663a7ddc3a23bf88cfd2e8d529b80765d7c1558d006",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 100,
+      "line_sha256": "2b4211e54663b839056f3c564e741fce2f050727b5ad1af6085fe09b0bea25f6",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/migration-with-injected-connection"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 101,
+      "line_sha256": "5e7019d33c4f1ab9976b4209ecdcbc1bf1b32c4b12febe59898d286eae1f4d16",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 102,
+      "line_sha256": "fec22c490ca880b89cf4b76852a3d92fa29561bdb0321979649f707dfa5fae89",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 103,
+      "line_sha256": "8a46d0646b86e8c34b86a1663d57cec9a21096720a546d712fbfb4801aaa90b0",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 104,
+      "line_sha256": "b4747befbe847feeee10940807ec681b405a8d11a42140e03fa19adc76908b14",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 105,
+      "line_sha256": "5df00e1a8ae7517c43a1e51bec47835865fe16b4ad4a148f852b65e82a633866",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/query-portability"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 106,
+      "line_sha256": "715019e017bf11e873c88af87e1f822e87508ff63072b0d446d3e7fefb0589a1",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/versioned-entity-first-migrations"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 107,
+      "line_sha256": "b5fe358da156ea46cf07c4b6035ca014eb3e2a828723b192378bd962adeba228",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 108,
+      "line_sha256": "2dfd22aec09c2e583699568924a8055437546666ce6c786672f3e967c4d9be29",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 110,
+      "line_sha256": "d7fae8f27fe4db28b3f53cdb75f435c229a6b85b0858f0b9cec40fe7c719fe24",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 112,
+      "line_sha256": "304fa80fdfbcb6036c64afc38262d721a6a59ed387db3af7fe26fc30db8fe42f",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/error-handling"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 113,
+      "line_sha256": "baa477d5de251696ccd455d94d27ec6a8eb1b83c4d69d118fd841a6e5f751af4",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 114,
+      "line_sha256": "d0b61601b414e12d823ca564ae67779eb6c141ad90adb451659b806d9422a515",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 115,
+      "line_sha256": "295f63497c2cce43548cc89ee8586fb7e74e11d71cc1ddc240d1fa9cfebc19a5",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 116,
+      "line_sha256": "992c0ba1d5a794d931c1a0b95bc51a2e828f683386a81c17ae028eb023bc5226",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 117,
+      "line_sha256": "06c94ad914693b59bd9f75484bd49f6480228a65d7cf450ed3a95f4e15225d4a",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/transactions"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 119,
+      "line_sha256": "7d2e5a5349dbbd9a7d596caa479bef94debc4b5b93747170ad3984aeaf05d4fd",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 121,
+      "line_sha256": "a09f31dcf7ed1f7fce9362bdfded17884a4c885613bdd749c11b832cc9c0c833",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/authority-map"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 123,
+      "line_sha256": "7ef463273e3c576024673d194fc4ae0e87c0c8c603183c5b577acd6515793f80",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 124,
+      "line_sha256": "4199ba454d6d3ae83657120c2bb6bd674eefc0dd7d3cd4cc844171dc6725135b",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 125,
+      "line_sha256": "de78470ed17fddf7719aa22732082a076d4596b81e776f5a9137e8f1ed2b46ea",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 126,
+      "line_sha256": "b9114d9881ffc5137fef35a6527e939ecf93c2f36c19346cf8ad43d32f4f9ee2",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 127,
+      "line_sha256": "2e543656e734c83757a6ae98d55aaa388ef51304b033bfc05668966d2a2ea7a0",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 129,
+      "line_sha256": "c1258f2ec9fdd4982d8ef173977dfbec9d0771452bcdf6078142b063d010a939",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 130,
+      "line_sha256": "5197e3c9a332dda08e1d2950ba5b2a5853bc41428733f3e18a7b104bc0619a37",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 131,
+      "line_sha256": "6206fa127ea391476df20d0f57ace212f5a5e297e35c8826476ce64dd1fc0708",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/cross-store-consistency"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 132,
+      "line_sha256": "652247892a54a93311a0250e6b67a324d711cd944bf902f016c9a29636579b12",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 133,
+      "line_sha256": "d53f76fc72c3f0c9a12089211d484235a83bc005dfbd7a1c6d667cc6ef1d9843",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 135,
+      "line_sha256": "eee84a5a0e30b432188ddcc00c463a614328d186184fb9ef2f46a5ca3cab36ee",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 137,
+      "line_sha256": "17d130c8d134aa9b86b5af9c982390730f1f9ccdffbd93291306daffe4365cfe",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 138,
+      "line_sha256": "2805153bca1a35cb05463e0668819955e20369242ddae82f02a06ecc75a42b57",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/non-relational-domain-store"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 139,
+      "line_sha256": "4f47c747add0f1bf4fdf8263774063c47a620b7874455f8046979404ac5af56e",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 140,
+      "line_sha256": "4d335377fa43ae064b431bc98ba549b866bee1467167436fe62093f32dd146c4",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 141,
+      "line_sha256": "a75a99c05c47bc17212572115c369e5d3498a3fed017a748d30bf852adc6e4ab",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 142,
+      "line_sha256": "297c56a1c14c99e7a62a23d00a5a98ea9245cd7a1f2454948526bbc0b74fd167",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 143,
+      "line_sha256": "510462b21582d88d4e2e1993a88cfdc5a6d52c4dc8af31444e9ba496c3ea659a",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 144,
+      "line_sha256": "82b701e33ca18cc3aa16fb22713ade2aac6095c68e6bde890582b8f7220200f1",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 145,
+      "line_sha256": "03c5ea0d3a52ea84f3d363ff9f8fcfcf07b969ffc8fcaaf4b6e6fba3f1c1836a",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 146,
+      "line_sha256": "94a737081475326fce296348a26f51b6c4e43c860f1a95c1113d54371b067308",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 148,
+      "line_sha256": "1d54dd87cff4caeba1e0b5a9185da16843c35ccbf25c107ad61f92b83d82c83b",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 150,
+      "line_sha256": "3d672a4d3bb689e239fb6dc055d60cf9961187203bb70cfc8789a9b252cddb33",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/backend-conformance-suite"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 151,
+      "line_sha256": "b90781b8d23a0c6617056f3614f7deb74d2069226ce522bb806ebd1cc1e06539",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 152,
+      "line_sha256": "11583b1f3345249b2f4d13594bcffffbfb8daf84a975dfab47cc5f3d7373b019",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 153,
+      "line_sha256": "248d1ca88534f70215211fc97e0c95386151435e8d080f6ed29d89755b2bb692",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 154,
+      "line_sha256": "d144ee1ec49feace5e85bfabd478a1f8dac7b1b369991ed45c85681b941757f0",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 155,
+      "line_sha256": "7a6582cba15eba4c39c734bb73dbe577afb81ff1632d63512ad014987e2b26ab",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 156,
+      "line_sha256": "659a26706ebaf17605b1ed4abda70eacaa316e8ce8ac4c6b4c7841f3094bad15",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 158,
+      "line_sha256": "17eb46a65fd347e57a398bf63ff5ec1a56f05303439deb01342146b25fd051a3",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 160,
+      "line_sha256": "78d29b079fb803a6e11c450fefff502d14652a9481baeb85375a2e73926cadac",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/workspacify-tree-persistence-gate"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 162,
+      "line_sha256": "638ddf945ba6df2c7b75fe38877e7db4caf4a80eed4de6c85944d02de90e608c",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 163,
+      "line_sha256": "4199ba454d6d3ae83657120c2bb6bd674eefc0dd7d3cd4cc844171dc6725135b",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 164,
+      "line_sha256": "c53f19b9c4a92553a5b6501d11fcc1c63bc03cd208e23309140dff8359ffc655",
+      "dispositions": [
+        {
+          "kind": "operation",
+          "ref": "pages/seaorm-guide/review-gates"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 165,
+      "line_sha256": "32fc278b48bc4ca99f9a63c066a1721eaafae3c5b0cbe9eccf3fbfa53d5824b3",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 166,
+      "line_sha256": "c5c03568b13bc9c79b4d57a45e366b248d06a04eee43c90f1c11ef360d088f6a",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 167,
+      "line_sha256": "c3357e39cb4ccc23ae5612267abc9d40672d052ce51c11af61ba472213c89fef",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 168,
+      "line_sha256": "45dcbd40f7cf9480f621f5967cd5f26eca438862a157d1ff5d5b837cb9f45043",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 169,
+      "line_sha256": "24b42b6b10d69bee21f15e2796daabbd3665e3ed634d29ac3460d881b48b6dac",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 170,
+      "line_sha256": "0c3f429bc338e617638b23b9ed21dce118d97608ff11e9d57f42c922bed224b3",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 171,
+      "line_sha256": "1011dcf3713e41746b6bd4dc794c64196c12ffdc019cf498237741e26151ae7f",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 172,
+      "line_sha256": "91558ebcfc8552d75fbf1a8762b972f5fcec7c53acdd69362e0905d6561d6a35",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 173,
+      "line_sha256": "a5b12ca76590933490c3ce494efc0273872b6a5e8531ee6312db8d7bee7ba01d",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 174,
+      "line_sha256": "5bd75dc4de146e2473ddfd14cb770789a6c49323deebc8e30b942914d5de1eb6",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 175,
+      "line_sha256": "4b8bd301bb165ac0450ce4319e6386cabf4c5f8ada35ec06aad86d841574ac69",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 176,
+      "line_sha256": "1f4bf88019a9e4bbea82652cd3df05c78121e68ce3479236cf797c14168bd3f4",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 177,
+      "line_sha256": "c76cf986c950d2a24e580b96da25cc36ee5dd9466450a3c7019f9ec330b219b9",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 178,
+      "line_sha256": "ddd909e25020adf98a1187e1ae3d3e5f97efb941d107cf74a39defb84f89c3fd",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 180,
+      "line_sha256": "18fb9b15f90d8fd01ef5e35bfe547ca3c9a03769f3e1004d07f57cf3435057c7",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 182,
+      "line_sha256": "01c0a23d59a01aa2ca9785eab4608ce180ddcc9be295ceec9b069c56070e3a34",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 184,
+      "line_sha256": "643974e995ed73d6eba3099bab965cc5339574693cad11d56db540f366550e46",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 185,
+      "line_sha256": "2aa1ede2e31057920b2b62384234c3c488dc95cbb883c2e6c5d3444bc37d23e4",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 186,
+      "line_sha256": "10d9e6b1acbb5123b677b3fca3000a707a52347db9cea820112785eaf84a5964",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 187,
+      "line_sha256": "2b8ff9b00842f863627ea7a35bab1568cdc552151f2d5efb5b20183c103e7369",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 188,
+      "line_sha256": "31dd1bb1860868a0ccb2fbb4b1f0414e26c018732ef9ab18e6820445010c3572",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 189,
+      "line_sha256": "1291834e678c5403e9e827eade1e58a459f189b5d5cde33a23233ae7b8ec127b",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 190,
+      "line_sha256": "82ff55e25d27516052782f54b008553c0c01ae799517c8a824083fcd8bd8a5d6",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 191,
+      "line_sha256": "b0d4770843733ee9dc7c922509df147b9933a8f73d6e39b205cca4ae7bd3d67e",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 192,
+      "line_sha256": "5fda2243bf1d8a35197732f611f430c61eab8ef7aaf57723c5f2a0eb5631908d",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 193,
+      "line_sha256": "11f379d1ab196970cdb01a9a5176cc08eecb81840e62721db74744bc9fd3fcc0",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 194,
+      "line_sha256": "8511ab1b00eea1731892c42aae344fe0ed5dcdec416c730d064c40f0a8a3911e",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 196,
+      "line_sha256": "6ed1a72b6f3458c4d21f6004ad51c9a7994b548ca28e1de47f1365c1c8cf8214",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 198,
+      "line_sha256": "f552a1e79bdc74d313b3f0f000e309faa363c9b81f8db6b9d0fb2b41f0dcea48",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 200,
+      "line_sha256": "5cd04c6f579178779c2f898c651cebb7776c3b00837b69dcd1b6a55033190525",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 201,
+      "line_sha256": "3829fa459a52963d2909811998c10ea21b4857cb38802558c09c2abf84b83894",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 202,
+      "line_sha256": "b75310efde38171b5378a77492b8bc8bb828be468ad2c956524830ff1efe757e",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 203,
+      "line_sha256": "ee5025cec631b82e53a428d58fccada0f4a4b6797260fe7dc5ee1699fd6d2e56",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 204,
+      "line_sha256": "81ff1b871478327621e5b6a34ccd8e072e6ebec0f3741cf9b400e447bbf8eeea",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 205,
+      "line_sha256": "3a2a27e3e4447faee34b0c1b2f39c901046ae671097a058210fef24bae9e0b5f",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 206,
+      "line_sha256": "535bed223983b2e37f6a0c918acdb3a2ec25f600390e46a0fbedc0028cb94658",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 207,
+      "line_sha256": "2909bc6e510533b89c4a7c1d503dd4394f4c093706d15b264c52295cbbe6de65",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 208,
+      "line_sha256": "96fc0fb1666a77e36f7af6fcd27092ceeb1491437bb179ada3c2d9d37bc5e7e5",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 209,
+      "line_sha256": "c9996b16466b1e3169c3608895ef2e2f947878c9125811148635a93e47309ec7",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 210,
+      "line_sha256": "cf680f7aeaf83c5dc7c8b127c585b4265bbc2abbbe1d2e3c94318d2b3b6f8ac1",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 211,
+      "line_sha256": "9a51ba807f0257ea97b6abf7e5dc6b4bcaa5b357cc8f08bea36f1dba82a84be9",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 212,
+      "line_sha256": "aa01a05cabb95b743eb11caa71d1a419bc58ad5fcce38a473b49a4d0d6638592",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 213,
+      "line_sha256": "54bc8c6ca528bf7f2f3384df4984e4a25b9644bafaaa9c09df2a9e6a5ab32e74",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 215,
+      "line_sha256": "99fc1115f24fd24602f71ca91ae48f020fafd3c62d1548411a0148e58bd3d00d",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 217,
+      "line_sha256": "af87525e9adf64faab8c0344075412c68e6c63eef8aa563c7575e323ade5ee93",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 218,
+      "line_sha256": "4ea3b45f2581ac4b402ca950d14a94423eff2c2f367eda1ddabb9d9d3c96d529",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 219,
+      "line_sha256": "f0992e8e99e06b19257bf4df4368c67cf33165559f984298c5e1714eea6a93f5",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 220,
+      "line_sha256": "6347468fff3d253fecc6c3c504e5c76942a323abd0c02ba3d84f6abf5233a2bf",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 221,
+      "line_sha256": "623443d231b5a8e437705e99dc664d6f6d35c3b11ab9cdd673222bb67846b67b",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 222,
+      "line_sha256": "8564a5a6c03e63d27f9fa7c79fdbdb5b1df88722552c6d8369c223d745d8fc45",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 223,
+      "line_sha256": "d3548bce66fb49e8e743e4322f20343e478617598eea5c7281b506f453e24a47",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 225,
+      "line_sha256": "ebc8829b90d30c186305cc715b44d87c4fbe84145fe2d8a2f52cb167e038ad09",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 227,
+      "line_sha256": "7872aa3e23b9d234e0522af600a2221b0bc2318246a34a2eeebee3ad4fbfd2f9",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 228,
+      "line_sha256": "73d00139c1d4a404ec8198ebe48ca476f026f93897d337af15f68954f867574b",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 229,
+      "line_sha256": "73fc545dff1a8dd4fe60bd905b92ad204804db9ecf410d0ad8d3ed9354cd5cc1",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 230,
+      "line_sha256": "7777ae07ed194d37828c7415db45d116ffcc446fb846658e76f2819f3dd8b413",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 231,
+      "line_sha256": "e62de3763f5f04f9b8ed8903d7124dab2b12c4eba7b531c3ef10be4106438ac2",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 232,
+      "line_sha256": "5197e3c9a332dda08e1d2950ba5b2a5853bc41428733f3e18a7b104bc0619a37",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 233,
+      "line_sha256": "74b93e4e77ea933fdf1d1927d19968744347a8fa87ba06270146091f9366c33d",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 234,
+      "line_sha256": "77ab9df50d3c22057dec8289768f2e5120341f0481a77f1a21052e67d8130839",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "list-item",
+      "line": 235,
+      "line_sha256": "d3aedecfd3acaa5b5b6a7a6f4365ca5d0a5763de7bd88432d8cf807aaaa88ee9",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    }
+  ],
+  "counts": {
+    "items": 193,
+    "unmapped": 0,
+    "unaccountedBaseline": 0,
+    "coherenceGaps": 0,
+    "interpretations": 157
+  }
+}

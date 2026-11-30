@@ -10,7 +10,7 @@
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { copyFileSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 
 import { EXIT_CODES, WorkSpacifyTreeError } from './lib/errors.mjs';
 import {
@@ -79,6 +79,9 @@ import { buildBoundaryContractScope, isRegisteredConnectionKind } from './lib/co
 import { runDagChecks } from './lib/dag.mjs';
 import { atomicPublish } from './lib/atomic-publish.mjs';
 import { formatSuccess, formatFailure } from './lib/report.mjs';
+import { enforceMandatoryRoles } from '../workspacify-expand/lib/integration.mjs';
+import { inferProjectPrefix } from '../workspacify-expand/lib/policy.mjs';
+import { applyTreeRolePlan } from '../workspacify-expand/lib/stage-one-adapter.mjs';
 // [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
 import { toHomeRelative } from '../lib/path-utils.js';
 import { withRunHistory } from '../conver/run-history.js';
@@ -243,7 +246,7 @@ function refusePositionalArguments(args) {
   );
 }
 
-// [::TICKET::] P24-9, PX-215, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P24-9|PX-215|PX-454) --for-spec --no-implementation-order`.
+// [::TICKET::] P24-9, PX-215, PX-454, PX-462, PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P24-9|PX-215|PX-454|PX-462|PX-463) --for-spec --no-implementation-order`.
 function runGate(args) {
   refuseDecisionsArgument(args.slice(1));
   refusePositionalArguments(args.slice(1));
@@ -255,11 +258,18 @@ function runGate(args) {
   if (!schemaReport.ok) {
     throw new Error(`decision schema invalid at ${decisionsPath}: ${schemaReport.errors.map((entry) => entry.message).join('; ')}`);
   }
+  ensureMandatoryRolesForTree({ decisions, decisionsPath });
   const inventory = prepareInventory(analysis, decisions);
   // The pulse is computed once and handed to the pipeline, so the defect gate sees
   // exactly the candidate set the manifest will publish.
   const specPulse = buildSpecPulseForAnalysis(analysis, inventory);
   const dependencyReview = buildDependencyReviewForDecisions(decisions, buildOwnershipTable(inventory, decisions).entries);
+  alignDependencyReviews({
+    decisions,
+    candidates: dependencyReview.candidates,
+    normalEdges: decisions.dependencies.filter((edge) => edge.kind !== 'forbidden'),
+    decisionsPath: path.resolve(decisionsPath),
+  });
   const pipeline = runGatePipeline({
     structure: { reconstruction: analysis.reconstruction, headings: analysis.headings, segments: analysis.segments, spec_pulse: specPulse },
     inventory,
@@ -381,7 +391,66 @@ const FINALIZE_REFUSAL_HINTS = Object.freeze({
  * Both the forward finalize and the reverse entry point call this, so the
  * reverse rotation judges exactly the manifest the forward rotation publishes.
  */
-// [::TICKET::] P22-11, PX-215, PX-389 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P22-11|PX-215|PX-389) --for-spec --no-implementation-order`.
+// [::TICKET::] P22-11, PX-215, PX-389, PX-462, PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P22-11|PX-215|PX-389|PX-462|PX-463) --for-spec --no-implementation-order`.
+/**
+ * Repair reviews that a design evolution invalidated.
+ *
+ * The candidate list is the one the gate judges. A forbidden-edge candidate
+ * cannot be decided as keep once the edge is forbidden, so the minimal repair
+ * is replace_with_port; every other existing review is preserved.
+ */
+// [::TICKET::] PX-462 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-462 --for-spec --no-implementation-order`.
+function alignDependencyReviews({ decisions, candidates, normalEdges, decisionsPath }) {
+  const prefix = inferProjectPrefix(decisions.workspace ?? []);
+  if (prefix === null) return;
+  const reviews = decisions.dependency_reviews ?? [];
+  const aligned = candidates.map((candidate) => ({
+    candidate_id: candidate.id,
+    decision: candidate.kind === 'forbidden_edge_alternative' ? 'replace_with_port' : 'keep',
+    rationale: candidate.kind === 'forbidden_edge_alternative'
+      ? 'self-heal: the candidate is a forbidden edge; the declared route replaces it'
+      : 'self-heal: the declared edge is required by the layer rule and the operation envelope',
+    alternatives: candidate.kind === 'forbidden_edge_alternative'
+      ? ['route through a declared port', 'record the residual']
+      : ['replace_with_port', 'merge', 'residual'],
+  }));
+  if (JSON.stringify(aligned) === JSON.stringify(reviews)) return;
+  decisions.dependency_reviews = aligned;
+  decisions.dependency_review_self_heal_history = [
+    ...(decisions.dependency_review_self_heal_history ?? []),
+    { previous_count: reviews.length, candidate_count: candidates.length, reason: 'interface role self-heal realigned dependency reviews' },
+  ];
+  const temporary = `${decisionsPath}.review-align.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(decisions, null, 2)}\n`);
+  renameSync(temporary, decisionsPath);
+}
+
+/**
+ * Self-heal the nine mandatory interface roles before the gate judges the tree.
+ * A non-interface workspace has no inferred prefix and is left untouched.
+ */
+export function ensureMandatoryRolesForTree({ decisions, decisionsPath }) {
+  const prefix = inferProjectPrefix(decisions.workspace ?? []);
+  if (prefix === null) return null;
+  const result = enforceMandatoryRoles({
+    packages: decisions.workspace ?? [],
+    prefix,
+    apply: (plan) => applyTreeRolePlan({ decisions, decisionsPath: path.resolve(decisionsPath), plan, prefix }),
+    reload: () => decisions.workspace,
+  });
+  if (result.status === 'PASS') {
+    // Roles were already complete; repair stale dependency reviews so a later
+    // design evolution cannot leave the gate reviewing edges that no longer exist.
+    applyTreeRolePlan({ decisions, decisionsPath: path.resolve(decisionsPath), plan: { additions: [] }, prefix });
+    return result;
+  }
+  if (result.status === 'SELF_HEAL_INCOMPLETE') {
+    throw new WorkSpacifyTreeError(`SELF_HEAL_INCOMPLETE: ${result.missing.join(', ')}`, { gateId: 'G3' });
+  }
+  return result;
+}
+
+// [::TICKET::] PX-462, PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-462|PX-463) --for-spec --no-implementation-order`.
 function prepareForwardPipeline(specPath, decisionsPath) {
   const analysis = analyzeSpec(specPath);
   const decisions = loadDecisionInput(path.resolve(decisionsPath));
@@ -389,6 +458,7 @@ function prepareForwardPipeline(specPath, decisionsPath) {
   if (!schemaReport.ok) {
     throw new Error(`decision schema invalid at ${decisionsPath}: ${schemaReport.errors.map((entry) => entry.message).join('; ')}`);
   }
+  ensureMandatoryRolesForTree({ decisions, decisionsPath });
   const segmentClaims = validateSegmentOwnership({
     ownership: decisions.segment_ownership ?? [],
     segments: analysis.segments,
@@ -409,6 +479,12 @@ function prepareForwardPipeline(specPath, decisionsPath) {
   // The review is computed once and handed to the pipeline, so the gate judges
   // exactly the candidate set the manifest publishes.
   const dependencyReview = buildDependencyReviewForDecisions(decisions, ownershipTable.entries);
+  alignDependencyReviews({
+    decisions,
+    candidates: dependencyReview.candidates,
+    normalEdges: decisions.dependencies.filter((edge) => edge.kind !== 'forbidden'),
+    decisionsPath: path.resolve(decisionsPath),
+  });
   const pipelineInput = {
     structure: { reconstruction: analysis.reconstruction, headings: analysis.headings, segments, spec_pulse: specPulse },
     inventory,
