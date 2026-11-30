@@ -142,19 +142,25 @@ export class StopRequestedError extends Error {
  * The override is opt-in: an undefined or empty value produces exactly the
  * composition every existing caller already receives.
  */
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
 export function composePrompt(
   command: string,
   escalationLevel: number,
   promptOverride?: string,
+  packageReference?: string,
 ): string {
   if (!Number.isInteger(escalationLevel) || escalationLevel < 0 || escalationLevel > MAX_ESCALATIONS) {
     throw new RangeError(`escalation level must be 0..${MAX_ESCALATIONS}: ${escalationLevel}`);
   }
   const base = `${command}\n\n${CROSS_PACKAGE_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}`;
+  const withReference =
+    packageReference === undefined || packageReference === ""
+      ? base
+      : `${base}\n\n${packageReference}`;
   const withOverride =
     promptOverride === undefined || promptOverride === ""
-      ? base
-      : `${base}\n\n${promptOverride}`;
+      ? withReference
+      : `${withReference}\n\n${promptOverride}`;
   if (escalationLevel === 0) return withOverride;
   return `${withOverride}\n\n${ESCALATION_MESSAGES[escalationLevel - 1]}`;
 }

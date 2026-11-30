@@ -29,6 +29,7 @@ import type { PipelineSnapshot } from "./pipeline-snapshot.js";
 import type { WorkspaceLoopOptions, WorkspaceLoopResult } from "./runner.js";
 import { IMPLEMENTATION_STAGES, stageDefinition } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
+import { EMPTY_FAMILY_INDEX, renderPackageReference } from "./package-relationship.js";
 import type { WorkspaceModel, WorkspacePackage } from "./workspace.js";
 
 const IMPLEMENTATION_STAGE_SET = new Set<StageName>(IMPLEMENTATION_STAGES);
@@ -56,6 +57,7 @@ export interface StageRunRecord {
   packageId: string | null;
 }
 
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
 export interface StageCommandInput {
   cwd: string;
   command: string;
@@ -63,6 +65,7 @@ export interface StageCommandInput {
   round: number;
   packageId: string | null;
   promptOverride?: string;
+  packageReference?: string;
 }
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -279,7 +282,7 @@ interface StageActionInput {
   onStageEnd?: (record: StageRunRecord) => void;
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466) --for-spec --no-implementation-order`.
 async function runStageAction(input: StageActionInput): Promise<void> {
   const { action } = input;
   const definition = stageDefinition(action.stage);
@@ -303,6 +306,13 @@ async function runStageAction(input: StageActionInput): Promise<void> {
   input.onStageStart?.(record);
   input.checkPrecondition({ stage: action.stage, cwd, pkg, workspace: input.workspace });
   for (const command of definition.commands) {
+    const packageReference = renderPackageReference({
+      command,
+      cwd,
+      workspaceRoot: input.workspace.root,
+      pkg,
+      familyIndex: input.workspace.familyIndex ?? EMPTY_FAMILY_INDEX,
+    });
     await input.runStageCommand({
       cwd,
       command,
@@ -310,6 +320,7 @@ async function runStageAction(input: StageActionInput): Promise<void> {
       round: action.round,
       packageId: action.packageId,
       promptOverride: promptOverrideFor(action.stage),
+      ...(packageReference === undefined ? {} : { packageReference }),
     });
   }
   input.checkArtifact({ stage: action.stage, cwd, pkg, workspace: input.workspace });

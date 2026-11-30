@@ -11,6 +11,12 @@ import path from "node:path";
 
 import { resolveStageGate } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
+import {
+  EMPTY_FAMILY_INDEX,
+  buildFamilyIndex,
+  classifyPackageFamily,
+} from "./package-relationship.js";
+import type { FamilyIndex, PackageFamily } from "./package-relationship.js";
 
 export const TREE_MANIFEST = "WORKSPACIFY-TREE-MANIFEST.json";
 export const ALLOCATE_MANIFEST = "WORKSPACIFY-ALLOCATE-MANIFEST.json";
@@ -54,7 +60,7 @@ export class WorkspaceGateError extends Error {
 }
 
 /** One package directory in implementation order. */
-// [::TICKET::] PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-454, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454|PX-466) --for-spec --no-implementation-order`.
 export interface WorkspacePackage {
   id: string;
   name: string;
@@ -66,14 +72,18 @@ export interface WorkspacePackage {
   ticketsPath: string;
   /** False only when the stage-one manifest explicitly says the package has no seed. */
   seedRequired?: boolean;
+  /** The mandatory package family this name belongs to, derived from the tree manifest. */
+  family?: PackageFamily;
 }
 
 /** The validated workspace and its packages in implementation order. */
-// [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-466) --for-spec --no-implementation-order`.
 export interface WorkspaceModel {
   root: string;
   name: string;
   packages: WorkspacePackage[];
+  /** The family catalog derived once from the tree manifest. */
+  familyIndex?: FamilyIndex;
 }
 
 /** File-system and order-tool seam, injected by tests. */
@@ -257,11 +267,12 @@ interface WorkspaceModelInput {
   requireTickets: boolean;
 }
 
-// [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-466) --for-spec --no-implementation-order`.
 function buildWorkspaceModel(input: WorkspaceModelInput): WorkspaceModel {
   const { root, tree, orderedIds, io, requireTickets } = input;
   const packages = readPackages(tree);
   assertOrderMatchesPackages(orderedIds, packages);
+  const familyIndex = buildFamilyIndex(tree);
 
   const byId = new Map(packages.map((pkg) => [pkg.id, pkg]));
   const missingTickets: string[] = [];
@@ -280,6 +291,7 @@ function buildWorkspaceModel(input: WorkspaceModelInput): WorkspaceModel {
       directory,
       ticketsPath,
       seedRequired: manifestEntry.seedRequired,
+      family: classifyPackageFamily(manifestEntry.name, familyIndex),
     };
   });
 
@@ -291,7 +303,7 @@ function buildWorkspaceModel(input: WorkspaceModelInput): WorkspaceModel {
     );
   }
 
-  return { root, name: path.basename(root), packages: modelPackages };
+  return { root, name: path.basename(root), packages: modelPackages, familyIndex };
 }
 
 /**
@@ -423,7 +435,7 @@ export function readInitialWorkspaceForPlan(
 ): WorkspaceModel {
   const first = plan.selections[0]?.name ?? "make";
   if (first === "workspacify" && !hasCompleteStageManifests(root, io)) {
-    return { root, name: path.basename(root), packages: [] };
+    return { root, name: path.basename(root), packages: [], familyIndex: EMPTY_FAMILY_INDEX };
   }
   const orderStartStage = first === "workspacify" ? "educe" : first;
   return readWorkspaceForStagePlan(root, plan, io, orderStartStage);

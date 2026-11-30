@@ -166,6 +166,24 @@ describe("runCommand", () => {
     assert.ok(promptArg.endsWith("\n\nOVERRIDE"));
   });
 
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
+  it("C004 forwards a packageReference into the composed prompt", async () => {
+    let promptArg = "";
+    const session = mockSession({
+      session: mockSessionWithUpdates(
+        [{ kind: "stop", response: { stopReason: "end_turn" } }],
+        (cmd: string) => { promptArg = cmd as any; },
+      ) as any,
+    });
+
+    await runCommand(session, "/make-ticket PX-1", {
+      ...baseOptions,
+      packageReference: "REF: doors-core",
+    });
+    assert.ok(promptArg.endsWith("\n\nREF: doors-core"));
+    assert.ok(promptArg.indexOf(COMPLETION_REPORT_DIRECTIVE) < promptArg.indexOf("REF: doors-core"));
+  });
+
   it("C001 forwards every update to onUpdate and calls onFlush at stop", async () => {
     const updates: string[] = [];
     let flushed = 0;

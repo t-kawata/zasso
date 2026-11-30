@@ -151,7 +151,7 @@ interface StageModeInput {
   readonly watcherConfig?: WatcherConfig;
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-466) --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<PipelineCompletionReason> {
   const { cli, plan, root, initialModel, display, watcherConfig } = input;
   const sessionConfig = { apiKey: cli.apiKey, model: cli.model, baseUrl: cli.baseUrl };
@@ -166,6 +166,7 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
     cwd: string,
     command: string,
     promptOverride?: string,
+    packageReference?: string,
   ): Promise<void> => {
     await retryWithBackoff(
       () =>
@@ -173,6 +174,7 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
           await runCommand(session, command, {
             ...runOptions,
             promptOverride,
+            packageReference,
           });
         }),
       {
@@ -186,7 +188,7 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
   };
   const deps: StageEngineDeps = {
     runStageCommand: (input) =>
-      runSessionCommand(input.cwd, input.command, input.promptOverride),
+      runSessionCommand(input.cwd, input.command, input.promptOverride, input.packageReference),
     runImplementationLoop: (options) => runWorkspaceLoop(options),
     beforeImplementation: ({ root }) =>
       runPickupAtBoundary({

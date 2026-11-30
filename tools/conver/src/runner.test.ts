@@ -25,6 +25,7 @@ import {
 } from "./boundary-state.js";
 import type { BoundaryState } from "./boundary-state.js";
 import type { WorkspacePackage } from "./workspace.js";
+import { buildFamilyIndex } from "./package-relationship.js";
 import type {
   BoundaryCompleteContext,
   FindUnfinishedContext,
@@ -150,10 +151,10 @@ function completionSourceOf(state: BoundaryState | null): string | undefined {
   return (state as unknown as { completionSource?: string } | null)?.completionSource;
 }
 
-// [::TICKET::] PX-403, PX-404, PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-413, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413|PX-466) --for-spec --no-implementation-order`.
 interface Recorded {
   sessions: string[];
-  commands: Array<{ command: string; escalationLevel: number }>;
+  commands: Array<{ command: string; escalationLevel: number; packageReference?: string }>;
   phases: PhaseCompleteContext[];
   stops: StopContext[];
   boundaries: BoundaryCompleteContext[];
@@ -176,7 +177,7 @@ async function silently<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-// [::TICKET::] PX-403, PX-404, PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-413, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413|PX-466) --for-spec --no-implementation-order`.
 function deps(
   fixture: Fixture,
   recorded: Recorded,
@@ -200,6 +201,9 @@ function deps(
       recorded.commands.push({
         command,
         escalationLevel: runOptions.escalationLevel ?? 0,
+        ...(runOptions.packageReference === undefined
+          ? {}
+          : { packageReference: runOptions.packageReference }),
       });
       advance(command, fixture);
       return "";
@@ -1554,5 +1558,53 @@ describe("runPackageLoop — unfinished find recovery", () => {
       (command) => command === "/resolve-ticket",
     );
     assert.ok(resolveIndex > 0, `commands: ${commands.join(", ")}`);
+  });
+});
+
+// @verifies C001
+describe("package reference dispatch", () => {
+  it("C001 attaches the persistence reference and leaves epush unreferenced", async () => {
+    const fixture = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]));
+    const pkg = {
+      ...fixture.packageEntry,
+      name: "doors-postgres",
+      family: "persistence" as const,
+    };
+    const familyPackages = [
+      { id: pkg.id, name: "doors-postgres", path: pkg.path },
+      { id: "pkg-port", name: "doors-store", path: "crates/doors-store" },
+      { id: "pkg-memory", name: "doors-memory", path: "crates/doors-memory" },
+      { id: "pkg-sqlite", name: "doors-sqlite", path: "crates/doors-sqlite" },
+      { id: "pkg-mysql", name: "doors-mysql", path: "crates/doors-mysql" },
+    ];
+    const model = {
+      root: "/ws",
+      name: "ws",
+      packages: [pkg],
+      familyIndex: buildFamilyIndex({
+        status: "COMPLETE",
+        workspace: { packages: familyPackages },
+        adapters: {
+          database_policy: {
+            applicable: true,
+            port_package: "doors-store",
+            backend_prefix: "doors",
+          },
+        },
+      }),
+    };
+    const recorded = emptyRecorded();
+
+    await runPackageLoop(
+      pkg,
+      options({ workspace: model, resolveEvery: 1, pushEnabled: true }),
+      deps(fixture, recorded, advanceStatus),
+    );
+
+    const make = recorded.commands.find((entry) => entry.command.startsWith("/make-ticket"));
+    assert.match(make?.packageReference ?? "", /doors-store=StorePort/);
+    const epush = recorded.commands.find((entry) => entry.command === "/epush-branch");
+    assert.ok(epush);
+    assert.equal(epush?.packageReference, undefined);
   });
 });

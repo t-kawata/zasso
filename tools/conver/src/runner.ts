@@ -79,6 +79,7 @@ import {
   PackageSelectionError,
 } from "./package-selection.js";
 import type { WorkspaceModel, WorkspacePackage } from "./workspace.js";
+import { EMPTY_FAMILY_INDEX, renderPackageReference } from "./package-relationship.js";
 import type { WatcherConfig } from "./watcher.js";
 import { waitForWindow } from "./step-timer.js";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
@@ -356,14 +357,29 @@ function toSessionConfig(options: LoopOptions): SessionConfig {
   return { apiKey: options.apiKey, model: options.model, baseUrl: options.baseUrl };
 }
 
-// [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
-function toRunCommandOptions(options: LoopOptions): RunCommandOptions {
+// [::TICKET::] PX-403, PX-404, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-466) --for-spec --no-implementation-order`.
+function toRunCommandOptions(
+  options: WorkspaceLoopOptions,
+  pkg?: WorkspacePackage,
+  command?: string,
+): RunCommandOptions {
+  const familyIndex = options.workspace.familyIndex ?? EMPTY_FAMILY_INDEX;
+  const packageReference = pkg === undefined || command === undefined
+    ? undefined
+    : renderPackageReference({
+      command,
+      cwd: pkg.directory,
+      workspaceRoot: options.workspace.root,
+      pkg,
+      familyIndex,
+    });
   return {
     timeoutMs: options.timeoutMs,
     verbose: options.verbose,
     ...(options.display === undefined
       ? {}
       : { onUpdate: (update: SessionUpdate) => options.display?.onUpdate(update), onFlush: () => options.display?.onFlush() }),
+    ...(packageReference === undefined ? {} : { packageReference }),
   };
 }
 
@@ -637,14 +653,15 @@ async function runPickupBeforePush(
   });
 }
 
-// [::TICKET::] PX-403, PX-404, PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-449) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-449, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-449|PX-466) --for-spec --no-implementation-order`.
 async function runResolve(
   pkg: WorkspacePackage,
   options: WorkspaceLoopOptions,
   deps: PackageLoopDeps,
 ): Promise<void> {
   const config = toSessionConfig(options);
-  const runOptions = toRunCommandOptions(options);
+  const resolveOptions = toRunCommandOptions(options, pkg, "/resolve-ticket");
+  const pushOptions = toRunCommandOptions(options, pkg, "/epush-branch");
   // Resolve is directory-scoped batch cleanup: its optional argument is a ticket
   // key, not a path, and the package loop has no single ticket to attribute. The
   // session already runs in the package directory, so the command takes no
@@ -657,7 +674,7 @@ async function runResolve(
     ticketKey: null,
     execute: () =>
       runWithDeps(pkg, config, deps, async (session) => {
-        await deps.runCommand(session, "/resolve-ticket", runOptions);
+        await deps.runCommand(session, "/resolve-ticket", resolveOptions);
       }),
   });
   process.stdout.write("\n>>> ✅ resolve 完了\n");
@@ -674,7 +691,7 @@ async function runResolve(
       ticketKey: null,
       execute: () =>
         runWithDeps(pkg, config, deps, async (session) => {
-          await deps.runCommand(session, "/epush-branch", runOptions);
+          await deps.runCommand(session, "/epush-branch", pushOptions);
         }),
     });
     process.stdout.write("\n>>> ✅ epush-branch 完了\n");
@@ -699,7 +716,7 @@ function runWithDeps<T>(
   );
 }
 
-// [::TICKET::] PX-403, PX-404, PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-449) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-449, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-449|PX-466) --for-spec --no-implementation-order`.
 async function runBoundary(
   pkg: WorkspacePackage,
   command: string,
@@ -707,7 +724,7 @@ async function runBoundary(
   deps: PackageLoopDeps,
   ticketKey: string | null,
 ): Promise<void> {
-  const runOptions = toRunCommandOptions(options);
+  const runOptions = toRunCommandOptions(options, pkg, command);
   // The resume directive is a prompt suffix, not a command name; keep both the
   // console header and the NOW row to the first line.
   const label = command.split("\n")[0] ?? command;
@@ -911,7 +928,7 @@ async function runDisplayedCommand(input: DisplayedCommandInput): Promise<void> 
   }
 }
 
-// [::TICKET::] PX-413, PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-449) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, PX-449, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-449|PX-466) --for-spec --no-implementation-order`.
 async function executeCommand(input: CommandExecutionInput): Promise<void> {
   const { session, options, pkg, action, escalationLevel, deps } = input;
   printCommandHeader(action.command, action.ticketKey);
@@ -922,7 +939,7 @@ async function executeCommand(input: CommandExecutionInput): Promise<void> {
     ticketKey: action.ticketKey,
     execute: async () => {
       await deps.runCommand(session, `${action.command} ${action.ticketKey}`, {
-        ...toRunCommandOptions(options),
+        ...toRunCommandOptions(options, pkg, `${action.command} ${action.ticketKey}`),
         escalationLevel,
       });
     },

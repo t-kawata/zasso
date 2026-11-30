@@ -27,6 +27,7 @@ import { parseStagePlan } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
 import type { WorkspaceLoopOptions } from "./runner.js";
 import type { WorkspaceModel, WorkspacePackage } from "./workspace.js";
+import { buildFamilyIndex } from "./package-relationship.js";
 import {
   DRILL_OVERRIDE,
   EDUCE_FIXED_SPEC_OVERRIDE,
@@ -57,6 +58,52 @@ function workspace(): WorkspaceModel {
   };
 }
 
+// A complete interface + persistence catalog: the educe command must see both
+// families and the package command must see exactly its own family.
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
+function familyWorkspace(): WorkspaceModel {
+  const roles = ["core", "operation", "rest", "websocket", "cli", "grpc", "mcp", "a2a", "conformance"];
+  const packages = roles.map((role) => ({
+    id: `pkg-${role}`,
+    name: `doors-${role}`,
+    path: `crates/doors-${role}`,
+  }));
+  const backends = ["memory", "sqlite", "postgres", "mysql"].map((suffix) => ({
+    id: `pkg-${suffix}`,
+    name: `doors-${suffix}`,
+    path: `crates/doors-${suffix}`,
+  }));
+  const tree = {
+    status: "COMPLETE",
+    workspace: {
+      packages: [
+        ...packages,
+        { id: "pkg-port", name: "doors-store", path: "crates/doors-store" },
+        ...backends,
+      ],
+    },
+    adapters: {
+      database_policy: {
+        applicable: true,
+        port_package: "doors-store",
+        backend_prefix: "doors",
+      },
+    },
+  };
+  const postgres = {
+    ...packageEntry("pkg-postgres", "crates/doors-postgres"),
+    name: "doors-postgres",
+    family: "persistence" as const,
+  };
+  return {
+    root: "/ws",
+    name: "ws",
+    packages: [postgres],
+    familyIndex: buildFamilyIndex(tree),
+  };
+}
+
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
 function loopOptions(model: WorkspaceModel = workspace()): WorkspaceLoopOptions {
   return {
     apiKey: "",
@@ -75,7 +122,7 @@ function loopOptions(model: WorkspaceModel = workspace()): WorkspaceLoopOptions 
   };
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466) --for-spec --no-implementation-order`.
 interface CommandRecord {
   command: string;
   cwd: string;
@@ -83,6 +130,7 @@ interface CommandRecord {
   round: number;
   packageId: string | null;
   promptOverride?: string;
+  packageReference?: string;
 }
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -802,5 +850,33 @@ describe("default stage gates", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+// @verifies C001
+// @verifies C002
+describe("package reference injection", () => {
+  it("C001 C002 attaches the family reference to package stages and to workspace-root educe", async () => {
+    const model = familyWorkspace();
+    const fake = createFakeDeps(
+      createFakeState({ endpoints: new Set([model.packages[0]?.id ?? ""]) }),
+      {},
+      model,
+    );
+
+    await runStagePlan({
+      plan: parseStagePlan("educe,explain"),
+      workspace: model,
+      options: loopOptions(model),
+      deps: fake.deps,
+    });
+
+    const educe = fake.records.find((record) => record.stage === "educe");
+    assert.match(educe?.packageReference ?? "", /doors-core=domain API/);
+    assert.match(educe?.packageReference ?? "", /doors-store=StorePort/);
+
+    const explain = fake.records.find((record) => record.stage === "explain");
+    assert.match(explain?.packageReference ?? "", /doors-store=StorePort/);
+    assert.doesNotMatch(explain?.packageReference ?? "", /doors-core=domain API/);
   });
 });

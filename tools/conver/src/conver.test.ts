@@ -49,6 +49,7 @@ function createDeferred(): Deferred {
   return { promise, resolve };
 }
 
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
 const state: {
   cli: MockCli;
   workspace: MockWorkspace;
@@ -70,6 +71,18 @@ const state: {
   stagePlans: Array<{ selections: Array<{ name: string; count: number }> }>;
   stageWatcherConfigs: unknown[];
   stageOutcome: string;
+  stageDeps: {
+    runStageCommand?: (input: {
+      cwd: string;
+      command: string;
+      stage: string;
+      round: number;
+      packageId: string | null;
+      promptOverride?: string;
+      packageReference?: string;
+    }) => Promise<void>;
+  } | null;
+  sessionCommands: Array<{ command: string; runOptions: Record<string, unknown> }>;
   waitForWindowCalls: number;
 } = {
   cli: {
@@ -105,6 +118,8 @@ const state: {
   stagePlans: [],
   stageWatcherConfigs: [],
   stageOutcome: "workspace-complete",
+  stageDeps: null,
+  sessionCommands: [],
   waitForWindowCalls: 0,
 };
 
@@ -182,14 +197,17 @@ mock.module("./step-timer.js", {
     },
   },
 });
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
 mock.module("./stage-engine.js", {
   exports: {
     runStagePlan: async (input: {
       plan: { selections: Array<{ name: string; count: number }> };
       options?: { watcherConfig?: unknown };
+      deps?: NonNullable<typeof state.stageDeps>;
     }) => {
       state.stagePlans.push(input.plan);
       state.stageWatcherConfigs.push(input.options?.watcherConfig);
+      state.stageDeps = input.deps ?? null;
       return state.stageOutcome;
     },
   },
@@ -239,6 +257,28 @@ mock.module("./runtime-dependencies.js", {
   },
 });
 
+// The stage adapter is the only path that reaches the session; replace it so a
+// test can drive runStageCommand without spawning a real ACP child.
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
+mock.module("./session.js", {
+  exports: {
+    withSession: async <T>(
+      _cwd: string,
+      _config: unknown,
+      run: (session: unknown) => Promise<T>,
+    ): Promise<T> => run({}),
+    runCommand: async (
+      _session: unknown,
+      command: string,
+      runOptions: Record<string, unknown>,
+    ): Promise<string> => {
+      state.sessionCommands.push({ command, runOptions });
+      return "";
+    },
+    setAgentStderrSink: (): void => {},
+  },
+});
+
 const { main, reportFatalError, installCrashHandlers } = await import("./conver.js");
 
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
@@ -264,6 +304,7 @@ function captureStream(stream: NodeJS.WriteStream): { chunks: string[]; restore:
   };
 }
 
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
 beforeEach(() => {
   state.runOptions = null;
   state.runError = null;
@@ -286,6 +327,8 @@ beforeEach(() => {
   state.stageOutcome = "workspace-complete";
   state.waitForWindowCalls = 0;
   state.stageWatcherConfigs = [];
+  state.stageDeps = null;
+  state.sessionCommands = [];
 });
 
 // @verifies C003 — endpoint exit and non-endpoint continuation
@@ -523,6 +566,27 @@ describe("main", () => {
       await running;
     }
     assert.deepStrictEqual(state.exitCalls, [0]);
+  });
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
+  it("C004 forwards packageReference from the stage adapter into the session command", async () => {
+    mockExit();
+    state.cli.tasks = "educe,explain";
+
+    await main();
+
+    assert.ok(state.stageDeps?.runStageCommand);
+    await state.stageDeps.runStageCommand({
+      cwd: "/ws/a",
+      command: "/make-ticket PX-1",
+      stage: "make",
+      round: 1,
+      packageId: "pkg-a",
+      packageReference: "REF: doors-core",
+    });
+
+    const sent = state.sessionCommands.at(-1);
+    assert.equal(sent?.command, "/make-ticket PX-1");
+    assert.equal(sent?.runOptions.packageReference, "REF: doors-core");
   });
 });
 

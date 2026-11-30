@@ -111,6 +111,28 @@ describe("composePrompt", () => {
   });
 });
 
+// @verifies C004
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
+describe("package reference composition", () => {
+  it("C004 inserts the reference after the shared directives and before the override", () => {
+    const prompt = composePrompt("/make-ticket P0-1", 1, DRILL_OVERRIDE, "REF: doors-core");
+    const referenceIndex = prompt.indexOf("REF: doors-core");
+    const overrideIndex = prompt.indexOf(DRILL_OVERRIDE);
+    const escalationIndex = prompt.indexOf(ESCALATION_MESSAGES[0]);
+    assert.ok(prompt.startsWith("/make-ticket P0-1\n\n"));
+    assert.ok(prompt.indexOf(CROSS_PACKAGE_DIRECTIVE) < referenceIndex);
+    assert.ok(prompt.indexOf(COMPLETION_REPORT_DIRECTIVE) < referenceIndex);
+    assert.ok(referenceIndex < overrideIndex);
+    assert.ok(overrideIndex < escalationIndex);
+  });
+
+  it("C004 keeps the no-reference composition byte-identical", () => {
+    const expected = `/make-ticket P0-1\n\n${CROSS_PACKAGE_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}`;
+    assert.strictEqual(composePrompt("/make-ticket P0-1", 0), expected);
+    assert.strictEqual(composePrompt("/make-ticket P0-1", 0, undefined, ""), expected);
+  });
+});
+
 // @verifies C006
 describe("prompt overrides", () => {
   it("C006: leaves the default composition byte-identical", () => {

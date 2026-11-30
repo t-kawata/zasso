@@ -371,3 +371,38 @@ describe("stage-aware workspace gate", () => {
     );
   });
 });
+
+// @verifies C003
+// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
+describe("workspace package families", () => {
+  it("C003 derives the interface family once and labels every role package", () => {
+    const roles = ["core", "operation", "rest", "websocket", "cli", "grpc", "mcp", "a2a", "conformance"];
+    const packages = roles.map((role) => ({
+      id: `pkg-${role}`,
+      name: `doors-${role}`,
+      path: `crates/doors-${role}`,
+    }));
+    const io = fakeIo({
+      files: new Set([ROOT]),
+      manifests: {
+        [`${ROOT}/${TREE_MANIFEST}`]: {
+          status: "COMPLETE",
+          workspace: { packages },
+          adapters: {},
+        },
+        [`${ROOT}/${ALLOCATE_MANIFEST}`]: allocate(),
+        [`${ROOT}/${ORDER_MANIFEST}`]: order([packages.map((pkg) => pkg.id)]),
+      },
+    });
+
+    const model = readWorkspace(ROOT, io);
+    assert.ok(model.familyIndex?.interfaceFamily);
+    for (const role of roles) {
+      assert.strictEqual(
+        model.packages.find((pkg) => pkg.name === `doors-${role}`)?.family,
+        "interface",
+        role,
+      );
+    }
+  });
+});
