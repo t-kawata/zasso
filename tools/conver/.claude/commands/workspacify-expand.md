@@ -204,6 +204,7 @@ Refused with exact `field`: unknown top-level field, bad shape, dangling package
 - Anchored edits only. `append`/`insert_after` preserve every byte outside insertion. `replace_section` keeps heading line + every byte outside replaced body. `create_section` inserts one declared heading+body; every other byte preserved.
 - Existing heading paths/levels/order never change; only declared `create_section` headings added; every added heading unique.
 - Manifest ids append-only: next-free `pkg-NNNN`, `boundary-NNN`; existing ids never renumber.
+- Implementation order: every added package recomputes the full provider-first order from the real edges. A new provider is never appended after an existing consumer; `order_policy: append-only` is not emitted and no baseline edge is fabricated to make a terminal wave look consistent.
 - `input.source_hash` = `SHA-256` of LF-normalized edited spec; source metrics + manifest self-hash recomputed through owner.
 - Attestation never rewritten. `semantic_review` → `REVIEW_REQUIRED`; allocate decisions → `APPROVED`.
 - Existing package ids/paths/edges/boundaries/approvals/seed sections 4–13 untouched.

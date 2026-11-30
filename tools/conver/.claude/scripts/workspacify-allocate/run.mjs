@@ -44,7 +44,8 @@ import { adviseFailure } from '../workspacify-tree/lib/gate-advice.mjs';
 import { buildAllocateManifest, renderAllocateManifest } from './lib/allocate-manifest.mjs';
 import { publishWorkspace, publishedTopLevelNames, rollbackPublication } from './publish-allocate-manifest.mjs';
 import { enforceMandatoryRoles, enforcePersistenceMatrix } from '../workspacify-expand/lib/integration.mjs';
-import { detectPersistencePolicy } from '../workspacify-expand/lib/persistence-policy.mjs';
+import { resolvePersistenceDeclaration } from '../workspacify-expand/lib/persistence-policy.mjs';
+import { resolveAdditionPath } from '../workspacify-expand/lib/addition-layout.mjs';
 import { inferProjectPrefix } from '../workspacify-expand/lib/policy.mjs';
 import {
   applyAllocatePersistencePlan,
@@ -344,6 +345,7 @@ function describeSelfGrill(errors = []) {
  * @param {{ manifest: object, parsedByPackage: Map<string, object> }} input
  * @returns {{ symmetry: object, graph: object, violations: object, order: object }}
  */
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
 function assertWorkspaceCoupling({ manifest, parsedByPackage, expectedByPackage = new Map() }) {
   const contractIndex = buildContractIndex({ parsedByPackage, manifest });
   const symmetry = runBilateralSymmetry({ index: contractIndex, manifest });
@@ -361,7 +363,7 @@ function assertWorkspaceCoupling({ manifest, parsedByPackage, expectedByPackage 
   }
 
   const order = deriveImplementationOrder({ graph, manifest });
-  const verdict = verifyOrderAgainstStage1({ derived: order, manifest });
+  const verdict = verifyOrderAgainstStage1({ derived: order, manifest, edges: graph.edges });
   if (!verdict.ok) {
     throw new WorkSpacifyTreeError(verdict.reason, { gateId: 'G5' });
   }
@@ -489,9 +491,15 @@ export function runPacket(args, cwd = process.cwd()) {
 export function ensureAllocateRoles({ manifest, manifestPath, manifestDir, decisions, decisionsPath }) {
   const prefix = inferProjectPrefix(manifest.workspace?.packages ?? []);
   if (prefix !== null) {
+    const resolvePath = ({ role }) => {
+      const family = ['rest', 'websocket', 'cli', 'grpc', 'mcp', 'a2a'].includes(role) ? 'transport' : role;
+      const placement = resolveAdditionPath({ packages: manifest.workspace?.packages ?? [], family });
+      return { path: `${placement.directory}/${prefix}-${role}`, layer: placement.layer };
+    };
     enforceMandatoryRoles({
       packages: manifest.workspace?.packages ?? [],
       prefix,
+      resolvePath,
       apply: (plan) => {
         const applied = applyAllocateRolePlan({ manifest, plan, decisions, prefix, manifestPath, decisionsPath });
         manifest.workspace = applied.manifest.workspace;
@@ -515,18 +523,26 @@ export function ensureAllocateRoles({ manifest, manifestPath, manifestDir, decis
  */
 // [::TICKET::] PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-465 --for-spec --no-implementation-order`.
 export function ensureAllocatePersistence({ manifest, manifestPath, manifestDir, decisions, decisionsPath }) {
-  const databasePolicy = manifest.adapters?.database_policy ?? decisions.adapters?.databasePolicy ?? null;
   const packages = manifest.workspace?.packages ?? [];
-  const policy = detectPersistencePolicy({ databasePolicy, packages });
-  if (!policy.enabled) return packages;
+  const resolution = resolvePersistenceDeclaration({
+    databasePolicy: manifest.adapters?.database_policy ?? decisions.adapters?.databasePolicy ?? null,
+    packages,
+  });
+  if (!resolution.enabled) return packages;
+  const databasePolicy = resolution.databasePolicy;
+  const resolvePath = ({ entry, name }) => {
+    const placement = resolveAdditionPath({ packages, family: 'persistence' });
+    const layer = entry === 'port' ? 'core' : (entry === 'suite' ? 'conformance' : placement.layer);
+    return { path: `${placement.directory}/${name}`, layer };
+  };
 
   const applyPlan = (plan) => {
     const applied = applyAllocatePersistencePlan({
       manifest,
       plan,
       decisions,
-      portPackage: databasePolicy?.port_package,
-      backendPrefix: databasePolicy?.backend_prefix,
+      portPackage: resolution.portPackage,
+      backendPrefix: resolution.backendPrefix,
       manifestPath,
       decisionsPath,
     });
@@ -540,6 +556,7 @@ export function ensureAllocatePersistence({ manifest, manifestPath, manifestDir,
   const result = enforcePersistenceMatrix({
     packages,
     databasePolicy,
+    resolvePath,
     apply: applyPlan,
     reload: () => manifest.workspace?.packages ?? [],
   });

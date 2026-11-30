@@ -5,6 +5,7 @@
  * appended boundaries, and an order change set. Nothing here writes.
  */
 
+import { extendImplementationOrder } from '../../workspacify-tree/lib/dag.mjs';
 import { roleShape, roleSuffixOf } from './policy.mjs';
 import { appendTreeChild } from './tree-edit.mjs';
 
@@ -64,7 +65,8 @@ function appendBoundary(boundaries, consumer, provider, connectionKind, reasonCo
 }
 
 /** Build a create-only extension plan and the manifest it would publish. */
-export function buildExtensionPlan({ manifest, prefix, additions = [], orderPolicy = 'append-only' }) {
+export function buildExtensionPlan({ manifest, prefix, additions = [] }) {
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
   const current = structuredClone(manifest);
   const existingPackageIds = (current.workspace?.packages ?? []).map((pkg) => pkg.id);
   const allocator = createIdAllocator({
@@ -92,14 +94,15 @@ export function buildExtensionPlan({ manifest, prefix, additions = [], orderPoli
   for (const addition of normalized) appendTreeChild(tree, addition);
 
   const existingOrder = current.dependencies?.dag?.implementation_order ?? null;
-  const newIds = normalized.map((addition) => addition.id).sort();
-  let implementationOrder = existingOrder;
-  if (existingOrder && orderPolicy === 'append-only') {
-    implementationOrder = {
-      serial: [...(existingOrder.serial ?? []), ...newIds],
-      levels: [...(existingOrder.levels ?? []).map((level) => [...level]), ...(newIds.length > 0 ? [newIds] : [])],
-    };
-  }
+  const implementationOrder = extendImplementationOrder({
+    nodeIds: packages.map((pkg) => pkg.id),
+    edges: boundaries.flatMap((boundary) => {
+      const from = boundary.consumer_package ?? boundary.consumer;
+      const to = boundary.provider_package ?? boundary.provider;
+      return typeof from === 'string' && typeof to === 'string' ? [{ from, to }] : [];
+    }),
+    existingOrder,
+  });
 
   const nextManifest = {
     ...current,
@@ -109,8 +112,7 @@ export function buildExtensionPlan({ manifest, prefix, additions = [], orderPoli
       boundaries,
       dag: {
         ...(current.dependencies?.dag ?? {}),
-        ...(implementationOrder ? { implementation_order: implementationOrder } : {}),
-        ...(existingOrder && orderPolicy === 'append-only' ? { order_policy: orderPolicy } : {}),
+        implementation_order: implementationOrder,
       },
     },
   };

@@ -110,6 +110,67 @@ export function assertMatchesPublished({ derivedLevels, allocateManifest }) {
   }
 }
 
+/**
+ * Refuse an order whose provider is not in an earlier level than its consumer.
+ *
+ * The edge orientation is the manifest's: `from` is the consumer and `to` is
+ * the provider. The check runs on whichever order is about to be rendered, so a
+ * sidecar, an artifact derivation and the build order are held to the same rule.
+ *
+ * @param {{ levels: string[][], edges?: Array<object>, label?: string }} input
+ * @returns {boolean}
+ */
+export function assertOrderRespectsEdges({ levels, edges = [], label = 'implementation order' }) {
+  const levelOf = new Map();
+  levels.forEach((ids, index) => ids.forEach((id) => levelOf.set(id, index)));
+  for (const edge of edges) {
+    const consumer = edge.from ?? edge.consumer_package;
+    const provider = edge.to ?? edge.provider_package;
+    if (!levelOf.has(consumer) || !levelOf.has(provider)) {
+      throw new WorkspacifyOrderError(
+        `${label} does not hold both endpoints of ${consumer}->${provider}`,
+        { artefact: 'implementation_order' },
+      );
+    }
+    if (levelOf.get(provider) >= levelOf.get(consumer)) {
+      throw new WorkspacifyOrderError(
+        `${label} places provider ${provider} at level ${levelOf.get(provider)} and consumer ${consumer} at level ${levelOf.get(consumer)} (edge ${consumer}->${provider} from ${edge.source ?? 'declared'})`,
+        { artefact: 'implementation_order' },
+      );
+    }
+  }
+  return true;
+}
+
+/**
+ * Whether a package carries machine-verifiable implementation evidence.
+ *
+ * A non-null view alone is not evidence: the projection writes an empty view for
+ * a package that carries no unit. At least one owned unit, or a ticket
+ * distribution unit, is required.
+ */
+export function hasImplementationEvidence(view, tickets = null) {
+  const unitKeys = ['ownedOperationUnits', 'ownedSequenceUnits', 'crossBoundarySequenceUnits', 'obligationUnits'];
+  if (view !== null && typeof view === 'object' && unitKeys.some((key) => Array.isArray(view[key]) && view[key].length > 0)) {
+    return true;
+  }
+  return flattenTickets(tickets).some((ticket) => (
+    Array.isArray(ticket?.distribution?.units) && ticket.distribution.units.length > 0
+  ));
+}
+
+/** The packages whose implementation evidence is missing. */
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
+function collectImplementationEvidenceGaps({ root, packages }) {
+  return packages
+    .filter((pkg) => !hasImplementationEvidence(
+      loadPackageView(root, pkg.path),
+      loadTicketsDocument({ root, packagePath: pkg.path }),
+    ))
+    .map((pkg) => pkg.id)
+    .sort();
+}
+
 /** Refuse a sidecar order that does not partition the package list exactly. */
 // [::TICKET::] PX-323 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-323 --for-spec --no-implementation-order`.
 function assertImplementationOrderCoversPackages(levels, packages) {
@@ -153,7 +214,7 @@ function assertImplementationOrderCoversPackages(levels, packages) {
  * show the implementation order instead of calling the build order by that name.
  */
 // [::TICKET::] PX-323, PX-325, PX-328 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-325|PX-328) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-467, PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-467|PX-468) --for-spec --no-implementation-order`.
 function inspectArtifactImplementationOrder({ root, packages, treeManifest, allocateManifest }) {
   const artifactPath = findRootArtifact(root);
   if (artifactPath === null) return { status: 'none' };
@@ -176,7 +237,15 @@ function inspectArtifactImplementationOrder({ root, packages, treeManifest, allo
       .filter((pkg) => views[pkg.id] === null)
       .map((pkg) => pkg.id)
       .sort();
-    if (missingViews.length > 0) return { status: 'unavailable', missingViews };
+    const missingEvidence = packages
+      .filter((pkg) => !hasImplementationEvidence(
+        views[pkg.id],
+        loadTicketsDocument({ root, packagePath: pkg.path }),
+      ))
+      .map((pkg) => pkg.id)
+      .sort();
+    if (missingViews.length > 0) return { status: 'unavailable', missingViews, missingEvidence };
+    if (missingEvidence.length > 0) return { status: 'unavailable', missingViews: [], missingEvidence };
   }
 
   const roles = {};
@@ -219,7 +288,17 @@ function inspectArtifactImplementationOrder({ root, packages, treeManifest, allo
       { artefact: 'artifact-implementation-order' },
     );
   }
-  return { status: 'ok', order };
+  return {
+    status: 'ok',
+    order,
+    // Precedence edges point from the prerequisite to the dependent. The display
+    // assertion uses the manifest orientation (from = consumer, to = provider).
+    edges: precedence.edges.map((edge) => ({
+      from: edge.toPackage,
+      to: edge.fromPackage,
+      source: edge.source,
+    })),
+  };
 }
 
 /** The tickets of one package, flattened in phase order. */
@@ -467,7 +546,9 @@ export function buildModel({ root, treeManifest, allocateManifest }) {
       { artefact: 'implementation-order' },
     );
   }
-  const sidecarLevels = sidecarInspection.usable
+  const evidenceGaps = artifactResult.missingEvidence
+    ?? (artifactResult.status === 'ok' ? [] : collectImplementationEvidenceGaps({ root, packages }));
+  const sidecarLevels = sidecarInspection.usable && evidenceGaps.length === 0
     ? implementationSidecar?.implementationOrder?.levels ?? null
     : null;
   const artifactLevels = artifactResult.status === 'ok' ? artifactResult.order.levels : null;
@@ -487,8 +568,23 @@ export function buildModel({ root, treeManifest, allocateManifest }) {
     );
   }
   if (implementationLevels === null && artifactResult.status === 'unavailable') {
+    if ((artifactResult.missingViews ?? []).length > 0) {
+      orderNotes.push(
+        `implementation order unavailable: no ${VIEW_FILE_NAME} for ${artifactResult.missingViews.join(', ')}`,
+      );
+    }
+    if ((artifactResult.missingEvidence ?? []).length > 0) {
+      orderNotes.push(
+        `implementation order unavailable: no implementation evidence for ${artifactResult.missingEvidence.join(', ')}`,
+      );
+    }
+  }
+  const artifactAlreadyNamedEvidence = artifactResult.status === 'unavailable'
+    && (artifactResult.missingEvidence ?? []).length > 0;
+  if (implementationLevels === null && implementationSidecar !== null && evidenceGaps.length > 0
+    && !artifactAlreadyNamedEvidence) {
     orderNotes.push(
-      `implementation order unavailable: no ${VIEW_FILE_NAME} for ${artifactResult.missingViews.join(', ')}`,
+      `implementation order unavailable: no implementation evidence for ${evidenceGaps.join(', ')}`,
     );
   }
   if (implementationLevels !== null) {
@@ -497,6 +593,25 @@ export function buildModel({ root, treeManifest, allocateManifest }) {
   const levels = implementationLevels ?? buildLevels;
   const orderSource = implementationLevels === null ? 'build' : 'implementation';
   const orderSourceDetail = sidecarLevels !== null ? 'sidecar' : (artifactLevels !== null ? 'derived' : 'none');
+
+  const precedenceEdges = [
+    ...edges.map((edge) => ({ from: edge.from, to: edge.to, source: 'build' })),
+    ...(allocateManifest?.contract_registry ?? [])
+      .filter((row) => typeof row?.consumer_package === 'string' && typeof row?.provider_package === 'string')
+      .map((row) => ({
+        from: row.consumer_package,
+        to: row.provider_package,
+        source: `boundary:${row.boundary_id}`,
+      })),
+    ...(artifactResult.status === 'ok' ? artifactResult.edges : []),
+  ];
+  // The implementation order must satisfy every edge it was derived from. The build
+  // fallback is a labelled build order, so it is held to the build edges it claims.
+  assertOrderRespectsEdges({
+    levels,
+    edges: implementationLevels === null ? edges.map((edge) => ({ from: edge.from, to: edge.to, source: 'build' })) : precedenceEdges,
+    label: orderSource === 'build' ? 'build order' : 'implementation order',
+  });
 
   const levelOf = new Map();
   levels.forEach((level, index) => level.forEach((id) => levelOf.set(id, index)));

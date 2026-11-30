@@ -157,47 +157,64 @@ export function canonicalizeEdges(edges) {
  * @param {number} cycleCount - a cyclic graph has no implementation order
  * @returns {{ serial: string[], levels: string[][] }}
  */
-export function computeImplementationOrder(nodeSet, edges, cycleCount, orderPolicy = null, existingOrder = null) {
+export function computeImplementationOrder(nodeSet, edges, cycleCount) {
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
   if (cycleCount > 0) {
     return { serial: [], levels: [] };
   }
-  // An extension never renumbers an existing package. The append-only policy keeps
-  // the published serial prefix and appends new ids as a terminal wave.
-  if (orderPolicy === 'append-only' && existingOrder) {
-    const existingSerial = existingOrder.serial ?? [];
-    const existingIds = new Set(existingSerial);
-    const appended = [...nodeSet].filter((id) => !existingIds.has(id)).sort();
-    const serial = [...existingSerial, ...appended];
-    const levels = [...(existingOrder.levels ?? []).map((level) => [...level]), ...(appended.length > 0 ? [appended] : [])];
-    return { serial, levels };
-  }
-  const providersByConsumer = new Map([...nodeSet].map((id) => [id, []]));
+  // The order is always the full dependency derivation. An extension may not
+  // append a terminal wave, because a new provider can be consumed by an
+  // existing package and would then be placed after its consumer.
+  return extendImplementationOrder({ nodeIds: [...nodeSet], edges });
+}
+
+/**
+ * Derive provider-first levels over the complete edge set.
+ *
+ * Kahn's algorithm is used rather than a depth memo so that a cycle is detected
+ * without recursion. A provider always sits in a lower level than every
+ * consumer; an edge endpoint outside the node set fails closed with the endpoint
+ * named. The returned order is always the full derivation; a caller's previous
+ * order cannot make a provider follow its consumer.
+ *
+ * @param {{ nodeIds?: string[], edges?: Array<{ from: string, to: string }> }} input
+ * @returns {{ serial: string[], levels: string[][] }}
+ */
+export function extendImplementationOrder({ nodeIds = [], edges = [] } = {}) {
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
+  const nodeSet = new Set(nodeIds);
   for (const edge of edges) {
-    if (nodeSet.has(edge.from) && nodeSet.has(edge.to) && edge.from !== edge.to) {
-      providersByConsumer.get(edge.from).push(edge.to);
+    if (!nodeSet.has(edge.from) || !nodeSet.has(edge.to)) {
+      throw new Error(`ORDER_EDGE_UNKNOWN_ENDPOINT: ${edge.from}->${edge.to}`);
     }
   }
 
-  const depthByNode = new Map();
-  const depthOf = (nodeId) => {
-    if (depthByNode.has(nodeId)) {
-      return depthByNode.get(nodeId);
-    }
-    depthByNode.set(nodeId, 0); // Guards against a cycle reintroduced by filtering.
-    const providerDepths = providersByConsumer.get(nodeId).map((providerId) => depthOf(providerId));
-    const depth = providerDepths.length === 0 ? 0 : Math.max(...providerDepths) + 1;
-    depthByNode.set(nodeId, depth);
-    return depth;
-  };
+  const consumersByProvider = new Map(nodeIds.map((id) => [id, []]));
+  const providerCount = new Map(nodeIds.map((id) => [id, 0]));
+  const seen = new Set();
+  for (const edge of edges) {
+    if (edge.from === edge.to) continue;
+    const key = `${edge.from}->${edge.to}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    consumersByProvider.get(edge.to).push(edge.from);
+    providerCount.set(edge.from, providerCount.get(edge.from) + 1);
+  }
 
   const levels = [];
-  for (const nodeId of nodeSet) {
-    const depth = depthOf(nodeId);
-    levels[depth] = levels[depth] ?? [];
-    levels[depth].push(nodeId);
+  const remaining = new Set(nodeIds);
+  while (remaining.size > 0) {
+    const level = [...remaining].filter((id) => providerCount.get(id) === 0).sort();
+    if (level.length === 0) return { serial: [], levels: [] };
+    levels.push(level);
+    for (const id of level) {
+      remaining.delete(id);
+      for (const consumer of consumersByProvider.get(id)) {
+        providerCount.set(consumer, providerCount.get(consumer) - 1);
+      }
+    }
   }
-  const sortedLevels = levels.map((level) => [...(level ?? [])].sort());
-  return { serial: sortedLevels.flat(), levels: sortedLevels };
+  return { serial: levels.flat(), levels };
 }
 
 function violatesLayerRule(fromPackage, toPackage) {

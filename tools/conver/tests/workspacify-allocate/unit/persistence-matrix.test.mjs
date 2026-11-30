@@ -14,6 +14,7 @@ import {
 } from '../../workspacify-expand/helpers/fixtures.mjs';
 
 // [::TICKET::] PX-465 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-465 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
 function workspace(packages, databasePolicy) {
   const root = mkdtempSync(join(tmpdir(), 'workspacify-allocate-persistence-unit-'));
   const manifestPath = join(root, 'WORKSPACIFY-TREE-MANIFEST.json');
@@ -44,9 +45,11 @@ test('C001 a non-RDB allocate workspace is skipped', () => {
   assert.equal(result.length, packages.length);
 });
 
-test('C002 a missing port binding fails closed', () => {
+test('C002 a missing port binding is inferred by allocate', () => {
   const input = workspace([], relationalPolicy({ port_package: undefined }));
-  assert.throws(() => ensureAllocatePersistence(input), /PORT_NOT_BOUND/);
+  const result = ensureAllocatePersistence(input);
+  assert.ok(result.some((pkg) => pkg.name === 'workspace-store-port'));
+  assert.equal(input.manifest.adapters.database_policy.port_package, 'workspace-store-port');
 });
 
 test('C006 a complete package set repairs a missing injection contract without a new id', () => {

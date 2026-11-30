@@ -35,6 +35,20 @@ function modelOf(workspace) {
   });
 }
 
+/** A non-empty view is implementation evidence; an empty one is not. */
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
+function writeEvidence(workspace, packageIds) {
+  for (const id of packageIds) {
+    writeFileSync(join(workspace.directoryOf(id), 'SEQUENCES.json'), JSON.stringify({
+      packageId: id,
+      ownedOperationUnits: [],
+      ownedSequenceUnits: [{ unitId: `seq-${id}` }],
+      crossBoundarySequenceUnits: [],
+      obligationUnits: [],
+    }));
+  }
+}
+
 test('C001 without a sidecar the display says build order', (t) => {
   const workspace = fixture();
   t.after(() => workspace.remove());
@@ -69,6 +83,7 @@ test('C001 an artifact with no projected view still displays the build order', (
 test('C001 with a sidecar the implementation order is primary and the build order is preserved', (t) => {
   const workspace = fixture();
   t.after(() => workspace.remove());
+  writeEvidence(workspace, ['pkg-0001', 'pkg-0002', 'pkg-0003']);
   writeFileSync(join(workspace.root, 'WORKSPACIFY-IMPLEMENTATION-ORDER.json'), JSON.stringify({
     schemaVersion: 1,
     buildOrder: { serial: ['pkg-0001', 'pkg-0002', 'pkg-0003'], levels: [['pkg-0001'], ['pkg-0002', 'pkg-0003']] },
@@ -91,7 +106,7 @@ test('C001 without a sidecar the artifact-derived order is used and the build or
     writeFileSync(join(workspace.directoryOf(id), 'SEQUENCES.json'), JSON.stringify({
       packageId: id,
       ownedOperationUnits: [],
-      ownedSequenceUnits: [],
+      ownedSequenceUnits: [{ unitId: `seq-${id}` }],
       crossBoundarySequenceUnits: [],
       obligationUnits: [],
     }));
@@ -186,6 +201,7 @@ test('C004 a partial projection falls back to the build order and names the miss
 test('C003 an implementation sidecar that omits a package is refused', (t) => {
   const workspace = fixture();
   t.after(() => workspace.remove());
+  writeEvidence(workspace, ['pkg-0001', 'pkg-0002', 'pkg-0003']);
   writeFileSync(join(workspace.root, 'WORKSPACIFY-IMPLEMENTATION-ORDER.json'), JSON.stringify({
     implementationOrder: { serial: ['pkg-0001', 'pkg-0002'], levels: [['pkg-0001'], ['pkg-0002']] },
   }));

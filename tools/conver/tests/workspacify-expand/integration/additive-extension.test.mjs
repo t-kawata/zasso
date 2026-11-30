@@ -1,3 +1,4 @@
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -36,7 +37,7 @@ test('C003 a non-convergent loop is named and finite', () => {
   );
 });
 
-test('C007 append-only order preserves the existing serial prefix', () => {
+test('C007 the full order keeps every provider before its consumer', () => {
   const nodeSet = new Set(['pkg-0001', 'pkg-0002', 'pkg-0003']);
   const edges = [{ from: 'pkg-0002', to: 'pkg-0001' }, { from: 'pkg-0003', to: 'pkg-0002' }];
   const existing = { serial: ['pkg-0001', 'pkg-0002'], levels: [['pkg-0001'], ['pkg-0002']] };
@@ -47,14 +48,15 @@ test('C007 append-only order preserves the existing serial prefix', () => {
   assert.deepEqual(sorted.serial, ['pkg-0001', 'pkg-0002', 'pkg-0003']);
 });
 
-test('C007 stage one and stage two agree under append-only', () => {
+test('C007 stage one and stage two derive the same full order', () => {
   const manifest = {
     workspace: { packages: [{ id: 'pkg-0001' }, { id: 'pkg-0002' }, { id: 'pkg-0009' }] },
     dependencies: { dag: { order_policy: 'append-only', implementation_order: { serial: ['pkg-0001', 'pkg-0002'], levels: [['pkg-0001'], ['pkg-0002']] } } },
   };
   const graph = { edges: [{ consumer_package: 'pkg-0002', provider_package: 'pkg-0001' }], cycles: [] };
   const derived = deriveImplementationOrder({ graph, manifest });
-  assert.deepEqual(derived.serial, ['pkg-0001', 'pkg-0002', 'pkg-0009']);
+  assert.deepEqual(derived.serial, ['pkg-0001', 'pkg-0009', 'pkg-0002']);
+  assert.deepEqual(derived.levels, [['pkg-0001', 'pkg-0009'], ['pkg-0002']]);
 });
 
 test('C008 law applies records exit 0 and exit 3 without writing attestation', () => {

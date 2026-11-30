@@ -1,3 +1,4 @@
+// [::TICKET::] PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-468 --for-spec --no-implementation-order`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,10 @@ import {
   buildPipelineAdapters,
   ensurePersistenceMatrixForTree,
 } from '../../../.claude/scripts/workspacify-tree/run.mjs';
-import { STORE_CONTRACT_FIELDS } from '../../../.claude/scripts/workspacify-expand/lib/persistence-policy.mjs';
+import {
+  STORE_CONTRACT_FIELDS,
+  evaluatePersistenceMatrix,
+} from '../../../.claude/scripts/workspacify-expand/lib/persistence-policy.mjs';
 import {
   completePersistencePackages,
   makePersistenceDecisions,
@@ -42,15 +46,24 @@ test('C001 a non-RDB tree decisions document is skipped', () => {
   assert.equal(decisions.workspace.length, packages.length);
 });
 
-test('C002 a missing port binding fails closed', () => {
+test('C002 a missing port binding is inferred and persisted', () => {
   const root = mkdtempSync(join(tmpdir(), 'workspacify-tree-persistence-unit-'));
   const decisionsPath = join(root, 'DECISIONS.json');
   const decisions = makePersistenceDecisions([], relationalPolicy({ port_package: undefined }));
   writeFileSync(decisionsPath, `${JSON.stringify(decisions, null, 2)}\n`);
-  assert.throws(
-    () => ensurePersistenceMatrixForTree({ decisions, decisionsPath }),
-    /PORT_NOT_BOUND/,
-  );
+  const result = ensurePersistenceMatrixForTree({ decisions, decisionsPath });
+  assert.equal(result.status, 'SELF_HEALED');
+  assert.equal(decisions.adapters.databasePolicy.port_package, 'workspace-store-port');
+  assert.ok(decisions.workspace.some((pkg) => pkg.name === 'workspace-store-port'));
+});
+
+test('C002 the raw evaluator still refuses an unbound port', () => {
+  const report = evaluatePersistenceMatrix({
+    packages: [],
+    databasePolicy: relationalPolicy({ port_package: undefined }),
+  });
+  assert.equal(report.ok, false);
+  assert.ok(report.findings.some((finding) => finding.code === 'PORT_NOT_BOUND'));
 });
 
 test('C002 C006 G5 passes when the matrix and the injection contracts are complete', () => {
