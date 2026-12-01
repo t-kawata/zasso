@@ -194,6 +194,36 @@ describe("parseCliOptions", () => {
     assert.deepStrictEqual(options.packages, ["doors-core", "doors-cli"]);
   });
 
+  it("keeps the raw -P values so an empty token cannot disappear", () => {
+    const argv = ["node", "conver.js", "-k", "k", "-s", "s", "-P", "doors-core,", "-P", ""];
+    const options = parseCliOptions(argv);
+    assert.strictEqual(options.packageSelectionGiven, true);
+    assert.deepStrictEqual(options.packageSelectionRaw, ["doors-core,", ""]);
+    assert.deepStrictEqual(options.packages, ["doors-core"]);
+  });
+
+  it("reports that -P was omitted", () => {
+    const argv = ["node", "conver.js", "-k", "k", "-s", "s"];
+    const options = parseCliOptions(argv);
+    assert.strictEqual(options.packageSelectionGiven, false);
+    assert.deepStrictEqual(options.packageSelectionRaw, []);
+  });
+
+  it("allows workspace-scoped stages only when the flag is explicit", () => {
+    const absent = parseCliOptions(["node", "conver.js", "-k", "k", "-s", "s"]);
+    assert.strictEqual(absent.allowWorkspaceScope, false);
+
+    const enabled = parseCliOptions([
+      "node", "conver.js", "-k", "k", "-s", "s", "--allow-workspace-scope", "1",
+    ]);
+    assert.strictEqual(enabled.allowWorkspaceScope, true);
+
+    const disabled = parseCliOptions([
+      "node", "conver.js", "-k", "k", "-s", "s", "--allow-workspace-scope", "0",
+    ]);
+    assert.strictEqual(disabled.allowWorkspaceScope, false);
+  });
+
   it("-r と -P が共存し resolveEvery と packages が正しい", () => {
     const argv = ["node", "conver.js", "-k", "k", "-s", "s", "-r", "1", "-P", "doors-core"];
     const options = parseCliOptions(argv);
@@ -290,6 +320,23 @@ describe("usageText", () => {
     assert.ok(
       !normalized.includes("implementation group is used"),
       "the watcher must not advertise a mode-specific default",
+    );
+  });
+
+  it("C008: states the -P scope and the workspace-stage override", () => {
+    const usage = (cliModule as { usageText?: () => string }).usageText?.() ?? "";
+    const normalized = usage.replace(/\s+/g, " ");
+    assert.ok(
+      normalized.includes("every package-scoped stage"),
+      "the -P help must state that the selection applies to package-scoped stages",
+    );
+    assert.ok(
+      normalized.includes("--allow-workspace-scope"),
+      "the help must name the explicit workspace-scope override",
+    );
+    assert.ok(
+      normalized.includes("not limited by -P"),
+      "the override help must state that workspace stages stay workspace-wide",
     );
   });
 });

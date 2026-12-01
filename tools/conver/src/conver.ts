@@ -39,10 +39,18 @@ import {
 import type { WorkspaceModel } from "./workspace.js";
 import {
   resolvePackageSelection,
-  resolveRequestedPackageNames,
   resolveRequestedPackages,
   PackageSelectionError,
 } from "./package-selection.js";
+import {
+  PackageScopeError,
+  parsePackageScopeRequest,
+  resolvePackageScope,
+  selectedPackageNames,
+  validatePackageScopeRequest,
+  workspaceScopedStageNames,
+} from "./package-scope.js";
+import type { PackageScope, PackageScopeRequest } from "./package-scope.js";
 import { LoopStoppedError } from "./runner.js";
 import { pendingTicketsOf } from "./tickets.js";
 import { readFileSync } from "node:fs";
@@ -73,6 +81,57 @@ const DEFAULT_TERMINAL_ROWS = 24;
 function formatTargetPackages(requested: readonly string[]): string {
   const unique = [...new Set(requested)];
   return unique.length === 0 ? "(all)" : unique.join(", ");
+}
+
+/**
+ * Combine the CLI and watcher-config selections.
+ *
+ * The CLI wins when it supplied -P at all; otherwise config.packages is the
+ * request. The two are parsed by the same function so an empty token cannot
+ * become "every package" on one path but not the other.
+ */
+function effectivePackageScopeRequest(
+  cli: CliOptions,
+  watcherConfig?: WatcherConfig,
+): PackageScopeRequest {
+  const cliGiven = cli.packageSelectionGiven === true || cli.packages.length > 0;
+  if (cliGiven) {
+    const raw = cli.packageSelectionRaw ?? cli.packages;
+    return parsePackageScopeRequest(raw, true);
+  }
+  if (watcherConfig?.packages !== undefined) {
+    return parsePackageScopeRequest(watcherConfig.packages, true);
+  }
+  return { given: false, raw: [], names: [] };
+}
+
+/** Report the resolved selection before any package-scoped command runs. */
+function reportResolvedScope(scope: PackageScope, total: number): void {
+  if (scope.kind !== "selected") return;
+  process.stdout.write(
+    `[scope] resolved=${scope.names.join(", ")} (${scope.names.length}/${total})\n`,
+  );
+}
+
+/** Warn that workspace-scoped stages are not covered by -P. */
+function reportWorkspaceScopeWarning(plan: StagePlan, request: PackageScopeRequest): void {
+  if (!request.given) return;
+  const stages = workspaceScopedStageNames(plan);
+  if (stages.length === 0) return;
+  process.stderr.write(
+    `[scope] warning: workspace-scoped stages run once and are not limited by -P: ${stages.join(", ")}\n`,
+  );
+}
+
+/** Report a scope failure and exit before any command is sent. */
+function failPackageScope(error: PackageScopeError | PackageSelectionError): void {
+  process.stderr.write(
+    `conver.js — package selection failed: ${error.message}` +
+      (error instanceof PackageSelectionError && error.candidates.length > 0
+        ? ` (candidates: ${error.candidates.join(", ")})\n`
+        : "\n"),
+  );
+  process.exit(1);
 }
 
 /** Log a fatal error without a raw trace. */
@@ -117,8 +176,13 @@ async function runNormalMode(
   cli: CliOptions,
   model: WorkspaceModel,
   display?: DisplayHooks,
+  scope?: PackageScope,
 ): Promise<void> {
-  await runWorkspaceLoop(buildLoopOptions(cli, model, display));
+  const options = buildLoopOptions(cli, model, display);
+  if (scope !== undefined && scope.kind === "selected") {
+    options.packages = [...scope.names];
+  }
+  await runWorkspaceLoop(options);
 }
 
 /** The canonical index of make; every stage before it is an upstream stage. */
@@ -152,11 +216,24 @@ interface StageModeInput {
   readonly initialModel: WorkspaceModel;
   readonly display?: DisplayHooks;
   readonly watcherConfig?: WatcherConfig;
+  readonly packageScopeRequest: PackageScopeRequest;
+  readonly resolvedPackageScope?: PackageScope;
+  readonly onPackageScopeResolved?: (scope: PackageScope) => void;
 }
 
 // [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-466|PX-469) --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<PipelineCompletionReason> {
-  const { cli, plan, root, initialModel, display, watcherConfig } = input;
+  const {
+    cli,
+    plan,
+    root,
+    initialModel,
+    display,
+    watcherConfig,
+    packageScopeRequest,
+    resolvedPackageScope,
+    onPackageScopeResolved,
+  } = input;
   const sessionConfig = { apiKey: cli.apiKey, model: cli.model, baseUrl: cli.baseUrl };
   const runOptions = {
     timeoutMs: cli.timeoutMs,
@@ -227,6 +304,13 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
       display?.onCommandStart?.(activity.packageName, activity.command, null);
     },
     onCommandEnd: () => display?.onCommandEnd?.(),
+    onPackageScopeResolved: (scope: PackageScope) => {
+      if (scope.kind === "selected") {
+        process.stdout.write(`[scope] resolved=${selectedPackageNames(scope).join(", ")}\n`);
+      }
+      display?.onPackageScopeResolved?.(selectedPackageNames(scope));
+      onPackageScopeResolved?.(scope);
+    },
     onPipelineStep: (record: PipelineStepRecord) => {
       if (record.relative !== undefined) {
         process.stdout.write(
@@ -254,6 +338,9 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
     workspace: initialModel,
     options: buildLoopOptions(cli, initialModel, display, watcherConfig),
     deps,
+    packageScopeRequest,
+    ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
+    allowWorkspaceScope: cli.allowWorkspaceScope === true,
     ...stageHooks,
   });
 }
@@ -285,11 +372,24 @@ interface WatcherOnceInput {
   readonly config: WatcherConfig;
   readonly loopOptions: WorkspaceLoopOptions;
   readonly display?: DisplayHooks;
+  readonly packageScopeRequest: PackageScopeRequest;
+  readonly resolvedPackageScope?: PackageScope;
+  readonly onPackageScopeResolved?: (scope: PackageScope) => void;
 }
 
 // [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
 async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeResult> {
-  const { cli, plan, model, config, loopOptions, display } = input;
+  const {
+    cli,
+    plan,
+    model,
+    config,
+    loopOptions,
+    display,
+    packageScopeRequest,
+    resolvedPackageScope,
+    onPackageScopeResolved,
+  } = input;
   const terminationHandle = createTerminationHandle();
   const stages = plan.selections.map((selection) => selection.name).join(",");
   process.stdout.write(`Watcher mode: runMode=once plan=${stages}\n`);
@@ -309,6 +409,9 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeResul
       initialModel: model,
       display,
       watcherConfig: config,
+      packageScopeRequest,
+      ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
+      ...(onPackageScopeResolved === undefined ? {} : { onPackageScopeResolved }),
     });
     process.stdout.write(`Watcher mode: once completed reason=${reason}\n`);
     return isSettledReason(reason) ? "endpoint" : "stopped";
@@ -328,10 +431,10 @@ async function runWatcherMode(
   model: WorkspaceModel,
   display: DisplayHooks | undefined,
   config: WatcherConfig,
+  packageScopeRequest: PackageScopeRequest,
+  resolvedPackageScope?: PackageScope,
 ): Promise<WatcherModeResult> {
-  const requested = cli.packages.length > 0
-    ? cli.packages
-    : config.packages ?? [];
+  const requested = packageScopeRequest.names;
 
   // Only the implementation group has a ticket-boundary endpoint that can be
   // decided before a tick. A plan that includes upstream, shipping or evolution
@@ -342,13 +445,15 @@ async function runWatcherMode(
   // selection against that empty model would refuse a valid request before the
   // workspace exists. The implementation loop validates the selection when it
   // starts, so only the implementation-group startup shortcut resolves it here.
-  const requestedPackages = usesImplementationGroupPlan
-    ? resolveRequestedPackages(model.packages, requested)
-    : [];
+  const selectedPackages = resolvedPackageScope?.kind === "selected"
+    ? model.packages.filter((pkg) => resolvedPackageScope.ids.has(pkg.id))
+    : usesImplementationGroupPlan
+      ? resolveRequestedPackages(model.packages, requested)
+      : [];
   if (
     usesImplementationGroupPlan
-    && requestedPackages.length > 0
-    && allPackagesAreEndpoint(requestedPackages)
+    && selectedPackages.length > 0
+    && allPackagesAreEndpoint(selectedPackages)
   ) {
     process.stdout.write("Watcher mode: endpoint reached; exiting\n");
     return "endpoint";
@@ -372,10 +477,28 @@ async function runWatcherMode(
   }
 
   const loopOptions = buildLoopOptions(cli, model, display);
+  if (resolvedPackageScope?.kind === "selected") {
+    loopOptions.packages = [...resolvedPackageScope.names];
+  }
   loopOptions.watcherConfig = config;
 
+  let scope = resolvedPackageScope;
+  const recordResolvedScope = (next: PackageScope): void => {
+    scope = next;
+  };
+
   if ((config.runMode ?? DEFAULT_WATCHER_RUN_MODE) === "once") {
-    return runWatcherOnce({ cli, plan, model, config, loopOptions, display });
+    return runWatcherOnce({
+      cli,
+      plan,
+      model,
+      config,
+      loopOptions,
+      display,
+      packageScopeRequest,
+      ...(scope === undefined ? {} : { resolvedPackageScope: scope }),
+      onPackageScopeResolved: recordResolvedScope,
+    });
   }
 
   let isLoopRunning = false;
@@ -398,6 +521,9 @@ async function runWatcherMode(
       initialModel: model,
       display,
       watcherConfig: config,
+      packageScopeRequest,
+      ...(scope === undefined ? {} : { resolvedPackageScope: scope }),
+      onPackageScopeResolved: recordResolvedScope,
     });
     if (isSettledReason(reason)) {
       return "settled";
@@ -500,6 +626,27 @@ export async function main(): Promise<void> {
 
   const usesImplementationGroupPlan = isImplementationGroupPlan(plan);
 
+  // -P is validated before the workspace read: EMPTY/UNUSED/WORKSPACE_STAGE are
+  // plan- and argument-level mistakes that do not need package data to detect.
+  let packageScopeRequest: PackageScopeRequest;
+  try {
+    packageScopeRequest = effectivePackageScopeRequest(options, watcherConfig);
+    validatePackageScopeRequest({
+      plan,
+      request: packageScopeRequest,
+      allowWorkspaceScope: options.allowWorkspaceScope === true,
+    });
+  } catch (error) {
+    if (error instanceof PackageScopeError || error instanceof PackageSelectionError) {
+      failPackageScope(error);
+      return;
+    }
+    throw error;
+  }
+  if (packageScopeRequest.given && options.allowWorkspaceScope === true) {
+    reportWorkspaceScopeWarning(plan, packageScopeRequest);
+  }
+
   if (options.apiKey === "") {
     process.stderr.write(
       "警告: -k/--api-key が未指定です（keyless プロバイダー向け）。認証が必要なプロバイダーでは指定してください。\n",
@@ -523,6 +670,23 @@ export async function main(): Promise<void> {
     process.stderr.write(`conver.js — workspace gate failed: ${error.message}\n`);
     process.exit(1);
     return;
+  }
+
+  // Resolve the selection as soon as the package list exists. A workspacify-first
+  // run has none yet and defers this to the stage engine, which resolves before
+  // the first package-scoped command.
+  let resolvedPackageScope: PackageScope | undefined;
+  if (packageScopeRequest.given && model.packages.length > 0) {
+    try {
+      resolvedPackageScope = resolvePackageScope(model.packages, packageScopeRequest);
+    } catch (error) {
+      if (error instanceof PackageSelectionError || error instanceof PackageScopeError) {
+        failPackageScope(error);
+        return;
+      }
+      throw error;
+    }
+    reportResolvedScope(resolvedPackageScope, model.packages.length);
   }
 
   // Required packages or a too-old Node stop the run here, before the fixed
@@ -562,9 +726,12 @@ export async function main(): Promise<void> {
         }),
         now: Date.now,
         setRawMode: (enabled) => process.stdin.setRawMode?.(enabled),
-        // Resolve partial -P names before painting: the header must mark the
-        // package the run selects, not every package that shares its prefix.
-        highlightPackages: resolveRequestedPackageNames(model.packages, options.packages),
+        // The resolved selection is the only set the run may execute, so the
+        // header highlights exactly that set; a deferred selection updates it
+        // through the display callback once workspacify publishes packages.
+        highlightPackages: resolvedPackageScope?.kind === "selected"
+          ? resolvedPackageScope.names
+          : [],
       })
     : null;
   if (renderer !== null) setAgentStderrSink((text) => renderer.writeStderr(text));
@@ -607,6 +774,8 @@ export async function main(): Promise<void> {
           dashboard?.setActivity({ packageName, command, ticketKey }),
         // [::TICKET::] PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-449 --for-spec --no-implementation-order`.
         onCommandEnd: () => dashboard?.setActivity(null),
+        onPackageScopeResolved: (packageNames) =>
+          dashboard?.setHighlightPackages(packageNames),
       };
   dashboard?.start();
   if (runtimeDependencies.message !== "") {
@@ -635,7 +804,15 @@ export async function main(): Promise<void> {
         lifecycle.shutdown(1);
         return;
       }
-      const result = await runWatcherMode(options, plan, model, display, watcherConfig);
+      const result = await runWatcherMode(
+        options,
+        plan,
+        model,
+        display,
+        watcherConfig,
+        packageScopeRequest,
+        resolvedPackageScope,
+      );
       // The scheduler and dashboard have already been released; exit through
       // the shared shutdown path so stdin listeners do not keep the process up.
       // A config error already exited with 1 and must not be re-exited as 0
@@ -643,7 +820,7 @@ export async function main(): Promise<void> {
       if (result === "terminated" || result === "endpoint") lifecycle.shutdown(0);
       else if (result === "stopped") lifecycle.shutdown(1);
     } else if (usesImplementationGroupPlan) {
-      await runNormalMode(options, model, display);
+      await runNormalMode(options, model, display, resolvedPackageScope);
     } else {
       await runStageMode({
         cli: options,
@@ -651,16 +828,20 @@ export async function main(): Promise<void> {
         root: model.root,
         initialModel: model,
         display,
+        packageScopeRequest,
+        ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
       });
     }
   } catch (error) {
     if (error instanceof LoopStoppedError) {
       process.stderr.write(`conver.js — stopped: ${error.context.reason}\n`);
       lifecycle.shutdown(1);
-    } else if (error instanceof PackageSelectionError) {
+    } else if (error instanceof PackageSelectionError || error instanceof PackageScopeError) {
       process.stderr.write(
         `conver.js — package selection failed: ${error.message}` +
-          (error.candidates.length === 0 ? "\n" : ` (candidates: ${error.candidates.join(", ")})\n`),
+          (error instanceof PackageSelectionError && error.candidates.length > 0
+            ? ` (candidates: ${error.candidates.join(", ")})\n`
+            : "\n"),
       );
       lifecycle.shutdown(1);
     } else {

@@ -34,6 +34,13 @@ import {
   EXPLAIN_OVERRIDE,
   GRILL_OVERRIDE,
 } from "./command-history.js";
+import {
+  PackageScopeError,
+  parsePackageScopeRequest,
+  selectedPackageNames,
+} from "./package-scope.js";
+import type { PackageScope } from "./package-scope.js";
+import { PackageSelectionError } from "./package-selection.js";
 
 const WORKSPACE_STAGES: readonly StageName[] = ["workspacify", "educe", "smooth"];
 const PACKAGE_STAGES: readonly StageName[] = ["explain", "grill", "graphify", "boundify", "split"];
@@ -189,6 +196,7 @@ interface FakeDeps {
   readonly records: CommandRecord[];
   readonly calls: string[];
   selected(): readonly StageName[] | undefined;
+  loopPackages(): readonly string[] | undefined;
 }
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -200,6 +208,7 @@ function createFakeDeps(
   const records: CommandRecord[] = [];
   const calls: string[] = [];
   let selectedSeen: readonly StageName[] | undefined;
+  let packagesSeen: readonly string[] | undefined;
 
   const deps: StageEngineDeps = {
     runStageCommand: async (input: StageCommandInput) => {
@@ -215,6 +224,7 @@ function createFakeDeps(
       selectedSeen = options.selectedImplementationStages === undefined
         ? undefined
         : [...options.selectedImplementationStages];
+      packagesSeen = options.packages;
       for (const pkg of options.workspace.packages) state.endpoints.add(pkg.id);
       return { processed: 1, allSelectedComplete: true };
     },
@@ -233,6 +243,7 @@ function createFakeDeps(
     records,
     calls,
     selected: () => selectedSeen,
+    loopPackages: () => packagesSeen,
   };
 }
 
@@ -1090,5 +1101,262 @@ describe("relative stage counts", () => {
     assert.strictEqual(fake.records.filter((record) => record.stage === "grill").length, 4);
     assert.strictEqual(progress.length, 4);
     assert.ok(progress.every((record) => record.changed === false));
+  });
+});
+
+describe("runStagePlan — package scope", () => {
+  const select = (names: string[]) => parsePackageScopeRequest(names, true);
+
+  it("runs a relative package stage only for selected packages", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await runStagePlan({
+      plan: parseStagePlan("graphify+1"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      packageScopeRequest: select(["pkg-b"]),
+    });
+
+    assert.deepStrictEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}`),
+      ["graphify:pkg-b"],
+    );
+  });
+
+  it("runs an absolute package stage only for selected packages, round-major", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await runStagePlan({
+      plan: parseStagePlan("graphify:2"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      packageScopeRequest: select(["pkg-b"]),
+    });
+
+    assert.deepStrictEqual(
+      fake.records.map((record) => `${record.round}:${record.packageId}`),
+      ["1:pkg-b", "2:pkg-b"],
+    );
+  });
+
+  it("does not evaluate a precondition for an unselected package", async () => {
+    const fake = createFakeDeps(createFakeState(), {
+      assertPrecondition: ({ pkg }) => {
+        if (pkg?.id === "pkg-a") throw new Error("unselected package was evaluated");
+      },
+    });
+    await runStagePlan({
+      plan: parseStagePlan("graphify+1"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      packageScopeRequest: select(["pkg-b"]),
+    });
+
+    assert.deepStrictEqual(
+      fake.records.map((record) => record.packageId),
+      ["pkg-b"],
+    );
+  });
+
+  it("passes resolved full names and the full workspace to the implementation loop", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await runStagePlan({
+      plan: parseStagePlan("split,make,plan"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      packageScopeRequest: select(["pkg-b"]),
+    });
+
+    assert.deepStrictEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}`),
+      ["split:pkg-b"],
+    );
+    assert.deepStrictEqual(fake.loopPackages(), ["pkg-b"]);
+    assert.ok(fake.calls.includes("loop"));
+  });
+
+  it("runs shipping only for selected packages and settles them alone", async () => {
+    const state = createFakeState({ endpoints: new Set(["pkg-b"]) });
+    const fake = createFakeDeps(state);
+    await runStagePlan({
+      plan: parseStagePlan("crystalize"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      packageScopeRequest: select(["pkg-b"]),
+    });
+
+    assert.deepStrictEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}`),
+      ["crystalize:pkg-b"],
+    );
+  });
+
+  it("runs evolution only for selected packages", async () => {
+    const state = createFakeState({ endpoints: new Set(["pkg-b"]) });
+    const fake = createFakeDeps(state);
+    await runStagePlan({
+      plan: parseStagePlan("crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      packageScopeRequest: select(["pkg-b"]),
+    });
+
+    assert.deepStrictEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}`),
+      ["crystalize:pkg-b", "drill:pkg-b"],
+    );
+  });
+
+  it("defers resolution until workspacify publishes packages", async () => {
+    const fake = createFakeDeps(createFakeState());
+    const resolved: Array<readonly string[]> = [];
+    await runStagePlan({
+      plan: parseStagePlan("workspacify,educe,explain"),
+      workspace: { root: "/ws", name: "ws", packages: [] },
+      options: loopOptions(),
+      deps: fake.deps,
+      packageScopeRequest: select(["pkg-b"]),
+      allowWorkspaceScope: true,
+      onPackageScopeResolved: (scope: PackageScope) => {
+        resolved.push(selectedPackageNames(scope));
+      },
+    });
+
+    assert.deepStrictEqual(fake.records.map((record) => record.command), [
+      "/workspacify-tree",
+      "/workspacify-allocate",
+      "/educe-sequences",
+      "/explain-seed",
+    ]);
+    assert.deepStrictEqual(
+      fake.records.filter((record) => record.stage === "explain").map((record) => record.packageId),
+      ["pkg-b"],
+    );
+    assert.deepStrictEqual(resolved, [["pkg-b"]]);
+  });
+
+  it("fails before educe when the deferred selection cannot resolve", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await assert.rejects(
+      runStagePlan({
+        plan: parseStagePlan("workspacify,educe,explain"),
+        workspace: { root: "/ws", name: "ws", packages: [] },
+        options: loopOptions(),
+        deps: fake.deps,
+        packageScopeRequest: select(["missing"]),
+        allowWorkspaceScope: true,
+      }),
+      (error: unknown) =>
+        error instanceof PackageSelectionError && error.code === "UNKNOWN",
+    );
+
+    assert.deepStrictEqual(fake.records.map((record) => record.command), [
+      "/workspacify-tree",
+      "/workspacify-allocate",
+    ]);
+  });
+
+  it("fails closed when a selected package disappears after a structural stage", async () => {
+    const reduced: WorkspaceModel = {
+      root: "/ws",
+      name: "ws",
+      packages: [packageEntry("pkg-a", "a")],
+    };
+    const fake = createFakeDeps(createFakeState(), {
+      readWorkspace: () => reduced,
+    });
+    await assert.rejects(
+      runStagePlan({
+        plan: parseStagePlan("split,make"),
+        workspace: workspace(),
+        options: loopOptions(),
+        deps: fake.deps,
+        packageScopeRequest: select(["pkg-b"]),
+      }),
+      (error: unknown) =>
+        error instanceof PackageScopeError && error.code === "STALE",
+    );
+  });
+
+  it("rejects an empty selection before any command", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await assert.rejects(
+      runStagePlan({
+        plan: parseStagePlan("graphify+1"),
+        workspace: workspace(),
+        options: loopOptions(),
+        deps: fake.deps,
+        packageScopeRequest: { given: true, raw: [], names: [] },
+      }),
+      (error: unknown) =>
+        error instanceof PackageScopeError && error.code === "EMPTY",
+    );
+    assert.strictEqual(fake.records.length, 0);
+  });
+
+  it("rejects a plan with no package-scoped stage before any command", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await assert.rejects(
+      runStagePlan({
+        plan: parseStagePlan("workspacify,educe"),
+        workspace: workspace(),
+        options: loopOptions(),
+        deps: fake.deps,
+        packageScopeRequest: select(["pkg-b"]),
+      }),
+      (error: unknown) =>
+        error instanceof PackageScopeError && error.code === "UNUSED",
+    );
+    assert.strictEqual(fake.records.length, 0);
+  });
+});
+
+describe("runStagePlan — gaia-shaped selection", () => {
+  it("runs graphify, boundify and split for exactly the three selected packages", async () => {
+    const model: WorkspaceModel = {
+      root: "/ws",
+      name: "gaia",
+      packages: [
+        { ...packageEntry("pkg-0001", "crates/foundation/gaia-foundation"), name: "gaia-foundation" },
+        { ...packageEntry("pkg-0030", "crates/gaia-grpc"), name: "gaia-grpc" },
+        { ...packageEntry("pkg-0031", "crates/gaia-mcp"), name: "gaia-mcp" },
+        { ...packageEntry("pkg-0032", "crates/gaia-a2a"), name: "gaia-a2a" },
+      ],
+    };
+    const fake = createFakeDeps(createFakeState(), {}, model);
+
+    await runStagePlan({
+      plan: parseStagePlan("graphify+1,boundify+1,split+1"),
+      workspace: model,
+      options: loopOptions(model),
+      deps: fake.deps,
+      packageScopeRequest: parsePackageScopeRequest(
+        ["gaia-grpc", "gaia-mcp", "gaia-a2a"],
+        true,
+      ),
+    });
+
+    assert.deepStrictEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}`),
+      [
+        "graphify:pkg-0030",
+        "graphify:pkg-0031",
+        "graphify:pkg-0032",
+        "boundify:pkg-0030",
+        "boundify:pkg-0031",
+        "boundify:pkg-0032",
+        "split:pkg-0030",
+        "split:pkg-0031",
+        "split:pkg-0032",
+      ],
+    );
+    assert.ok(
+      fake.records.every((record) => record.packageId !== "pkg-0001"),
+      "the unselected foundation package must never receive a command",
+    );
   });
 });

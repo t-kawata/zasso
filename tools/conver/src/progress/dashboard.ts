@@ -117,11 +117,19 @@ export class ProgressDashboard {
   #activity: CurrentActivity | null = null;
   #reportedReadFailures = new Set<string>();
   #workspaceModel: WorkspaceModel;
+  #highlightPackages: readonly string[];
 
 // [::TICKET::] PX-404, PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-404|PX-471) --for-spec --no-implementation-order`.
   constructor(options: DashboardOptions) {
     this.#options = options;
     this.#workspaceModel = options.workspace;
+    this.#highlightPackages = options.highlightPackages ?? [];
+  }
+
+  /** Replace the highlighted selection when a deferred -P resolves. */
+  setHighlightPackages(names: readonly string[]): void {
+    this.#highlightPackages = [...names];
+    if (this.#running) this.#redraw();
   }
 
   /** Start polling and draw the first header. Non-TTY is a no-op. */
@@ -331,7 +339,7 @@ export class ProgressDashboard {
           terminalWidth: columns,
           color: true,
           shortNames: shortNames.slice(start, end),
-          highlightNames: this.#options.highlightPackages,
+          highlightNames: this.#highlightPackages,
         },
       );
     const indicator = (text: string): string =>

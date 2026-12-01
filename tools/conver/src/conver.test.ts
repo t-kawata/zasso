@@ -11,6 +11,9 @@ interface MockCli {
   model: string;
   baseUrl: string;
   packages: string[];
+  packageSelectionGiven?: boolean;
+  packageSelectionRaw?: string[];
+  allowWorkspaceScope?: boolean;
   maxCount: number;
   resolveEvery: number;
   pushEnabled: boolean;
@@ -61,6 +64,7 @@ const state: {
   gateError: Error | null;
   watcherError: Error | null;
   watcherRunMode?: "recurring" | "once";
+  watcherPackages?: string[];
   withinWindow: boolean;
   schedulerStarted: boolean;
   schedulerStopped: boolean;
@@ -92,6 +96,13 @@ const state: {
     onCommandStart?: (activity: { packageName: string; command: string }) => void;
     onCommandEnd?: () => void;
   } | null;
+  stageScope: {
+    request?: unknown;
+    resolved?: unknown;
+    allow?: boolean;
+    callback?: (scope: unknown) => void;
+  } | null;
+  emittedScope: unknown;
   /** When true, the mocked stage engine fires the activity hooks it received. */
   emitStageActivity: boolean;
   sessionCommands: Array<{ command: string; runOptions: Record<string, unknown> }>;
@@ -123,6 +134,7 @@ const state: {
   gateError: null,
   watcherError: null,
   watcherRunMode: undefined,
+  watcherPackages: undefined,
   withinWindow: true,
   schedulerStarted: false,
   schedulerStopped: false,
@@ -140,6 +152,8 @@ const state: {
   stageError: null,
   stageDeps: null,
   stageActivityHooks: null,
+  stageScope: null,
+  emittedScope: null,
   emitStageActivity: false,
   sessionCommands: [],
   retryRuns: 0,
@@ -221,6 +235,7 @@ mock.module("./watcher.js", {
         timezone: "UTC",
         intervalMinutes: 5,
         ...(state.watcherRunMode === undefined ? {} : { runMode: state.watcherRunMode }),
+        ...(state.watcherPackages === undefined ? {} : { packages: state.watcherPackages }),
         filters: [{ startTime: "09:00", endTime: "17:00" }],
       };
     },
@@ -243,10 +258,22 @@ mock.module("./stage-engine.js", {
       deps?: NonNullable<typeof state.stageDeps>;
       onCommandStart?: (activity: { packageName: string; command: string }) => void;
       onCommandEnd?: () => void;
+      packageScopeRequest?: unknown;
+      resolvedPackageScope?: unknown;
+      allowWorkspaceScope?: boolean;
+      onPackageScopeResolved?: (scope: unknown) => void;
     }) => {
       state.stagePlans.push(input.plan);
       state.stageWatcherConfigs.push(input.options?.watcherConfig);
       state.stageDeps = input.deps ?? null;
+      state.stageScope = {
+        request: input.packageScopeRequest,
+        resolved: input.resolvedPackageScope,
+        allow: input.allowWorkspaceScope,
+        ...(input.onPackageScopeResolved === undefined
+          ? {}
+          : { callback: input.onPackageScopeResolved }),
+      };
       state.stageActivityHooks = {
         ...(input.onCommandStart === undefined ? {} : { onCommandStart: input.onCommandStart }),
         ...(input.onCommandEnd === undefined ? {} : { onCommandEnd: input.onCommandEnd }),
@@ -254,6 +281,9 @@ mock.module("./stage-engine.js", {
       if (state.emitStageActivity) {
         input.onCommandStart?.({ packageName: "ws", command: "/educe-sequences" });
         input.onCommandEnd?.();
+      }
+      if (state.emittedScope !== null) {
+        input.onPackageScopeResolved?.(state.emittedScope);
       }
       if (state.stageError) throw state.stageError;
       return state.stageOutcome;
@@ -285,13 +315,26 @@ mock.module("./termination.js", {
 mock.module("./package-selection.js", {
   exports: {
     resolvePackageSelection: () => state.workspace.packages,
-    resolveRequestedPackages: () => state.workspace.packages,
-    // The real resolver is unit-tested in package-selection.test.ts; this mock
-    // only needs to answer the exact names the wiring tests pass.
-    resolveRequestedPackageNames: (
-      packages: Array<{ name: string }>,
+    resolveRequestedPackages: (
+      packages: Array<{ id: string; name: string }>,
       requested: string[],
-    ) => packages.filter((pkg) => requested.includes(pkg.name)).map((pkg) => pkg.name),
+    ) => {
+      if (requested.length === 0) return packages;
+      const selected = new Set<string>();
+      for (const name of requested) {
+        const exact = packages.find((pkg) => pkg.name === name);
+        if (exact !== undefined) {
+          selected.add(exact.id);
+          continue;
+        }
+        const matches = packages.filter((pkg) => pkg.name.includes(name));
+        if (matches.length !== 1) {
+          throw new MockPackageSelectionError(matches.map((pkg) => pkg.name));
+        }
+        selected.add(matches[0]!.id);
+      }
+      return packages.filter((pkg) => selected.has(pkg.id));
+    },
     PackageSelectionError: MockPackageSelectionError,
   },
 });
@@ -371,6 +414,7 @@ beforeEach(() => {
   state.gateError = null;
   state.watcherError = null;
   state.watcherRunMode = undefined;
+  state.watcherPackages = undefined;
   state.withinWindow = true;
   state.schedulerStarted = false;
   state.schedulerStopped = false;
@@ -379,6 +423,9 @@ beforeEach(() => {
   state.cli.watcherConfig = undefined;
   state.cli.tasks = "make,plan,start,review,resolve,consolidate,find";
   state.cli.packages = [];
+  delete state.cli.packageSelectionGiven;
+  delete state.cli.packageSelectionRaw;
+  delete state.cli.allowWorkspaceScope;
   state.runtimeCheck = { blocked: false, message: "" };
   state.runResult = { processed: 0, allSelectedComplete: false };
   state.allPackagesEndpoint = false;
@@ -390,6 +437,8 @@ beforeEach(() => {
   state.waitForWindowCalls = 0;
   state.stageWatcherConfigs = [];
   state.stageDeps = null;
+  state.stageScope = null;
+  state.emittedScope = null;
   state.stageActivityHooks = null;
   state.emitStageActivity = false;
   state.sessionCommands = [];
@@ -949,5 +998,238 @@ describe("watcher runMode", () => {
     assert.deepStrictEqual(state.exitCalls, [1]);
     assert.ok(stderr.chunks.join("").includes("runMode"));
     assert.strictEqual(state.readInitialWorkspaceCalls, 0);
+  });
+
+  it("rejects -P when the plan has no package-scoped stage before reading the workspace", async () => {
+    mockExit();
+    state.cli.tasks = "workspacify,educe";
+    state.cli.packages = ["pkg-b"];
+    state.cli.packageSelectionGiven = true;
+    state.cli.packageSelectionRaw = ["pkg-b"];
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    assert.strictEqual(state.readInitialWorkspaceCalls, 0);
+    assert.strictEqual(state.stagePlans.length, 0);
+    assert.ok(stderr.chunks.join("").includes("no package-scoped stage"));
+  });
+
+  it("rejects -P with workspace-scoped stages unless the flag allows them", async () => {
+    mockExit();
+    state.cli.tasks = "workspacify,educe,explain";
+    state.cli.packages = ["pkg-b"];
+    state.cli.packageSelectionGiven = true;
+    state.cli.packageSelectionRaw = ["pkg-b"];
+    state.workspace = {
+      root: "/ws",
+      name: "ws",
+      packages: [{
+        id: "pkg-b",
+        name: "pkg-b",
+        path: "crates/pkg-b",
+        directory: "/ws/crates/pkg-b",
+        ticketsPath: "/ws/crates/pkg-b/Tickets.json",
+      }],
+    };
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    assert.strictEqual(state.stagePlans.length, 0);
+    assert.ok(stderr.chunks.join("").includes("workspace-scoped stages"));
+  });
+
+  it("allows workspace-scoped stages with -P when the flag is explicit", async () => {
+    mockExit();
+    state.cli.tasks = "workspacify,educe,explain";
+    state.cli.packages = ["pkg-b"];
+    state.cli.packageSelectionGiven = true;
+    state.cli.packageSelectionRaw = ["pkg-b"];
+    state.cli.allowWorkspaceScope = true;
+    state.workspace = {
+      root: "/ws",
+      name: "ws",
+      packages: [{
+        id: "pkg-b",
+        name: "pkg-b",
+        path: "crates/pkg-b",
+        directory: "/ws/crates/pkg-b",
+        ticketsPath: "/ws/crates/pkg-b/Tickets.json",
+      }],
+    };
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+
+    assert.deepStrictEqual(state.exitCalls, []);
+    assert.strictEqual(state.stageScope?.allow, true);
+    assert.deepStrictEqual(
+      (state.stageScope?.request as { names?: string[] } | undefined)?.names,
+      ["pkg-b"],
+    );
+    assert.deepStrictEqual(
+      (state.stageScope?.resolved as { names?: string[] } | undefined)?.names,
+      ["pkg-b"],
+    );
+    assert.ok(
+      stderr.chunks.join("").includes("not limited by -P"),
+      "the override warns that workspace stages stay workspace-wide",
+    );
+  });
+
+  it("passes the resolved selection to the stage engine", async () => {
+    mockExit();
+    state.cli.tasks = "graphify+1,boundify+1,split+1";
+    state.cli.packages = ["pkg-b"];
+    state.cli.packageSelectionGiven = true;
+    state.cli.packageSelectionRaw = ["pkg-b"];
+    state.workspace = {
+      root: "/ws",
+      name: "ws",
+      packages: ["pkg-a", "pkg-b"].map((name) => ({
+        id: name,
+        name,
+        path: `crates/${name}`,
+        directory: `/ws/crates/${name}`,
+        ticketsPath: `/ws/crates/${name}/Tickets.json`,
+      })),
+    };
+    await main();
+
+    assert.deepStrictEqual(state.exitCalls, []);
+    assert.deepStrictEqual(
+      (state.stageScope?.request as { names?: string[] } | undefined)?.names,
+      ["pkg-b"],
+    );
+    assert.deepStrictEqual(
+      (state.stageScope?.resolved as { names?: string[] } | undefined)?.names,
+      ["pkg-b"],
+    );
+    assert.strictEqual(state.stageScope?.allow, false);
+  });
+
+  it("rejects an unknown package before any stage command", async () => {
+    mockExit();
+    state.cli.tasks = "graphify+1";
+    state.cli.packages = ["missing"];
+    state.cli.packageSelectionGiven = true;
+    state.cli.packageSelectionRaw = ["missing"];
+    state.workspace = {
+      root: "/ws",
+      name: "ws",
+      packages: ["pkg-a"].map((name) => ({
+        id: name,
+        name,
+        path: `crates/${name}`,
+        directory: `/ws/crates/${name}`,
+        ticketsPath: `/ws/crates/${name}/Tickets.json`,
+      })),
+    };
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    assert.strictEqual(state.stagePlans.length, 0);
+    assert.ok(stderr.chunks.join("").includes("package selection failed"));
+  });
+
+  it("passes resolved full names to the implementation loop", async () => {
+    mockExit();
+    state.cli.packages = ["b"];
+    state.cli.packageSelectionGiven = true;
+    state.cli.packageSelectionRaw = ["b"];
+    state.workspace = {
+      root: "/ws",
+      name: "ws",
+      packages: ["pkg-a", "pkg-b"].map((name) => ({
+        id: name,
+        name,
+        path: `crates/${name}`,
+        directory: `/ws/crates/${name}`,
+        ticketsPath: `/ws/crates/${name}/Tickets.json`,
+      })),
+    };
+    await main();
+
+    assert.deepStrictEqual(state.exitCalls, []);
+    assert.deepStrictEqual(state.runOptions?.packages, ["pkg-b"]);
+  });
+
+  it("uses the watcher config selection when the CLI omits -P", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.watcherRunMode = "once";
+    state.watcherPackages = ["pkg-b"];
+    state.cli.tasks = "graphify+1,boundify+1,split+1";
+    state.workspace = {
+      root: "/ws",
+      name: "ws",
+      packages: ["pkg-a", "pkg-b"].map((name) => ({
+        id: name,
+        name,
+        path: `crates/${name}`,
+        directory: `/ws/crates/${name}`,
+        ticketsPath: `/ws/crates/${name}/Tickets.json`,
+      })),
+    };
+    await main();
+
+    assert.deepStrictEqual(state.exitCalls, [0]);
+    assert.deepStrictEqual(
+      (state.stageScope?.request as { names?: string[] } | undefined)?.names,
+      ["pkg-b"],
+    );
+    assert.deepStrictEqual(
+      (state.stageScope?.resolved as { names?: string[] } | undefined)?.names,
+      ["pkg-b"],
+    );
+  });
+
+  it("uses the CLI selection for a watcher stage plan", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.watcherRunMode = "once";
+    state.cli.tasks = "graphify+1,boundify+1,split+1";
+    state.cli.packages = ["pkg-b"];
+    state.cli.packageSelectionGiven = true;
+    state.cli.packageSelectionRaw = ["pkg-b"];
+    state.workspace = {
+      root: "/ws",
+      name: "ws",
+      packages: ["pkg-a", "pkg-b"].map((name) => ({
+        id: name,
+        name,
+        path: `crates/${name}`,
+        directory: `/ws/crates/${name}`,
+        ticketsPath: `/ws/crates/${name}/Tickets.json`,
+      })),
+    };
+    await main();
+
+    assert.deepStrictEqual(state.exitCalls, [0]);
+    assert.deepStrictEqual(
+      (state.stageScope?.request as { names?: string[] } | undefined)?.names,
+      ["pkg-b"],
+    );
+    assert.deepStrictEqual(
+      (state.stageScope?.resolved as { names?: string[] } | undefined)?.names,
+      ["pkg-b"],
+    );
   });
 });

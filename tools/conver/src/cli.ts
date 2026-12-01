@@ -31,6 +31,12 @@ export interface CliOptions {
   baseUrl: string;
   /** Partial package names; empty means every package. */
   packages: string[];
+  /** True when -P/--package or config.packages supplied a selection. */
+  packageSelectionGiven: boolean;
+  /** Raw -P values before comma splitting, so empty tokens stay visible. */
+  packageSelectionRaw: string[];
+  /** Allow workspace-scoped stages to run once despite a -P selection. */
+  allowWorkspaceScope: boolean;
   maxCount: number;
   resolveEvery: number;
   pushEnabled: boolean;
@@ -64,6 +70,8 @@ Usage:
 Options:
   -k, --api-key <key>        API key (optional; keyless providers use a placeholder)
   -P, --package <name>       Package name (repeatable or comma-separated; default: all)
+                             Applies to every package-scoped stage; workspace-scoped
+                             stages need --allow-workspace-scope
                              With -w, the watcher exits 0 when every selected package is endpoint
   -c, --count <number>       Max tickets to process in this workspace (default: 999999)
   -r, --resolve-every <num>  Resolve interval per package (default: 3)
@@ -85,6 +93,9 @@ Options:
                              (absolute target); the eight upstream stages accept +M (M additional runs, 1..99);
                              +M with --watcher requires "runMode": "once" in the watcher config
   --max-find-rounds <num>    Find executions allowed per package before stopping (default: 5)
+  --allow-workspace-scope <0|1>
+                             With -P, let workspace-scoped stages run once for the
+                             whole workspace (default: 0; they are not limited by -P)
   --no-dashboard             Disable the fixed progress header
   --dashboard-interval <sec> Header poll interval in seconds (default: 5)
   -h, --help                 Show this message
@@ -117,6 +128,7 @@ export function parseCliOptions(argv: string[]): CliOptions {
       model: { type: "string", short: "m", default: "deepseek-flash" },
       url: { type: "string", short: "u", default: DEFAULT_BASE_URL },
       package: { type: "string", short: "P", multiple: true },
+      "allow-workspace-scope": { type: "string", default: "0" },
       count: { type: "string", short: "c", default: "999999" },
       "resolve-every": { type: "string", short: "r", default: "3" },
       push: { type: "string", short: "p", default: "1" },
@@ -161,6 +173,9 @@ export function parseCliOptions(argv: string[]): CliOptions {
       .flatMap((value) => value.split(","))
       .map((value) => value.trim())
       .filter((value) => value.length > 0),
+    packageSelectionGiven: (parsed.values.package ?? []).length > 0,
+    packageSelectionRaw: [...(parsed.values.package ?? [])],
+    allowWorkspaceScope: parsed.values["allow-workspace-scope"] === "1",
     maxCount: parseInt(parsed.values.count, 10),
     resolveEvery: parseInt(parsed.values["resolve-every"], 10),
     pushEnabled: parsed.values.push === "1",

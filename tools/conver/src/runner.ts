@@ -99,6 +99,8 @@ export interface DisplayHooks {
   /** The NOW row returns to idle even when the command throws. */
   // [::TICKET::] PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-449 --for-spec --no-implementation-order`.
   onCommandEnd?(): void;
+  /** The resolved -P selection, for a header that painted before it settled. */
+  onPackageScopeResolved?(packageNames: readonly string[]): void;
 }
 
 // [::TICKET::] PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-404|PX-454) --for-spec --no-implementation-order`.

@@ -676,7 +676,7 @@ workspacify 起点の計画は `SYSTEM-DESIGN.md` の存在だけを、educe 起
 |--------|------|-----------|
 | `-k`, `--api-key` | API Key（任意。keyless プロバイダーでは省略可） | — |
 | `-s`, `--slack-url` | Slack Incoming Webhook URL（必須） | — |
-| `-P`, `--package` | 対象パッケージ名。繰り返し／カンマ区切り。部分一致は一意な場合のみ。`-w` 併用時は全 selected が endpoint で exit 0 | 全パッケージ |
+| `-P`, `--package` | 対象パッケージ名。繰り返し／カンマ区切り。完全一致を優先し、部分一致は一意な場合のみ。**全パッケージスコープ段**（explain〜drill）に適用。`-w` 併用時は全 selected が endpoint で exit 0 | 全パッケージ |
 | `-c`, `--count` | ワークスペース全体で処理するチケット数の上限 | `999999` |
 | `-r`, `--resolve-every` | パッケージごとに N チケット完了ごとに resolve | `3` |
 | `-p`, `--push` | resolve 後に `/epush-branch` を実行（0/1） | `1` |
@@ -688,6 +688,7 @@ workspacify 起点の計画は `SYSTEM-DESIGN.md` の存在だけを、educe 起
 | `-n`, `--no-find` | 全 reviewed 後の find をスキップ（consolidate は実行）（0/1） | `0` |
 | `-T`, `--tasks` | 実行する段階の連続区間。正準順序の部分列のみ。再実行可能な段階だけが `:N`（累積目標）を受け取り、upstream 8段は `+M`（現在地から M 回追加、1..99）も受け取る。`+M` は `-w` と併用不可 | `workspacify,educe:2,explain,grill:2,smooth:2,graphify:1,boundify:1,split:1,make,plan,start,review,resolve,consolidate,find,crystalize,drill` |
 | `--max-find-rounds` | パッケージごとに find を実行できる回数。上限到達で停止して Slack 通知 | `5` |
+| `--allow-workspace-scope` | `-P` と併用時、workspace スコープ段（workspacify/educe/smooth）をワークスペース全体で1回だけ実行することを明示的に許可（0/1） | `0` |
 | `--no-dashboard` | 固定進捗ヘッダーを無効化 | 無効（ヘッダー表示） |
 | `--dashboard-interval` | ヘッダーのポーリング間隔（秒） | `5` |
 | `-h`, `--help` | ヘルプ表示 | — |
@@ -713,6 +714,7 @@ make, plan, start, review, resolve, consolidate, find, crystalize, drill
 - **位相**: 適合・上流の後、全パッケージが実装 endpoint（全チケット終端かつ find がチケットを追加しない digest 一致）に達して初めて出荷へ進みます。crystalize は全パッケージに順に実行し、それが終わってから drill を全パッケージに順に実行します。drill 後に全パッケージの ticket-set digest を比較し、1つでも変化があれば実装へ戻り、変化がなければ完了します。crystalize と drill は回数や実行済みフラグではなく、この位相到達でのみ実行されます。
 - **drill**: `/drill-rfc-down` を**引数なし**でパッケージルートから実行します。`crystalize` を含まない `-T drill` は拒否されます。
 - **非対話**: 絶対 `:N` の適合・上流段階は記録済み回数で skip されます。`+M` の段階は記録済み回数で skip せず、指定回数を実行します。educe には固定 `SYSTEM-DESIGN.md` の契約を、explain・grill・drill には人間の判断を求めず最後まで完了する指示を conver が付加します。
+- **`-P` との関係**: `-P` を指定すると、選択した計画のうち**パッケージスコープ段**だけが選択集合に限定されます。上流・出荷・進化のすべてに同じ集合が適用され、選択外のパッケージでコマンドは実行されません。選択は起動時に解決して凍結し、再読込で広がりません。workspace スコープ段を含む計画に `-P` を付ける場合は `--allow-workspace-scope 1` が必要です（workspace 段は1回のまま）。
 - **既定との互換**: `-T` を省略した場合は全段計画を実行します（通常モード・Watcher モード共通）。実装グループだけを実行したい場合は `-T make,plan,start,review,resolve,consolidate,find` を明示します。Watcher は各 tick で選択した計画を実行し、計画が完了した時点で exit 0 します。
 
 ### 実行アーキテクチャ — 5層・厳格順序
@@ -790,7 +792,13 @@ stateDiagram-v2
 
 `runMode` は watcher が計画を起動する回数を明示します。`"recurring"`（既定）は計画が settle するまで tick ごとに実行します。`"once"` は最初の一致窓まで待ち、計画を**正確に1回**実行して exit 0（settle）または exit 1（stopped/例外）で終了します。`+M` を含む相対計画は `"once"` が必須で、`"recurring"`/省略のままではステージ実行前に拒否されます（tick ごとに M 回増幅するため）。`"once"` は再試行しません。
 
-`-P` / `config.packages` は実装ループの対象パッケージを絞ります。上流段階はワークスペース全体を対象とします。
+`-P` / `config.packages` は**すべてのパッケージスコープ段**（explain〜drill）の実行集合を決めます。解決は起動時に1回だけ行い、以後の再読込で広がりません。選択外のパッケージでパッケージスコープコマンドは実行されません。実行順は CLI の列挙順ではなく、ワークスペースのビルド順/実装順です。
+
+workspace スコープ段（workspacify/educe/smooth）はパッケージを選べないため、`-P` と併用する場合は既定で起動前に拒否します。ワークスペース全体で1回実行することを明示的に許可する場合だけ `--allow-workspace-scope 1` を指定してください。この場合も workspace 段は `-P` の対象外である旨の警告が出ます。
+
+workspacify 起点の計画では、パッケージ一覧がまだ存在しないため解決を workspacify 完了まで延期します。workspacify 後に一覧ができ次第解決し、選択が未知・曖昧なら**最初のパッケージスコープコマンドの前**に停止します。
+
+`-P ""`、`-P "a,"` のような空トークンは、全選択への暗黙の拡大を防ぐためエラーです。省略した場合だけ全パッケージになります。
 
 ```json
 {
@@ -822,7 +830,7 @@ stateDiagram-v2
 | `timezone` | IANA タイムゾーン名 | 例: `"Asia/Tokyo"`, `"America/New_York"` |
 | `intervalMinutes` | **トップレベルに1つだけ**。cron の発火間隔（分） | 1 以上、525,600（1年）以下、整数 |
 | `runMode` | watcher が計画を起動する回数。`"recurring"`（既定）は settle まで tick、`"once"` は窓内で1回だけ実行して終了 | `"recurring"` または `"once"`。`+M` を含む計画は `"once"` 必須 |
-| `packages` | 対象パッケージ名（任意）。CLI `-P` と同じ解決規則 | 空配列不可、重複不可 |
+| `packages` | 対象パッケージ名（任意）。CLI `-P` と同じ解決規則で、全パッケージスコープ段に適用 | 空配列不可、重複不可。workspace スコープ段を含む計画では `--allow-workspace-scope` が必要 |
 | `filters` | 優先順に評価するフィルター配列。**低いindexが優先** | 非空 |
 | `filters[].days` | 実行を許可する日付（`YYYY-MM-DD`） | 実在日付のみ、重複不可、空配列不可 |
 | `filters[].daysOfWeek` | 実行を許可する曜日（0=日〜6=土）。各瞬間の現地曜日で判定 | 0..6、重複不可、空配列不可 |

@@ -29,6 +29,14 @@ import type { PipelineSnapshot } from "./pipeline-snapshot.js";
 import type { WorkspaceLoopOptions, WorkspaceLoopResult } from "./runner.js";
 import { IMPLEMENTATION_STAGES, isRelativeSelection, stageDefinition } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
+import {
+  assertScopeStillPresent,
+  filterSnapshotToScope,
+  resolvePackageScope,
+  unresolvedSelectionError,
+  validatePackageScopeRequest,
+} from "./package-scope.js";
+import type { PackageScope, PackageScopeRequest } from "./package-scope.js";
 import { readStageProgress } from "./stage-progress.js";
 import type { StageProgressInput } from "./stage-progress.js";
 import { EMPTY_FAMILY_INDEX, renderPackageReference } from "./package-relationship.js";
@@ -156,6 +164,14 @@ export interface RunStagePlanInput {
   onCommandStart?: (activity: StageCommandActivity) => void;
   /** The NOW row returns to idle in a finally, even when the command throws. */
   onCommandEnd?: () => void;
+  /** Effective -P/config.packages request; omitted means every package. */
+  packageScopeRequest?: PackageScopeRequest;
+  /** Already-resolved scope when the initial workspace carried packages. */
+  resolvedPackageScope?: PackageScope;
+  /** Permit workspace-scoped stages to run once despite a package selection. */
+  allowWorkspaceScope?: boolean;
+  /** Fires once when a deferred package selection resolves. */
+  onPackageScopeResolved?: (scope: PackageScope) => void;
 }
 
 /** The override a stage appends to the shared prompt, or undefined. */
@@ -393,6 +409,25 @@ async function runStageAction(input: StageActionInput): Promise<void> {
 }
 
 /**
+ * The initial scope for a run.
+ *
+ * A workspacify-first plan has no packages yet, so its selection is deferred
+ * until the stage publishes the manifests. Every other entry either has a
+ * package set to resolve against or cannot resolve the request at all.
+ */
+function initialPackageScope(
+  model: WorkspaceModel,
+  plan: StagePlan,
+  request: PackageScopeRequest,
+): PackageScope | null {
+  if (!request.given) return { kind: "all" };
+  if (model.packages.length > 0) return resolvePackageScope(model.packages, request);
+  const first = plan.selections[0]?.name;
+  if (first === "workspacify") return null;
+  throw unresolvedSelectionError("the initial workspace read");
+}
+
+/**
  * Execute a plan until the reducer returns complete.
  *
  * A phase transition is a state change, not a remembered command: the next
@@ -404,6 +439,13 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
   const checkArtifact = input.deps.assertArtifact ?? defaultAssertArtifact;
   const readSnapshot = input.deps.readSnapshot ?? readPipelineSnapshot;
   const readProgress = input.deps.readProgress ?? readStageProgress;
+  const scopeRequest = input.packageScopeRequest
+    ?? { given: false, raw: [], names: [] };
+  validatePackageScopeRequest({
+    plan: input.plan,
+    request: scopeRequest,
+    allowWorkspaceScope: input.allowWorkspaceScope ?? false,
+  });
 
   const implementationSelections = input.plan.selections.filter((selection) =>
     IMPLEMENTATION_STAGE_SET.has(selection.name),
@@ -413,6 +455,8 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
     : new Set(implementationSelections.map((selection) => selection.name));
 
   let model = input.workspace;
+  let scope: PackageScope | null = input.resolvedPackageScope
+    ?? initialPackageScope(model, input.plan, scopeRequest);
   let state = createInitialPipelineState(input.plan, input.options.maxCount);
   let runs = 0;
   let skips = 0;
@@ -424,7 +468,15 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
   try {
     for (;;) {
       const phase = state.phase;
-      const snapshot = readSnapshot({ root: model.root, plan: input.plan, workspace: model });
+      if (scope === null && model.packages.length > 0) {
+        scope = resolvePackageScope(model.packages, scopeRequest);
+        input.onPackageScopeResolved?.(scope);
+      }
+      if (scope !== null) assertScopeStillPresent(model.packages, scope);
+      const rawSnapshot = readSnapshot({ root: model.root, plan: input.plan, workspace: model });
+      const snapshot = scope === null
+        ? rawSnapshot
+        : filterSnapshotToScope(rawSnapshot, scope);
       const step = deriveNextPipelineStep(snapshot, state);
 
       for (const skipped of step.skipped) {
@@ -445,6 +497,9 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
       }
 
       if (step.action.kind === "complete") {
+        if (scope === null && scopeRequest.given) {
+          throw unresolvedSelectionError("the plan");
+        }
         input.onPipelineStep?.({
           phase: "complete",
           stage: null,
@@ -467,6 +522,10 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         // Re-reading here covers a skipped split, whose own re-read never runs.
         // [::TICKET::] PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-456 --for-spec --no-implementation-order`.
         model = input.deps.readWorkspace(input.plan, "make");
+        if (scope !== null) assertScopeStillPresent(model.packages, scope);
+        if (scope === null && scopeRequest.given && model.packages.length === 0) {
+          throw unresolvedSelectionError("the implementation re-read");
+        }
         lastStageSignature = null;
         input.onPipelineStep?.({
           phase: "implement",
@@ -481,8 +540,11 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         // The boundary sits below every upstream stage, so all split rounds have
         // completed before this reflection runs.
         await input.deps.beforeImplementation?.({ root: model.root });
+        const loopOptions = scope !== null && scope.kind === "selected"
+          ? { ...input.options, packages: [...scope.names] }
+          : input.options;
         const outcome = await input.deps.runImplementationLoop({
-          ...input.options,
+          ...loopOptions,
           workspace: model,
           ...(selectedImplementationStages === undefined
             ? {}
@@ -534,6 +596,9 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
 
       if (createsWorkspaceInputs(step.action.stage)) {
         model = input.deps.readWorkspace(input.plan, reReadStartStage(input.plan, step.action.stage));
+        if (scope === null && scopeRequest.given && model.packages.length === 0) {
+          throw unresolvedSelectionError(step.action.stage);
+        }
       }
     }
   } finally {

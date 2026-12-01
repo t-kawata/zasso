@@ -268,6 +268,32 @@ describe("ProgressDashboard", () => {
     }
   });
 
+  it("updates the -P highlight when a deferred selection resolves", () => {
+    const previousLevel = chalk.level;
+    chalk.level = 1;
+    try {
+      const timer = fakeTimer();
+      const writes: string[] = [];
+      const dashboard = buildCrystal({
+        timer,
+        writes,
+        size: { columns: 120, rows: 30 },
+      });
+      dashboard.start();
+      writes.length = 0;
+
+      dashboard.setHighlightPackages(["crystal-core"]);
+      timer.callback?.();
+
+      const output = writes.join("");
+      assert.ok(output.includes(chalk.bold.yellow("core")));
+      assert.ok(!output.includes(chalk.bold.yellow("adapter-clock")));
+      dashboard.stop();
+    } finally {
+      chalk.level = previousLevel;
+    }
+  });
+
   it("preserves the cursor across the scroll-region reset on stop", () => {
     const timer = fakeTimer();
     const writes: string[] = [];
