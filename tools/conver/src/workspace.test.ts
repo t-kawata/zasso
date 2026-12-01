@@ -131,7 +131,8 @@ describe("readWorkspace", () => {
     assert.strictEqual(model.packages[0]?.ticketsPath, `${ROOT}/Tickets.json`);
   });
 
-  it("reports every package without Tickets.json and returns no model", () => {
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+  it("builds a model for packages without Tickets.json", () => {
     const io = fakeIo({
       files: new Set([ROOT]),
       missingTickets: new Set([
@@ -147,12 +148,13 @@ describe("readWorkspace", () => {
         [`${ROOT}/${ORDER_MANIFEST}`]: order([["pkg-1"], ["pkg-2"]]),
       },
     });
-    assert.throws(
-      () => readWorkspace(ROOT, io),
-      (error: unknown) =>
-        error instanceof WorkspaceGateError &&
-        error.code === "MISSING_TICKETS" &&
-        error.details.length === 2,
+
+    const model = readWorkspace(ROOT, io);
+
+    assert.deepStrictEqual(model.packages.map((pkg) => pkg.id), ["pkg-1", "pkg-2"]);
+    assert.deepStrictEqual(
+      model.packages.map((pkg) => pkg.ticketsPath),
+      ["/ws/crates/doors-core/Tickets.json", "/ws/crates/doors-operation/Tickets.json"],
     );
   });
 
@@ -303,21 +305,25 @@ describe("stage-aware workspace gate", () => {
 
   // @verifies C007
   // [::TICKET::] PX-467 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-467 --for-spec --no-implementation-order`.
-  it("C008: an implementation plan still requires every package Tickets.json", () => {
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+  it("C008: an implementation plan builds without Tickets.json and keeps the sidecar order", () => {
     const io = fakeIo({
       files: new Set([ROOT]),
       manifests: {
-        [`${ROOT}/${TREE_MANIFEST}`]: tree([{ id: "pkg-1", name: "doors-core", path: "crates/doors-core" }]),
+        [`${ROOT}/${TREE_MANIFEST}`]: tree([
+          { id: "pkg-1", name: "doors-core", path: "crates/doors-core" },
+          { id: "pkg-2", name: "doors-operation", path: "crates/doors-operation" },
+        ]),
         [`${ROOT}/${ALLOCATE_MANIFEST}`]: allocate(),
-        [`${ROOT}/${ORDER_MANIFEST}`]: order([["pkg-1"]]),
+        [`${ROOT}/${ORDER_MANIFEST}`]: order([["pkg-2"], ["pkg-1"]]),
       },
       missingTickets: new Set([`${ROOT}/crates/doors-core/Tickets.json`]),
     });
-    assert.throws(
-      () => readWorkspaceForStagePlan(ROOT, parseStagePlan("make,plan"), io),
-      (error: unknown) =>
-        error instanceof WorkspaceGateError && error.code === "MISSING_TICKETS",
-    );
+
+    const model = readWorkspaceForStagePlan(ROOT, parseStagePlan("make,plan"), io, "make");
+
+    assert.deepStrictEqual(model.packages.map((pkg) => pkg.id), ["pkg-2", "pkg-1"]);
+    assert.strictEqual(model.packages[1]?.ticketsPath, `${ROOT}/crates/doors-core/Tickets.json`);
   });
 
   // [::TICKET::] PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-456 --for-spec --no-implementation-order`.

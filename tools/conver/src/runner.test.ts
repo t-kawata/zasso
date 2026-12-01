@@ -9,6 +9,7 @@ import {
   LoopStoppedError,
   MAX_FIND_ROUNDS,
   FIND_RESUME_DIRECTIVE,
+  MissingTicketsError,
   buildFindCommand,
   runPackageLoop,
   runWorkspaceLoop,
@@ -1159,6 +1160,73 @@ function keepRemandedAfterFind(command: string, current: Fixture): void {
   if (ticket !== undefined) ticket.status = "remanded";
   writeFileSync(current.ticketsPath, JSON.stringify(next, null, 2));
 }
+
+// @verifies C004
+// @verifies C005
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+describe("runWorkspaceLoop — Tickets.json ownership", () => {
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+  function missingPackage(): WorkspacePackage {
+    const directory = mkdtempSync(join(tmpdir(), "conver-runner-missing-"));
+    return {
+      id: "pkg-missing",
+      name: "missing",
+      path: ".",
+      directory,
+      ticketsPath: join(directory, "Tickets.json"),
+    };
+  }
+
+  it("rejects a selected package without Tickets.json with a named error", async () => {
+    const data = tickets([{ id: 0, tickets: [{ id: 1, status: "reviewed" }] }]);
+    const present = writeFixture(data);
+    const recorded = emptyRecorded();
+
+    await assert.rejects(
+      () =>
+        runWorkspaceLoop(
+          options({
+            packages: ["missing"],
+            workspace: {
+              root: "/ws",
+              name: "ws",
+              packages: [present.packageEntry, missingPackage()],
+            },
+          }),
+          deps(present, recorded, advanceStatus),
+        ),
+      (error: unknown) =>
+        error instanceof MissingTicketsError &&
+        error.code === "MISSING_TICKETS" &&
+        error.message.includes("missing") &&
+        error.message.includes("/split-to-tickets"),
+    );
+    assert.deepStrictEqual(recorded.sessions, []);
+  });
+
+  it("ignores an excluded package without Tickets.json", async () => {
+    const data = tickets([{ id: 0, tickets: [{ id: 1, status: "reviewed" }] }]);
+    const present = writeFixture(data);
+    writeBoundaryState(present.directory, endpointStateFor(data));
+    const recorded = emptyRecorded();
+
+    const result = await runWorkspaceLoop(
+      options({
+        packages: [present.packageEntry.name],
+        workspace: {
+          root: "/ws",
+          name: "ws",
+          packages: [present.packageEntry, missingPackage()],
+        },
+      }),
+      deps(present, recorded, advanceStatus),
+    );
+
+    assert.strictEqual(result.processed, 0);
+    assert.strictEqual(result.allSelectedComplete, true);
+    assert.deepStrictEqual(recorded.sessions, []);
+  });
+});
 
 // [::TICKET::] PX-439 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-439 --for-spec --no-implementation-order`.
 describe("buildFindCommand", () => {

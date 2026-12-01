@@ -37,15 +37,14 @@ const COMPLETE_STATUS = "COMPLETE";
 
 /** A named gate failure. The code is part of the operator-facing contract. */
 // [::TICKET::] PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-472) --for-spec --no-implementation-order`.
 export type WorkspaceGateCode =
   | "NOT_WORKSPACE_ROOT"
   | "MISSING_MANIFEST"
   | "MISSING_SYSTEM_DESIGN"
   | "INCOMPLETE_MANIFEST"
   | "ORDER_TOOL_FAILED"
-  | "ORDER_MISMATCH"
-  | "MISSING_TICKETS";
+  | "ORDER_MISMATCH";
 
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
 export class WorkspaceGateError extends Error {
@@ -255,62 +254,52 @@ function assertOrderMatchesPackages(levelIds: string[], packages: PackageManifes
 /**
  * Build the package model from a tree manifest and one ordered id list.
  *
- * `requireTickets` is the one difference between the existing gate and the
- * stage-aware gate: an upstream stage starts before Tickets.json exists.
+ * The model carries where each package keeps its tickets, never whether they
+ * exist: split produces Tickets.json and make consumes it, so existence belongs
+ * to the consuming stage.
  */
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
 interface WorkspaceModelInput {
   root: string;
   tree: Record<string, unknown>;
   orderedIds: string[];
-  io: WorkspaceIo;
-  requireTickets: boolean;
 }
 
-// [::TICKET::] PX-454, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-466) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-466, PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-466|PX-472) --for-spec --no-implementation-order`.
 function buildWorkspaceModel(input: WorkspaceModelInput): WorkspaceModel {
-  const { root, tree, orderedIds, io, requireTickets } = input;
+  const { root, tree, orderedIds } = input;
   const packages = readPackages(tree);
   assertOrderMatchesPackages(orderedIds, packages);
   const familyIndex = buildFamilyIndex(tree);
 
   const byId = new Map(packages.map((pkg) => [pkg.id, pkg]));
-  const missingTickets: string[] = [];
   const modelPackages = orderedIds.map((id) => {
     const manifestEntry = byId.get(id);
     if (manifestEntry === undefined) {
       throw new WorkspaceGateError("ORDER_MISMATCH", `implementation order names unknown package ${id}`);
     }
     const directory = path.resolve(root, manifestEntry.path);
-    const ticketsPath = path.join(directory, "Tickets.json");
-    if (requireTickets && !io.exists(ticketsPath)) missingTickets.push(ticketsPath);
     return {
       id,
       name: manifestEntry.name,
       path: manifestEntry.path,
       directory,
-      ticketsPath,
+      ticketsPath: path.join(directory, "Tickets.json"),
       seedRequired: manifestEntry.seedRequired,
       family: classifyPackageFamily(manifestEntry.name, familyIndex),
     };
   });
-
-  if (missingTickets.length > 0) {
-    throw new WorkspaceGateError(
-      "MISSING_TICKETS",
-      `Tickets.json is missing for ${missingTickets.length} package(s): ${missingTickets.join(", ")}`,
-      missingTickets,
-    );
-  }
 
   return { root, name: path.basename(root), packages: modelPackages, familyIndex };
 }
 
 /**
  * Read and validate the workspace manifests, then return the package list in
- * implementation order. A missing Tickets.json in any package is a gate
- * failure: /split-to-tickets has not completed for that package.
+ * implementation order. Tickets.json existence is not a model gate: split
+ * produces it and the implementation entry consumes it.
  */
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
 export function readWorkspace(
   root: string,
   io: WorkspaceIo = nodeIo,
@@ -323,8 +312,6 @@ export function readWorkspace(
     root,
     tree,
     orderedIds: readOrderLevels(order).flat(),
-    io,
-    requireTickets: true,
   });
 }
 
@@ -464,8 +451,6 @@ export function readProgressWorkspace(
       root,
       tree,
       orderedIds: packages.map((entry) => entry.id),
-      io,
-      requireTickets: false,
     });
   } catch {
     return null;
@@ -505,8 +490,9 @@ export function resolveStageOrderSource(
  * Read the workspace model for a -T plan.
  *
  * `orderStartStage` is the stage the caller is about to run, not necessarily the
- * first stage of the plan: after split the engine re-reads with `make` so the
- * implementation group uses the sidecar order.
+ * first stage of the plan: after split the engine re-reads with `split`, and the
+ * implement action re-reads with `make` so the implementation group uses the
+ * sidecar order.
  */
 export function readWorkspaceForStagePlan(
   root: string,
@@ -517,12 +503,9 @@ export function readWorkspaceForStagePlan(
   const tree = asCompleteManifest(io.readJson(path.join(root, TREE_MANIFEST)), TREE_MANIFEST);
   asCompleteManifest(io.readJson(path.join(root, ALLOCATE_MANIFEST)), ALLOCATE_MANIFEST);
   const order = resolveStageOrderSource(root, orderStartStage, io);
-  const requireTickets = resolveStageGate(orderStartStage).requiresExistingWorkspaceGate;
   return buildWorkspaceModel({
     root,
     tree,
     orderedIds: order.levels.flat(),
-    io,
-    requireTickets,
   });
 }

@@ -7,7 +7,9 @@
 // same relative specifier. The declaration is the only thing that lets tsc check
 // the call sites without allowJs or a second implementation of the readers.
 
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
 declare module "*workspacify-order/lib/counters.mjs" {
+  export const SPLIT_STATUS_SUFFIX: string;
   export function readRootEduceGeneration(root: string): number | null;
   export function readRootSmoothGeneration(root: string): number | null;
   export function readGrillGeneration(packageDirectory: string): number | null;

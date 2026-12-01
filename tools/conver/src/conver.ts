@@ -3,6 +3,7 @@ import { parseCliOptions } from "./cli.js";
 import type { CliOptions } from "./cli.js";
 import {
   allPackagesAreEndpoint,
+  assertSelectedPackagesHaveTickets,
   isRecoverableError,
   retryPolicy,
   retryWithBackoff,
@@ -345,7 +346,7 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
   });
 }
 
-// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472) --for-spec --no-implementation-order`.
 type WatcherModeResult = "terminated" | "endpoint" | "stopped" | "config-error";
 
 /** A completion reason that lets the watcher stop without another tick. */
@@ -424,16 +425,20 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeResul
   }
 }
 
-// [::TICKET::] PX-413, PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-470) --for-spec --no-implementation-order`.
-async function runWatcherMode(
-  cli: CliOptions,
-  plan: StagePlan,
-  model: WorkspaceModel,
-  display: DisplayHooks | undefined,
-  config: WatcherConfig,
-  packageScopeRequest: PackageScopeRequest,
-  resolvedPackageScope?: PackageScope,
-): Promise<WatcherModeResult> {
+// [::TICKET::] PX-413, PX-470, PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-470|PX-472) --for-spec --no-implementation-order`.
+interface WatcherModeInput {
+  readonly cli: CliOptions;
+  readonly plan: StagePlan;
+  readonly model: WorkspaceModel;
+  readonly display: DisplayHooks | undefined;
+  readonly config: WatcherConfig;
+  readonly packageScopeRequest: PackageScopeRequest;
+  readonly resolvedPackageScope?: PackageScope;
+}
+
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeResult> {
+  const { cli, plan, model, display, config, packageScopeRequest, resolvedPackageScope } = input;
   const requested = packageScopeRequest.names;
 
   // Only the implementation group has a ticket-boundary endpoint that can be
@@ -450,13 +455,12 @@ async function runWatcherMode(
     : usesImplementationGroupPlan
       ? resolveRequestedPackages(model.packages, requested)
       : [];
-  if (
-    usesImplementationGroupPlan
-    && selectedPackages.length > 0
-    && allPackagesAreEndpoint(selectedPackages)
-  ) {
-    process.stdout.write("Watcher mode: endpoint reached; exiting\n");
-    return "endpoint";
+  if (usesImplementationGroupPlan && selectedPackages.length > 0) {
+    assertSelectedPackagesHaveTickets(selectedPackages);
+    if (allPackagesAreEndpoint(selectedPackages)) {
+      process.stdout.write("Watcher mode: endpoint reached; exiting\n");
+      return "endpoint";
+    }
   }
 
   // The ticket selection only decides which packages the implementation loop
@@ -804,15 +808,15 @@ export async function main(): Promise<void> {
         lifecycle.shutdown(1);
         return;
       }
-      const result = await runWatcherMode(
-        options,
+      const result = await runWatcherMode({
+        cli: options,
         plan,
         model,
         display,
-        watcherConfig,
+        config: watcherConfig,
         packageScopeRequest,
-        resolvedPackageScope,
-      );
+        ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
+      });
       // The scheduler and dashboard have already been released; exit through
       // the shared shutdown path so stdin listeners do not keep the process up.
       // A config error already exited with 1 and must not be re-exited as 0

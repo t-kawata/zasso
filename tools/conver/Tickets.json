@@ -74879,6 +74879,165 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-11-30",
           "reviewed_at": "2026-11-30T12:17:35.762Z"
+        },
+        {
+          "id": 472,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Tickets.json is required by the stage that consumes it, not by split",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-472.md",
+          "background": "- Goal: make the stage that produces Tickets.json independent of it and make every consumer require it for the packages it actually processes. split must run in a workspace that contains a package without Tickets.json; make, plan, start, review, resolve, consolidate, find, crystalize, and drill must require Tickets.json per package.\n- Purpose: conver currently applies the implementation requirement to split in two places. The structural re-read after a split action used orderStartStage make, so it demanded every package Tickets.json; that was fixed to the split gate in this ticket. The split post-stage artifact gate still requires Tickets.json at src/stage-engine.ts:276-279. A workspace may legitimately contain a package without Tickets.json: workspacify declares deferred RDB backends as manifest-only (PX-465 C007), so no ticket exists for them and RFC-SPLIT-Status.json is the only split record.\n- Motivation: the doors workspace declares doors-store-postgres and doors-store-mysql deferred and holds RFC.md, RFC-GRAPH.json, and RFC-SPLIT-Status.json with runs=1 but no Tickets.json. The watcher one-shot stopped with: stage split requires /Users/an01/shyme/doors/crates/doors-store-postgres/Tickets.json, which is absent. The same workspace-wide requirement in readWorkspace also blocks a later make run even when -P excludes the package, because buildWorkspaceModel requires Tickets.json for every package in the implementation order.\n- Constraints: keep validateImplementationOrder and the sidecar order gate; keep the per-package crystalize and drill Tickets.json gates; keep the -T and -P grammars unchanged; no Tickets.json or manifest schema change; no new dependency; the split status record is evidence of existence only, exactly like the previous Tickets.json check.",
+          "scope": [
+            "[src/stage-engine.ts, src/workspace.ts, src/runner.ts, src/conver.ts] Path: the split artifact gate, the workspace model constructor and its callers, the implementation entry in runWorkspaceLoop, and the watcher implementation-group endpoint shortcut.",
+            "[src/stage-engine.ts] Action: replace the split artifact Tickets.json requirement with split evidence: a *-SPLIT-Status.json record or a Tickets.json that already exists.",
+            "[src/workspace.ts] Action: remove WorkspaceModelInput.requireTickets, the missingTickets collection, the MISSING_TICKETS throw, and the WorkspaceGateCode member; remove the flag from readWorkspace, readWorkspaceForStagePlan, and readProgressWorkspace.",
+            "[src/runner.ts] Action: add MissingTicketsError and assertSelectedPackagesHaveTickets(packages); call it on the requested or selected package list before allPackagesAreEndpoint and before the first runPackageLoop.",
+            "[src/conver.ts] Action: call the same assertion in the watcher implementation-group endpoint shortcut so a selected no-ticket package fails with the named error instead of TicketReadError.",
+            "[schema] No change: Tickets.json keeps its schema and the split record keeps RFC-SPLIT-Status.json with runs/generation.",
+            "[config] No change: CLI flags, watcher config keys, stage-plan defaults, and -T/-P grammars are untouched.",
+            "[dependency] No new dependency; only node:fs existsSync and readdirSync, which stage-engine already imports, are used.",
+            "[non-change] The implementation-order sidecar, validateImplementationOrder, and PREREQUISITE_PACKAGE_UNSPLIT remain the guard that an unsplit prerequisite package cannot be skipped.",
+            "[non-change] crystalize keeps its precondition Tickets.json check and drill keeps its precondition and artifact Tickets.json checks; the implementation loop keeps reading Tickets.json for every selected package.",
+            "[affected component] src/stage-engine.ts, src/workspace.ts, src/runner.ts, src/conver.ts, src/stage-engine.test.ts, src/workspace.test.ts, src/runner.test.ts, src/conver.test.ts, dist/conver.js, and .claude/scripts/conver/conver.js.",
+            "[nature of impact] Stage-gate and error-surface change only; no data format, protocol, CLI, or implementation-order change.",
+            "[response] Implement with the Red tests first, run npx tsc plus the impact test set, rebuild and copy the bundle, and record the doors deployment step."
+          ],
+          "testUnit": [
+            "UT: [Normal] @verifies C001 defaultAssertArtifact({ stage: 'split', cwd: <temp dir>, pkg }) accepts a directory that holds RFC-SPLIT-Status.json with runs=1 and no Tickets.json; the gate reads no Tickets.json (src/stage-engine.test.ts).",
+            "UT: [Error] @verifies C001 the same gate throws StageEngineError with code MISSING_STAGE_ARTIFACT when the directory holds neither a *-SPLIT-Status.json record nor Tickets.json, and the message names the absent evidence (src/stage-engine.test.ts).",
+            "UT: [Normal] @verifies C002 defaultAssertPrecondition({ stage: 'split', pkg }) requires RFC.md and RFC-GRAPH.json and never Tickets.json; a package without Tickets.json passes the precondition (src/stage-engine.test.ts).",
+            "UT: [Normal] @verifies C003 readWorkspace(root, io) returns a WorkspaceModel that includes a package whose Tickets.json is absent; the entry keeps id, path, directory, and ticketsPath and no WorkspaceGateError is thrown (src/workspace.test.ts).",
+            "UT: [Normal] @verifies C003 readWorkspaceForStagePlan(root, parseStagePlan('make'), io, 'make') returns the same model without MISSING_TICKETS and still uses the sidecar order (src/workspace.test.ts).",
+            "UT: [Error] @verifies C004 runWorkspaceLoop with options.packages=[<no-ticket name>] throws MissingTicketsError with code MISSING_TICKETS, the package name, its directory, and /split-to-tickets before any runPackageLoop call (src/runner.test.ts).",
+            "UT: [Normal] @verifies C005 runWorkspaceLoop with options.packages=[<ticket-bearing name>] never opens the excluded package ticketsPath, processes only the selected package, and returns allSelectedComplete from the selected set (src/runner.test.ts).",
+            "UT: [Boundary] @verifies C006 runStagePlan(parseStagePlan('split'), fake deps) calls readWorkspace with orderStartStage 'split' after every split action and never with 'make' (src/stage-engine.test.ts).",
+            "UT: [Invariant] a two-package workspace where both packages have Tickets.json produces the same commands, order, and completion reason as before the change (src/stage-engine.test.ts, src/runner.test.ts).",
+            "UT: [Normal] defaultAssertPrecondition for crystalize and drill still throws MISSING_STAGE_INPUT when Tickets.json is absent, proving the consumer gates keep their requirement (src/stage-engine.test.ts).",
+            "UT: [Normal] @verifies C003 buildWorkspaceModel returns a package entry with its ticketsPath and no exception when Tickets.json is absent (src/workspace.test.ts).",
+            "UT: [Boundary] @verifies C006 the make gate is applied only at the implementation entry: the post-split re-read uses the split gate and the implement action applies make (src/stage-engine.test.ts)."
+          ],
+          "testIntegration": [
+            "IT: [Normal] doors-shaped fixture: pkg-a has Tickets.json; pkg-b has RFC.md, RFC-GRAPH.json, RFC-SPLIT-Status.json (runs=1), and no Tickets.json. runStagePlan(parseStagePlan('split+1')) with the real defaultAssertPrecondition and defaultAssertArtifact completes with reason no-selected-work and issues the split command for both packages.",
+            "IT: [Normal] the same fixture with parseStagePlan('make,plan') and packages=['pkg-a'] completes for pkg-a; the pkg-b ticketsPath is never read (verified with an injected BoundaryStateIo and a real Tickets read seam).",
+            "IT: [Error] the same fixture with parseStagePlan('make,plan') and packages=['pkg-b'] throws MissingTicketsError naming pkg-b and /split-to-tickets before runWorkspaceLoop opens a session.",
+            "IT: [Boundary] watcher runMode once with an implementation-group plan and packages=['pkg-a'] reaches endpoint and exits 0 while pkg-b is excluded (src/conver.test.ts).",
+            "IT: [Regression] a two-package fixture where both packages carry Tickets.json runs the full implementation group unchanged, including the boundary endpoint and allSelectedComplete true."
+          ],
+          "testExceptions": [
+            "Item: the behavior of /split-to-tickets when RFC-SPLIT-Status.json already records runs=1 and the manifest status flips from deferred to required is an E2E command behaviour that cannot test in a deterministic unit test because it depends on an external agent session; it is not a design defect in conver.",
+            "Reason: the command runs as an E2E agent session outside conver, so its guard is not testable by a unit test; this is an external dependency, not a design defect.",
+            "Alternative verification: run the real /split-to-tickets on a copied fixture after archiving the deferral status and assert Tickets.json appears; this item is not testable as a unit test and is verified E2E/manual, not a design defect."
+          ],
+          "default_files": [
+            "src/stage-engine.ts",
+            "src/workspace.ts",
+            "src/runner.ts",
+            "src/conver.ts",
+            "src/stage-engine.test.ts",
+            "src/workspace.test.ts",
+            "src/runner.test.ts",
+            "src/conver.test.ts"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: a split-only plan over a workspace containing a package without Tickets.json completes, issues the split command for the selected packages, and the split artifact gate accepts the *-SPLIT-Status.json record.",
+            "Error case: selecting a package without Tickets.json for make fails with MissingTicketsError naming the package, its directory, and /split-to-tickets before any session opens.",
+            "Edge case: a package without Tickets.json that -P excludes is never read, the workspace model still builds, and the selected ticket-bearing packages complete with allSelectedComplete true."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "split artifact",
+              "precondition": "a package directory holds a *-SPLIT-Status.json record and no Tickets.json",
+              "postcondition": "the split artifact gate accepts the directory",
+              "invariant": "Tickets.json is never a split artifact requirement"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "split entry",
+              "precondition": "a package without Tickets.json is selected for split",
+              "postcondition": "the split precondition gate issues no Tickets.json failure",
+              "invariant": "split entry never requires Tickets.json"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "workspace model",
+              "precondition": "a workspace manifest names a package whose Tickets.json is absent",
+              "postcondition": "buildWorkspaceModel returns a package entry with its ticketsPath and no exception",
+              "invariant": "model construction never gates on Tickets.json"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "implementation entry",
+              "precondition": "the implementation selection includes a package without Tickets.json",
+              "postcondition": "the run fails with a named error naming the package and /split-to-tickets",
+              "invariant": "a selected package without Tickets.json is never silently skipped"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "implementation selection",
+              "precondition": "-P excludes the package without Tickets.json",
+              "postcondition": "the run completes for the selected packages and never reads the excluded package Tickets.json",
+              "invariant": "an unselected package cannot fail the run"
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "structural re-read",
+              "precondition": "a split stage action completed",
+              "postcondition": "the workspace re-read uses orderStartStage split",
+              "invariant": "the make gate is applied only at the implementation entry"
+            }
+          ],
+          "notes": "Law: not applicable (rust-interface-law applies exit 3; target files are tools/conver/src, not crates/**).\n- Steps: 1) write the Red tests for C001-C006; 2) change the split artifact gate to split evidence; 3) remove requireTickets and MISSING_TICKETS from the workspace model and callers; 4) add MissingTicketsError and assertSelectedPackagesHaveTickets, and call it in runWorkspaceLoop and the watcher endpoint shortcut; 5) run npx tsc and the impact tests; 6) rebuild dist/conver.js and copy it to .claude/scripts/conver/conver.js; 7) verify the bundle is fresh.\n- Risks: the failure moves from model construction to the implementation entry, so the error text and timing change; the named error must be actionable. A workspace with a required but unsplit package and no -P now fails at the loop instead of at the model; the order verifier still protects prerequisites.\n- Caveats: an absolute split:1 may skip a package whose split counter is already 1 while Tickets.json is absent, as in a deferral exchange; run split+1 or archive RFC-SPLIT-Status.json before flipping the backend to required. The split status is existence evidence, not freshness, exactly like the previous Tickets.json check.\n- Open items: deploy the rebuilt bundle to the doors project; confirm validateImplementationOrder stays green with a deferred package and no Tickets.json; confirm the doors split command rerun after a required flip.\n- Future improvements: a first-class deferred-backend view if doors needs split to stop targeting manifest-only packages; a freshness digest for the split status instead of existence.\nImplementation summary for PX-472:\n- Changed files: src/stage-engine.ts, src/workspace.ts, src/runner.ts, src/conver.ts, src/shared-modules.d.ts, src/stage-engine.test.ts, src/workspace.test.ts, src/runner.test.ts, src/conver.test.ts, .claude/scripts/conver/conver.js.\n- Key changes: split evidence is its own status record; the workspace model no longer gates on Tickets.json; the implementation entry asserts Tickets.json per selected package with MissingTicketsError; the watcher shortcut relays the same error; runWatcherMode now takes one named input object.\n- Test results: npx tsc --noEmit passed; 255 impact tests passed across stage-engine, workspace, runner, conver, stage-plan, cli, pipeline-action and pipeline-snapshot; check-bundle-fresh passed at v0.0.164.\n- Real-gate reproduction: /tmp/conver-repro split+1 completed as no-selected-work for postgres/mysql/sqlite without Tickets.json; readWorkspaceForStagePlan('make') built the same workspace.\n- Static quality: 0 issues across the changed source files.\n- Law: not applicable (rust-interface-law applies exit 3).\n- Scanner false positives: scan-incomplete-implementations reported runner.ts:11 and session.ts:224,259 commented-out implementation for English and Japanese prose comments; no stub marker is owed.\n- Deployment: copy .claude/scripts/conver/conver.js to the doors project before rerunning the watcher.\nReview report:\n- Static quality check: passed (0 issues across 9 changed source files)\n- Translatability: no issues; function names are verb phrases, no generic variables, no debug output, no TODO/FIXME/HACK/XXX\n- Dependencies: consistency verified; no new dependency; the counters suffix declaration matches the existing module\n- Annotation: verify passed; zero [::AMBIGUOUS::]; the missing PX-472 annotation in src/conver.ts was inserted mechanically and the generated bundle was rebuilt after it\n- Tests: npx tsc --noEmit passed; 256 impact tests passed across stage-engine, workspace, runner, conver, stage-plan, cli, pipeline-action and pipeline-snapshot; bundle freshness passed at v0.0.164\n- Contracts: verify-final-contracts 100 percent; validate-ticket-targets passed; reverify certificate count 0 twice with the same digest\n- Formula delivery: skipped:absent (no RFC-Dirs-Tree.json for this repository ticket; the ticket carries no formula obligations)\n- Issues found and fixes applied: added the crystalize Tickets.json gate test to close the consumer-gate coverage gap; inserted the missing PX-472 annotation in src/conver.ts; rebuilt .claude/scripts/conver/conver.js after the annotation\n- Crimes and stubs: 0 open crimes, 0 stubs, 0 external excuses",
+          "invariants": "- [Normal establishment] A split stage action is accepted when the package directory holds a *-SPLIT-Status.json record; Tickets.json is never consulted by the split entry gate, the split post-stage artifact gate, or the structural re-read.\n- [Invariant on error] A selected implementation package without Tickets.json fails with a named error that names the package, its directory, and /split-to-tickets; it is never silently skipped.\n- [Internal state invariant] Workspace model construction validates the three manifests and the implementation order only; it never reads or requires Tickets.json, so one model serves every stage from split to find.\n- [Boundary invariant] validateImplementationOrder and the implementation-order sidecar remain the prerequisite guard, and crystalize and drill keep their own per-package Tickets.json gates.",
+          "instrumentation": "- Logging: no new stdout lines. The split artifact error names the expected split evidence and the package directory. MissingTicketsError prints the package name, directory, and /split-to-tickets and is reported by the existing one-shot failure path.\n- Metrics: none added; the change affects gate timing only.\n- Error tracking: MissingTicketsError carries code MISSING_TICKETS and is an Error subclass, so the existing reportFatalError and watcher one-shot mapping display it without a raw stack trace.\n- Health check: the watcher endpoint predicate is unchanged for valid selections; a selected package without Tickets.json fails before any session opens, so no partial session or half-written state can result.\nReview static quality: passed (0 issues)\nReview translatability: no issues (no generic names, debug output, TODO/FIXME)\nReview tests: 256 impact tests passed; npx tsc --noEmit passed; bundle freshness passed",
+          "investigation": "Source evidence gathered before this spec:\n- src/stage-engine.ts:276-279 split artifact gate requires pkg.directory/Tickets.json with MISSING_STAGE_ARTIFACT; this is the reported failure.\n- src/stage-engine.ts:222-226 split precondition requires RFC.md and RFC-GRAPH.json only; it never required Tickets.json.\n- src/stage-engine.ts:295-309 reReadStartStage returns split for a split action and make only for drill; the split-structural re-read therefore no longer applies the make gate.\n- src/stage-engine.ts:238-287 defaultAssertArtifact is the post-stage evidence gate; educe already finds evidence by readdirSync suffix, the pattern the split evidence can reuse.\n- src/workspace.ts:258-311 buildWorkspaceModel takes requireTickets, collects every missing Tickets.json, and throws MISSING_TICKETS; this is the workspace-wide gate.\n- src/workspace.ts:314-327 readWorkspace passes requireTickets true; src/workspace.ts:511-528 readWorkspaceForStagePlan derives it from resolveStageGate(orderStartStage).requiresExistingWorkspaceGate.\n- src/stage-plan.ts:211-216 make, plan, start, review, resolve, consolidate, find, crystalize, and drill report requiresExistingWorkspaceGate true; split does not.\n- src/runner.ts:403-421 readTicketsOrThrow throws TicketReadError for an absent file, and allPackagesAreEndpoint reads every package Tickets.json.\n- src/runner.ts:1350-1395 runWorkspaceLoop resolves requested packages, calls allPackagesAreEndpoint, resolves the selection with hasPendingTickets, and iterates selected packages; this is the make consumer entry.\n- src/conver.ts:448-460 the watcher implementation-group endpoint shortcut calls allPackagesAreEndpoint on the selected packages; a selected no-ticket package must fail with the named error here too.\n- src/conver.ts:418-421 the watcher one-shot maps a thrown error to stopped (exit 1); the reported run ended here.\n- .claude/scripts/workspacify-order/lib/counters.mjs:35 defines SPLIT_STATUS_SUFFIX = '-SPLIT-Status.json'; 203-208 reads runs from <stem><suffix>; 236-237 readSplitRuns uses it.\n- .claude/commands/split-to-tickets.md:94 writes Tickets.json beside RFC.md and the SPLIT status at RFC-SPLIT-Status.json; :183 begin-run counts a run.\n- .claude/scripts/workspacify-expand/lib/persistence-policy.mjs:569-616 validateDeferredIsolation permits a package with no ticket and forbids product dependencies and default binaries.\n- specs/PX-465.md:180-184 C007 defines deferred as manifest-only; the doors tree manifest declares postgres and mysql deferred with backend_prefix doors-store.\n- Observed doors state: crates/doors-store-postgres and crates/doors-store-mysql hold RFC.md, RFC-GRAPH.json, RFC-SPLIT-Status.json with runs=1, and no Tickets.json; the watcher stopped with stage split requires .../Tickets.json, which is absent.\n- Test gap: the existing stage-engine fake readWorkspace ignores gate semantics, so the real artifact gate and the workspace-wide ticket gate were never exercised together. The Red tests must use the real defaultAssertPrecondition/defaultAssertArtifact and a real workspace fixture.\n- Related tickets: PX-403/PX-404 introduced the workspace gate; PX-454/PX-455/PX-456 introduced the stage gate, re-read, and implementation-order read; PX-465 C007 defines deferred; PX-469 added relative counts; PX-470/PX-471 added the watcher one-shot and progress reader.",
+          "boyScoutPlan": "- Name the split evidence predicate findSplitEvidence(directory) and the implementation error MissingTicketsError(code MISSING_TICKETS); both read as domain concepts.\n- Extract assertSelectedPackagesHaveTickets(packages) so runWorkspaceLoop and the watcher shortcut share one rule instead of duplicating a loop.\n- Define SPLIT_STATUS_SUFFIX = '-SPLIT-Status.json' once and use readdirSync to find the record, matching the educe evidence lookup.\n- Remove the requireTickets flag, the missingTickets array, the MISSING_TICKETS workspace gate code, and their comments rather than leaving dead code; update the readWorkspace doc comment to state that ticket ownership belongs to the consuming stage.\n- Keep every error named and propagated; do not swallow a missing status or a missing Tickets.json into a boolean.\n- Keep functions under 50 lines by moving the split evidence lookup and the selected-package ticket assertion into named helpers.",
+          "created_at": "2026-12-01",
+          "updated_at": "2026-12-01",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-01T03:49:13.552Z",
+          "planTestCode": [
+            "UT: [Normal/Error] @verifies C001 split artifact evidence (src/stage-engine.test.ts)\n```ts\nconst evidenceDir = mkdtempSync(join(tmpdir(), \"px472-split-evidence-\"));\nwriteFileSync(join(evidenceDir, \"RFC-SPLIT-Status.json\"), JSON.stringify({ runs: 1 }));\nconst pkg = { ...packageEntry(\"pkg-a\", \"pkg-a\"), directory: evidenceDir, ticketsPath: join(evidenceDir, \"Tickets.json\") };\nassert.doesNotThrow(() => defaultAssertArtifact({ stage: \"split\", cwd: evidenceDir, pkg, workspace: workspace() }));\nconst emptyDir = mkdtempSync(join(tmpdir(), \"px472-split-empty-\"));\nassert.throws(\n  () => defaultAssertArtifact({ stage: \"split\", cwd: emptyDir, pkg: { ...pkg, directory: emptyDir }, workspace: workspace() }),\n  (error: unknown) => error instanceof StageEngineError && error.code === \"MISSING_STAGE_ARTIFACT\",\n);\n```",
+            "UT: [Normal] @verifies C002 split entry precondition (src/stage-engine.test.ts)\n```ts\nconst splitDir = mkdtempSync(join(tmpdir(), \"px472-split-entry-\"));\nwriteFileSync(join(splitDir, \"RFC.md\"), \"# RFC\");\nwriteFileSync(join(splitDir, \"RFC-GRAPH.json\"), \"{}\");\nconst splitPkg = { ...packageEntry(\"pkg-a\", \"pkg-a\"), directory: splitDir, ticketsPath: join(splitDir, \"Tickets.json\") };\nassert.doesNotThrow(() => defaultAssertPrecondition({ stage: \"split\", cwd: splitDir, pkg: splitPkg, workspace: workspace() }));\nassert.strictEqual(existsSync(join(splitDir, \"Tickets.json\")), false);\n```",
+            "UT: [Normal] @verifies C003 workspace model builds without Tickets.json (src/workspace.test.ts)\n```ts\nconst io = fakeIo({\n  files: new Set([ROOT]),\n  missingTickets: new Set([`${ROOT}/crates/doors-core/Tickets.json`]),\n  manifests: {\n    [`${ROOT}/${TREE_MANIFEST}`]: tree([{ id: \"pkg-1\", name: \"doors-core\", path: \"crates/doors-core\" }]),\n    [`${ROOT}/${ALLOCATE_MANIFEST}`]: allocate(),\n    [`${ROOT}/${ORDER_MANIFEST}`]: order([[\"pkg-1\"]]),\n  },\n});\nconst model = readWorkspace(ROOT, io);\nassert.strictEqual(model.packages.length, 1);\nassert.strictEqual(model.packages[0]?.ticketsPath, `${ROOT}/crates/doors-core/Tickets.json`);\nconst makeModel = readWorkspaceForStagePlan(ROOT, parseStagePlan(\"make,plan\"), io, \"make\");\nassert.strictEqual(makeModel.packages[0]?.id, \"pkg-1\");\n```",
+            "UT: [Error] @verifies C004 implementation entry rejects a selected no-ticket package (src/runner.test.ts)\n```ts\nconst missingEntry = { ...packageEntry(\"pkg-b\", \"pkg-b\"), directory: \"/missing/pkg-b\", ticketsPath: \"/missing/pkg-b/Tickets.json\" };\nconst presentEntry = { ...packageEntry(\"pkg-a\", \"pkg-a\"), directory: \"/present/pkg-a\", ticketsPath: \"/present/pkg-a/Tickets.json\" };\nawait assert.rejects(\n  () => runWorkspaceLoop(options({ packages: [\"pkg-b\"], workspace: { root: \"/ws\", name: \"ws\", packages: [presentEntry, missingEntry] } }), deps),\n  (error: unknown) => error instanceof MissingTicketsError\n    && error.code === \"MISSING_TICKETS\"\n    && error.message.includes(\"pkg-b\")\n    && error.message.includes(\"/split-to-tickets\"),\n);\n```",
+            "UT: [Normal] @verifies C005 an unselected no-ticket package is never read (src/runner.test.ts)\n```ts\nconst visited: string[] = [];\nconst result = await runWorkspaceLoop(\n  options({ packages: [\"pkg-a\"], workspace: { root: \"/ws\", name: \"ws\", packages: [presentEntry, missingEntry] } }),\n  deps({ boundaryStateIo: { read: (directory) => { visited.push(directory); return null; } } }),\n);\nassert.strictEqual(result.allSelectedComplete, true);\nassert.strictEqual(visited.includes(\"/missing/pkg-b\"), false);\n```",
+            "UT: [Boundary] @verifies C006 structural re-read uses the split gate (src/stage-engine.test.ts)\n```ts\nconst fake = createFakeDeps(createFakeState());\nawait runStagePlan({\n  plan: parseStagePlan(\"split\"),\n  workspace: workspace(),\n  options: loopOptions(),\n  deps: fake.deps,\n});\nassert.deepStrictEqual(fake.calls, [\"split\", \"split\"]);\nassert.strictEqual(fake.calls.includes(\"make\"), false);\n```"
+          ],
+          "planned_at": "2026-12-01T03:51:01.337Z",
+          "startedAt": "2026-12-01",
+          "changes": [
+            {
+              "before": "The split post-stage artifact gate required Tickets.json in the package directory.",
+              "after": "The gate accepts a *-SPLIT-Status.json record or an existing Tickets.json and throws MISSING_STAGE_ARTIFACT only when neither exists.",
+              "description": "split now owns its own evidence; Tickets.json is the consumer's input."
+            },
+            {
+              "before": "WorkspaceModelInput required requireTickets and buildWorkspaceModel threw MISSING_TICKETS for every package without Tickets.json.",
+              "after": "The model carries ticketsPath only; WorkspaceGateCode no longer has MISSING_TICKETS and readWorkspace, readWorkspaceForStagePlan and readProgressWorkspace build without reading tickets.",
+              "description": "Ticket existence moved from the model gate to the stage that consumes it."
+            },
+            {
+              "before": "The implementation loop read Tickets.json inside allPackagesAreEndpoint and runPackageLoop, so a missing file surfaced as a generic TicketReadError.",
+              "after": "assertSelectedPackagesHaveTickets throws MissingTicketsError (code MISSING_TICKETS) naming the package, its directory and /split-to-tickets before the endpoint or any session.",
+              "description": "The make-side requirement is per selected package and fail closed."
+            },
+            {
+              "before": "The watcher implementation-group endpoint shortcut called allPackagesAreEndpoint directly.",
+              "after": "It asserts the selected packages have Tickets.json first, so the one-shot failure path relays the named error.",
+              "description": "The watcher reports the same actionable error as the loop."
+            },
+            {
+              "before": "runWatcherMode took seven positional parameters.",
+              "after": "runWatcherMode takes one WatcherModeInput object with named fields.",
+              "description": "Static quality check: functions with many parameters."
+            }
+          ],
+          "done_at": "2026-12-01T03:56:44.941Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-01",
+          "reviewed_at": "2026-12-01T03:58:45.578Z"
         }
       ]
     },

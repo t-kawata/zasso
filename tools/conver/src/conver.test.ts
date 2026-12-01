@@ -76,6 +76,7 @@ const state: {
   allPackagesEndpoint: boolean;
   readWorkspaceCalls: number;
   readInitialWorkspaceCalls: number;
+  missingTicketsError: Error | null;
   stagePlans: Array<{ selections: Array<{ name: string; count: number }> }>;
   stageWatcherConfigs: unknown[];
   stageOutcome: string;
@@ -146,6 +147,7 @@ const state: {
   allPackagesEndpoint: false,
   readWorkspaceCalls: 0,
   readInitialWorkspaceCalls: 0,
+  missingTicketsError: null,
   stagePlans: [],
   stageWatcherConfigs: [],
   stageOutcome: "workspace-complete",
@@ -210,6 +212,9 @@ mock.module("./runner.js", {
       return state.runResult;
     },
     allPackagesAreEndpoint: () => state.allPackagesEndpoint,
+    assertSelectedPackagesHaveTickets: () => {
+      if (state.missingTicketsError !== null) throw state.missingTicketsError;
+    },
     isRecoverableError: () => false,
     retryPolicy: { maxAttempts: 1, baseDelayMs: 0, maxDelayMs: 0, jitterMs: 0 },
     retryWithBackoff: async (operation: () => Promise<unknown>) => {
@@ -431,6 +436,7 @@ beforeEach(() => {
   state.allPackagesEndpoint = false;
   state.readWorkspaceCalls = 0;
   state.readInitialWorkspaceCalls = 0;
+  state.missingTicketsError = null;
   state.stagePlans = [];
   state.stageOutcome = "workspace-complete";
   state.stageError = null;
@@ -925,6 +931,37 @@ describe("watcher runMode", () => {
     assert.ok(text.includes("grill"), text);
     assert.ok(text.includes("runMode"), text);
     assert.strictEqual(state.readInitialWorkspaceCalls, 0);
+  });
+
+  // @verifies C004
+  // [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+  it("relays a missing Tickets.json failure for an implementation-group plan", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "make,plan,start,review,resolve,consolidate,find";
+    state.watcherRunMode = "once";
+    state.workspace = {
+      root: "/ws",
+      name: "ws",
+      packages: [{
+        id: "pkg-b",
+        name: "pkg-b",
+        path: "crates/pkg-b",
+        directory: "/ws/crates/pkg-b",
+        ticketsPath: "/ws/crates/pkg-b/Tickets.json",
+      }],
+    };
+    state.missingTicketsError = new Error(
+      "package pkg-b has no Tickets.json in /ws/crates/pkg-b; run /split-to-tickets for /ws/crates/pkg-b before make",
+    );
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    assert.ok(stderr.chunks.join("").includes("/split-to-tickets"));
   });
 
   it("C003: once runs exactly one plan and exits 0", async () => {

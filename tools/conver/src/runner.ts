@@ -420,6 +420,34 @@ export function allPackagesAreEndpoint(
   });
 }
 
+/**
+ * The implementation entry requirement: every selected package owns its
+ * Tickets.json. split produces it; make and later stages never invent it.
+ */
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+export function assertSelectedPackagesHaveTickets(packages: readonly WorkspacePackage[]): void {
+  for (const pkg of packages) {
+    if (!existsSync(pkg.ticketsPath)) {
+      throw new MissingTicketsError(pkg.name, pkg.directory);
+    }
+  }
+}
+
+/** A selected package cannot enter implementation without its ticket set. */
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+export class MissingTicketsError extends Error {
+  readonly code = "MISSING_TICKETS" as const;
+
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+  constructor(readonly packageName: string, readonly packageDirectory: string) {
+    super(
+      `package ${packageName} has no Tickets.json in ${packageDirectory}; ` +
+        `run /split-to-tickets for ${packageDirectory} before make`,
+    );
+    this.name = "MissingTicketsError";
+  }
+}
+
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
 function parseTicketKey(key: string): { phaseId: number; id: number } {
   const separator = key.indexOf("-");
@@ -1361,6 +1389,7 @@ export async function runWorkspaceLoop(
     options.workspace.packages,
     requested,
   );
+  assertSelectedPackagesHaveTickets(requestedPackages);
 
   if (requestedPackages.length > 0 && allPackagesAreEndpoint(requestedPackages, boundaryIo)) {
     process.stdout.write(

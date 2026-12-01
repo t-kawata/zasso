@@ -5,7 +5,7 @@
 // phase order is the failure mode this ticket exists to prevent.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -1005,6 +1005,24 @@ describe("default stage gates", () => {
     }
   });
 
+  it("requires Tickets.json before crystalize", () => {
+    const root = mkdtempSync(join(tmpdir(), "px472-crystalize-gate-"));
+    try {
+      const cwd = join(root, "pkg-a");
+      mkdirSync(cwd, { recursive: true });
+      const pkg: WorkspacePackage = { ...packageEntry("pkg-a", "pkg-a"), directory: cwd, ticketsPath: join(cwd, "Tickets.json") };
+
+      assert.throws(
+        () => defaultAssertPrecondition(checkInput("crystalize", cwd, pkg)),
+        (error: unknown) => error instanceof StageEngineError && error.code === "MISSING_STAGE_INPUT",
+      );
+      writeFileSync(join(cwd, "Tickets.json"), "{}");
+      assert.doesNotThrow(() => defaultAssertPrecondition(checkInput("crystalize", cwd, pkg)));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("requires SYSTEM-DESIGN.md before workspacify", async () => {
     const root = mkdtempSync(join(tmpdir(), "px455-gate-"));
     const model: WorkspaceModel = { root, name: "ws", packages: [] };
@@ -1414,5 +1432,106 @@ describe("runStagePlan — gaia-shaped selection", () => {
       fake.records.every((record) => record.packageId !== "pkg-0001"),
       "the unselected foundation package must never receive a command",
     );
+  });
+});
+
+// @verifies C001
+// @verifies C002
+// @verifies C006
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+describe("split evidence gates", () => {
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+  function checkInput(stage: StageName, cwd: string, pkg: WorkspacePackage | null): StageCheckInput {
+    return { stage, cwd, pkg, workspace: workspace() };
+  }
+
+  it("accepts a *-SPLIT-Status.json record without Tickets.json", () => {
+    const root = mkdtempSync(join(tmpdir(), "px472-split-evidence-"));
+    try {
+      const cwd = join(root, "pkg-a");
+      mkdirSync(cwd, { recursive: true });
+      writeFileSync(join(cwd, "RFC-SPLIT-Status.json"), JSON.stringify({ runs: 1 }));
+      const pkg: WorkspacePackage = { ...packageEntry("pkg-a", "pkg-a"), directory: cwd, ticketsPath: join(cwd, "Tickets.json") };
+
+      assert.doesNotThrow(() => defaultAssertArtifact(checkInput("split", cwd, pkg)));
+      assert.strictEqual(existsSync(join(cwd, "Tickets.json")), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a directory with no split evidence", () => {
+    const root = mkdtempSync(join(tmpdir(), "px472-split-empty-"));
+    try {
+      const cwd = join(root, "pkg-a");
+      mkdirSync(cwd, { recursive: true });
+      const pkg: WorkspacePackage = { ...packageEntry("pkg-a", "pkg-a"), directory: cwd, ticketsPath: join(cwd, "Tickets.json") };
+
+      assert.throws(
+        () => defaultAssertArtifact(checkInput("split", cwd, pkg)),
+        (error: unknown) => error instanceof StageEngineError && error.code === "MISSING_STAGE_ARTIFACT",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("never requires Tickets.json at the split entry", () => {
+    const root = mkdtempSync(join(tmpdir(), "px472-split-entry-"));
+    try {
+      const cwd = join(root, "pkg-a");
+      mkdirSync(cwd, { recursive: true });
+      writeFileSync(join(cwd, "RFC.md"), "# rfc\n");
+      writeFileSync(join(cwd, "RFC-GRAPH.json"), "{}");
+      const pkg: WorkspacePackage = { ...packageEntry("pkg-a", "pkg-a"), directory: cwd, ticketsPath: join(cwd, "Tickets.json") };
+
+      assert.doesNotThrow(() => defaultAssertPrecondition(checkInput("split", cwd, pkg)));
+      assert.strictEqual(existsSync(join(cwd, "Tickets.json")), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("completes split+1 with the real gates when one package has no Tickets.json", async () => {
+    const root = mkdtempSync(join(tmpdir(), "px472-split-real-"));
+    try {
+      const directories = ["pkg-a", "pkg-b"].map((name) => join(root, name));
+      directories.forEach((directory, index) => {
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(join(directory, "RFC.md"), "# rfc\n");
+        writeFileSync(join(directory, "RFC-GRAPH.json"), "{}");
+        writeFileSync(join(directory, "RFC-SPLIT-Status.json"), JSON.stringify({ runs: 1 }));
+        if (index === 0) writeFileSync(join(directory, "Tickets.json"), JSON.stringify({ phases: [] }));
+      });
+      const model: WorkspaceModel = {
+        root,
+        name: "ws",
+        packages: ["pkg-a", "pkg-b"].map((id, index) => ({
+          ...packageEntry(id, id),
+          directory: directories[index] as string,
+          ticketsPath: join(directories[index] as string, "Tickets.json"),
+        })),
+      };
+      const fake = createFakeDeps(createFakeState(), {
+        assertPrecondition: defaultAssertPrecondition,
+        assertArtifact: defaultAssertArtifact,
+      }, model);
+
+      const reason = await runStagePlan({
+        plan: parseStagePlan("split+1"),
+        workspace: model,
+        options: loopOptions(model),
+        deps: fake.deps,
+      });
+
+      assert.deepStrictEqual(
+        fake.records.map((record) => `${record.stage}:${record.packageId}`),
+        ["split:pkg-a", "split:pkg-b"],
+      );
+      assert.strictEqual(reason, "no-selected-work");
+      assert.strictEqual(existsSync(join(directories[1] as string, "Tickets.json")), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

@@ -8,6 +8,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 
+import { SPLIT_STATUS_SUFFIX } from "../.claude/scripts/workspacify-order/lib/counters.mjs";
 import {
   DRILL_OVERRIDE,
   EDUCE_FIXED_SPEC_OVERRIDE,
@@ -44,7 +45,7 @@ import type { WorkspaceModel, WorkspacePackage } from "./workspace.js";
 
 const IMPLEMENTATION_STAGE_SET = new Set<StageName>(IMPLEMENTATION_STAGES);
 
-// [::TICKET::] PX-455, PX-456, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-456|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-456, PX-469, PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-456|PX-469|PX-472) --for-spec --no-implementation-order`.
 export type StageEngineErrorCode =
   | "MISSING_STAGE_INPUT"
   | "MISSING_STAGE_ARTIFACT"
@@ -197,6 +198,20 @@ function requireFile(file: string, code: StageEngineErrorCode, stage: StageName)
   }
 }
 
+/**
+ * The split stage's own evidence: a tickets file or the run record it writes.
+ *
+ * Tickets.json is make's input, not split's proof of work. The run record is the
+ * split status the counters already read, so it is evidence whether or not the
+ * package produced tickets.
+ */
+// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+function findSplitEvidence(directory: string): string | null {
+  if (existsSync(path.join(directory, "Tickets.json"))) return "Tickets.json";
+  if (!existsSync(directory)) return null;
+  return readdirSync(directory).find((name) => name.endsWith(SPLIT_STATUS_SUFFIX)) ?? null;
+}
+
 /** The default fail-fast input gate. The command preflight remains the authority. */
 export function defaultAssertPrecondition({ stage, cwd, pkg }: StageCheckInput): void {
   if (stage === "workspacify" || stage === "educe") {
@@ -274,7 +289,12 @@ export function defaultAssertArtifact({ stage, cwd, pkg }: StageCheckInput): voi
     return;
   }
   if (stage === "split") {
-    requireFile(path.join(pkg.directory, "Tickets.json"), "MISSING_STAGE_ARTIFACT", stage);
+    if (findSplitEvidence(pkg.directory) === null) {
+      throw new StageEngineError(
+        "MISSING_STAGE_ARTIFACT",
+        `stage split requires a *-SPLIT-Status.json record or Tickets.json in ${pkg.directory}, both absent`,
+      );
+    }
     return;
   }
   if (stage === "crystalize") {
