@@ -44,7 +44,7 @@ export ANTHROPIC_DEFAULT_SONNET_MODEL="deepseek-flash"
 export ANTHROPIC_DEFAULT_HAIKU_MODEL="deepseek-flash"
 export CLAUDE_CODE_SUBAGENT_MODEL="deepseek-flash"
 export CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576
-export CLAUDE_CODE_EFFORT_LEVEL="xhigh"
+export CLAUDE_CODE_EFFORT_LEVEL="high"
 
 # zed コマンドがあればそれを優先
 if command -v zed >/dev/null 2>&1; then
