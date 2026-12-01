@@ -386,7 +386,7 @@ describe("runCommand", () => {
       proc: mockProc({ exitCode: 3 }),
       session: {
         sessionId: "s",
-// [::TICKET::] PX-149, PX-150, PX-151, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-149|PX-150|PX-151|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-149, PX-150, PX-151, PX-404, PX-473 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-149|PX-150|PX-151|PX-404|PX-473) --for-spec --no-implementation-order`.
         prompt() { promptCalled = true; },
         nextUpdate: () => new Promise(() => {}),
 // [::TICKET::] PX-149, PX-150, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-149|PX-150|PX-404) --for-spec --no-implementation-order`.
@@ -606,6 +606,16 @@ describe("shutdownChildProcess", () => {
 
 describe("buildSpawnEnv", () => {
 // [::TICKET::] PX-151 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-151 --for-spec --no-implementation-order`.
+  // Every model env var buildSpawnEnv controls; each must carry the 1M tag.
+  const MODEL_ENV_KEYS = [
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "CLAUDE_CODE_SUBAGENT_MODEL",
+  ] as const;
+
+// [::TICKET::] PX-473 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-473 --for-spec --no-implementation-order`.
   function callEnv(overrides?: Partial<SessionConfig>): NodeJS.ProcessEnv {
     return buildSpawnEnv({
       apiKey: "sk-test",
@@ -630,13 +640,14 @@ describe("buildSpawnEnv", () => {
     assert.strictEqual(callEnv({ apiKey: "" }).ANTHROPIC_AUTH_TOKEN, "keyless");
   });
 
+  // @verifies C001
   // @verifies C003
-  it("モデルが全 tier の env に一貫して設定される", () => {
+  it("モデルが全 tier の env に一貫して 1M タグ付きで設定される", () => {
     const env = callEnv();
-    assert.strictEqual(env.ANTHROPIC_MODEL, "deepseek/deepseek-chat");
-    assert.strictEqual(env.ANTHROPIC_DEFAULT_SONNET_MODEL, "deepseek/deepseek-chat");
-    assert.strictEqual(env.ANTHROPIC_DEFAULT_HAIKU_MODEL, "deepseek/deepseek-chat");
-    assert.strictEqual(env.CLAUDE_CODE_SUBAGENT_MODEL, "deepseek/deepseek-chat");
+    assert.strictEqual(env.ANTHROPIC_MODEL, "deepseek/deepseek-chat[1m]");
+    assert.strictEqual(env.ANTHROPIC_DEFAULT_SONNET_MODEL, "deepseek/deepseek-chat[1m]");
+    assert.strictEqual(env.ANTHROPIC_DEFAULT_HAIKU_MODEL, "deepseek/deepseek-chat[1m]");
+    assert.strictEqual(env.CLAUDE_CODE_SUBAGENT_MODEL, "deepseek/deepseek-chat[1m]");
     assert.strictEqual(env.CLAUDE_CODE_EFFORT_LEVEL, "high");
   });
 
@@ -645,14 +656,15 @@ describe("buildSpawnEnv", () => {
     assert.strictEqual(callEnv().ANTHROPIC_API_KEY, "");
   });
 
+  // @verifies C003
   // @verifies C004
-  it("ANTHROPIC_DEFAULT_OPUS_MODEL: process.env 設定時は上書き優先", () => {
+  it("ANTHROPIC_DEFAULT_OPUS_MODEL: process.env 設定時は上書き優先し [1m] を付与する", () => {
     const prev = process.env.ANTHROPIC_DEFAULT_OPUS_MODEL;
     process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = "deepseek-v4-pro";
     try {
       assert.strictEqual(
         callEnv().ANTHROPIC_DEFAULT_OPUS_MODEL,
-        "deepseek-v4-pro",
+        "deepseek-v4-pro[1m]",
       );
     } finally {
       if (prev === undefined) delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL;
@@ -660,14 +672,15 @@ describe("buildSpawnEnv", () => {
     }
   });
 
+  // @verifies C001
   // @verifies C004
-  it("ANTHROPIC_DEFAULT_OPUS_MODEL: process.env 未設定時は model にフォールバック", () => {
+  it("ANTHROPIC_DEFAULT_OPUS_MODEL: process.env 未設定時は model にフォールバックし [1m] を付与する", () => {
     const prev = process.env.ANTHROPIC_DEFAULT_OPUS_MODEL;
     delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL;
     try {
       assert.strictEqual(
         callEnv().ANTHROPIC_DEFAULT_OPUS_MODEL,
-        "deepseek/deepseek-chat",
+        "deepseek/deepseek-chat[1m]",
       );
     } finally {
       if (prev !== undefined) process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = prev;
@@ -681,7 +694,7 @@ describe("buildSpawnEnv", () => {
     try {
       const env = callEnv();
       // フォールバックは model そのもの — 固有名 deepseek-v4-pro が出ない
-      assert.strictEqual(env.ANTHROPIC_DEFAULT_OPUS_MODEL, "deepseek/deepseek-chat");
+      assert.strictEqual(env.ANTHROPIC_DEFAULT_OPUS_MODEL, "deepseek/deepseek-chat[1m]");
       assert.strictEqual(JSON.stringify(env).includes("deepseek-v4-pro"), false);
     } finally {
       if (prev !== undefined) process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = prev;
@@ -700,6 +713,73 @@ describe("buildSpawnEnv", () => {
       if (prev === undefined) delete process.env.ANTHROPIC_CUSTOM_HEADERS;
       else process.env.ANTHROPIC_CUSTOM_HEADERS = prev;
     }
+  });
+
+  // @verifies C001
+  it("CLAUDE_CODE_MAX_CONTEXT_TOKENS を 1048576 に強制する", () => {
+    assert.strictEqual(callEnv().CLAUDE_CODE_MAX_CONTEXT_TOKENS, "1048576");
+  });
+
+  // @verifies C001
+  it("制御対象の全モデル env が [1m] で終わる", () => {
+    const env = callEnv();
+    for (const key of MODEL_ENV_KEYS) {
+      assert.ok(String(env[key]).endsWith("[1m]"), `${key} must end with [1m]`);
+    }
+  });
+
+  // @verifies C001
+  it("親の CLAUDE_CODE_DISABLE_1M_CONTEXT を子 env から削除する", () => {
+    const prev = process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT;
+    process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT = "1";
+    try {
+      assert.strictEqual(callEnv().CLAUDE_CODE_DISABLE_1M_CONTEXT, undefined);
+    } finally {
+      if (prev === undefined) delete process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT;
+      else process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT = prev;
+    }
+  });
+
+  // @verifies C001
+  it("親の CLAUDE_CODE_MAX_CONTEXT_TOKENS=200000 を 1048576 で上書きする", () => {
+    const prev = process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
+    process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = "200000";
+    try {
+      assert.strictEqual(callEnv().CLAUDE_CODE_MAX_CONTEXT_TOKENS, "1048576");
+    } finally {
+      if (prev === undefined) delete process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
+      else process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = prev;
+    }
+  });
+
+  // @verifies C001
+  it("process.env を変更しない", () => {
+    const prev = process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
+    process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = "200000";
+    const before = JSON.stringify(process.env);
+    try {
+      callEnv();
+      assert.strictEqual(JSON.stringify(process.env), before);
+    } finally {
+      if (prev === undefined) delete process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
+      else process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = prev;
+    }
+  });
+
+  // @verifies C002
+  it("既に [1m]/[1M] 付きのモデルを二重タグしない", () => {
+    assert.strictEqual(
+      callEnv({ model: "deepseek-flash[1m]" }).ANTHROPIC_MODEL,
+      "deepseek-flash[1m]",
+    );
+    assert.strictEqual(
+      callEnv({ model: "deepseek-flash[1M]" }).ANTHROPIC_MODEL,
+      "deepseek-flash[1M]",
+    );
+    assert.strictEqual(
+      callEnv({ model: "deepseek-flash" }).ANTHROPIC_MODEL,
+      "deepseek-flash[1m]",
+    );
   });
 });
 
@@ -743,7 +823,7 @@ describe("spawnAgent", () => {
     });
     assert.strictEqual(env.ANTHROPIC_BASE_URL, "https://openrouter.ai/api");
     assert.strictEqual(env.ANTHROPIC_AUTH_TOKEN, "sk-test");
-    assert.strictEqual(env.ANTHROPIC_MODEL, "deepseek/deepseek-chat");
+    assert.strictEqual(env.ANTHROPIC_MODEL, "deepseek/deepseek-chat[1m]");
   });
 
   // @verifies C003
@@ -799,5 +879,17 @@ describe("spawnAgent", () => {
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepStrictEqual(received, ["child log\n"]);
     setAgentStderrSink((text) => process.stderr.write(text));
+  });
+
+  // @verifies C001
+  it("強制した 1M env を spawn に渡す", () => {
+    const env = captureSpawnEnv({
+      apiKey: "",
+      model: "deepseek-flash",
+      baseUrl: "http://localhost:11434",
+    });
+    assert.strictEqual(env.CLAUDE_CODE_MAX_CONTEXT_TOKENS, "1048576");
+    assert.strictEqual(env.CLAUDE_CODE_DISABLE_1M_CONTEXT, undefined);
+    assert.strictEqual(env.ANTHROPIC_MODEL, "deepseek-flash[1m]");
   });
 });

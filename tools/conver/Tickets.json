@@ -75038,6 +75038,110 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-01",
           "reviewed_at": "2026-12-01T03:58:45.578Z"
+        },
+        {
+          "id": 473,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Force 1M context window on every ACP session",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-473.md",
+          "background": "### Goal\nForce a 1048576-token context window on every claude-agent-acp session that conver spawns for a stage, without any caller configuration.\n\n### Purpose\nRemove the 200K/1M divergence caused by which launcher or shell started conver. Claude Code assumes 200000 tokens for model names it does not recognize (for example deepseek-flash); only some launchers export CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576, and buildSpawnEnv inherits process.env, so the window changes with the launch environment.\n\n### Motivation\nOperators observed the same conver run at 1M on one machine/workspace and 200K on another. Conver must own this setting because it owns the ACP connection.\n\n### Constraints\nNo new CLI option and no caller-visible configuration. The force is unconditional. The tag must be stripped before API calls (Claude Code strips [1m] internally). A provider whose real window is below 1048576 will error instead of auto-compacting.",
+          "scope": [
+            "**Scope of changes:**\n- File: tools/conver/src/session.ts (buildSpawnEnv)\n- Action: modify; add two named constants (ONE_MILLION_TOKENS = 1048576, CONTEXT_TAG = \"[1m]\") and a tag helper.\n- Detail: append the tag to every model env var conver controls; set CLAUDE_CODE_MAX_CONTEXT_TOKENS unconditionally; delete CLAUDE_CODE_DISABLE_1M_CONTEXT from the inherited copy.\n- Before -> After: model envs are bare model IDs / MAX_CONTEXT inherited or absent -> every model env ends with [1m], MAX_CONTEXT is \"1048576\", DISABLE key absent.\n- API contract: SessionConfig and CLI options unchanged.\n- Schema: none.\n- Config/env change: CLAUDE_CODE_MAX_CONTEXT_TOKENS is now owned by conver; CLAUDE_CODE_DISABLE_1M_CONTEXT is scrubbed.\n- Dependency: none.",
+            "**Out of scope:**\n- A CLI flag or env escape hatch to disable the force: excluded because the requirement is a zero-configuration, unconditional force; a provider that cannot accept 1M is out of scope.\n- Changing the default model or provider endpoint: unchanged.",
+            "**Affected areas:**\n- Every conver stage that runs through claude-agent-acp (all commands).\n- Nature: token accounting, auto-compact threshold, provider request size.\n- Change needed: none outside buildSpawnEnv; the single env builder is the only spawn path (session.ts:152)."
+          ],
+          "testUnit": [
+            "**UT: [Normal] — Max context and tags:**\n- `buildSpawnEnv({...})` sets CLAUDE_CODE_MAX_CONTEXT_TOKENS to \"1048576\".\n- Every controlled model env ends with \"[1m]\": ANTHROPIC_MODEL, ANTHROPIC_DEFAULT_OPUS_MODEL, ANTHROPIC_DEFAULT_SONNET_MODEL, ANTHROPIC_DEFAULT_HAIKU_MODEL, CLAUDE_CODE_SUBAGENT_MODEL.\n- A parent ANTHROPIC_DEFAULT_OPUS_MODEL override is preserved at its base model and tagged, not replaced by config.model.",
+            "**UT: [Error] — Parent cannot disable:**\n- With process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT = \"1\", the returned env has no CLAUDE_CODE_DISABLE_1M_CONTEXT key.\n- With process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = \"200000\", the returned value is \"1048576\".",
+            "**UT: [Boundary] — Idempotent tag:**\n- Tag detection is case-insensitive and idempotent: a model already ending in \"[1m]\" or \"[1M]\" keeps exactly one tag and does not become \"...[1m][1m]\".",
+            "**UT: [Invariant] — No mutation:**\n- Snapshot process.env before and after buildSpawnEnv; the parent environment is identical.",
+            "UT: [C001 precondition] Parent process.env may set CLAUDE_CODE_DISABLE_1M_CONTEXT, CLAUDE_CODE_MAX_CONTEXT_TOKENS, and untagged model overrides; buildSpawnEnv ignores both inherited values and tags each model.",
+            "UT: [C001 postcondition] Returned env has no CLAUDE_CODE_DISABLE_1M_CONTEXT key, CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576, and every controlled model env ends with [1m].",
+            "UT: [C001 invariant] process.env is not mutated by buildSpawnEnv.",
+            "UT: [C002 precondition] config.model or ANTHROPIC_DEFAULT_OPUS_MODEL already ends with [1m] in any case; the tag check is case-insensitive.",
+            "UT: [C002 postcondition] Exactly one [1m] suffix remains after buildSpawnEnv.",
+            "UT: [C002 invariant] Tag detection is case-insensitive and idempotent.",
+            "UT: [C003 precondition] ANTHROPIC_DEFAULT_OPUS_MODEL is set in the parent.",
+            "UT: [C003 postcondition] It is preserved and tagged; it does not fall back to config.model.",
+            "UT: [C003 invariant] Only the tag is appended; the base model string is untouched.",
+            "UT: [Acceptance/Happy] **[Happy path]** A conver run started from a shell with no context variables spawns every ACP session with CLAUDE_CODE_MAX_CONTEXT_TOKENS=\"1048576\" and all model envs tagged [1m]; the session reports a 1M window.",
+            "UT: [Acceptance/Edge] **[Edge case]** A model passed as \"deepseek-flash[1m]\" yields \"deepseek-flash[1m]\", not \"deepseek-flash[1m][1m]\"."
+          ],
+          "testIntegration": [
+            "**IT: [Integration point] — spawn seam:**\n- `spawnAgent(config, cwd, mockSpawn)` passes the env returned by buildSpawnEnv to the injected spawn function (session.test.ts captureSpawnEnv).",
+            "**IT: [Verification]:**\n- The captured env contains CLAUDE_CODE_MAX_CONTEXT_TOKENS=\"1048576\", no CLAUDE_CODE_DISABLE_1M_CONTEXT, and tagged ANTHROPIC_MODEL.",
+            "**IT: [Prerequisites]:**\n- No live claude-agent-acp or provider; the injected spawn seam replaces the child process.",
+            "**IT: [Related tickets]:**\n- PX-151 (provider-agnostic env), PX-403/PX-404 (spawn lifecycle)."
+          ],
+          "default_files": [
+            "tools/conver/src/session.ts",
+            "tools/conver/src/session.test.ts"
+          ],
+          "acceptanceCriteria": [
+            "**[Happy path]** A conver run started from a shell with no context variables spawns every ACP session with CLAUDE_CODE_MAX_CONTEXT_TOKENS=\"1048576\" and all model envs tagged [1m]; the session reports a 1M window.",
+            "**[Error case]** A parent shell that exports CLAUDE_CODE_DISABLE_1M_CONTEXT=1 and CLAUDE_CODE_MAX_CONTEXT_TOKENS=200000 still yields a child env with the disable key absent and MAX_CONTEXT=\"1048576\".",
+            "**[Edge case]** A model passed as \"deepseek-flash[1m]\" yields \"deepseek-flash[1m]\", not \"deepseek-flash[1m][1m]\"."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "buildSpawnEnv -> claude-agent-acp env",
+              "precondition": "Parent process.env may set CLAUDE_CODE_DISABLE_1M_CONTEXT, CLAUDE_CODE_MAX_CONTEXT_TOKENS, and untagged model overrides.",
+              "postcondition": "Returned env has no CLAUDE_CODE_DISABLE_1M_CONTEXT key, CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576, and every controlled model env ends with [1m].",
+              "invariant": "process.env is not mutated."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "model tag normalization",
+              "precondition": "config.model or ANTHROPIC_DEFAULT_OPUS_MODEL already ends with [1m] in any case.",
+              "postcondition": "Exactly one [1m] suffix remains.",
+              "invariant": "Tag detection is case-insensitive and idempotent."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "OPUS tier override",
+              "precondition": "ANTHROPIC_DEFAULT_OPUS_MODEL is set in the parent.",
+              "postcondition": "It is preserved and tagged; it does not fall back to config.model.",
+              "invariant": "Only the tag is appended; the base model string is untouched."
+            }
+          ],
+          "notes": "- [Implementation steps] Add ONE_MILLION_TOKENS and CONTEXT_TAG constants; add withContextTag(model); build the inherited env copy and delete CLAUDE_CODE_DISABLE_1M_CONTEXT; set MAX_CONTEXT; tag every model env; run Red tests first.\n- [Risks] A provider whose real window is below 1048576 fails with a context error instead of auto-compacting.\n- [Caveats] Claude Code strips the [1m] suffix before API calls (verified in the 2.1.311 binary: Dt(e)=e.replace(/\\[1m\\]$/i,\"\")), so provider model IDs are unchanged.\n- [Open items] None.\n- [Future improvements] Add an explicit opt-out only if a real 200K-only provider must be supported; that contradicts the current requirement.\nImplementation summary:\n- Changed files: tools/conver/src/session.ts, tools/conver/src/session.test.ts\n- Constants: CONTEXT_TAG=\"[1m]\", ONE_MILLION_TOKENS=\"1048576\"; helper withContextTag() appends once and preserves an existing tag in any case.\n- buildSpawnEnv() removes CLAUDE_CODE_DISABLE_1M_CONTEXT from the inherited environment, sets CLAUDE_CODE_MAX_CONTEXT_TOKENS unconditionally, and tags ANTHROPIC_MODEL plus every tier/subagent model env.\n- Test results: dist/session.test.js, dist/runner.test.js and dist/conver.test.js: 129 passed, 0 failed; quality checks: 0 issues.\nReview report:\n- Static quality check: passed\n- Translatability: no issues\n- Dependencies: consistency verified (no new dependency)\n- Issues found and fixes applied: none",
+          "invariants": "- [Normal condition] Every controlled model env var (ANTHROPIC_MODEL, ANTHROPIC_DEFAULT_OPUS_MODEL, ANTHROPIC_DEFAULT_SONNET_MODEL, ANTHROPIC_DEFAULT_HAIKU_MODEL, CLAUDE_CODE_SUBAGENT_MODEL) carries exactly one trailing [1m] context tag.\n- [Error invariant] The child env never contains CLAUDE_CODE_DISABLE_1M_CONTEXT, even when the parent process sets it.\n- [Internal state invariant] buildSpawnEnv reads process.env but never writes to it; the parent environment is unchanged after the call.\n- [Boundary invariant] CLAUDE_CODE_MAX_CONTEXT_TOKENS is exactly \"1048576\" in the child env, regardless of the parent value or provider.",
+          "testExceptions": [],
+          "instrumentation": "- [Logging] None added: the force is deterministic and would add noise to every stage; existing stage output already names the model.\n- [Metrics] None: the window is a compile-time constant, not a runtime variable.\n- [Error tracking] Provider context-overflow errors surface through the existing command timeout/exit path with the command name (session.ts runCommand).\n- [Health check] Not applicable: buildSpawnEnv is a pure function with no external dependency.\nStatic quality check: passed (0 issues)\nTranslatability: no issues in changed code\nTests: dist/session.test.js + dist/runner.test.js + dist/conver.test.js — 129 passed, 0 failed\nCompile: npx tsc exit 0",
+          "investigation": "- session.ts:102-121 buildSpawnEnv is the single ACP env builder; spawnAgent passes it at session.ts:152. It spreads ...process.env and overrides only ANTHROPIC_* plus CLAUDE_CODE_SUBAGENT_MODEL/EFFORT, so CLAUDE_CODE_MAX_CONTEXT_TOKENS and CLAUDE_CODE_DISABLE_1M_CONTEXT leak from the parent.\n- Claude Code 2.1.311 binary: Tot=200000 is the unknown-model default; Pm(e) tests /\\[1m\\]/i; cP() returns CLAUDE_CODE_DISABLE_1M_CONTEXT; the unknown-model notice says to append [1m] or set CLAUDE_CODE_MAX_CONTEXT_TOKENS.\n- Model normalization: Dt(e)=e.replace(/\\[1m\\]$/i,\"\") and Wn(e)=e.replace(/\\[(1|2)m\\]/gi,\"\") strip the tag before API use.\n- Root cause in this repository: scripts/zed-deepseek-launch.sh:46 and zed-openrouter-launch.sh:54 export 1048576; zed-anthropx-launch.sh and zed-lmpx-launch.sh do not, so the window follows the launcher, not the PC.\n- Tests: session.test.ts buildSpawnEnv suite (lines 607-704) and spawnAgent captureSpawnEnv (708-747) exercise the env directly; existing exact-model assertions must be updated to the tagged contract.",
+          "boyScoutPlan": "- Extract ONE_MILLION_TOKENS and CONTEXT_TAG constants so 1048576 and \"[1m]\" are not magic literals.\n- Extract withContextTag(model) as a verb-phrase helper with one responsibility: idempotent tag append (case-insensitive).\n- Keep buildSpawnEnv readable as prose: copy env -> remove disable key -> set window -> tag model envs -> return.\n- Correct the buildSpawnEnv comment so it states conver now owns the context window.",
+          "created_at": "2026-12-01",
+          "updated_at": "2026-12-01",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-01T06:09:50.976Z",
+          "planTestCode": [
+            "UT: [Normal] C001 postcondition — max context and every controlled model env are forced\n```ts\nconst MODEL_ENV_KEYS = [\n  \"ANTHROPIC_MODEL\",\n  \"ANTHROPIC_DEFAULT_OPUS_MODEL\",\n  \"ANTHROPIC_DEFAULT_SONNET_MODEL\",\n  \"ANTHROPIC_DEFAULT_HAIKU_MODEL\",\n  \"CLAUDE_CODE_SUBAGENT_MODEL\",\n] as const;\n\nit(\"forces 1M and tags every controlled model env\", () => {\n  const env = callEnv();\n  assert.strictEqual(env.CLAUDE_CODE_MAX_CONTEXT_TOKENS, \"1048576\");\n  for (const key of MODEL_ENV_KEYS) {\n    assert.ok(String(env[key]).endsWith(\"[1m]\"), `${key} must end with [1m]`);\n  }\n});\n```",
+            "UT: [Error] C001 precondition/postcondition — a parent shell cannot disable or lower the window\n```ts\nit(\"scrubs a parent disable flag and overrides a parent 200K window\", () => {\n  process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT = \"1\";\n  process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = \"200000\";\n  try {\n    const env = callEnv();\n    assert.strictEqual(env.CLAUDE_CODE_DISABLE_1M_CONTEXT, undefined);\n    assert.strictEqual(env.CLAUDE_CODE_MAX_CONTEXT_TOKENS, \"1048576\");\n  } finally {\n    delete process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT;\n    delete process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;\n  }\n});\n```",
+            "UT: [Invariant] C001 invariant — buildSpawnEnv never mutates process.env\n```ts\nit(\"does not mutate the parent environment\", () => {\n  process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = \"200000\";\n  const before = JSON.stringify(process.env);\n  try {\n    callEnv();\n    assert.strictEqual(JSON.stringify(process.env), before);\n  } finally {\n    delete process.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;\n  }\n});\n```",
+            "UT: [Boundary] C002 precondition/postcondition — tag detection is case-insensitive and idempotent\n```ts\nit(\"does not double-tag an already tagged model\", () => {\n  assert.strictEqual(callEnv({ model: \"deepseek-flash[1m]\" }).ANTHROPIC_MODEL, \"deepseek-flash[1m]\");\n  assert.strictEqual(callEnv({ model: \"deepseek-flash[1M]\" }).ANTHROPIC_MODEL, \"deepseek-flash[1M]\");\n  assert.strictEqual(callEnv({ model: \"deepseek-flash\" }).ANTHROPIC_MODEL, \"deepseek-flash[1m]\");\n});\n```",
+            "UT: [Normal] C003 precondition/postcondition/invariant — OPUS override keeps its base model and gains the tag\n```ts\nit(\"tags a parent OPUS override without changing its base model\", () => {\n  process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = \"deepseek-v4-pro\";\n  try {\n    assert.strictEqual(callEnv().ANTHROPIC_DEFAULT_OPUS_MODEL, \"deepseek-v4-pro[1m]\");\n  } finally {\n    delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL;\n  }\n});\n```",
+            "IT: [Verification] spawn seam receives the forced env\n```ts\nit(\"passes the forced env to the spawn seam\", () => {\n  const env = captureSpawnEnv({\n    apiKey: \"\",\n    model: \"deepseek-flash\",\n    baseUrl: \"http://localhost:11434\",\n  });\n  assert.strictEqual(env.CLAUDE_CODE_MAX_CONTEXT_TOKENS, \"1048576\");\n  assert.strictEqual(env.CLAUDE_CODE_DISABLE_1M_CONTEXT, undefined);\n  assert.strictEqual(env.ANTHROPIC_MODEL, \"deepseek-flash[1m]\");\n});\n```"
+          ],
+          "planned_at": "2026-12-01T06:10:22.312Z",
+          "changes": [
+            {
+              "before": "buildSpawnEnv inherited CLAUDE_CODE_MAX_CONTEXT_TOKENS and CLAUDE_CODE_DISABLE_1M_CONTEXT from the caller and passed bare model names, so an unrecognized provider model defaulted to a 200000-token window.",
+              "after": "buildSpawnEnv deletes CLAUDE_CODE_DISABLE_1M_CONTEXT, sets CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576, and appends the [1m] tag to every controlled model env.",
+              "description": "PX-473: force a 1048576-token context window on every ACP session."
+            },
+            {
+              "before": "The effective context window depended on which launcher script started conver.",
+              "after": "Every conver stage sees the same 1M window with zero caller configuration.",
+              "description": "PX-473: remove launcher-dependent context-window divergence."
+            }
+          ],
+          "done_at": "2026-12-01T06:12:56.839Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-01",
+          "reviewed_at": "2026-12-01T06:13:44.297Z"
         }
       ]
     },

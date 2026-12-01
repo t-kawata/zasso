@@ -96,25 +96,47 @@ export interface SessionConfig {
 // 検証しないため、keyless を示すプレースホルダで十分。
 const KEYLESS_AUTH_TOKEN = "keyless";
 
+// Claude Code selects a 1M window for a model carrying this context-size tag;
+// it strips the tag before the API call, so provider model IDs stay unchanged.
+const CONTEXT_TAG = "[1m]";
+
+// Claude Code assumes 200000 tokens for an unrecognized model. Conver owns this
+// value so every stage session sees the same 1M window regardless of the shell.
+const ONE_MILLION_TOKENS = "1048576";
+
+/** Append the context tag once; an existing tag in any case is preserved. */
+// [::TICKET::] PX-473 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-473 --for-spec --no-implementation-order`.
+function withContextTag(model: string): string {
+  return model.toLowerCase().endsWith(CONTEXT_TAG)
+    ? model
+    : `${model}${CONTEXT_TAG}`;
+}
+
 // 子プロセスへ注入する env を構築する純関数。
 // ...process.env を継承しつつ conver が制御する ANTHROPIC_* のみ上書きする。
 // 他プロバイダー固有 env（ANTHROPIC_CUSTOM_HEADERS 等）は透過する。
 export function buildSpawnEnv(config: SessionConfig): NodeJS.ProcessEnv {
+  const inheritedEnv: NodeJS.ProcessEnv = { ...process.env };
+  // A parent shell must not disable the force. The key is deleted rather than
+  // emptied because any present value makes Claude Code reject 1M context.
+  delete inheritedEnv.CLAUDE_CODE_DISABLE_1M_CONTEXT;
   return {
-    ...process.env,
+    ...inheritedEnv,
     ACP_PERMISSION_MODE: "bypassPermissions",
     ANTHROPIC_BASE_URL: config.baseUrl,
     ANTHROPIC_AUTH_TOKEN:
       config.apiKey === "" ? KEYLESS_AUTH_TOKEN : config.apiKey,
-    ANTHROPIC_MODEL: config.model,
+    ANTHROPIC_MODEL: withContextTag(config.model),
     // OPUS tier は env 上書きを優先、未設定なら model にフォールバックする。
     // プロバイダー固有モデル名をハードコードしない（PX-151 C004）。
-    ANTHROPIC_DEFAULT_OPUS_MODEL:
+    ANTHROPIC_DEFAULT_OPUS_MODEL: withContextTag(
       process.env.ANTHROPIC_DEFAULT_OPUS_MODEL ?? config.model,
-    ANTHROPIC_DEFAULT_SONNET_MODEL: config.model,
-    ANTHROPIC_DEFAULT_HAIKU_MODEL: config.model,
-    CLAUDE_CODE_SUBAGENT_MODEL: config.model,
+    ),
+    ANTHROPIC_DEFAULT_SONNET_MODEL: withContextTag(config.model),
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: withContextTag(config.model),
+    CLAUDE_CODE_SUBAGENT_MODEL: withContextTag(config.model),
     CLAUDE_CODE_EFFORT_LEVEL: "high",
+    CLAUDE_CODE_MAX_CONTEXT_TOKENS: ONE_MILLION_TOKENS,
     // OpenRouter 等のゲートウェイでは Anthropic 直認証へのフォールバックを防ぐため
     // 明示的に空文字にする（未設定のままでは古いログインが優先され得る）。
     ANTHROPIC_API_KEY: "",
