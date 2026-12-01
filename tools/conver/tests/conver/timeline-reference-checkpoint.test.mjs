@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 
 import {
   buildFrames,
+  progressAt,
   reconcileProgressToReference,
   STAGE_ORDER,
 } from '../../.claude/scripts/conver/progress-gif/loop.js';
@@ -28,6 +29,24 @@ function referenceSnapshot(stages) {
     schema: 'conver-progress-snapshot-v1',
     generatedAt: REFERENCE,
     packages: [{ id: 'pkg-1', name: 'pkg-1', path: 'pkg-1', obligations: { total: 10 }, tickets: { total: 1 }, stages }],
+    runs: [],
+  };
+}
+
+/** A reference whose identity deliberately differs from the current model. */
+function identitySnapshot({ id, packagePath, stages }) {
+  const emptyStages = packageModel({ id: 'shape' }).stages;
+  return {
+    schema: 'conver-progress-snapshot-v1',
+    generatedAt: REFERENCE,
+    packages: [{
+      id,
+      name: id,
+      path: packagePath,
+      obligations: { total: 10 },
+      tickets: { total: 0 },
+      stages: { ...emptyStages, ...stages },
+    }],
     runs: [],
   };
 }
@@ -204,4 +223,49 @@ test('C008: an exact receipt completes a post-reference target', () => {
   assert.equal(reconciled.completionEvents.length, 1);
   assert.equal(reconciled.completionEvents[0].stage, 'consolidate');
   assert.equal(reconciled.uncovered.length, 0);
+});
+
+test('reference identity: a package whose id changed is matched by path', () => {
+  const pkg = packageModel({ id: 'pkg-0001', path: 'crates/rtx-types', total: 10 });
+  pkg.stages = { ...pkg.stages, educe: 1, explain: 1 };
+  const reference = identitySnapshot({
+    id: 'rtx-types', packagePath: 'crates/rtx-types', stages: { educe: 1, explain: 0 },
+  });
+  const reconciled = reconcileProgressToReference([], [pkg], {
+    referenceSnapshot: reference,
+    cutoffs: { root: T0, packages: { 'pkg-0001': T0 } },
+  });
+
+  assert.equal(reconciled.checkpointEvents.some((event) => event.stage === 'explain'), false);
+  const model = makeModel({ packages: [pkg], events: reconciled.events, timelineMode: 'history' });
+  assert.ok(Math.abs(progressAt(model, Date.parse(REFERENCE)) - 3 / 92) < 1e-9);
+});
+
+test('reference identity: a package absent from the reference is not backdated', () => {
+  const pkg = packageModel({ id: 'pkg-0009', path: 'crates/rtx-new', total: 10 });
+  pkg.stages = { ...pkg.stages, explain: 1 };
+  const reconciled = reconcileProgressToReference([], [pkg], {
+    referenceSnapshot: identitySnapshot({
+      id: 'rtx-types', packagePath: 'crates/rtx-types', stages: { educe: 1 },
+    }),
+    cutoffs: { root: T0, packages: { 'pkg-0009': T0 } },
+  });
+
+  assert.deepEqual(reconciled.checkpointEvents.filter((event) => event.packageId === 'pkg-0009'), []);
+});
+
+test('reference identity: a new package reaches its artifact end after the reference', () => {
+  const pkg = packageModel({ id: 'pkg-0009', path: 'crates/rtx-new', total: 10 });
+  pkg.stages = { ...pkg.stages, explain: 1 };
+  const event = makeEvent('2026-11-06T10:00:00.000Z', 'explain-9');
+  event.stage = 'explain';
+  event.packageId = 'pkg-0009';
+  const reconciled = reconcileProgressToReference([event], [pkg], {
+    referenceSnapshot: identitySnapshot({
+      id: 'rtx-types', packagePath: 'crates/rtx-types', stages: { educe: 1 },
+    }),
+    cutoffs: { root: T0, packages: { 'pkg-0009': T0 } },
+  });
+
+  assert.equal(reconciled.events.find((entry) => entry.recordId === 'explain-9').inc, 1);
 });

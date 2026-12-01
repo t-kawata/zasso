@@ -661,14 +661,49 @@ function stageVectorOf(pkg) {
   return STAGE_ORDER.map((stage) => Number(pkg && pkg.stages && pkg.stages[stage]) || 0);
 }
 
+/**
+ * Index the reference snapshot by both identities a later model may carry.
+ *
+ * The id is a manifest label that a regeneration can renumber; the path is the
+ * workspace identity that survives that renumbering. Matching only by id turns
+ * every package into an unknown newcomer and backdates its current progress.
+ */
+export function indexReferencePackages(referenceSnapshot) {
+  const byId = new Map();
+  const byPath = new Map();
+  for (const pkg of (referenceSnapshot && referenceSnapshot.packages) || []) {
+    if (pkg.id !== undefined && pkg.id !== null) byId.set(pkg.id, pkg);
+    if (pkg.path) byPath.set(pkg.path, pkg);
+  }
+  return { byId, byPath };
+}
+
+/** Resolve one current package against the reference index; id is exact, path survives renumbering. */
+export function findReferencePackage(index, pkg) {
+  if (!index || !pkg) return null;
+  const exact = index.byId.get(pkg.id);
+  if (exact) return exact;
+  return pkg.path ? index.byPath.get(pkg.path) || null : null;
+}
+
+/** A package the accepted reference never named has no progress at that time. */
+const NO_REFERENCE_PROGRESS = Object.freeze(STAGE_ORDER.map(() => 0));
+
 // [::TICKET::] PX-434 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-434 --for-spec --no-implementation-order`.
 function checkpointTargets(packages, referenceSnapshot) {
   const targets = new Map();
-  const referenceById = new Map(((referenceSnapshot && referenceSnapshot.packages) || []).map((pkg) => [pkg.id, pkg]));
+  const referenceIndex = indexReferencePackages(referenceSnapshot);
+  // Without any accepted snapshot the artifact end is the only target; only a
+  // real reference can say that a package was absent from it.
+  const hasReference = Boolean(referenceSnapshot && Array.isArray(referenceSnapshot.packages));
   for (const pkg of packages) {
     const end = gateImplementationProgress(stageVectorOf(pkg));
-    const referencePkg = referenceById.get(pkg.id);
-    const reference = referencePkg ? gateImplementationProgress(stageVectorOf(referencePkg)) : end;
+    const referencePkg = findReferencePackage(referenceIndex, pkg);
+    // A newcomer starts after the reference; borrowing its current artifact
+    // state would claim the reference already showed work it never saw.
+    const reference = referencePkg
+      ? gateImplementationProgress(stageVectorOf(referencePkg))
+      : (hasReference ? NO_REFERENCE_PROGRESS : end);
     for (let index = 0; index < STAGE_ORDER.length; index += 1) {
       const stage = STAGE_ORDER[index];
       if (WORKSPACE_STAGES.has(stage)) {

@@ -5,7 +5,10 @@
  * A broken timeline must fail before an HTML file is published. The validator
  * reports named violations; the caller decides whether the failure is fatal.
  */
-import { gateImplementationProgress, progressAt, progressStateAt, STAGE_ORDER } from './loop.js';
+import {
+  findReferencePackage, gateImplementationProgress, indexReferencePackages,
+  progressAt, progressStateAt, STAGE_ORDER,
+} from './loop.js';
 
 export const MAX_ORDER_SKEW_MS = 60 * 1000;
 export const MAX_COLLAPSE_MS = 60 * 1000;
@@ -33,12 +36,12 @@ function computeGatedStageVector(pkg) {
  */
 // [::TICKET::] PX-450 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-450 --for-spec --no-implementation-order`.
 export function buildExpectedFinalState(artifactModel, previousSnapshot = null, tolerance = FINAL_STATE_TOLERANCE) {
-  const referenceById = new Map(((previousSnapshot && previousSnapshot.packages) || []).map((pkg) => [pkg.id, pkg]));
+  const referenceIndex = indexReferencePackages(previousSnapshot);
   const packages = [];
   const regressions = [];
   for (const artifactPkg of (artifactModel && artifactModel.packages) || []) {
     const gatedArtifact = computeGatedStageVector(artifactPkg);
-    const referencePkg = referenceById.get(artifactPkg.id);
+    const referencePkg = findReferencePackage(referenceIndex, artifactPkg);
     const gatedReference = referencePkg ? computeGatedStageVector(referencePkg) : gatedArtifact;
     const expected = gatedArtifact.slice();
     for (let index = 0; index < STAGE_ORDER.length; index += 1) {
@@ -143,9 +146,19 @@ export function validateTimeline(options = {}) {
     // the last accepted visual state. Skipping it is how a collapsed render
     // published unnoticed.
     const state = progressStateAt(model, referenceT);
-    const currentById = new Map((model.packages || []).map((pkg, index) => [pkg.id, state.pi[index] || []]));
+    // The id is the snapshot's label; the path is the workspace identity that
+    // survives a manifest renumbering. Resolve both before declaring the
+    // previous package gone.
+    const currentById = new Map();
+    const currentByPath = new Map();
+    (model.packages || []).forEach((pkg, index) => {
+      const progress = state.pi[index] || [];
+      currentById.set(pkg.id, progress);
+      if (pkg.path) currentByPath.set(pkg.path, progress);
+    });
     for (const previousPkg of previousSnapshot.packages) {
-      const current = currentById.get(previousPkg.id);
+      const current = currentById.get(previousPkg.id)
+        || (previousPkg.path ? currentByPath.get(previousPkg.path) : undefined);
       if (!current) continue;
       const expected = gateImplementationProgress(STAGE_ORDER.map((stage) => Number(previousPkg.stages && previousPkg.stages[stage]) || 0));
       for (let index = 0; index < STAGE_ORDER.length; index += 1) {

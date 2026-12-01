@@ -79,6 +79,10 @@ is drawn as it happened.
 | `PREVIOUS_PROGRESS_MISMATCH` | error | history-to-history previous render no longer matches `progressAt` |
 | `FINAL_STATE_MISMATCH` | warning | history final state differs from the artifact projection by more than `FINAL_STATE_TOLERANCE` |
 
+Reference packages are matched by id first and by path second: a manifest regeneration may
+renumber every id without moving a directory. A package the reference never names starts at
+zero after the reference; its current artifact state is never backdated to the reference time.
+
 `draw-progress-gif.js` writes no HTML when an error-severity violation exists. Every snapshot
 records `timelineHealth`:
 

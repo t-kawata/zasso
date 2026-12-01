@@ -219,3 +219,29 @@ test('C004: causal order and previous-state findings keep error severity', () =>
   });
   assert.equal(previous.find((entry) => entry.code === 'PREVIOUS_STATE_MISMATCH').severity, 'error');
 });
+
+test('reference identity: buildExpectedFinalState matches by path when ids differ', () => {
+  const artifact = packageModel({ id: 'pkg-0001', path: 'crates/rtx-types', total: 10 });
+  artifact.stages = { ...artifact.stages, boundify: 0.5 };
+  const expected = buildExpectedFinalState(
+    { packages: [artifact] },
+    { packages: [{ id: 'rtx-types', path: 'crates/rtx-types', stages: { boundify: 1 } }] },
+  );
+
+  assert.deepEqual(expected.regressions.map((entry) => entry.stage), ['boundify']);
+});
+
+test('reference identity: PREVIOUS_STATE_MISMATCH matches by path when ids differ', () => {
+  const artifact = packageModel({ id: 'pkg-0001', path: 'crates/rtx-types', total: 10 });
+  const violations = validateTimeline({
+    model: makeModel({ packages: [artifact] }),
+    timeline: { timeline: [] },
+    previousSnapshot: {
+      generatedAt: '2026-11-02T00:00:00.000Z',
+      packages: [{ id: 'rtx-types', path: 'crates/rtx-types', stages: { make: 1 } }],
+    },
+    artifactModel: null,
+  });
+
+  assert.equal(violations.some((entry) => entry.code === 'PREVIOUS_STATE_MISMATCH'), true);
+});
