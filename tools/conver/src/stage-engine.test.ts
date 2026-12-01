@@ -400,8 +400,64 @@ describe("runStagePlan — command contract", () => {
       "/split-to-tickets",
       "/split-to-tickets",
     ]);
-    assert.deepStrictEqual(fake.calls, ["make", "make", "make", "loop"]);
+    assert.deepStrictEqual(fake.calls, ["split", "split", "make", "loop"]);
     assert.deepStrictEqual(fake.selected(), ["make", "plan"]);
+  });
+
+  // split is the per-package producer of Tickets.json, so its own gate must
+  // govern the re-read. The implementation gate applied here would demand every
+  // package's tickets after the first package split and stop the stage.
+  it("re-reads after split with the split gate", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await runStagePlan({
+      plan: parseStagePlan("split"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+    assert.deepStrictEqual(fake.calls, ["split", "split"]);
+  });
+
+  it("completes a split-only plan while some packages still owe Tickets.json", async () => {
+    const fake = createFakeDeps(createFakeState(), {
+      readWorkspace: (_plan, orderStartStage) => {
+        if (orderStartStage === "make") {
+          throw new Error("Tickets.json is missing for a package split has not reached yet");
+        }
+        return workspace();
+      },
+    });
+
+    const reason = await runStagePlan({
+      plan: parseStagePlan("split+1"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+
+    assert.strictEqual(reason, "no-selected-work");
+  });
+
+  it("still applies the implementation gate before delegating after split", async () => {
+    const fake = createFakeDeps(createFakeState(), {
+      readWorkspace: (_plan, orderStartStage) => {
+        if (orderStartStage === "make") {
+          throw new Error("Tickets.json is missing for the implementation entry");
+        }
+        return workspace();
+      },
+    });
+
+    await assert.rejects(
+      () =>
+        runStagePlan({
+          plan: parseStagePlan("split,make"),
+          workspace: workspace(),
+          options: loopOptions(),
+          deps: fake.deps,
+        }),
+      /implementation entry/,
+    );
   });
 
   // [::TICKET::] PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-456 --for-spec --no-implementation-order`.

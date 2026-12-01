@@ -292,11 +292,19 @@ function createsWorkspaceInputs(stage: StageName): boolean {
   return stage === "workspacify" || stage === "split" || stage === "drill";
 }
 
-/** The stage whose gate governs the re-read after a structural stage. */
+/**
+ * The stage whose gate governs the re-read after a structural stage.
+ *
+ * split re-reads with its own gate: it is the per-package producer of
+ * Tickets.json, so applying the implementation gate here would demand every
+ * package's tickets after the first package split and stop the stage. The
+ * implement action applies the make gate itself before it delegates.
+ */
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 function reReadStartStage(plan: StagePlan, stage: StageName): StageName {
   if (stage === "workspacify") return "educe";
-  if (stage === "split" || stage === "drill") return "make";
+  if (stage === "split") return "split";
+  if (stage === "drill") return "make";
   return plan.selections[0]?.name ?? "make";
 }
 
