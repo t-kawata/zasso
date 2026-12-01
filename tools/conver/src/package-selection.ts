@@ -93,6 +93,26 @@ export function resolveRequestedPackages(
 }
 
 /**
+ * Resolve a -P request to the full package names that the run will select.
+ *
+ * The progress header paints exactly these names, so display and selection
+ * share one resolution. A request that cannot be resolved highlights nothing:
+ * the selection path reports the error when the run applies the request.
+ */
+export function resolveRequestedPackageNames(
+  packages: readonly WorkspacePackage[],
+  requested: readonly string[],
+): string[] {
+  if (requested.length === 0) return [];
+  try {
+    return resolveRequestedPackages(packages, requested).map((pkg) => pkg.name);
+  } catch (error) {
+    if (error instanceof PackageSelectionError) return [];
+    throw error;
+  }
+}
+
+/**
  * Resolve the requested names to packages and reject a selection that would
  * skip an earlier pending package. An empty request selects every package.
  */

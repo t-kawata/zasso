@@ -20,7 +20,7 @@ import {
 import type { StageName, StagePlan } from "./stage-plan.js";
 import { runStagePlan } from "./stage-engine.js";
 import type { PipelineStepRecord, RelativeProgressRecord } from "./stage-engine.js";
-import type { StageEngineDeps, StageRunRecord } from "./stage-engine.js";
+import type { StageCommandActivity, StageEngineDeps, StageRunRecord } from "./stage-engine.js";
 import { DEFAULT_WATCHER_RUN_MODE, loadWatcherConfig } from "./watcher.js";
 import type { WatcherConfig } from "./watcher.js";
 import { isWithinTimeWindow, waitForWindow } from "./step-timer.js";
@@ -39,6 +39,7 @@ import {
 import type { WorkspaceModel } from "./workspace.js";
 import {
   resolvePackageSelection,
+  resolveRequestedPackageNames,
   resolveRequestedPackages,
   PackageSelectionError,
 } from "./package-selection.js";
@@ -220,6 +221,12 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
       const target = record.packageId === null ? record.cwd : `${record.cwd} package=${record.packageId}`;
       process.stdout.write(`[stage] ${record.stage} round=${record.round} ${target}\n`);
     },
+    // Stage commands never pass through the runner's displayed-command helper,
+    // so they reach the NOW row through the same display hooks from here.
+    onCommandStart: (activity: StageCommandActivity) => {
+      display?.onCommandStart?.(activity.packageName, activity.command, null);
+    },
+    onCommandEnd: () => display?.onCommandEnd?.(),
     onPipelineStep: (record: PipelineStepRecord) => {
       if (record.relative !== undefined) {
         process.stdout.write(
@@ -555,7 +562,9 @@ export async function main(): Promise<void> {
         }),
         now: Date.now,
         setRawMode: (enabled) => process.stdin.setRawMode?.(enabled),
-        highlightPackages: options.packages,
+        // Resolve partial -P names before painting: the header must mark the
+        // package the run selects, not every package that shares its prefix.
+        highlightPackages: resolveRequestedPackageNames(model.packages, options.packages),
       })
     : null;
   if (renderer !== null) setAgentStderrSink((text) => renderer.writeStderr(text));

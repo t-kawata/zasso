@@ -135,6 +135,12 @@ export interface PipelineStepRecord {
   readonly relative?: { readonly targets: number; readonly attempts: number };
 }
 
+/** One stage command about to run, with the display name of its owner. */
+export interface StageCommandActivity {
+  readonly packageName: string;
+  readonly command: string;
+}
+
 // [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
 export interface RunStagePlanInput {
   plan: StagePlan;
@@ -146,6 +152,10 @@ export interface RunStagePlanInput {
   onPipelineStep?: (record: PipelineStepRecord) => void;
   /** Called after every relative attempt with the observed progress. */
   onRelativeProgress?: (record: RelativeProgressRecord) => void;
+  /** The NOW row's command start: fired after the precondition passes. */
+  onCommandStart?: (activity: StageCommandActivity) => void;
+  /** The NOW row returns to idle in a finally, even when the command throws. */
+  onCommandEnd?: () => void;
 }
 
 /** The override a stage appends to the shared prompt, or undefined. */
@@ -299,6 +309,8 @@ interface StageActionInput {
   runStageCommand: StageCommandRunner;
   onStageStart?: (record: StageRunRecord) => void;
   onStageEnd?: (record: StageRunRecord) => void;
+  onCommandStart?: (activity: StageCommandActivity) => void;
+  onCommandEnd?: () => void;
   /** True when the plan selected this stage with a relative count. */
   isRelative: boolean;
   readProgress?: (input: StageProgressInput) => string;
@@ -347,16 +359,24 @@ async function runStageAction(input: StageActionInput): Promise<void> {
       pkg,
       familyIndex: input.workspace.familyIndex ?? EMPTY_FAMILY_INDEX,
     });
-    await input.runStageCommand({
-      cwd,
-      command,
-      stage: action.stage,
-      round: action.round,
-      packageId: action.packageId,
-      promptOverride: promptOverrideFor(action.stage),
-      isResume: action.round > 1,
-      ...(packageReference === undefined ? {} : { packageReference }),
-    });
+    // A workspace-scoped stage has no package row to name, so the workspace
+    // itself owns the command on the NOW row.
+    const packageName = pkg?.name ?? input.workspace.name;
+    input.onCommandStart?.({ packageName, command });
+    try {
+      await input.runStageCommand({
+        cwd,
+        command,
+        stage: action.stage,
+        round: action.round,
+        packageId: action.packageId,
+        promptOverride: promptOverrideFor(action.stage),
+        isResume: action.round > 1,
+        ...(packageReference === undefined ? {} : { packageReference }),
+      });
+    } finally {
+      input.onCommandEnd?.();
+    }
   }
   input.checkArtifact({ stage: action.stage, cwd, pkg, workspace: input.workspace });
   input.onStageEnd?.(record);
@@ -505,6 +525,8 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         runStageCommand: input.deps.runStageCommand,
         onStageStart: input.onStageStart,
         onStageEnd: input.onStageEnd,
+        onCommandStart: input.onCommandStart,
+        onCommandEnd: input.onCommandEnd,
         isRelative: isRelativeSelection(input.plan, step.action.stage),
         readProgress,
         onRelativeProgress: input.onRelativeProgress,

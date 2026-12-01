@@ -222,6 +222,52 @@ describe("ProgressDashboard", () => {
     }
   });
 
+  it("highlights a resolved -P name without lighting up its siblings", () => {
+    const previousLevel = chalk.level;
+    chalk.level = 1;
+    try {
+      const timer = fakeTimer();
+      const writes: string[] = [];
+      const names = ["crystal", "crystal-websocket"];
+      const dashboard = new ProgressDashboard({
+        workspace: {
+          root: "/ws",
+          name: "crystal",
+          packages: names.map((name) => ({
+            id: name,
+            name,
+            path: name === "crystal" ? "." : `crates/${name}`,
+            directory: `/ws/${name}`,
+            ticketsPath: `/ws/${name}/Tickets.json`,
+          })),
+        },
+        intervalMs: 5000,
+        isTty: true,
+        write: (chunk) => writes.push(chunk),
+        readSnapshot: () => ({
+          packages: names.map((name) => ({
+            name,
+            path: name === "crystal" ? "." : `crates/${name}`,
+            phases: [{ id: 0, tickets: [{ id: 1, status: "todo" }] }],
+          })),
+        }),
+        terminalSize: () => ({ columns: 120, rows: 30 }),
+        now: () => 0,
+        setInterval: timer.setInterval,
+        clearInterval: timer.clearInterval,
+        setRawMode: () => {},
+        highlightPackages: ["crystal"],
+      });
+      dashboard.start();
+      dashboard.stop();
+      const output = writes.join("");
+      assert.ok(output.includes(chalk.bold.yellow("crystal")));
+      assert.ok(!output.includes(chalk.bold.yellow("websocket")));
+    } finally {
+      chalk.level = previousLevel;
+    }
+  });
+
   it("preserves the cursor across the scroll-region reset on stop", () => {
     const timer = fakeTimer();
     const writes: string[] = [];

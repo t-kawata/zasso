@@ -5,8 +5,8 @@
   "filters": [
     {
       "days": ["2026-12-01"],
-      "startTime": "00:05",
-      "endTime": "09:45"
+      "startTime": "09:30",
+      "endTime": "23:59"
     }
   ]
 }

@@ -2,6 +2,7 @@
 // conver.test.ts — workspace entry gate, normal mode, watcher mode and crash handlers.
 import { describe, it, mock, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import chalk from "chalk";
 
 // [::TICKET::] PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
 // [::TICKET::] PX-454, PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-471) --for-spec --no-implementation-order`.
@@ -87,6 +88,12 @@ const state: {
       isResume?: boolean;
     }) => Promise<void>;
   } | null;
+  stageActivityHooks: {
+    onCommandStart?: (activity: { packageName: string; command: string }) => void;
+    onCommandEnd?: () => void;
+  } | null;
+  /** When true, the mocked stage engine fires the activity hooks it received. */
+  emitStageActivity: boolean;
   sessionCommands: Array<{ command: string; runOptions: Record<string, unknown> }>;
   /** Extra retries the mocked retryWithBackoff performs after the first failure. */
   retryRuns: number;
@@ -132,6 +139,8 @@ const state: {
   stageOutcome: "workspace-complete",
   stageError: null,
   stageDeps: null,
+  stageActivityHooks: null,
+  emitStageActivity: false,
   sessionCommands: [],
   retryRuns: 0,
   failFirstSession: false,
@@ -232,10 +241,20 @@ mock.module("./stage-engine.js", {
       plan: { selections: Array<{ name: string; count: number }> };
       options?: { watcherConfig?: unknown };
       deps?: NonNullable<typeof state.stageDeps>;
+      onCommandStart?: (activity: { packageName: string; command: string }) => void;
+      onCommandEnd?: () => void;
     }) => {
       state.stagePlans.push(input.plan);
       state.stageWatcherConfigs.push(input.options?.watcherConfig);
       state.stageDeps = input.deps ?? null;
+      state.stageActivityHooks = {
+        ...(input.onCommandStart === undefined ? {} : { onCommandStart: input.onCommandStart }),
+        ...(input.onCommandEnd === undefined ? {} : { onCommandEnd: input.onCommandEnd }),
+      };
+      if (state.emitStageActivity) {
+        input.onCommandStart?.({ packageName: "ws", command: "/educe-sequences" });
+        input.onCommandEnd?.();
+      }
       if (state.stageError) throw state.stageError;
       return state.stageOutcome;
     },
@@ -267,6 +286,12 @@ mock.module("./package-selection.js", {
   exports: {
     resolvePackageSelection: () => state.workspace.packages,
     resolveRequestedPackages: () => state.workspace.packages,
+    // The real resolver is unit-tested in package-selection.test.ts; this mock
+    // only needs to answer the exact names the wiring tests pass.
+    resolveRequestedPackageNames: (
+      packages: Array<{ name: string }>,
+      requested: string[],
+    ) => packages.filter((pkg) => requested.includes(pkg.name)).map((pkg) => pkg.name),
     PackageSelectionError: MockPackageSelectionError,
   },
 });
@@ -365,6 +390,8 @@ beforeEach(() => {
   state.waitForWindowCalls = 0;
   state.stageWatcherConfigs = [];
   state.stageDeps = null;
+  state.stageActivityHooks = null;
+  state.emitStageActivity = false;
   state.sessionCommands = [];
 });
 
@@ -433,6 +460,85 @@ describe("main", () => {
     const output = stdout.chunks.join("");
     assert.ok(output.includes("NOW: idle"), "the empty header paints from the first poll");
     assert.ok(output.includes("\x1b[3;24r"), "NOW and the empty navy row reserve two fixed rows");
+  });
+
+  it("C001 forwards stage command activity to the NOW row", async () => {
+    mockExit();
+    state.cli.tasks = "workspacify,educe";
+    state.emitStageActivity = true;
+    const saved = {
+      isTTY: Object.getOwnPropertyDescriptor(process.stdout, "isTTY"),
+      columns: Object.getOwnPropertyDescriptor(process.stdout, "columns"),
+      rows: Object.getOwnPropertyDescriptor(process.stdout, "rows"),
+    };
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    Object.defineProperty(process.stdout, "columns", { value: 80, configurable: true });
+    Object.defineProperty(process.stdout, "rows", { value: 24, configurable: true });
+    const stdout = captureStream(process.stdout);
+    try {
+      await main();
+    } finally {
+      stdout.restore();
+      for (const [key, descriptor] of Object.entries(saved)) {
+        if (descriptor === undefined) delete (process.stdout as unknown as Record<string, unknown>)[key];
+        else Object.defineProperty(process.stdout, key, descriptor);
+      }
+    }
+
+    assert.ok(state.stageActivityHooks?.onCommandStart, "the stage engine receives the activity hook");
+    assert.ok(state.stageActivityHooks?.onCommandEnd, "the stage engine receives the clear hook");
+    assert.ok(
+      stdout.chunks.join("").includes("NOW: [ws] /educe-sequences"),
+      "a stage command paints its package and command on the NOW row",
+    );
+  });
+
+  it("C002 highlights only the package -P resolves to, not its prefix siblings", async () => {
+    mockExit();
+    state.cli.packages = ["crystal"];
+    state.workspace = {
+      root: "/ws",
+      name: "crystal",
+      packages: ["crystal", "crystal-websocket"].map((name) => ({
+        id: name,
+        name,
+        path: name === "crystal" ? "." : `crates/${name}`,
+        directory: `/ws/${name}`,
+        ticketsPath: `/ws/${name}/Tickets.json`,
+      })),
+    };
+    const previousLevel = chalk.level;
+    chalk.level = 1;
+    const saved = {
+      isTTY: Object.getOwnPropertyDescriptor(process.stdout, "isTTY"),
+      columns: Object.getOwnPropertyDescriptor(process.stdout, "columns"),
+      rows: Object.getOwnPropertyDescriptor(process.stdout, "rows"),
+    };
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    Object.defineProperty(process.stdout, "columns", { value: 80, configurable: true });
+    Object.defineProperty(process.stdout, "rows", { value: 24, configurable: true });
+    // Capture the expected ANSI forms while colour is enabled; the finally
+    // below restores the level before these strings are compared.
+    const highlightedRoot = chalk.bold.yellow("crystal");
+    const highlightedSibling = chalk.bold.yellow("websocket");
+    const stdout = captureStream(process.stdout);
+    try {
+      await main();
+    } finally {
+      stdout.restore();
+      chalk.level = previousLevel;
+      for (const [key, descriptor] of Object.entries(saved)) {
+        if (descriptor === undefined) delete (process.stdout as unknown as Record<string, unknown>)[key];
+        else Object.defineProperty(process.stdout, key, descriptor);
+      }
+    }
+
+    const output = stdout.chunks.join("");
+    assert.ok(output.includes(highlightedRoot), "the resolved root package is highlighted");
+    assert.ok(
+      !output.includes(highlightedSibling),
+      "a prefix-sharing sibling is not highlighted by the same -P name",
+    );
   });
 
   it("exits 1 when the workspace gate fails", async () => {

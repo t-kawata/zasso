@@ -6,6 +6,7 @@ import {
   PackageSelectionError,
   resolvePackageSelection,
   resolveRequestedPackages,
+  resolveRequestedPackageNames,
 } from "./package-selection.js";
 import type { WorkspacePackage } from "./workspace.js";
 
@@ -153,5 +154,39 @@ describe("resolveRequestedPackages", () => {
       resolveRequestedPackages(packages, ["pjsip-prebuilt"]).map((entry) => entry.name),
       ["pjsip-prebuilt"],
     );
+  });
+});
+
+describe("resolveRequestedPackageNames", () => {
+  const highlightPackages = [
+    pkg("crystal", false),
+    pkg("crystal-websocket", false),
+    pkg("crystal-bootstrap", false),
+  ];
+
+  it("resolves an exact root name to itself, not to its prefix siblings", () => {
+    assert.deepStrictEqual(
+      resolveRequestedPackageNames(highlightPackages, ["crystal"]),
+      ["crystal"],
+    );
+  });
+
+  it("resolves a unique partial name to the full name", () => {
+    assert.deepStrictEqual(
+      resolveRequestedPackageNames(highlightPackages, ["bootstrap"]),
+      ["crystal-bootstrap"],
+    );
+  });
+
+  it("returns no highlight for a path-like name that selects nothing", () => {
+    assert.deepStrictEqual(resolveRequestedPackageNames(highlightPackages, ["."]), []);
+  });
+
+  it("returns no highlight for an ambiguous partial name", () => {
+    assert.deepStrictEqual(resolveRequestedPackageNames(highlightPackages, ["crystal-"]), []);
+  });
+
+  it("highlights nothing when -P is empty", () => {
+    assert.deepStrictEqual(resolveRequestedPackageNames(highlightPackages, []), []);
   });
 });

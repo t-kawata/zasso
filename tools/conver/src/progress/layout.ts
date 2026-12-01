@@ -18,7 +18,7 @@ export interface HeaderOptions {
   color: boolean;
   /** Names supplied by the dashboard so rows and the NOW line agree. */
   shortNames?: readonly string[];
-  /** Full package names selected with -P; their names render bold yellow. */
+  /** Resolved -P package names; each full name renders bold yellow on its row. */
   highlightNames?: readonly string[];
 }
 
@@ -193,15 +193,18 @@ function phaseAreaWidth(blocks: readonly PhaseBlock[]): number {
   return blocks.reduce((sum, block) => sum + block.plain.length, 0) + blocks.length - 1;
 }
 
-/** A -P selection matches a package by exact name or by substring. */
+/**
+ * Highlight only a resolved full package name.
+ *
+ * -P accepts partial names, but the caller resolves them before painting: a
+ * partial match here would light up every prefix sibling of the root package.
+ */
 function isHighlighted(
   packageName: string,
   requested: readonly string[] | undefined,
 ): boolean {
   if (requested === undefined || requested.length === 0) return false;
-  return requested.some(
-    (name) => name.length > 0 && (packageName === name || packageName.includes(name)),
-  );
+  return requested.some((name) => name.length > 0 && packageName === name);
 }
 
 /**

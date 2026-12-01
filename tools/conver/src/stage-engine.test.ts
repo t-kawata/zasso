@@ -620,6 +620,101 @@ describe("runStagePlan — command contract", () => {
   });
 });
 
+describe("runStagePlan — command activity", () => {
+  it("reports every stage command with the package that owns it, in order", async () => {
+    const fake = createFakeDeps(createFakeState());
+    const events: string[] = [];
+
+    await runStagePlan({
+      plan: parseStagePlan("workspacify,educe,explain"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onCommandStart: (activity) => events.push(`start:${activity.packageName}:${activity.command}`),
+      onCommandEnd: () => events.push("end"),
+    });
+
+    assert.deepStrictEqual(events, [
+      "start:ws:/workspacify-tree",
+      "end",
+      "start:ws:/workspacify-allocate",
+      "end",
+      "start:ws:/educe-sequences",
+      "end",
+      "start:pkg-a:/explain-seed",
+      "end",
+      "start:pkg-b:/explain-seed",
+      "end",
+    ]);
+  });
+
+  it("starts the activity before the command runs and ends it after", async () => {
+    const fake = createFakeDeps(createFakeState());
+    const order: string[] = [];
+    const deps: StageEngineDeps = {
+      ...fake.deps,
+      runStageCommand: async (input) => {
+        order.push(`run:${input.command}`);
+        await fake.deps.runStageCommand(input);
+      },
+    };
+
+    await runStagePlan({
+      plan: parseStagePlan("educe"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps,
+      onCommandStart: (activity) => order.push(`start:${activity.command}`),
+      onCommandEnd: () => order.push("end"),
+    });
+
+    assert.deepStrictEqual(order, [
+      "start:/educe-sequences",
+      "run:/educe-sequences",
+      "end",
+    ]);
+  });
+
+  it("ends the activity when the stage command throws", async () => {
+    const fake = createFakeDeps(createFakeState(), {
+      runStageCommand: async () => {
+        throw new Error("command failed");
+      },
+    });
+    const events: string[] = [];
+
+    await assert.rejects(() =>
+      runStagePlan({
+        plan: parseStagePlan("educe"),
+        workspace: workspace(),
+        options: loopOptions(),
+        deps: fake.deps,
+        onCommandStart: () => events.push("start"),
+        onCommandEnd: () => events.push("end"),
+      }),
+    );
+
+    assert.deepStrictEqual(events, ["start", "end"]);
+  });
+
+  it("reports no activity for the delegated implementation group", async () => {
+    const fake = createFakeDeps(createFakeState());
+    const events: string[] = [];
+
+    await runStagePlan({
+      plan: parseStagePlan("make,plan,start,review,resolve,consolidate,find"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onCommandStart: (activity) => events.push(activity.command),
+      onCommandEnd: () => events.push("end"),
+    });
+
+    assert.deepStrictEqual(events, []);
+    assert.deepStrictEqual(fake.calls, ["make", "loop"]);
+  });
+});
+
 describe("runStagePlan — barriers and cycle", () => {
   it("refuses crystalize while one package is not endpoint and sends no command", async () => {
     const state = createFakeState({ endpoints: new Set(["pkg-a"]) });

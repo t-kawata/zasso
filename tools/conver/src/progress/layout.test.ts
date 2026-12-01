@@ -116,7 +116,7 @@ describe("renderHeader", () => {
     }
   });
 
-  it("matches a partial -P name to the package it selects", () => {
+  it("does not match a partial -P name: the caller passes the resolved full name", () => {
     const previousLevel = chalk.level;
     chalk.level = 1;
     try {
@@ -125,8 +125,28 @@ describe("renderHeader", () => {
         color: true,
         highlightNames: ["doors"],
       });
-      assert.ok(lines[1]?.includes(chalk.bold.yellow("doors-core")));
+      assert.ok(!lines[1]?.includes(chalk.bold.yellow("doors-core")));
       assert.ok(!lines[0]?.includes(chalk.bold.yellow("pjsip-prebuilt")));
+    } finally {
+      chalk.level = previousLevel;
+    }
+  });
+
+  it("highlights only the exact resolved name, not a prefix-sharing sibling", () => {
+    const previousLevel = chalk.level;
+    chalk.level = 1;
+    try {
+      const lines = renderHeader(
+        {
+          packages: [
+            { name: "crystal", path: ".", phases: [{ id: 0, tickets: [{ id: 1, status: "todo" }] }] },
+            { name: "crystal-websocket", path: "crates/crystal-websocket", phases: [{ id: 0, tickets: [{ id: 1, status: "todo" }] }] },
+          ],
+        },
+        { terminalWidth: 80, color: true, highlightNames: ["crystal"] },
+      );
+      assert.ok(lines[0]?.includes(chalk.bold.yellow("crystal")));
+      assert.ok(!lines[1]?.includes(chalk.bold.yellow("websocket")));
     } finally {
       chalk.level = previousLevel;
     }
