@@ -734,6 +734,38 @@ describe("main", () => {
     assert.ok(output.includes("\x1b[3;24r"), "NOW and the empty navy row reserve two fixed rows");
   });
 
+  it("shows the -S session id on the fixed header", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.sessionId = "S-Test";
+    const saved = {
+      isTTY: Object.getOwnPropertyDescriptor(process.stdout, "isTTY"),
+      columns: Object.getOwnPropertyDescriptor(process.stdout, "columns"),
+      rows: Object.getOwnPropertyDescriptor(process.stdout, "rows"),
+    };
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    Object.defineProperty(process.stdout, "columns", { value: 80, configurable: true });
+    Object.defineProperty(process.stdout, "rows", { value: 24, configurable: true });
+    const stdout = captureStream(process.stdout);
+    try {
+      const running = main();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.termination.resolve();
+      await running;
+    } finally {
+      stdout.restore();
+      for (const [key, descriptor] of Object.entries(saved)) {
+        if (descriptor === undefined) delete (process.stdout as unknown as Record<string, unknown>)[key];
+        else Object.defineProperty(process.stdout, key, descriptor);
+      }
+    }
+
+    assert.ok(
+      stdout.chunks.join("").includes("SID: s-test, NOW: idle"),
+      "the header shows the canonical session id before the NOW label",
+    );
+  });
+
   it("C001 forwards stage command activity to the NOW row", async () => {
     mockExit();
     state.cli.tasks = "workspacify,educe";

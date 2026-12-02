@@ -101,6 +101,7 @@ function buildDynamic(options: {
   writes: string[];
   count: number;
   size: { columns: number; rows: number };
+  sessionId?: string;
 }) {
   return new ProgressDashboard({
     workspace: workspace(options.count),
@@ -113,6 +114,7 @@ function buildDynamic(options: {
     setInterval: options.timer.setInterval,
     clearInterval: options.timer.clearInterval,
     setRawMode: () => {},
+    ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
   });
 }
 
@@ -553,6 +555,26 @@ describe("ProgressDashboard NOW row", () => {
     writes.length = 0;
     dashboard.setActivity(null);
     assert.ok(writes.join("").includes("NOW: idle"));
+    dashboard.stop();
+  });
+
+  it("shows the -S session id on the NOW row in idle and running states", () => {
+    const timer = fakeTimer();
+    const writes: string[] = [];
+    const dashboard = buildDynamic({
+      timer,
+      writes,
+      count: 2,
+      size: { columns: 80, rows: 24 },
+      sessionId: "s-42",
+    });
+    dashboard.start();
+    assert.ok(writes.join("").includes("SID: s-42, NOW: idle"));
+    writes.length = 0;
+    dashboard.setActivity({ packageName: "pkg-0", command: "/start-ticket", ticketKey: null });
+    const running = writes.join("");
+    assert.ok(running.includes("SID: s-42, NOW: ["));
+    assert.ok(running.includes("/start-ticket"));
     dashboard.stop();
   });
 

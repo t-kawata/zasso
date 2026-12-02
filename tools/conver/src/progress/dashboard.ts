@@ -38,6 +38,8 @@ export interface DashboardOptions {
   log?: (message: string) => void;
   /** Full package names selected with -P; highlighted in the header. */
   highlightPackages?: readonly string[];
+  /** The canonical -S session id; absent on a run without a durable session. */
+  sessionId?: string;
   /**
    * The run targets every package (-P omitted), so every row is a target and is
    * highlighted. Kept separate from `highlightPackages` because an all-scope is
@@ -371,6 +373,9 @@ export class ProgressDashboard {
         terminalWidth: columns,
         color: true,
         shortPackageName: activityShortName,
+        ...(this.#options.sessionId === undefined
+          ? {}
+          : { sessionId: this.#options.sessionId }),
       }),
       ...(budget.indicatorRows > 0 ? [upLine] : []),
       ...header,

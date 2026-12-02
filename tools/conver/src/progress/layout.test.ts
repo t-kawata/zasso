@@ -513,6 +513,32 @@ describe("renderActivityLine", () => {
     assert.strictEqual(line.length, 15);
     assert.ok(line.startsWith("NOW: idle"));
   });
+
+  it("prefixes the -S session id before the NOW label", () => {
+    const running = renderActivityLine(startActivity, {
+      terminalWidth: 80,
+      color: false,
+      shortPackageName: "core",
+      sessionId: "crystal-1",
+    });
+    assert.strictEqual(running.trimEnd(), "SID: crystal-1, NOW: [core] /start-ticket P1-9");
+    const idle = renderActivityLine(null, {
+      terminalWidth: 40,
+      color: false,
+      sessionId: "crystal-1",
+    });
+    assert.strictEqual(idle, "SID: crystal-1, NOW: idle".padEnd(40));
+  });
+
+  it("strips control sequences from the session id", () => {
+    const line = renderActivityLine(null, {
+      terminalWidth: 60,
+      color: false,
+      sessionId: "a\x1b[2Jb",
+    });
+    assert.ok(!line.includes("\x1b[2J"), "CSI must be removed");
+    assert.ok(line.startsWith("SID: ab, NOW: idle"));
+  });
 });
 
 // [::TICKET::] PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-449 --for-spec --no-implementation-order`.

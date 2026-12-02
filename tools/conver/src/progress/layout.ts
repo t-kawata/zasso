@@ -36,6 +36,10 @@ const PERCENT_WIDTH = 4;
 const STATUS_SYMBOLS = new Set(["x", "_", "|", "/"]);
 const ACTIVITY_LABEL = "NOW:";
 const ACTIVITY_IDLE = "NOW: idle";
+// The -S session id is the durable resume identity of a watcher run. Leading
+// the green row with it makes the log's session explicit without opening the
+// session ledger.
+const SESSION_LABEL = "SID:";
 const ELLIPSIS = "…";
 
 // [::TICKET::] PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-404 --for-spec --no-implementation-order`.
@@ -76,6 +80,8 @@ export interface ActivityLineOptions {
   color: boolean;
   /** The workspace-wide short name of the active package. */
   shortPackageName?: string;
+  /** The canonical -S session id; absent on a run without a durable session. */
+  sessionId?: string;
 }
 
 /**
@@ -128,6 +134,16 @@ function formatActivity(activity: CurrentActivity, shortPackageName?: string): s
 }
 
 /**
+ * Lead the row with the durable session id. A run without -S keeps the plain
+ * `NOW: ...` shape so the header never claims an identity that does not exist.
+ */
+function sessionPrefix(sessionId: string | undefined): string {
+  if (sessionId === undefined) return "";
+  const sanitized = sanitizeActivityText(sessionId);
+  return sanitized === "" ? "" : `${SESSION_LABEL} ${sanitized}, `;
+}
+
+/**
  * Render the fixed NOW row. It is always one row: data is sanitized, truncated
  * by visible width and padded so the background covers the whole terminal.
  */
@@ -137,9 +153,10 @@ export function renderActivityLine(
   options: ActivityLineOptions,
 ): string {
   if (options.terminalWidth <= 0) return "";
-  const text = activity === null
+  const activityText = activity === null
     ? ACTIVITY_IDLE
     : formatActivity(activity, options.shortPackageName);
+  const text = `${sessionPrefix(options.sessionId)}${activityText}`;
   const fitted = padToColumns(
     truncateToColumns(text, options.terminalWidth),
     options.terminalWidth,

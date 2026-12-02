@@ -749,7 +749,7 @@ make, plan, start, review, resolve, consolidate, find, crystalize, drill
 TTY で実行すると、ACP の全イベントを1つのコンソールに連続表示し、可視領域の先頭に濃紺の進捗ヘッダーを固定します。
 
 - **イベント表示**: agent message（Markdown）、thought、tool call と diff/terminal、plan、notice、usage、subagent、session message、子プロセスの stderr。未知の更新も `update <kind>` として表示し、黙って捨てません。
-- **NOW 行**: 固定領域の最上段に、実行中のパッケージ・コマンド（チケット単位のコマンドではチケットも）を `NOW: [core] /start-ticket P1-9` の形で1行だけ表示します。`/resolve-ticket` はディレクトリ単位のため引数もチケットも表示しません（`NOW: [core] /resolve-ticket`）。パッケージ名はヘッダー行と同じ短縮名です。ワークスペーススコープのステージ（`workspacify`, `educe`, `smooth`）はパッケージを持たないため、ワークスペース名を表示します。背景は濃緑 `#14532d`、文字は白。コマンド開始と終了で即時再描画し、待機中は `NOW: idle` を表示します。制御文字は除去し、端末幅を超える場合は `…` で切り詰めるため、折り返しません。非TTYと `--no-dashboard` では出力しません。
+- **NOW 行**: 固定領域の最上段に、実行中のパッケージ・コマンド（チケット単位のコマンドではチケットも）を `NOW: [core] /start-ticket P1-9` の形で1行だけ表示します。watcher モード（`-w -S <id>`）では先頭に正規化済みのセッションIDを `SID: <id>, NOW: ...` の形で付けます。`-S` の無い実行では `SID:` を出しません。`/resolve-ticket` はディレクトリ単位のため引数もチケットも表示しません（`NOW: [core] /resolve-ticket`）。パッケージ名はヘッダー行と同じ短縮名です。ワークスペーススコープのステージ（`workspacify`, `educe`, `smooth`）はパッケージを持たないため、ワークスペース名を表示します。背景は濃緑 `#14532d`、文字は白。コマンド開始と終了で即時再描画し、待機中は `NOW: idle` を表示します。制御文字は除去し、端末幅を超える場合は `…` で切り詰めるため、折り返しません。非TTYと `--no-dashboard` では出力しません。
 - **固定行の予算**: 固定領域は NOW 行 + パッケージ行 + 必要なら `↑`/`↓` の2行で、常にログ領域を4行以上残します。端末が低い場合はパッケージ行やインジケータを減らし、NOW 行だけを残すことがあります。
 - **ヘッダー**: パッケージを実装順に1行ずつ表示。`todo` はチケット番号、`made=_`、`planned=|`、`done=/`、`reviewed=x`。記号は cyan、番号は white、フェーズIDは薄黄。`%` はディレクトリ単位の `floor(reviewed / total * 100)`。
 - **未 split パッケージ**: `Tickets.json` が存在しないパッケージは「未 split」であり、0 フェーズと workspacify 工程トークンで描画します。存在するが読めない場合だけ `progress read failed` を path ごとに一度だけ出し、前回のスナップショットを保持します。make 以降の実行ゲートは従来どおり全パッケージの `Tickets.json` を要求します。

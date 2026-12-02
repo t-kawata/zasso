@@ -1115,6 +1115,8 @@ export async function main(): Promise<void> {
         highlightPackages: resolvedPackageScope?.kind === "selected"
           ? resolvedPackageScope.names
           : [],
+        // Only the watcher has a durable -S identity; a volatile run omits SID.
+        ...(watcherSession === undefined ? {} : { sessionId: watcherSession.sessionId }),
       })
     : null;
   if (renderer !== null) setAgentStderrSink((text) => renderer.writeStderr(text));
