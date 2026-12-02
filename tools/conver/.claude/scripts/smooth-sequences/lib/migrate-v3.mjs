@@ -351,13 +351,16 @@ export function digestOfAnnotations(annotations) {
 const normalizeQuote = normalizeFactText;
 
 /** Whether an annotations document carries any authored input. */
-// [::TICKET::] PX-286 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-286 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-286, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-286|PX-476) --for-spec --no-implementation-order`.
 function hasAnnotations(annotations) {
   return Object.keys(annotations?.contracts ?? {}).length > 0
     || Object.keys(annotations?.operations ?? {}).length > 0
     || (annotations?.boundary_grounds ?? []).length > 0
     || (annotations?.sequence_flow_grounds ?? []).length > 0
-    || (annotations?.grounded_objects ?? []).length > 0;
+    || (annotations?.grounded_objects ?? []).length > 0
+    // Vocabulary is a v3 artifact surface a declaration authors; the annotation
+    // document carries it when the specification states no status or interface axis.
+    || (annotations?.vocabulary !== undefined && annotations.vocabulary !== null);
 }
 
 /** Whether a fact merely restates a quote too short to support it. */
@@ -542,7 +545,7 @@ function synthesizedSurfacesOf(authorship) {
 }
 
 /** Build the v3 artifact from a v2 artifact and an annotations document. */
-// [::TICKET::] PX-286, PX-288, PX-306, PX-310, PX-383 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-286|PX-288|PX-306|PX-310|PX-383) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-286, PX-288, PX-306, PX-310, PX-383, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-286|PX-288|PX-306|PX-310|PX-383|PX-476) --for-spec --no-implementation-order`.
 function migrateV2ToV3(input) {
   const {
     artifact,
@@ -663,6 +666,9 @@ function migrateV2ToV3(input) {
     groundedObjects,
     ...(boundaryGrounds.length === 0 ? {} : { boundary_grounds: boundaryGrounds }),
     ...(sequenceFlowGrounds.length === 0 ? {} : { sequence_flow_grounds: sequenceFlowGrounds }),
+    ...(annotations.vocabulary === undefined || annotations.vocabulary === null
+      ? {}
+      : { vocabulary: annotations.vocabulary }),
     migration: {
       from_schema_version: SCHEMA_V2,
       to_schema_version: SCHEMA_V3,
@@ -685,7 +691,7 @@ function previousAuthoredIds(authorship, previousSynthesized, surface, allIds) {
 }
 
 /** Merge a new annotations document into an existing v3 artifact. */
-// [::TICKET::] PX-286, PX-288, PX-306, PX-310, PX-383 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-286|PX-288|PX-306|PX-310|PX-383) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-286, PX-288, PX-306, PX-310, PX-383, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-286|PX-288|PX-306|PX-310|PX-383|PX-476) --for-spec --no-implementation-order`.
 function mergeAnnotationsIntoV3(input) {
   const {
     artifact,
@@ -770,6 +776,12 @@ function mergeAnnotationsIntoV3(input) {
 
   const mergedFlowGrounds = mergeFlowGrounds(next.sequence_flow_grounds, annotations.sequence_flow_grounds);
   if (mergedFlowGrounds.length > 0) next.sequence_flow_grounds = mergedFlowGrounds;
+
+  // The declaration may author the vocabulary; the detector validates the grounds it
+  // cites, so carrying it here keeps the annotation document the single authored input.
+  if (annotations.vocabulary !== undefined && annotations.vocabulary !== null) {
+    next.vocabulary = annotations.vocabulary;
+  }
 
   const typedStepIds = (next.steps ?? []).filter((step) => step.contract !== null && typeof step.contract === 'object').map((step) => step.id);
   const authoredStepIds = authoredStepIdsOf(next.steps ?? []);

@@ -9,7 +9,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { decideStageRun, readStageExecutionCount } from "./stage-counters.js";
+import {
+  decideStageRun,
+  readStageCompletionCount,
+  readStageExecutionCount,
+} from "./stage-counters.js";
 import { readGraphRuns } from "../.claude/scripts/workspacify-order/lib/counters.mjs";
 
 const createdRoots: string[] = [];
@@ -151,5 +155,73 @@ describe("decideStageRun", () => {
 
   it("runs when the count cannot be proved", () => {
     assert.equal(decideStageRun({ count: null, target: 1 }), "run");
+  });
+});
+
+// @verifies C003
+describe("readStageCompletionCount", () => {
+// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
+  function writeClosureWorkspace(root: string): void {
+    writeJson(join(root, "WORKSPACIFY-TREE-MANIFEST.json"), { status: "COMPLETE" });
+    writeJson(join(root, "WORKSPACIFY-ALLOCATE-MANIFEST.json"), { status: "COMPLETE" });
+    mkdirSync(join(root, "educe-sequences"), { recursive: true });
+    writeJson(join(root, "educe-sequences", "EVIDENCE-MANIFEST.json"), {});
+  }
+
+  it("returns the raw count when smooth acceptance passes", () => {
+    const root = createRoot();
+    writeClosureWorkspace(root);
+    mkdirSync(join(root, "smooth-sequences"));
+    writeJson(join(root, "smooth-sequences", "status.json"), {
+      generation: 23,
+      verdict: { exitCode: 0 },
+    });
+    writeJson(join(root, "smooth-sequences", "COMPLETION-CERTIFICATE.json"), {
+      status: "complete",
+    });
+
+    assert.equal(readStageCompletionCount("smooth", { root }), 23);
+    assert.equal(readStageExecutionCount("smooth", { root }), 23);
+  });
+
+  it("returns null when smooth acceptance fails even at the target", () => {
+    const root = createRoot();
+    writeClosureWorkspace(root);
+    mkdirSync(join(root, "smooth-sequences"));
+    writeJson(join(root, "smooth-sequences", "status.json"), {
+      generation: 23,
+      verdict: { exitCode: 0 },
+    });
+    writeJson(join(root, "smooth-sequences", "COMPLETION-CERTIFICATE.json"), {
+      status: "incomplete",
+    });
+
+    assert.equal(readStageCompletionCount("smooth", { root }), null);
+    assert.equal(readStageExecutionCount("smooth", { root }), 23);
+  });
+
+  it("returns null for a partial graphify status even at the target", () => {
+    const root = createRoot();
+    const directory = createPackage(root, "pkg-a");
+    writeJson(join(directory, "RFC-GRAPH.json"), {});
+    createStageStatus(directory, "RFC", "-GRAPHIFY-Status.json", 2);
+    writeJson(join(directory, "RFC-GRAPHIFY-Status.json"), {
+      currentStep: 1,
+      steps: { "0": "done", "1": "pending" },
+      runs: 2,
+    });
+
+    const target = { root, packagePath: "pkg-a", directory };
+    assert.equal(readStageCompletionCount("graphify", target), null);
+    assert.equal(readStageExecutionCount("graphify", target), 2);
+  });
+
+  it("returns the raw count for a stage without an acceptance rule", () => {
+    const root = createRoot();
+    const directory = createPackage(root, "pkg-a");
+    writeFileSync(join(directory, "EXPLAIN-RFC-SEED.md"), "# explained\n", "utf8");
+
+    const target = { root, packagePath: "pkg-a", directory };
+    assert.equal(readStageCompletionCount("explain", target), 1);
   });
 });

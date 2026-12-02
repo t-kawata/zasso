@@ -16,7 +16,9 @@ const path = require('node:path');
 
 const CONFIG_FILE_NAME = 'CONTRACT-INVENTORY-CONFIG.json';
 const INCLUDE_PATTERN = /\binclude_(?:str|bytes)!\s*\(\s*"([^"]+)"\s*\)/g;
+const CARGO_PATH_DEP_PATTERN = /^\s*[A-Za-z0-9_-]+\s*=\s*\{[^}]*\bpath\s*=\s*"([^"]+)"/gm;
 const COPY_SKIP = new Set(['node_modules', '.git', 'target', 'dist', 'build', '.next', 'vendor']);
+const DOCUMENTATION_EXTENSIONS = new Set(['.md', '.markdown', '.txt']);
 const TEMP_PREFIX = 'px442-workspace-';
 
 const PROOF_WORKSPACE_INCOMPLETE = 'PROOF_WORKSPACE_INCOMPLETE';
@@ -39,6 +41,24 @@ function toPosix(relativePath) {
 function isInside(base, target) {
   const relative = path.relative(path.resolve(base), path.resolve(target));
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+/**
+ * Whether a copied entry is generated output rather than source.
+ *
+ * `build` is skipped at a package root, but `src/build/` is a Rust source
+ * module. Dropping it from the mirror breaks the crate's compilation, so the
+ * name only excludes the generated location.
+ */
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
+function shouldSkipEntry(sourcePath, root) {
+  const name = path.basename(sourcePath);
+  if (!COPY_SKIP.has(name)) return false;
+  if (name === 'build') {
+    const relative = toPosix(path.relative(root, sourcePath));
+    if (relative.split('/').includes('src')) return false;
+  }
+  return true;
 }
 
 /** The configured workspace roots, resolved to absolute paths. */
@@ -97,12 +117,54 @@ function addFinding({ findings, code, target }) {
 }
 
 /**
+ * The sibling crates a Cargo manifest reaches through `path = "..."`.
+ *
+ * A mirrored package cannot compile without them, and the manifests name them
+ * directly, so the closure is walked transitively instead of guessed.
+ */
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
+function cargoPathDependencies({ cwd, projectRoot }) {
+  const external = new Set();
+  const missing = new Set();
+  const queue = [path.join(cwd, 'Cargo.toml')];
+  const seenManifests = new Set();
+  while (queue.length > 0) {
+    const manifest = queue.shift();
+    if (seenManifests.has(manifest)) continue;
+    seenManifests.add(manifest);
+    let text;
+    try {
+      text = fs.readFileSync(manifest, 'utf8');
+    } catch {
+      continue;
+    }
+    CARGO_PATH_DEP_PATTERN.lastIndex = 0;
+    let match = CARGO_PATH_DEP_PATTERN.exec(text);
+    while (match !== null) {
+      const dependencyRoot = path.resolve(path.dirname(manifest), match[1]);
+      CARGO_PATH_DEP_PATTERN.lastIndex = match.index + match[0].length;
+      if (!isInside(cwd, dependencyRoot) && isInside(projectRoot, dependencyRoot)) {
+        const relative = toPosix(path.relative(projectRoot, dependencyRoot));
+        if (fs.existsSync(dependencyRoot)) {
+          external.add(relative);
+          queue.push(path.join(dependencyRoot, 'Cargo.toml'));
+        } else {
+          missing.add(relative);
+        }
+      }
+      match = CARGO_PATH_DEP_PATTERN.exec(text);
+    }
+  }
+  return { external: [...external].sort(), missing: [...missing].sort() };
+}
+
+/**
  * Discover the external files a package's includes require.
  *
  * @param {{cwd:string, files:string[], workspaceRoots?:string[]}} input
  * @returns {{ok:boolean, projectRoot:string, packageRelative:string, externalPaths:string[], missing:string[], escaped:string[], findings:object[]}}
  */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-442, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-442|PX-476) --for-spec --no-implementation-order`.
 function discoverExternalInputs({ cwd, files = [], workspaceRoots = undefined }) {
   let projectRoot = discoverProjectRoot({ cwd, workspaceRoots });
   let packageRelative = toPosix(path.relative(projectRoot, path.resolve(cwd)));
@@ -120,6 +182,9 @@ function discoverExternalInputs({ cwd, files = [], workspaceRoots = undefined })
     if (!isNonEmptyString(file)) continue;
     const absolute = path.resolve(cwd, file);
     if (!fs.existsSync(absolute)) continue;
+    // Markdown and other prose may quote an include macro as an example; only
+    // a source file's macro names a real external input.
+    if (DOCUMENTATION_EXTENSIONS.has(path.extname(file).toLowerCase())) continue;
     let text;
     try {
       text = fs.readFileSync(absolute, 'utf8');
@@ -147,6 +212,15 @@ function discoverExternalInputs({ cwd, files = [], workspaceRoots = undefined })
       }
       external.add(relative);
     }
+  }
+
+  // A crate with a path dependency cannot build in the mirror unless the
+  // dependency is copied to the same relative location.
+  const dependencies = cargoPathDependencies({ cwd, projectRoot });
+  for (const relative of dependencies.external) external.add(relative);
+  for (const relative of dependencies.missing) {
+    missing.add(relative);
+    addFinding({ findings, code: PROOF_WORKSPACE_INCOMPLETE, target: relative });
   }
 
   return {
@@ -208,7 +282,7 @@ function planProofWorkspace({ cwd, mutationFiles = [], includeFiles = [], extern
 }
 
 /** Copy the package and every required external path into the isolated root. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-442, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-442|PX-476) --for-spec --no-implementation-order`.
 function copyRequiredPaths({ projectRoot, root, paths }) {
   const ordered = [...new Set(paths)].sort((left, right) => left.length - right.length || (left < right ? -1 : 1));
   const copied = [];
@@ -220,7 +294,7 @@ function copyRequiredPaths({ projectRoot, root, paths }) {
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.cpSync(source, destination, {
       recursive: true,
-      filter: (entry) => !COPY_SKIP.has(path.basename(entry)),
+      filter: (entry) => !shouldSkipEntry(entry, projectRoot),
     });
     copied.push(relative);
   }
@@ -234,14 +308,14 @@ function cleanupWorkspace(root) {
 }
 
 /** Materialize a planned workspace. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-442, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-442|PX-476) --for-spec --no-implementation-order`.
 function materializeWorkspace({ cwd, plan }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), TEMP_PREFIX));
   const packageRoot = plan.packageRelative === '' ? root : path.join(root, plan.packageRelative);
   try {
     fs.cpSync(cwd, packageRoot, {
       recursive: true,
-      filter: (entry) => !COPY_SKIP.has(path.basename(entry)),
+      filter: (entry) => !shouldSkipEntry(entry, cwd),
     });
     const workspaceRoots = copyRequiredPaths({ projectRoot: plan.projectRoot, root, paths: plan.externalPaths });
     return {
@@ -326,5 +400,6 @@ module.exports = {
   includeSpecifiersOf,
   planProofWorkspace,
   resolveProofWorkspace,
+  shouldSkipEntry,
   workspaceRootsOf,
 };

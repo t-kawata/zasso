@@ -75427,6 +75427,438 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-02",
           "reviewed_at": "2026-12-02T01:30:31.475Z"
+        },
+        {
+          "id": 475,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Acceptance-based stage completion and deterministic watcher stop",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-475.md",
+          "invariants": "- [Normal establishment] A stage is skipped only when its recorded count reaches the target AND readStageAcceptance returns accepted; acceptance is read-only and never writes workspace status.\n- [Error invariant] No stage action completes after a failed acceptance; STAGE_NOT_ACCEPTED is thrown before onStageEnd and before relative progress is reported.\n- [Internal state invariant] readStageExecutionCount remains the raw recorded count; readStageCompletionCount is the only count used by pipeline-snapshot skip decisions.\n- [Boundary invariant] Implementation-group stages (make, plan, start, review, resolve, consolidate, find, crystalize, drill) keep their existing endpoint logic; this ticket does not change their acceptance.",
+          "background": "### Goal\nMake conver treat a stage as complete only when the stage's own terminal condition is recorded, and stop deterministically when a stage cannot reach it.\n\n### Purpose\nThe watcher currently treats artifact existence and recorded counters as completion, so an unproven smooth generation or a partially completed graphify run can be accepted or retried forever.\n\n### Motivation\nThe 2026-12-02 loom-types run stopped at graphify Step 0 with SMOOTH_CERTIFICATE_INCOMPLETE, but conver reported only a missing RFC-GRAPH.json and kept retrying. The measuring instrument must not be bypassed by artifact existence.\n\n### Constraints\nNo workspace status writes. No prompt-only fix. Implementation stages stay out of scope. Changes must stay backward-compatible for accepted stages and pass the existing test suite.",
+          "scope": [
+            "**Scope of changes:**\n  - [src/stage-acceptance.ts] add the per-stage terminal acceptance reader and assert helper.\n  - [src/stage-counters.ts] keep readStageExecutionCount raw; add readStageCompletionCount for skip decisions.\n  - [src/pipeline-snapshot.ts] use readStageCompletionCount in the default snapshot IO.\n  - [src/stage-engine.ts] add STAGE_NOT_ACCEPTED, assertAcceptance, lastCommandResponse, and call acceptance after the artifact gate.\n  - [src/session.ts] return the final response text from runCommand so the stage engine can attach it to an acceptance error.\n  - [src/conver.ts] stop the watcher on deterministic StageEngineError codes instead of logging and continuing; add the .claude drift guard.\n  - [.claude/commands/graphify-rfc.md] make Step 0 fail-fast so a failed smooth-verdict gate cannot mark step 0 done or run heading dedup.\n  - [API contract] StageEngineDeps gains an optional assertAcceptance; StageCheckInput gains lastCommandResponse; StageEngineErrorCode gains STAGE_NOT_ACCEPTED.\n  - [Data schema] No workspace status schema change; acceptance is read-only.\n  - [Config/env] No new config; acceptance rules are stage-owned.\n  - [Dependency] No new crate or package dependency.",
+            "**Out of scope:**\n  - Implementation-stage acceptance (make, plan, start, review, resolve, consolidate, find, crystalize, drill) — keep the existing boundary endpoint logic; a future ticket may extend acceptance.\n  - Absorbing .claude/scripts checker fixes from crystal and loom — covered by PX-476.\n  - Completing loom's incomplete smooth certificate — operational repair after this ticket.\n  - Full certificate digest freshness — graphify's own gate remains the authority.",
+            "**Affected areas:**\n  - Stage execution pipeline: skip decisions and post-run acceptance.\n  - Watcher lifecycle: fatal error classification and exit code.\n  - Workspace harness governance: .claude drift detection.\n  - Nature of impact: correctness, fail-closed behavior, observability.\n  - Corresponding change needed: yes, in this ticket for src/ and graphify Step 0; no for implementation stages."
+          ],
+          "testUnit": [
+            "UT: C001 [Normal] smooth acceptance: a status with verdict.exitCode 0 and a completion certificate status complete returns accepted and the stage is skippable.",
+            "UT: C001 [Error] smooth acceptance: a legacy pass with an incomplete certificate returns not accepted with SMOOTH_CERTIFICATE_INCOMPLETE and readStageCompletionCount returns null.",
+            "UT: C001 [Error] smooth acceptance: a closure workspace with no certificate returns not accepted with MISSING_SMOOTH_CERTIFICATE.",
+            "UT: C001 [Error] smooth acceptance: a status with verdict.exitCode nonzero returns not accepted with SMOOTH_VERDICT_NOT_PASS.",
+            "UT: C002 [Normal] step-status acceptance: graphify, boundify and split status files with every step done return accepted.",
+            "UT: C002 [Error] graphify with currentStep 1 and pending steps 1..5 returns not accepted even when RFC-GRAPH.json exists.",
+            "UT: C002 [Error] boundify or split with runs at or above the target but pending steps returns not accepted.",
+            "UT: C002 [Edge] a missing step-status file returns not accepted with a named missing-status reason.",
+            "UT: C003 [Normal] a recorded counter at the target with accepted terminal status is returned by readStageCompletionCount.",
+            "UT: C003 [Error] readStageCompletionCount returns null when acceptance fails even when the raw counter reaches the target.",
+            "UT: C003 [Invariant] readStageExecutionCount still returns the raw recorded count for relative progress.",
+            "UT: C004 [Error] a deterministic StageEngineError code (MISSING_STAGE_INPUT, MISSING_STAGE_ARTIFACT, STAGE_NOT_ACCEPTED, STAGE_NOT_ADVANCING) is classified as fatal for the watcher.",
+            "UT: C005 [Normal] a precondition failure says the stage requires the file before it runs.",
+            "UT: C005 [Error] an artifact failure says the stage ran but did not produce the file.",
+            "UT: C005 [Edge] an acceptance failure names the acceptance code, stage, package and pending steps, and includes the bounded last command response.",
+            "UT: C006 [Normal] a workspace .claude with no changes is not reported by the drift guard.",
+            "UT: C006 [Error] tracked or untracked changes under workspace .claude are detected and reported with their paths.",
+            "UT: C002 [Boundary] workspacify acceptance requires both manifests status COMPLETE.",
+            "UT: C002 [Boundary] educe acceptance requires a non-empty phases array with every phase done.",
+            "UT: C001 precondition — smooth status verdict exitCode is zero and the closure certificate status is complete",
+            "UT: C001 postcondition — readStageAcceptance returns not accepted with SMOOTH_CERTIFICATE_INCOMPLETE when the certificate is incomplete",
+            "UT: C001 invariant — a legacy pass or an incomplete certificate is never accepted as stage completion",
+            "UT: C002 precondition — graphify boundify split status steps are all done",
+            "UT: C002 postcondition — STAGE_NOT_ACCEPTED includes currentStep and pending steps when they are not all done",
+            "UT: C002 invariant — artifact existence alone never proves stage completion",
+            "UT: C003 precondition — the recorded counter reaches the target",
+            "UT: C003 postcondition — readStageCompletionCount returns null when acceptance fails",
+            "UT: C003 invariant — the raw counter remains unchanged for relative progress",
+            "UT: C004 precondition — a deterministic StageEngineError is thrown by a tick",
+            "UT: C004 postcondition — the watcher stops the scheduler and exits with status stopped",
+            "UT: C004 invariant — no further tick runs after a deterministic stage failure",
+            "UT: C005 precondition — a precondition artifact or acceptance gate fails",
+            "UT: C005 postcondition — the message names the gate phase and the file or status reason",
+            "UT: C005 invariant — pre-run and post-run failures are never reported with the same wording",
+            "UT: C006 precondition — the workspace .claude has tracked or untracked changes",
+            "UT: C006 postcondition — the drift guard reports the changed paths or stops the run",
+            "UT: C006 invariant — no harness change is silently committed or overwritten",
+            "UT: acceptance[0] — **Happy path** — an accepted smooth, graphify, boundify or split stage is skipped when its target is met and acceptance passes.",
+            "UT: acceptance[1] — **Error case** — a smooth legacy pass with an incomplete certificate throws STAGE_NOT_ACCEPTED; the watcher exits 1 with the code and reason instead of retrying every tick.",
+            "UT: acceptance[2] — **Edge case** — a graph exists but graphify steps are pending, or boundify/split runs reached the target but steps are pending; the stage is not accepted. A workspace .claude drift is reported."
+          ],
+          "testIntegration": [
+            "IT: C001+C003 pipeline-snapshot uses readStageCompletionCount; a smooth generation 23 with verdict pass but an incomplete certificate yields null and the stage is not skipped.",
+            "IT: C002 stage-engine runs graphify against a fixture status with currentStep 1 and asserts STAGE_NOT_ACCEPTED is thrown before onStageEnd and before relative progress.",
+            "IT: C002 stage-engine runs boundify and split with runs at the target but pending steps and asserts they are not skipped.",
+            "IT: C004 a watcher tick throwing a deterministic StageEngineError stops the scheduler, resolves the termination handle and returns stopped so main exits 1.",
+            "IT: C005 a precondition failure and an artifact failure in the same stage produce distinct messages and the acceptance error includes the last command response.",
+            "IT: C006 the drift guard runs after a stage against a fixture workspace with a modified .claude file and reports the changed path.",
+            "IT: graphify Step 0 fixture: a failing verify-smooth-verdict gate leaves step 0 not done and prevents deduplicate-headings from running."
+          ],
+          "testExceptions": [],
+          "instrumentation": "- [Logging] Log the acceptance code, stage, package and pending steps on STAGE_NOT_ACCEPTED; log the watcher stop reason once.\n- [Metrics] No new metrics.\n- [Error tracking] Include the bounded and sanitized last command response only in the stage error.\n- [Health check] The drift guard reports changed workspace .claude paths.\nStatic quality check: passed\nTranslatability: no issues\nTests: 779/779 conver + 1/1 graphify step0",
+          "notes": "- [Implementation steps] 1) add src/stage-acceptance.ts; 2) add readStageCompletionCount; 3) wire pipeline-snapshot; 4) add STAGE_NOT_ACCEPTED and lastCommandResponse; 5) stop the watcher on deterministic stage errors; 6) make graphify Step 0 fail-fast; 7) add the .claude drift guard; 8) add tests and docs.\n- [Risks] Core stage execution change; mitigate with TDD and impact-set tests. Acceptance must stay read-only.\n- [Caveats] Full certificate digest freshness remains graphify's gate; this ticket checks status, verdict and certificate status.\n- [Open items] Implementation-stage acceptance is deferred.\n- [Future improvements] Add acceptance rules for implementation stages if the endpoint logic proves insufficient.\nLaw: not applicable — target paths are src/*.ts and .claude/commands/*.md, not crates/** interface units.\n\nImplementation summary:\n- Added src/stage-acceptance.ts and src/harness-drift.ts; extended stage-counters, pipeline-snapshot, stage-engine, conver, and the graphify Step 0 command.\n- Tests: make test-conver 778/778 pass; graphify-step0-gate.test.cjs 1/1 pass; typecheck clean; quality checks 0 issues.\n- Acceptance is read-only; raw counters remain for relative progress.\n- Drift guard compares a before/after path list so a pre-existing local harness edit is not attributed to the run.\nReview report:\n- Static quality check: passed (0 issues).\n- Translatability: no issues; the only generic-word hit is prose, not a variable.\n- Tests: make test-conver 779/779 pass; graphify-step0-gate 1/1 pass.\n- Dependencies: consistency verified.\n- Review finding fixed: normal-mode runs lacked the .claude drift guard; added it and a conver test.\n- Annotation: real missing annotations 0; the four src/progress modifications are pre-existing and out of ticket scope, left unannotated and unstaged.\n- No stubs, no open crimes, no external excuses.",
+          "acceptanceCriteria": [
+            "**Happy path** — an accepted smooth, graphify, boundify or split stage is skipped when its target is met and acceptance passes.",
+            "**Error case** — a smooth legacy pass with an incomplete certificate throws STAGE_NOT_ACCEPTED; the watcher exits 1 with the code and reason instead of retrying every tick.",
+            "**Edge case** — a graph exists but graphify steps are pending, or boundify/split runs reached the target but steps are pending; the stage is not accepted. A workspace .claude drift is reported."
+          ],
+          "investigation": "- Evidence from the 2026-12-02 loom-types run: crates/loom-types/RFC-GRAPHIFY-Status.json had currentStep 1, step 0 done, runs 4, lastOutputDigest null; RFC-GRAPH.json was absent.\n- Running node .claude/scripts/rfc-graph/verify-smooth-verdict.mjs --package=crates/loom-types returned SMOOTH_CERTIFICATE_INCOMPLETE: the completion certificate is not complete.\n- smooth-sequences/COMPLETION-CERTIFICATE.json: status incomplete; obligations total 2721, closed 188, open 2533; receipts open 24 (stale 18, missingWrite 5).\n- smooth-sequences/SMOOTH-SEQUENCES.json generation 23 was evidencePolicy legacy with verdict pass and no certificate; generation 21 was strict unproven with an incomplete certificate.\n- src/stage-engine.ts defaultAssertPrecondition for graphify requires only RFC.md (lines 371-374); defaultAssertArtifact requires RFC-GRAPH.json after the command (lines 425-428).\n- src/stage-engine.ts defaultAssertArtifact for smooth requires only smooth-sequences/status.json (lines 412-415); the counter reads only generation and ignores the verdict and certificate.\n- src/conver.ts watcher catch (lines 839-855) logs Watcher tick error and continues for StageEngineError; only LoopStoppedError and SessionFatalError stop it.\n- .claude/commands/graphify-rfc.md Step 0 (lines 174-183) runs verify, deduplicate-headings and end-step 0 without set -e or &&, so a failed gate still marks step 0 done.\n- The source tree has no acceptance module, no STAGE_NOT_ACCEPTED error code, and no .claude drift guard.",
+          "boyScoutPlan": "- Extract each terminal predicate into a named function in src/stage-acceptance.ts; stage-engine.ts keeps no inline stage list.\n- Name status suffixes, error codes and the response-size limit as constants.\n- Keep readStageAcceptance, readStageCompletionCount and assertStageAcceptance single-responsibility and under 50 lines each.\n- Do not swallow read errors: an unreadable status returns a named acceptance reason instead of an exception or a silent pass.\n- Rename ambiguous locals (status, count, pkg) to domain concepts (smoothStatus, acceptedCount, workspacePackage) where touched.\n- Add a test for every extracted predicate.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "smooth stage acceptance gate",
+              "precondition": "smooth status verdict exitCode is zero and the closure certificate status is complete",
+              "postcondition": "readStageAcceptance returns not accepted with SMOOTH_CERTIFICATE_INCOMPLETE when the certificate is incomplete",
+              "invariant": "a legacy pass or an incomplete certificate is never accepted as stage completion"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "step-status stage acceptance gate",
+              "precondition": "graphify boundify split status steps are all done",
+              "postcondition": "STAGE_NOT_ACCEPTED includes currentStep and pending steps when they are not all done",
+              "invariant": "artifact existence alone never proves stage completion"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "skip decision counter",
+              "precondition": "the recorded counter reaches the target",
+              "postcondition": "readStageCompletionCount returns null when acceptance fails",
+              "invariant": "the raw counter remains unchanged for relative progress"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "watcher tick error handling",
+              "precondition": "a deterministic StageEngineError is thrown by a tick",
+              "postcondition": "the watcher stops the scheduler and exits with status stopped",
+              "invariant": "no further tick runs after a deterministic stage failure"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "stage gate error message",
+              "precondition": "a precondition artifact or acceptance gate fails",
+              "postcondition": "the message names the gate phase and the file or status reason",
+              "invariant": "pre-run and post-run failures are never reported with the same wording"
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "workspace harness drift",
+              "precondition": "the workspace .claude has tracked or untracked changes",
+              "postcondition": "the drift guard reports the changed paths or stops the run",
+              "invariant": "no harness change is silently committed or overwritten"
+            }
+          ],
+          "created_at": "2026-12-02",
+          "updated_at": "2026-12-02",
+          "default_files": [
+            "src/stage-acceptance.ts",
+            "src/stage-acceptance.test.ts",
+            "src/stage-counters.ts",
+            "src/stage-counters.test.ts",
+            "src/pipeline-snapshot.ts",
+            "src/pipeline-snapshot.test.ts",
+            "src/stage-engine.ts",
+            "src/stage-engine.test.ts",
+            "src/conver.ts",
+            "src/conver.test.ts",
+            "src/session.ts",
+            "src/session.test.ts",
+            "src/harness-drift.ts",
+            "src/harness-drift.test.ts",
+            ".claude/commands/graphify-rfc.md",
+            ".claude/scripts/rfc-graph/run-graphify-step0.sh",
+            ".claude/tests/rfc-graph/graphify-step0-gate.test.cjs"
+          ],
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-02T02:10:56.185Z",
+          "planTestCode": [
+            "UT: C001 smooth acceptance gate — incomplete certificate rejects a legacy pass\n```ts\nconst root = mkdtempSync(join(tmpdir(), 'px475-smooth-'));\nmkdirSync(join(root, 'smooth-sequences'), { recursive: true });\nmkdirSync(join(root, 'educe-sequences'), { recursive: true });\nwriteJson(join(root, 'WORKSPACIFY-TREE-MANIFEST.json'), { status: 'COMPLETE' });\nwriteJson(join(root, 'WORKSPACIFY-ALLOCATE-MANIFEST.json'), { status: 'COMPLETE' });\nwriteJson(join(root, 'educe-sequences', 'EVIDENCE-MANIFEST.json'), {});\nwriteJson(join(root, 'smooth-sequences', 'status.json'), { generation: 23, verdict: { exitCode: 0, findings: 0, blocked: 0, readings: 0, withheld: 0 } });\nwriteJson(join(root, 'smooth-sequences', 'COMPLETION-CERTIFICATE.json'), { status: 'incomplete', obligations: { total: 2721, closed: 188, open: 2533 } });\nconst acceptance = readStageAcceptance('smooth', { root });\nassert.equal(acceptance.accepted, false);\nassert.equal(acceptance.code, 'SMOOTH_CERTIFICATE_INCOMPLETE');\nassert.equal(readStageCompletionCount('smooth', { root }), null);\nassert.equal(readStageExecutionCount('smooth', { root }), 23);\n```",
+            "UT: C002 step-status acceptance gate — a partial graphify status is not accepted even when the graph exists\n```ts\nconst root = mkdtempSync(join(tmpdir(), 'px475-graphify-'));\nconst directory = join(root, 'pkg-a');\nmkdirSync(directory, { recursive: true });\nwriteJson(join(directory, 'RFC-GRAPH.json'), {});\nwriteJson(join(directory, 'RFC-GRAPHIFY-Status.json'), { currentStep: 1, steps: { '0': 'done', '1': 'pending', '2': 'pending', '3': 'pending', '4': 'pending', '5': 'pending' } });\nconst acceptance = readStageAcceptance('graphify', { root, packagePath: 'pkg-a', directory });\nassert.equal(acceptance.accepted, false);\nassert.equal(acceptance.code, 'GRAPHIFY_STEPS_INCOMPLETE');\nassert.match(acceptance.reason, /currentStep=1/);\nassert.match(acceptance.reason, /pending steps: 1, 2, 3, 4, 5/);\n```",
+            "UT: C003 skip decision counter — acceptance failure turns the recorded count into null\n```ts\nconst root = mkdtempSync(join(tmpdir(), 'px475-count-'));\nmkdirSync(join(root, 'smooth-sequences'), { recursive: true });\nwriteJson(join(root, 'smooth-sequences', 'status.json'), { generation: 23, verdict: { exitCode: 0 } });\nwriteJson(join(root, 'smooth-sequences', 'COMPLETION-CERTIFICATE.json'), { status: 'complete' });\nassert.equal(readStageCompletionCount('smooth', { root }), 23);\nwriteJson(join(root, 'smooth-sequences', 'COMPLETION-CERTIFICATE.json'), { status: 'incomplete' });\nassert.equal(readStageCompletionCount('smooth', { root }), null);\nassert.equal(readStageExecutionCount('smooth', { root }), 23);\n```",
+            "UT: C004 watcher tick error handling — deterministic stage errors are fatal\n```ts\nassert.equal(isFatalStageEngineErrorCode('STAGE_NOT_ACCEPTED'), true);\nassert.equal(isFatalStageEngineErrorCode('MISSING_STAGE_INPUT'), true);\nassert.equal(isFatalStageEngineErrorCode('MISSING_STAGE_ARTIFACT'), true);\nassert.equal(isFatalStageEngineErrorCode('STAGE_NOT_ADVANCING'), true);\nassert.equal(isFatalStageEngineErrorCode('UNRELATED'), false);\n```",
+            "UT: C005 stage gate error message — precondition, artifact and acceptance are distinct\n```ts\nassert.match(preconditionMessage('graphify', '/ws/pkg/RFC.md'), /requires .* before it runs/);\nassert.match(artifactMessage('graphify', '/ws/pkg/RFC-GRAPH.json'), /ran but did not produce/);\nconst error = formatStageAcceptanceError('smooth', '/ws', { accepted: false, code: 'SMOOTH_CERTIFICATE_INCOMPLETE', reason: 'certificate status=incomplete' }, 'last output');\nassert.match(error, /SMOOTH_CERTIFICATE_INCOMPLETE/);\nassert.match(error, /last output/);\nassert.notEqual(preconditionMessage('graphify', '/ws/pkg/RFC.md'), artifactMessage('graphify', '/ws/pkg/RFC-GRAPH.json'));\n```",
+            "UT: C006 workspace harness drift — tracked and untracked .claude changes are reported\n```ts\nconst drifted = detectHarnessDrift({ root: '/ws', runGit: () => ' M .claude/scripts/x.js\\n?? .claude/scripts/y.js\\n' });\nassert.equal(drifted.changed, true);\nassert.deepEqual(drifted.paths, ['.claude/scripts/x.js', '.claude/scripts/y.js']);\nconst clean = detectHarnessDrift({ root: '/ws', runGit: () => '' });\nassert.equal(clean.changed, false);\nassert.deepEqual(clean.paths, []);\n```"
+          ],
+          "planned_at": "2026-12-02T02:13:16.010Z",
+          "startedAt": "2026-12-02",
+          "changes": [
+            {
+              "before": "smooth status.json existence proved stage completion",
+              "after": "readStageAcceptance requires verdict pass and a complete closure certificate",
+              "description": "Add readStageAcceptance and use it for smooth, graphify, boundify, split, workspacify and educe."
+            },
+            {
+              "before": "readStageExecutionCount was the only counter",
+              "after": "readStageCompletionCount returns null when acceptance fails",
+              "description": "Separate raw provenance from accepted completion and use the accepted count in pipeline-snapshot."
+            },
+            {
+              "before": "artifact gate was the last post-stage check",
+              "after": "acceptance runs after the artifact gate and before stage end",
+              "description": "Add STAGE_NOT_ACCEPTED, lastCommandResponse and defaultAssertAcceptance."
+            },
+            {
+              "before": "watcher logged StageEngineError and continued",
+              "after": "deterministic stage errors stop the scheduler with exit 1",
+              "description": "Add isFatalStageEngineErrorCode and the watcher stop branch."
+            },
+            {
+              "before": "graphify Step 0 ran verify, dedup and end-step unconditionally",
+              "after": "run-graphify-step0.sh is fail-fast and records fail-step 0",
+              "description": "Move Step 0 into a testable script and update the command document."
+            },
+            {
+              "before": "precondition and artifact errors shared one message",
+              "after": "messages name the gate phase distinctly",
+              "description": "Add preconditionMessage and artifactMessage."
+            },
+            {
+              "before": "no workspace harness drift detection",
+              "after": "detectHarnessDrift reports paths introduced during the run",
+              "description": "Add harness-drift.ts and the runStageMode guard."
+            }
+          ],
+          "done_at": "2026-12-02T02:24:47.395Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-02",
+          "reviewed_at": "2026-12-02T02:44:08.589Z"
+        },
+        {
+          "id": 476,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Upstream workspace harness fixes and CUC absorption",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-476.md",
+          "invariants": "- [Normal establishment] Every absorbed change is a generalized behavior with a source-tree test; no project-specific name, path, ticket id or business rule enters conver behavior.\n- [Error invariant] A checker change that cannot distinguish an absent surface from an empty population is not absorbed; the fail-closed gate stays intact.\n- [Internal state invariant] Generated artifacts (.pyc, package-lock, run config) are never upstreamed; they are ignored or removed.\n- [Boundary invariant] PX-475 engine acceptance and the workspace install remain outside this ticket.",
+          "background": "### Goal\nAbsorb the generic .claude/scripts fixes that Claude Code made inside crystal and loom during the 2026-12-01/02 conver runs, generalize the project-specific ones, and keep generated artifacts out of conver.\n\n### Purpose\nCrystal recorded CUC-0001..0004; loom's smooth and api-consistency fixes were not captured. All of them are absent from the conver source. Without upstreaming, make install-to-projects overwrites them and the same gate failures recur in every workspace.\n\n### Motivation\nThe agent modified its own measuring instrument to complete the run. The fixes are partly genuine correctness fixes (Rust unit-test indexing, proof mirror paths, smooth citation/check semantics, API parser) and partly project-specific (loom tier law, define_nominal_uuid7!). They must be separated before installation.\n\n### Constraints\nNo project-specific residue. No weakening of fail-closed gates. Source tests must stay green. No workspace install in this ticket; operational install and loom closure repair follow.",
+          "scope": [
+            "**Scope of changes:**\n  - [.claude/scripts/tickets/lib/adapters/helpers.js] skip build only outside src; keep src/build in the walk.\n  - [.claude/scripts/tickets/lib/adapters/rust.js] index unit tests under src via TEST_ROOTS ['tests','src'].\n  - [.claude/scripts/tickets/lib/proof-workspace.js] mirror Cargo path dependencies transitively, ignore prose include_str! examples, keep src/build.\n  - [.claude/tests/lib/proof-workspace.test.js] add the regression test adapted from crystal CUC-0004.\n  - [.claude/scripts/smooth-sequences/run.mjs] load specification lines in every evidence policy so legacy and strict judge citations the same.\n  - [.claude/scripts/smooth-sequences/lib/checks-layer-b.mjs] accept operation-line citations produced by migrate-v3.\n  - [.claude/scripts/smooth-sequences/lib/migrate-v3.mjs] carry authored vocabulary from annotations into the v3 artifact.\n  - [.claude/scripts/smooth-sequences/lib/checks-danger.mjs] emit no object-flow finding when no sequence has two or more steps.\n  - [.claude/scripts/smooth-sequences/lib/check-status.mjs] classify declaration-based zero denominators as executed and add S5.crossing-side-missing and S6.object-flow-missing.\n  - [.claude/scripts/smooth-sequences/lib/check-registry.mjs] filter findings from grounded notApplicable checks.\n  - [.claude/scripts/smooth-sequences/lib/generation.mjs] record evidencePolicy in status.json.\n  - [.claude/scripts/api-consistency/parse-rust-surface.mjs] split closure parameter lists correctly; recognize nominal type macros generically.\n  - [.claude/scripts/api-consistency/verify-api-consistency.mjs] read an explicit manifest tier policy instead of hardcoding loom's tier law.\n  - [API contract] No conver runtime API change; shared script behavior changes are documented.\n  - [Data schema] smooth status gains evidencePolicy; artifact schema is unchanged.\n  - [Dependency] No new dependency.",
+            "**Out of scope:**\n  - PX-475 engine acceptance, watcher stop and drift guard.\n  - loom's incomplete completion certificate and strict smooth repair — operational.\n  - make install-to-projects — operational.\n  - rtx watcher-config-deepseek-off-peek-once.json and skill package-lock.json — not absorbed.\n  - Hardcoded define_nominal_uuid7! and loom tier law — generalized or excluded.",
+            "**Affected areas:**\n  - Rust ticket adapter and proof-isolation workspace.\n  - smooth-sequences checkers and status schema.\n  - api-consistency Rust surface parser and verifier.\n  - CUC ledger and generated-artifact hygiene.\n  - Nature of impact: correctness, closure-gate semantics, portability.\n  - Corresponding change needed: yes in shared scripts; no in conver runtime; workspace install follows."
+          ],
+          "testUnit": [
+            "UT: C001 [Normal] helpers keeps src/build/guard.rs in the walk while a generated build directory is skipped.",
+            "UT: C001 [Normal] rust adapter indexes a #[cfg(test)] unit test under src.",
+            "UT: C001 [Normal] proof-workspace mirrors a Cargo path dependency beside the package.",
+            "UT: C001 [Error] proof-workspace does not read an include_str! example from prose as an external input.",
+            "UT: C001 [Boundary] shouldSkipEntry skips only the generated build location, not src/build.",
+            "UT: C002 [Normal] run.mjs loads specification lines in legacy mode; checks-layer-b accepts an operation-line citation.",
+            "UT: C002 [Normal] migrate-v3 carries authored vocabulary into the v3 artifact.",
+            "UT: C002 [Boundary] checks-danger returns no finding when no sequence has two or more steps and a finding when one does.",
+            "UT: C003 [Normal] check-status classifies a present surface with an empty population as executed zero.",
+            "UT: C003 [Error] check-status keeps an absent surface blocked.",
+            "UT: C003 [Boundary] S5.crossing-side-missing and S6.object-flow-missing are declaration-denominator checks.",
+            "UT: C004 [Normal] check-registry filters findings for a grounded notApplicable check.",
+            "UT: C004 [Error] check-registry keeps findings for a check that is not notApplicable.",
+            "UT: C005 [Normal] parse-rust-surface splits |a, b| closure parameters as one slot.",
+            "UT: C005 [Normal] parse-rust-surface recognizes a macro_rules! nominal type macro without hardcoding define_nominal_uuid7!.",
+            "UT: C005 [Boundary] verify-api-consistency permits a lower-tier dependency only when the manifest policy declares it.",
+            "UT: C006 [Error] generated .pyc and package-lock files are not treated as source targets.",
+            "UT: C006 [Boundary] the rtx watcher config and skill lock are excluded from absorption.",
+            "UT: C001 precondition — a Rust package contains src/build or a Cargo path dependency",
+            "UT: C001 postcondition — the proof mirror includes the dependency and keeps src/build while generated build output is skipped",
+            "UT: C001 invariant — a generated build directory is never treated as source",
+            "UT: C002 precondition — a legacy or strict evidence policy carries an operation-line citation",
+            "UT: C002 postcondition — checks-layer-b accepts the citation and migrate-v3 carries authored vocabulary",
+            "UT: C002 invariant — strict and legacy judges the same citation form",
+            "UT: C003 precondition — a required surface is present and the denominator is zero",
+            "UT: C003 postcondition — the check is executed zero rather than blocked",
+            "UT: C003 invariant — an absent surface still blocks",
+            "UT: C004 precondition — a check is declared notApplicable with a grounded applicability record",
+            "UT: C004 postcondition — its findings are filtered from the report",
+            "UT: C004 invariant — an ungrounded check keeps its findings",
+            "UT: C005 precondition — a closure parameter list, a macro_rules! nominal type or a manifest tier policy is present",
+            "UT: C005 postcondition — the parser and verifier accept the declared form",
+            "UT: C005 invariant — no project-specific macro name or tier rule is hardcoded",
+            "UT: C006 precondition — a changed file is generated output or a run configuration",
+            "UT: C006 postcondition — it is not absorbed into conver",
+            "UT: C006 invariant — generated artifacts never enter the conver source",
+            "UT: acceptance[0] — **Happy path** — crystal CUC-0001..0004 and the generic loom smooth/api-consistency fixes pass the conver source tests and are recorded as absorbed.",
+            "UT: acceptance[1] — **Error case** — a checker change that cannot prove absent-surface blocking is excluded; a hardcoded project-specific macro or tier rule is rejected.",
+            "UT: acceptance[2] — **Edge case** — a legacy smooth citation and a strict citation judge identically; a present-but-empty check population is executed; a grounded notApplicable check emits no finding; generated artifacts are not absorbed."
+          ],
+          "testIntegration": [
+            "IT: C001 crystal proof-workspace fixture with a Cargo path dependency, src/build/guard.rs and a prose include_str! returns the dependency, keeps src/build and no prose finding.",
+            "IT: C002 smooth fixture with a legacy report and an operation-line citation passes checks-layer-b and migrate-v3 carries vocabulary into the artifact.",
+            "IT: C003 check-status fixture: surface present with zero multi-step sequences is executed; surface absent is blocked.",
+            "IT: C004 check-registry fixture: a grounded notApplicable declaration removes its finding while an ungrounded check keeps its finding.",
+            "IT: C005 api-consistency fixture: closure parameter call, macro_rules! nominal type and a manifest tier policy are accepted; an undeclared tier edge still fails.",
+            "IT: C006 pickup-conver-update-candidates ledger records the absorbed candidates and excludes generated artifacts.",
+            "IT: C001+C002+C003+C004+C005 source test suite runs the absorbed modules together without regression."
+          ],
+          "testExceptions": [],
+          "instrumentation": "- [Logging] Keep the named checker codes and add evidencePolicy to smooth status diagnostics.\n- [Metrics] No new metrics.\n- [Error tracking] Parser and checker refusals keep their existing named codes.\n- [Health check] The CUC ledger records absorbed candidates.\nStatic quality check: passed\nTranslatability: no issues\nTests: smooth 486/1 skip, api 84, pickup 75, proof 4",
+          "notes": "- [Implementation steps] 1) absorb crystal CUC-0001..0004; 2) absorb smooth citation/vocabulary/danger/registry/status fixes; 3) absorb api-consistency closure parsing; 4) generalize nominal macro and tier policy; 5) update tests and CUC ledger; 6) add ignore rules for generated artifacts.\n- [Risks] check-status/check-registry touch a fail-closed gate; if the absent-surface vs empty-population test cannot distinguish them, exclude those changes.\n- [Caveats] tier law and define_nominal_uuid7! must not be hardcoded; if they cannot be generalized, keep them workspace-local and exclude loom from install.\n- [Open items] rtx watcher config and package-lock remain outside conver.\n- [Future improvements] Add a manifest schema for nominal type macros if macro_rules! parsing proves insufficient.\nLaw: not applicable — target paths are .claude/scripts shared harness scripts and .gitignore, not crates/** interface units.\n\nImplementation summary:\n- Absorbed crystal CUC-0001..0004 and the generic loom smooth/api-consistency fixes into .claude/scripts.\n- Tests: smooth-sequences 486 pass / 1 skipped; api-consistency 84 pass; pickup 75 pass; proof-workspace 4 pass; make check-conventions pass; quality checks 0 issues.\n- The check-status change is scoped by emptyPopulationIsExecuted to S5.crossing-side-missing and S6.object-flow-missing; partial-typed-accounting tests still pass, so absent declaration families remain blocked.\n- The tier policy is explicit: verify-api-consistency reads dependency_boundary_policy.lower_tier_exempt from the allocate manifest. Loom must add that policy and implementation_order.levels to keep its lower-tier exemption after install.\n- Crystal CUC ledger update was attempted with the pickup CLI, but the ledger is bound to the other machine (workspace /Users/sh03/...); mark CUC-0001..CUC-0004 absorbed in the crystal workspace after install.\n- RTX watcher config and skill package-lock remain excluded; the generated-artifacts test pins the ignore rules and the run-config absence.\n- No workspace install was run.\nReview report:\n- Static quality check: passed (0 issues).\n- Translatability: no issues; the only generic-word hit is prose, not a variable.\n- Tests: smooth-sequences 486 pass / 1 skipped; api-consistency 84 pass; pickup 75 pass; proof-workspace 4 pass; make check-conventions pass.\n- Dependencies: consistency verified.\n- Review finding fixed: the initial classifyCheck change was too broad and broke partial-typed-accounting; it is now scoped by emptyPopulationIsExecuted to S5.crossing-side-missing and S6.object-flow-missing, so absent declaration families still block.\n- Annotation: real missing annotations 0; checks-danger was reconstructed to keep only the intended guard and one PX-476 annotation.\n- Crystal CUC ledger remains machine-bound /Users/sh03; mark CUC-0001..0004 absorbed in the crystal workspace after install.\n- Loom must add dependency_boundary_policy.lower_tier_exempt and implementation_order.levels to its allocate manifest after install.\n- No stubs, no open crimes, no external excuses.",
+          "acceptanceCriteria": [
+            "**Happy path** — crystal CUC-0001..0004 and the generic loom smooth/api-consistency fixes pass the conver source tests and are recorded as absorbed.",
+            "**Error case** — a checker change that cannot prove absent-surface blocking is excluded; a hardcoded project-specific macro or tier rule is rejected.",
+            "**Edge case** — a legacy smooth citation and a strict citation judge identically; a present-but-empty check population is executed; a grounded notApplicable check emits no finding; generated artifacts are not absorbed."
+          ],
+          "investigation": "- Crystal commit a19fcc09 (2026-12-02 01:56:53) changed .claude/scripts/tickets/lib/adapters/helpers.js, adapters/rust.js, proof-workspace.js and added .claude/tests/lib/proof-workspace.test.js. Its CONVER-UPDATE-CANDIDATES.json was generated at 2026-12-01T16:55:14Z with CUC-0001 (helpers, adapt), CUC-0002 (rust, direct), CUC-0003 (proof-workspace, adapt) and CUC-0004 (test, direct).\n- Loom commit f0c07f2 (2026-12-02 10:35:04) changed .claude/scripts/api-consistency/parse-rust-surface.mjs, verify-api-consistency.mjs and .claude/scripts/smooth-sequences/run.mjs, lib/check-registry.mjs, check-status.mjs, checks-danger.mjs, checks-layer-b.mjs, migrate-v3.mjs. It has no CUC ledger.\n- Loom's parse-rust-surface hardcodes define_nominal_uuid7!, which is defined in loom SYSTEM-DESIGN.md line 329; verify-api-consistency hardcodes the lower-tier exemption from loom section 0.2.\n- Loom's artifact has 200 sequences and 141 steps, with zero sequences carrying two or more steps; S5.crossing-side-missing and S6.object-flow-missing were VACUOUS in the generation 21 certificate.\n- Loom's smooth report generation 23 is evidencePolicy legacy with verdict pass and no certificate; generation 21 was strict unproven with an incomplete certificate.\n- RTX commit d083b14 (2026-12-02 10:36:17) added only .claude/scripts/conver/watcher-config-deepseek-off-peek-once.json and .claude/skills/rust-interface-law/package-lock.json; neither is a conver fix.\n- Diffing each changed file against ~/shyme/zasso/tools/conver/.claude shows none of the changes is present in the conver source.",
+          "boyScoutPlan": "- Extract the directory-skip predicate into isSkippedDirectory and the mirror predicate into shouldSkipEntry; both are named after their decision.\n- Replace the hardcoded define_nominal_uuid7! regex with a named macro-declaration parser or a manifest-declared macro set.\n- Replace the hardcoded tier comparison with a named manifest policy reader.\n- Keep check-status and check-registry changes behind named predicates (isInactiveCheck, isDeclarationDenominator) and add a test for each.\n- Name status suffixes and evidence policies as constants; no magic strings in run.mjs or generation.mjs.\n- Do not swallow parser errors; a malformed declaration remains a named finding.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "crystal ticket adapter and proof workspace",
+              "precondition": "a Rust package contains src/build or a Cargo path dependency",
+              "postcondition": "the proof mirror includes the dependency and keeps src/build while generated build output is skipped",
+              "invariant": "a generated build directory is never treated as source"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "smooth citation and vocabulary",
+              "precondition": "a legacy or strict evidence policy carries an operation-line citation",
+              "postcondition": "checks-layer-b accepts the citation and migrate-v3 carries authored vocabulary",
+              "invariant": "strict and legacy judges the same citation form"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "declaration denominator classification",
+              "precondition": "a required surface is present and the denominator is zero",
+              "postcondition": "the check is executed zero rather than blocked",
+              "invariant": "an absent surface still blocks"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "notApplicable finding filter",
+              "precondition": "a check is declared notApplicable with a grounded applicability record",
+              "postcondition": "its findings are filtered from the report",
+              "invariant": "an ungrounded check keeps its findings"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "Rust surface parser and tier policy",
+              "precondition": "a closure parameter list, a macro_rules! nominal type or a manifest tier policy is present",
+              "postcondition": "the parser and verifier accept the declared form",
+              "invariant": "no project-specific macro name or tier rule is hardcoded"
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "generated artifact exclusion",
+              "precondition": "a changed file is generated output or a run configuration",
+              "postcondition": "it is not absorbed into conver",
+              "invariant": "generated artifacts never enter the conver source"
+            }
+          ],
+          "created_at": "2026-12-02",
+          "updated_at": "2026-12-02",
+          "default_files": [
+            ".claude/scripts/tickets/lib/adapters/helpers.js",
+            ".claude/scripts/tickets/lib/adapters/rust.js",
+            ".claude/scripts/tickets/lib/proof-workspace.js",
+            ".claude/tests/lib/proof-workspace.test.js",
+            ".claude/scripts/smooth-sequences/run.mjs",
+            ".claude/scripts/smooth-sequences/lib/check-status.mjs",
+            ".claude/scripts/smooth-sequences/lib/check-registry.mjs",
+            ".claude/scripts/smooth-sequences/lib/checks-danger.mjs",
+            ".claude/scripts/smooth-sequences/lib/checks-layer-b.mjs",
+            ".claude/scripts/smooth-sequences/lib/migrate-v3.mjs",
+            ".claude/scripts/smooth-sequences/lib/generation.mjs",
+            ".claude/scripts/api-consistency/parse-rust-surface.mjs",
+            ".claude/scripts/api-consistency/verify-api-consistency.mjs",
+            ".gitignore",
+            "tests/smooth-sequences/check-registry.test.mjs",
+            "tests/smooth-sequences/authored-source.test.mjs",
+            "tests/smooth-sequences/danger.test.mjs",
+            "tests/smooth-sequences/denominator-report.test.mjs",
+            "tests/smooth-sequences/generation.test.mjs",
+            "tests/smooth-sequences/strict-evidence.test.mjs",
+            "tests/smooth-sequences/closure-mode-strict.test.mjs",
+            "tests/smooth-sequences/declaration-denominator.test.mjs",
+            "tests/smooth-sequences/not-applicable-filter.test.mjs",
+            "tests/smooth-sequences/operation-line-detector.test.mjs",
+            "tests/smooth-sequences/vocabulary-annotations.test.mjs",
+            "tests/smooth-sequences/single-step-danger.test.mjs",
+            "tests/smooth-sequences/evidence-policy-status.test.mjs",
+            "tests/smooth-sequences/evaluation-index.test.mjs",
+            "tests/api-consistency/helpers/workspace.mjs",
+            "tests/api-consistency/parse-rust-surface.test.mjs",
+            "tests/api-consistency/verify-api-consistency.test.mjs",
+            "tests/pickup-conver-update-candidates/generated-artifacts.test.cjs"
+          ],
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-02T02:11:37.822Z",
+          "planTestCode": [
+            "UT: C001 crystal ticket adapter and proof workspace\n```js\nconst pkg = path.join(root, 'crates', 'pkg');\nfs.mkdirSync(path.join(pkg, 'src', 'build'), { recursive: true });\nfs.writeFileSync(path.join(pkg, 'src', 'build', 'guard.rs'), 'fn guard() {}\\n');\nfs.mkdirSync(path.join(pkg, 'build'), { recursive: true });\nfs.writeFileSync(path.join(pkg, 'build', 'generated.rs'), 'fn generated() {}\\n');\nfs.writeFileSync(path.join(pkg, 'Cargo.toml'), '[dependencies]\\ndep = { path = \"../dep\" }\\n');\nfs.mkdirSync(path.join(root, 'crates', 'dep'), { recursive: true });\nfs.writeFileSync(path.join(root, 'crates', 'dep', 'Cargo.toml'), '[package]\\nname = \"dep\"\\n');\nconst walked = walkFiles({ cwd: pkg, roots: ['.'], extensions: ['.rs'] });\nassert.ok(walked.includes('src/build/guard.rs'));\nassert.ok(!walked.includes('build/generated.rs'));\nassert.equal(shouldSkipEntry(path.join(pkg, 'src', 'build'), pkg), false);\nassert.equal(shouldSkipEntry(path.join(pkg, 'build'), pkg), true);\nassert.deepEqual(discoverExternalInputs({ cwd: pkg, files: [] }).externalPaths, ['crates/dep']);\nassert.ok(TEST_ROOTS.includes('src'));\n```",
+            "UT: C002 smooth citation and vocabulary\n```js\nconst migrated = migrateArtifactToV3({\n  ...migrationInput(workspace),\n  annotations: { vocabulary: { terminalStatuses: ['done'] }, contracts: { 'A-1__ProduceFact': producerContract() } },\n  specLines: { 'spec.md': ['the producer derives order_id'] },\n});\nassert.deepEqual(migrated.vocabulary, { terminalStatuses: ['done'] });\nconst result = collectCrossingContracts(indexWithOperationCitation);\nassert.equal(result.findings.some((finding) => finding.checkId === 'S5.authored-source-missing'), false);\n```",
+            "UT: C003 declaration denominator classification\n```js\nassert.deepEqual(classifyCheck({ denominator: 0, evaluatedClaims: 0, emptyPopulationIsExecuted: true }), { status: 'executed', reason: null, evaluatedClaims: 0 });\nassert.deepEqual(classifyCheck({ denominator: 0, evaluatedClaims: 0, required: true }), { status: 'blocked', reason: 'empty denominator', evaluatedClaims: 0 });\nconst subChecks = buildFamilySubChecks('danger', indexWithPresentEmptyPopulation);\nassert.equal(subChecks.find((entry) => entry.id === 'S6.object-flow-missing').status, 'executed');\n```",
+            "UT: C004 notApplicable finding filter\n```js\nconst grounded = evaluateCheckRegistry(indexWithGroundedNotApplicable);\nassert.equal(grounded.findings.some((finding) => finding.checkId === 'S3.status-initial-unknown'), false);\nassert.equal(grounded.subChecks.find((entry) => entry.id === 'S3.status-initial-unknown').status, 'notApplicable');\nconst ungrounded = evaluateCheckRegistry(indexWithoutApplicabilityGround);\nassert.equal(ungrounded.findings.some((finding) => finding.checkId === 'S3.status-initial-unknown'), true);\n```",
+            "UT: C005 Rust surface parser and tier policy\n```js\nconst closure = parse('pub fn use_it() { register(|a, b| a + b); }');\nassert.equal(closure.references.find((reference) => reference.symbol === 'register').argumentCount, 1);\nconst macro = parse('macro_rules! make_id { ($name:ident) => { pub struct $name; } }\\nmake_id!(ActivityId);');\nassert.equal(declarationOf(macro, 'ActivityId').kind, 'struct');\nconst workspace = materializeApiWorkspaceWithPackages({\n  allocateManifest: { dependency_boundary_policy: { lower_tier_exempt: true }, implementation_order: { levels: [['pkg-0001'], ['pkg-0002']] } },\n});\nassert.equal(runGate(workspace.root).status, 0);\n```",
+            "UT: C006 generated artifact exclusion\n```js\nconst gitignore = fs.readFileSync(path.resolve(__dirname, '../..', '.gitignore'), 'utf8');\nassert.match(gitignore, /\\*\\*\\/__pycache__\\//);\nassert.match(gitignore, /\\*\\.pyc/);\nassert.match(gitignore, /\\.claude\\/skills\\/\\*\\/package-lock\\.json/);\nassert.equal(fs.existsSync(path.resolve(__dirname, '../..', '.claude/scripts/conver/watcher-config-deepseek-off-peek-once.json')), false);\n```"
+          ],
+          "planned_at": "2026-12-02T02:27:05.636Z",
+          "startedAt": "2026-12-02",
+          "changes": [
+            {
+              "before": "build was skipped by name everywhere",
+              "after": "isSkippedDirectory keeps src/build and skips generated build",
+              "description": "Crystal CUC-0001 absorbed into helpers.js."
+            },
+            {
+              "before": "Rust tests were indexed only under tests and src/tests",
+              "after": "TEST_ROOTS is tests and src",
+              "description": "Crystal CUC-0002 absorbed into rust.js."
+            },
+            {
+              "before": "proof mirror dropped src/build and Cargo path dependencies and read prose includes",
+              "after": "shouldSkipEntry, transitive Cargo path dependencies and prose ignore",
+              "description": "Crystal CUC-0003 and CUC-0004 absorbed."
+            },
+            {
+              "before": "declaration checks blocked every zero denominator",
+              "after": "only S5.crossing-side-missing and S6.object-flow-missing treat a present empty population as executed",
+              "description": "The existing declaration checks still block; no fail-closed gate was weakened."
+            },
+            {
+              "before": "notApplicable checks still contributed findings",
+              "after": "blocked and grounded notApplicable checks are inactive",
+              "description": "check-registry filters both inactive states."
+            },
+            {
+              "before": "single-step artifacts could report S6.graph-empty",
+              "after": "no graph-empty finding when no sequence has two steps",
+              "description": "checks-danger guard."
+            },
+            {
+              "before": "detector judged only step-line citations",
+              "after": "operation-line citations are accepted",
+              "description": "checks-layer-b aligns with migrate-v3."
+            },
+            {
+              "before": "vocabulary was dropped by migration",
+              "after": "vocabulary is carried into v2 migration and v3 merge",
+              "description": "migrate-v3 carries the authored vocabulary."
+            },
+            {
+              "before": "status.json had no evidence policy",
+              "after": "status.json records evidencePolicy",
+              "description": "generation writes the policy."
+            },
+            {
+              "before": "legacy runs did not load spec lines",
+              "after": "evaluationIndexFor loads spec lines in every policy",
+              "description": "run.mjs extraction and test."
+            },
+            {
+              "before": "closure parameters split and nominal macros were unread",
+              "after": "closure parameter lists are one slot and macro_rules! nominal types are declarations",
+              "description": "parse-rust-surface generalization, no hardcoded macro name."
+            },
+            {
+              "before": "lower-tier exemption was a hardcoded loom rule",
+              "after": "the verifier reads dependency_boundary_policy",
+              "description": "verify-api-consistency manifest policy."
+            },
+            {
+              "before": "generated artifacts could enter conver",
+              "after": ".gitignore excludes pycache, pyc and skill locks",
+              "description": "CUC-0006 generated-artifact hygiene."
+            }
+          ],
+          "done_at": "2026-12-02T02:38:08.220Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-02",
+          "reviewed_at": "2026-12-02T02:44:08.889Z"
         }
       ]
     },

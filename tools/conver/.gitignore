@@ -26,3 +26,9 @@ tests/workspacify-reverse/holdout/corpus/
 # them turned `make test` red three days after that check was written.
 tmp/
 
+# Generated output and run configuration from a workspace run. A bytecode cache,
+# a skill install lock and a watcher run config are not conver source files.
+**/__pycache__/
+*.pyc
+.claude/skills/*/package-lock.json
+

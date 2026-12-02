@@ -124,6 +124,8 @@ const state: {
   sessionOpenError: Error | null;
   stageInitialProgress: unknown;
   stageActionCommit: ((record: unknown) => Promise<void>) | null;
+  harnessDriftReadings: Array<{ changed: boolean; paths: string[] }>;
+  harnessDriftIndex: number;
 } = {
   cli: {
     apiKey: "k",
@@ -185,6 +187,8 @@ const state: {
   sessionOpenError: null,
   stageInitialProgress: null,
   stageActionCommit: null,
+  harnessDriftReadings: [],
+  harnessDriftIndex: 0,
 };
 
 // [::TICKET::] PX-403, PX-404, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-474) --for-spec --no-implementation-order`.
@@ -415,6 +419,23 @@ mock.module("./checkpoint-push.js", {
 // [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
 mock.module("./stage-engine.js", {
   exports: {
+    StageEngineError: class extends Error {
+      readonly code: string;
+// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
+      constructor(code: string, message: string) {
+        super(message);
+        this.name = "StageEngineError";
+        this.code = code;
+      }
+    },
+    isFatalStageEngineErrorCode: (code: string) =>
+      new Set([
+        "MISSING_STAGE_INPUT",
+        "MISSING_STAGE_ARTIFACT",
+        "STAGE_NOT_ACCEPTED",
+        "STAGE_NOT_ADVANCING",
+        "HARNESS_DRIFT",
+      ]).has(code),
     runStagePlan: async (input: {
       plan: { selections: Array<{ name: string; count: number }> };
       options?: { watcherConfig?: unknown };
@@ -454,6 +475,16 @@ mock.module("./stage-engine.js", {
       }
       if (state.stageError) throw state.stageError;
       return state.stageOutcome;
+    },
+  },
+});
+mock.module("./harness-drift.js", {
+  exports: {
+    detectHarnessDrift: () => {
+      const reading = state.harnessDriftReadings[state.harnessDriftIndex]
+        ?? { changed: false, paths: [] };
+      state.harnessDriftIndex += 1;
+      return reading;
     },
   },
 });
@@ -622,6 +653,8 @@ beforeEach(() => {
   state.sessionOpenError = null;
   state.stageInitialProgress = null;
   state.stageActionCommit = null;
+  state.harnessDriftReadings = [];
+  state.harnessDriftIndex = 0;
 });
 
 // @verifies C003 — endpoint exit and non-endpoint continuation
@@ -633,6 +666,16 @@ describe("main", () => {
     assert.ok(state.runOptions !== null);
     const workspace = state.runOptions?.workspace as MockWorkspace;
     assert.strictEqual(workspace.name, "ws");
+  });
+
+  it("exits 1 when a normal-mode run introduces .claude drift", async () => {
+    mockExit();
+    state.harnessDriftReadings = [
+      { changed: false, paths: [] },
+      { changed: true, paths: [".claude/scripts/x.js"] },
+    ];
+    await main();
+    assert.deepStrictEqual(state.exitCalls, [1]);
   });
 
   it("prints the -P target packages at startup", async () => {
@@ -1221,6 +1264,51 @@ describe("watcher runMode", () => {
     assert.deepStrictEqual(state.exitCalls, [1]);
     assert.strictEqual(state.stagePlans.length, 1);
     assert.strictEqual(state.schedulerStarted, false);
+  });
+
+  // @verifies C004
+  // @verifies C006
+  it("stops a recurring watcher on a deterministic StageEngineError", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "grill";
+    const { StageEngineError: MockStageEngineError } = await import("./stage-engine.js");
+    state.stageError = new MockStageEngineError(
+      "STAGE_NOT_ACCEPTED",
+      "smooth certificate incomplete",
+    );
+
+    const running = main();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.strictEqual(state.schedulerStarted, true);
+    state.callback?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await running;
+
+    assert.strictEqual(state.schedulerStopped, true);
+    assert.deepStrictEqual(state.exitCalls, [1]);
+  });
+
+  it("stops a recurring watcher when the run introduces .claude drift", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "grill";
+    state.harnessDriftReadings = [
+      { changed: false, paths: [] },
+      { changed: true, paths: [".claude/scripts/x.js"] },
+    ];
+
+    const running = main();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.strictEqual(state.schedulerStarted, true);
+    state.callback?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await running;
+
+    assert.strictEqual(state.schedulerStopped, true);
+    assert.deepStrictEqual(state.exitCalls, [1]);
   });
 
   it("C004: an absolute implementation-group plan with once runs once", async () => {

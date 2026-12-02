@@ -11,7 +11,7 @@ import {
   readBoundaryState,
 } from "./boundary-state.js";
 import type { BoundaryState } from "./boundary-state.js";
-import { readStageExecutionCount } from "./stage-counters.js";
+import { readStageCompletionCount } from "./stage-counters.js";
 import type { StageCounterTarget } from "./stage-counters.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
 import type { TicketsJson } from "./tickets.js";
@@ -58,7 +58,7 @@ export interface PipelineSnapshotIo {
   readCount(stage: StageName, target: StageCounterTarget): number | null;
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-475) --for-spec --no-implementation-order`.
 export type PipelineSnapshotErrorCode = "TICKETS_UNREADABLE";
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -87,7 +87,7 @@ function readTicketsFile(ticketsPath: string): TicketsJson | null {
 export const nodePipelineSnapshotIo: PipelineSnapshotIo = {
   readTickets: readTicketsFile,
   readBoundary: (packageDirectory) => readBoundaryState(packageDirectory),
-  readCount: (stage, target) => readStageExecutionCount(stage, target),
+  readCount: (stage, target) => readStageCompletionCount(stage, target),
 };
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.

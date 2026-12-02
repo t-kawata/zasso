@@ -655,3 +655,45 @@ test('PX-382 C003: a recorded check-set version is read and accepted', async () 
   assert.equal(verifier.acceptsRecordedVersion({ verdict: 'pass' }, verifier.API_CHECK_SET_VERSION), true);
   assert.notEqual('legacy-v1', verifier.API_CHECK_SET_VERSION);
 });
+
+// @verifies C005
+test('C005 boundary: a manifest tier policy permits a lower-tier dependency', () => {
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-476 --for-spec --no-implementation-order`.
+  const workspace = materializeApiWorkspaceWithPackages({
+    packages: [
+      { id: 'pkg-0001', name: 'provider', path: 'crates/provider', rust: 'pub struct OperationCatalogue { entries: Vec<String> }' },
+      { id: 'pkg-0002', name: 'consumer', path: 'crates/consumer', rust: 'use provider::OperationCatalogue; pub fn use_it(value: OperationCatalogue) {}' },
+    ],
+    boundaries: [],
+    allocateManifest: {
+      contract_registry: [],
+      dependency_boundary_policy: { lower_tier_exempt: true },
+      implementation_order: { levels: [['pkg-0001'], ['pkg-0002']] },
+    },
+  });
+  try {
+    const result = runGate(workspace.root);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  } finally {
+    workspace.remove();
+  }
+});
+
+// @verifies C005
+test('C005 error: without the manifest policy the undeclared edge still fails', () => {
+  const workspace = materializeApiWorkspaceWithPackages({
+    packages: [
+      { id: 'pkg-0001', name: 'provider', path: 'crates/provider', rust: 'pub struct OperationCatalogue { entries: Vec<String> }' },
+      { id: 'pkg-0002', name: 'consumer', path: 'crates/consumer', rust: 'use provider::OperationCatalogue; pub fn use_it(value: OperationCatalogue) {}' },
+    ],
+    boundaries: [],
+    allocateManifest: { contract_registry: [] },
+  });
+  try {
+    const result = runGate(workspace.root);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.ok(findingOf(result, 'DEPENDENCY_EDGE_MISSING', 'OperationCatalogue'), result.stdout);
+  } finally {
+    workspace.remove();
+  }
+});

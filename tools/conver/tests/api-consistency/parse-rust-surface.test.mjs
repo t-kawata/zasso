@@ -329,3 +329,37 @@ test('PX-386 C001: an empty argument list stays zero and a trailing comma stays 
   assert.equal(callOf('pub fn use_it() { target(); }', 'target').argumentCount, 0);
   assert.equal(callOf('pub fn use_it() { target(1,); }', 'target').argumentCount, 1);
 });
+
+// @verifies C005
+test('C005 normal: a closure parameter list is one argument slot', () => {
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-476 --for-spec --no-implementation-order`.
+  const call = callOf('pub fn use_it() { register(|a, b| a + b); }', 'register');
+  assert.ok(call, 'the call must be recorded');
+  assert.equal(call.argumentCount, 1);
+});
+
+// @verifies C005
+test('C005 normal: a macro_rules! nominal type declares its invocation', () => {
+  const surface = parse([
+    'macro_rules! make_id {',
+    '    ($name:ident) => { pub struct $name; };',
+    '}',
+    'make_id!(ActivityId);',
+  ].join('\n'));
+
+  const declaration = declarationOf(surface, 'ActivityId');
+  assert.ok(declaration, JSON.stringify(surface));
+  assert.equal(declaration.kind, 'struct');
+});
+
+// @verifies C005
+test('C005 boundary: a macro that does not declare a type is not a declaration', () => {
+  const surface = parse([
+    'macro_rules! log_it {',
+    '    ($value:expr) => { println!("{}", $value); };',
+    '}',
+    'log_it!(1);',
+  ].join('\n'));
+
+  assert.equal(surface.declarations.some((entry) => entry.symbol === 'log_it' || entry.symbol === '1'), false);
+});

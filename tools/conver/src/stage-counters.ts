@@ -15,6 +15,7 @@ import {
   readWorkspacifyRuns,
 } from "../.claude/scripts/workspacify-order/lib/counters.mjs";
 import { artifactStem } from "../.claude/scripts/workspacify-order/lib/workspace.mjs";
+import { readStageAcceptance } from "./stage-acceptance.js";
 import type { StageName } from "./stage-plan.js";
 
 /** The package a package-scoped counter belongs to, plus the workspace root. */
@@ -65,6 +66,22 @@ export function readStageExecutionCount(
   }
 
   return null;
+}
+
+/**
+ * The recorded execution count only when the stage's terminal state is accepted.
+ *
+ * This is the skip proof. A count that reaches the target still cannot prove a
+ * stage complete when the stage's own status, verdict or certificate rejects
+ * the last run; the caller then runs the stage instead of skipping it.
+ */
+export function readStageCompletionCount(
+// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-475 --for-spec --no-implementation-order`.
+  stage: StageName,
+  target: StageCounterTarget,
+): number | null {
+  if (!readStageAcceptance(stage, target).accepted) return null;
+  return readStageExecutionCount(stage, target);
 }
 
 /**

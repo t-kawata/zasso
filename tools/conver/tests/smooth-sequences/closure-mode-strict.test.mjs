@@ -56,11 +56,13 @@ test('C001 --legacy keeps the old path and does not claim strict evidence', () =
 });
 
 test('C001 strictEvidence is derived once and shared by every consumer', () => {
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-476 --for-spec --no-implementation-order`.
   const source = readFileSync('.claude/scripts/smooth-sequences/run.mjs', 'utf8');
   const assignments = source.match(/const strictEvidence =/g) ?? [];
   assert.equal(assignments.length, 1);
   assert.match(source, /strictEvidenceFor\(\{ closureMode, parsed \}\)/);
-  assert.match(source, /linesByPath: strictEvidence \?/);
+  assert.match(source, /export function evaluationIndexFor/);
+  assert.match(source, /linesByPath: readSpecLines\(root, loaded\.artifact\)/);
   assert.match(source, /requireEffort: strictEvidence/);
   assert.match(source, /requireAnchor: strictEvidence/);
 });

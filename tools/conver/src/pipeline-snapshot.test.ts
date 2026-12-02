@@ -4,7 +4,7 @@
 // counters. It never decides an action; the reducer does that from this snapshot.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -217,6 +217,47 @@ describe("readPipelineSnapshot", () => {
         (error: unknown) =>
           error instanceof PipelineSnapshotError && error.code === "TICKETS_UNREADABLE",
       );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // @verifies C003
+  it("uses accepted stage completion for the default counter reader", () => {
+// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-475 --for-spec --no-implementation-order`.
+    const root = mkdtempSync(join(tmpdir(), "px475-snapshot-"));
+    try {
+      mkdirSync(join(root, "smooth-sequences"), { recursive: true });
+      mkdirSync(join(root, "educe-sequences"), { recursive: true });
+      writeFileSync(join(root, "WORKSPACIFY-TREE-MANIFEST.json"), JSON.stringify({ status: "COMPLETE" }));
+      writeFileSync(join(root, "WORKSPACIFY-ALLOCATE-MANIFEST.json"), JSON.stringify({ status: "COMPLETE" }));
+      writeFileSync(join(root, "educe-sequences", "EVIDENCE-MANIFEST.json"), "{}");
+      writeFileSync(
+        join(root, "smooth-sequences", "status.json"),
+        JSON.stringify({ generation: 23, verdict: { exitCode: 0 } }),
+      );
+      writeFileSync(
+        join(root, "smooth-sequences", "COMPLETION-CERTIFICATE.json"),
+        JSON.stringify({ status: "incomplete" }),
+      );
+
+      const rejected = readPipelineSnapshot({
+        root,
+        plan: plan(["smooth"]),
+        workspace: workspace([]),
+      });
+      assert.equal(rejected.rootCounts.get("smooth"), null);
+
+      writeFileSync(
+        join(root, "smooth-sequences", "COMPLETION-CERTIFICATE.json"),
+        JSON.stringify({ status: "complete" }),
+      );
+      const accepted = readPipelineSnapshot({
+        root,
+        plan: plan(["smooth"]),
+        workspace: workspace([]),
+      });
+      assert.equal(accepted.rootCounts.get("smooth"), 23);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

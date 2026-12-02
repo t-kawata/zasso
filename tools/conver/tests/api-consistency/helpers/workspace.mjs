@@ -103,7 +103,8 @@ export function materializeApiWorkspace({
  * @returns {{ root: string, remove: () => void }}
  */
 // [::TICKET::] PX-382 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-382 --for-spec --no-implementation-order`.
-export function materializeApiWorkspaceWithPackages({ packages, boundaries = [] }) {
+export function materializeApiWorkspaceWithPackages({ packages, boundaries = [], allocateManifest = null }) {
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-476 --for-spec --no-implementation-order`.
   const root = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
   for (const pkg of packages) {
     const directory = join(root, pkg.path);
@@ -121,7 +122,7 @@ export function materializeApiWorkspaceWithPackages({ packages, boundaries = [] 
     },
     dependencies: { boundaries: namedBoundaries },
   }, null, 2));
-  writeFileSync(join(root, ALLOCATE_MANIFEST), JSON.stringify({
+  writeFileSync(join(root, ALLOCATE_MANIFEST), JSON.stringify(allocateManifest ?? {
     contract_registry: namedBoundaries.map((boundary) => ({
       boundary_id: boundary.id,
       provider_package: boundary.provider_package,

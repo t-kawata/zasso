@@ -134,6 +134,43 @@ export function dependencyPairs(root) {
   return pairs;
 }
 
+/**
+ * The implementation level each package occupies, from the allocate manifest.
+ *
+ * A policy that permits a lower-tier dependency needs the level order the
+ * workspace declared; this reader turns `implementation_order.levels` into the
+ * package-id map the policy compares.
+ */
+export function implementationLevels(allocateManifest) {
+  const levels = allocateManifest?.implementation_order?.levels;
+  const byId = new Map();
+  if (!Array.isArray(levels)) return byId;
+  levels.forEach((packageIds, index) => {
+    for (const packageId of Array.isArray(packageIds) ? packageIds : []) {
+      byId.set(String(packageId), index);
+    }
+  });
+  return byId;
+}
+
+/** The explicit boundary policy a workspace declares, or null when it declares none. */
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
+function tierPolicyOf(allocateManifest) {
+  const policy = allocateManifest?.dependency_boundary_policy;
+  return policy !== null && typeof policy === 'object' ? policy : null;
+}
+
+/** Whether the declared policy exempts a consumer -> provider lower-tier edge. */
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
+function tierPermits(consumerPackageId, providerPackageId, allocateManifest) {
+  const policy = tierPolicyOf(allocateManifest);
+  if (policy?.lower_tier_exempt !== true) return false;
+  const levels = implementationLevels(allocateManifest);
+  const consumerLevel = levels.get(String(consumerPackageId));
+  const providerLevel = levels.get(String(providerPackageId));
+  return consumerLevel !== undefined && providerLevel !== undefined && consumerLevel > providerLevel;
+}
+
 /** The shape a declaration compares on. */
 // [::TICKET::] PX-369 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-369 --for-spec --no-implementation-order`.
 function shapeOf(declaration) {
@@ -599,7 +636,8 @@ export function verifyApiConsistency(request = {}) {
         }));
       }
       if (reference.packageId !== resolution.importedPackageId
-        && !declaredPairs.has(`${reference.packageId}|${resolution.importedPackageId}`)) {
+        && !declaredPairs.has(`${reference.packageId}|${resolution.importedPackageId}`)
+        && !tierPermits(reference.packageId, resolution.importedPackageId, allocateManifest)) {
         add(makeFinding({
           code: FINDING_CODES.DEPENDENCY_EDGE_MISSING, severity: 'blocking', packageId: reference.packageId, symbol: reference.symbol,
           rfcPath: surface.rfcPath, root, route: 'upstream',

@@ -19,7 +19,8 @@ import {
   StagePlanError,
 } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
-import { runStagePlan } from "./stage-engine.js";
+import { StageEngineError, isFatalStageEngineErrorCode, runStagePlan } from "./stage-engine.js";
+import { detectHarnessDrift } from "./harness-drift.js";
 import type {
   ActionCommitRecord,
   PipelineStepRecord,
@@ -211,8 +212,9 @@ function buildLoopOptions(
   };
 }
 
-// [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-475) --for-spec --no-implementation-order`.
 async function runNormalMode(
+// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-475 --for-spec --no-implementation-order`.
   cli: CliOptions,
   model: WorkspaceModel,
   display?: DisplayHooks,
@@ -222,7 +224,18 @@ async function runNormalMode(
   if (scope !== undefined && scope.kind === "selected") {
     options.packages = [...scope.names];
   }
+  const driftBefore = detectHarnessDrift({ root: model.root });
   await runWorkspaceLoop(options);
+  const driftAfter = detectHarnessDrift({ root: model.root });
+  const introducedPaths = driftAfter.paths.filter(
+    (driftPath) => !driftBefore.paths.includes(driftPath),
+  );
+  if (introducedPaths.length > 0) {
+    throw new StageEngineError(
+      "HARNESS_DRIFT",
+      `workspace .claude changed during the run: ${introducedPaths.join(", ")}`,
+    );
+  }
 }
 
 /** The canonical index of make; every stage before it is an upstream stage. */
@@ -263,7 +276,7 @@ interface StageModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475) --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<PipelineCompletionReason> {
   const {
     cli,
@@ -291,13 +304,14 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
     promptOverride?: string,
     packageReference?: string,
     isResume = false,
-  ): Promise<void> => {
+  ): Promise<string> => {
     let attempt = 0;
+    let responseText = "";
     await retryWithBackoff(
       () => {
         attempt += 1;
         return withSession(cwd, sessionConfig, async (session) => {
-          await runCommand(session, command, {
+          responseText = await runCommand(session, command, {
             ...runOptions,
             promptOverride,
             packageReference,
@@ -313,6 +327,7 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
         isRetryable: isRecoverableError,
       },
     );
+    return responseText;
   };
   const deps: StageEngineDeps = {
     runStageCommand: (input) =>
@@ -327,7 +342,9 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
     beforeImplementation: ({ root }) =>
       runPickupAtBoundary({
         root,
-        execute: (cwd) => runSessionCommand(cwd, PICKUP_COMMAND),
+        execute: async (cwd) => {
+          await runSessionCommand(cwd, PICKUP_COMMAND);
+        },
       }),
     readWorkspace: (planToRead, orderStartStage) => {
       // The implementation group is entered with the published order, so the
@@ -376,7 +393,8 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
 
   // The scheduler re-reads the workspace after workspacify, split and drill, so a
   // plan that starts at workspacify is one call like every other plan.
-  return runStagePlan({
+  const driftBefore = detectHarnessDrift({ root: initialModel.root });
+  const reason = await runStagePlan({
     plan,
     workspace: initialModel,
     options: buildLoopOptions(cli, initialModel, display, watcherConfig),
@@ -393,6 +411,19 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
         }),
     ...stageHooks,
   });
+  // A pre-existing local harness edit is the operator's work, not this run's.
+  // Only a path that became dirty during the run is attributed to the run.
+  const driftAfter = detectHarnessDrift({ root: initialModel.root });
+  const introducedPaths = driftAfter.paths.filter(
+    (driftPath) => !driftBefore.paths.includes(driftPath),
+  );
+  if (introducedPaths.length > 0) {
+    throw new StageEngineError(
+      "HARNESS_DRIFT",
+      `workspace .claude changed during the run: ${introducedPaths.join(", ")}`,
+    );
+  }
+  return reason;
 }
 
 // [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472|PX-474) --for-spec --no-implementation-order`.
@@ -716,7 +747,7 @@ interface WatcherModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-472, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-472|PX-474) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-472, PX-474, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-472|PX-474|PX-475) --for-spec --no-implementation-order`.
 async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeResult> {
   const { cli, plan, model, display, config, packageScopeRequest, resolvedPackageScope, sessionRuntime } = input;
   const requested = packageScopeRequest.names;
@@ -844,6 +875,11 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeResul
         if (err instanceof LoopStoppedError) {
           scheduler.stop();
           process.exit(1);
+        } else if (err instanceof StageEngineError && isFatalStageEngineErrorCode(err.code)) {
+          console.error("Watcher stopped:", err.message);
+          exitReason = "stopped";
+          scheduler.stop();
+          terminationHandle.stop();
         } else if (err instanceof SessionFatalError) {
           exitReason = "stopped";
           scheduler.stop();

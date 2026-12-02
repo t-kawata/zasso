@@ -14,6 +14,20 @@ const { createHash } = require('node:crypto');
 /** Directories that never contain project tests worth indexing. */
 const SKIP_DIRECTORIES = new Set(['node_modules', '.git', 'target', 'dist', 'build', '.next', 'vendor']);
 
+/**
+ * Whether a directory is generated output rather than source.
+ *
+ * `build` is generated output at a package root, but it is also a legitimate
+ * source module (`src/build/`). Only the generated location is skipped, so a
+ * test declared beside `src/build/` is indexed like every other unit test.
+ */
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
+function isSkippedDirectory(relativePath, name) {
+  if (!SKIP_DIRECTORIES.has(name)) return false;
+  if (name === 'build' && relativePath.split('/').includes('src')) return false;
+  return true;
+}
+
 /** File extensions the vocabulary scanner reads as text. */
 const TEXT_EXTENSIONS = new Set([
   '.js', '.cjs', '.mjs', '.ts', '.tsx', '.jsx', '.json', '.md', '.yml', '.yaml',
@@ -58,7 +72,7 @@ function walkFiles({ cwd, roots, extensions }) {
   const allowed = new Set((extensions ?? []).map((extension) => extension.toLowerCase()));
   const found = [];
 
-// [::TICKET::] PX-436 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-436 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-436, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-436|PX-476) --for-spec --no-implementation-order`.
   function walk(relativeDirectory) {
     const absoluteDirectory = path.join(cwd, relativeDirectory);
     if (!fs.existsSync(absoluteDirectory)) return;
@@ -66,7 +80,7 @@ function walkFiles({ cwd, roots, extensions }) {
       if (entry.name.startsWith('.') && entry.name !== '.') continue;
       const relativePath = path.posix.join(relativeDirectory.split(path.sep).join('/'), entry.name);
       if (entry.isDirectory()) {
-        if (SKIP_DIRECTORIES.has(entry.name)) continue;
+        if (isSkippedDirectory(relativePath, entry.name)) continue;
         walk(relativePath);
         continue;
       }
@@ -126,6 +140,7 @@ module.exports = {
   annotationsInLine,
   compareText,
   createSourceAdapter,
+  isSkippedDirectory,
   readText,
   sha256,
   walkFiles,

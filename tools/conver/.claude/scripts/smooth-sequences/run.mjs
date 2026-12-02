@@ -453,6 +453,21 @@ function readSpecLines(root, artifact) {
   return { [relative]: readFileSync(path, 'utf8').split('\n') };
 }
 
+/**
+ * The index every check reads.
+ *
+ * The specification text is what verifies an operation-line citation. It is loaded
+ * in every evidence policy: a legacy run that cannot read the spec would report the
+ * same authored contract as uncited that the strict run accepts.
+ */
+export function evaluationIndexFor({ root, loaded }) {
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-476 --for-spec --no-implementation-order`.
+  return {
+    ...indexArtifact(loaded),
+    linesByPath: readSpecLines(root, loaded.artifact),
+  };
+}
+
 // [::TICKET::] PX-286 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-286 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-306 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-306 --for-spec --no-implementation-order`.
@@ -514,10 +529,7 @@ export function runCommand(argv, io = {}) {
     // Closure mode is the final acceptance gate, so it owes strict evidence without a flag.
     const strictEvidence = strictEvidenceFor({ closureMode, parsed });
 // [::TICKET::] PX-295, PX-296, PX-311 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-295|PX-296|PX-311) --for-spec --no-implementation-order`.
-    const index = {
-      ...indexArtifact(loaded),
-      linesByPath: strictEvidence ? readSpecLines(root, loaded.artifact) : undefined,
-    };
+    const index = evaluationIndexFor({ root, loaded });
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
     const evaluation = evaluateCheckRegistry(index);
     const closure = closureMode

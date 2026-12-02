@@ -492,12 +492,23 @@ function applicabilityForCheck(checkId, index) {
  */
 // [::TICKET::] PX-289 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-289 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
-export function classifyCheck({ denominator, evaluatedClaims, required = true, applicable = true }) {
+export function classifyCheck({
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-476 --for-spec --no-implementation-order`.
+  denominator,
+  evaluatedClaims,
+  required = true,
+  applicable = true,
+  emptyPopulationIsExecuted = false,
+}) {
   // A declaration-based check counts an explicit empty array as the statement it is,
   // so its zero evaluated facts have already been evaluated. Callers of that shape
   // pass required=false; every other check keeps the vacuous guard.
   if (applicable === false) return { status: 'notApplicable', reason: 'declared not applicable', evaluatedClaims: 0 };
-  if (denominator === 0) return { status: 'blocked', reason: 'empty denominator', evaluatedClaims: 0 };
+  if (denominator === 0) {
+    return emptyPopulationIsExecuted
+      ? { status: 'executed', reason: null, evaluatedClaims: 0 }
+      : { status: 'blocked', reason: 'empty denominator', evaluatedClaims: 0 };
+  }
   if (required && evaluatedClaims === 0) return { status: 'vacuous', reason: 'zero evaluated claims', evaluatedClaims: 0 };
   return { status: 'executed', reason: null, evaluatedClaims };
 }
@@ -546,6 +557,18 @@ const DECLARATION_DENOMINATOR_CHECK_IDS = Object.freeze(new Set([
   'S5.consumes-not-produced',
   'S5.error-set-mismatch',
   'S5.authored-source-missing',
+]));
+
+/**
+ * The checks whose denominator counts a population that may legitimately be empty.
+ *
+ * An authored `crosses: []` or an artifact with no multi-step sequence is a statement
+ * the workspace measured. It is executed zero, not blocked; a missing surface still
+ * blocks before this classification runs.
+ */
+const EMPTY_POPULATION_CHECK_IDS = Object.freeze(new Set([
+  'S5.crossing-side-missing',
+  'S6.object-flow-missing',
 ]));
 
 // [::TICKET::] PX-383 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-383 --for-spec --no-implementation-order`.
@@ -636,6 +659,7 @@ export function buildFamilySubChecks(family, index, skippedReasons = new Map()) 
         denominator,
         evaluatedClaims,
         required: !DECLARATION_DENOMINATOR_CHECK_IDS.has(entry.id),
+        emptyPopulationIsExecuted: EMPTY_POPULATION_CHECK_IDS.has(entry.id),
       });
       if (resolution.status === 'blocked') {
         return buildBlockedEntry(entry, entry.requires[0] ?? 'unknown', resolution.reason);

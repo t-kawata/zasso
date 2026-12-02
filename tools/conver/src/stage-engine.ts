@@ -10,6 +10,12 @@ import path from "node:path";
 
 import { SPLIT_STATUS_SUFFIX } from "../.claude/scripts/workspacify-order/lib/counters.mjs";
 import {
+  artifactMessage,
+  formatStageAcceptanceError,
+  preconditionMessage,
+  readStageAcceptance,
+} from "./stage-acceptance.js";
+import {
   DRILL_OVERRIDE,
   EDUCE_FIXED_SPEC_OVERRIDE,
   EXPLAIN_OVERRIDE,
@@ -48,11 +54,26 @@ import type { WorkspaceModel, WorkspacePackage } from "./workspace.js";
 
 const IMPLEMENTATION_STAGE_SET = new Set<StageName>(IMPLEMENTATION_STAGES);
 
-// [::TICKET::] PX-455, PX-456, PX-469, PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-456|PX-469|PX-472) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-456, PX-469, PX-472, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-456|PX-469|PX-472|PX-475) --for-spec --no-implementation-order`.
 export type StageEngineErrorCode =
   | "MISSING_STAGE_INPUT"
   | "MISSING_STAGE_ARTIFACT"
-  | "STAGE_NOT_ADVANCING";
+  | "STAGE_NOT_ADVANCING"
+  | "STAGE_NOT_ACCEPTED"
+  | "HARNESS_DRIFT";
+
+const FATAL_STAGE_ERROR_CODES = new Set<StageEngineErrorCode>([
+  "MISSING_STAGE_INPUT",
+  "MISSING_STAGE_ARTIFACT",
+  "STAGE_NOT_ACCEPTED",
+  "STAGE_NOT_ADVANCING",
+  "HARNESS_DRIFT",
+]);
+
+/** True for stage failures that cannot be repaired by running the same tick again. */
+export function isFatalStageEngineErrorCode(code: StageEngineErrorCode): boolean {
+  return FATAL_STAGE_ERROR_CODES.has(code);
+}
 
 export class StageEngineError extends Error {
   constructor(
@@ -93,17 +114,20 @@ export interface RelativeProgressRecord {
   readonly changed: boolean;
 }
 
-// [::TICKET::] PX-455, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-474) --for-spec --no-implementation-order`.
-export type StageCommandRunner = (input: StageCommandInput) => Promise<void>;
+// [::TICKET::] PX-455, PX-474, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-474|PX-475) --for-spec --no-implementation-order`.
+export type StageCommandRunner = (input: StageCommandInput) => Promise<string | void>;
 
+// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
 export interface StageCheckInput {
   stage: StageName;
   cwd: string;
   pkg: WorkspacePackage | null;
   workspace: WorkspaceModel;
+  /** The stage command's final response, bounded when it reaches an error. */
+  lastCommandResponse?: string;
 }
 
-// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-475) --for-spec --no-implementation-order`.
 export interface StageEngineDeps {
   /** One command execution seam; the production adapter uses withSession/runCommand. */
   runStageCommand: StageCommandRunner;
@@ -126,6 +150,8 @@ export interface StageEngineDeps {
   /** Optional fail-fast gates; omitted means the defaults below run. */
   assertPrecondition?: (input: StageCheckInput) => void;
   assertArtifact?: (input: StageCheckInput) => void;
+  /** Optional terminal acceptance gate; omitted means the default below runs. */
+  assertAcceptance?: (input: StageCheckInput) => void;
   /** Optional progress reader; omitted means the real artifact/counter reader runs. */
   readProgress?: (input: StageProgressInput) => string;
 }
@@ -331,12 +357,17 @@ function owesSeed(pkg: WorkspacePackage): boolean {
   return pkg.seedRequired !== false;
 }
 
-function requireFile(file: string, code: StageEngineErrorCode, stage: StageName): void {
+// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
+function requirePreconditionFile(file: string, stage: StageName): void {
   if (!existsSync(file)) {
-    throw new StageEngineError(
-      code,
-      `stage ${stage} requires ${file}, which is absent`,
-    );
+    throw new StageEngineError("MISSING_STAGE_INPUT", preconditionMessage(stage, file));
+  }
+}
+
+// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
+function requireArtifactFile(file: string, stage: StageName): void {
+  if (!existsSync(file)) {
+    throw new StageEngineError("MISSING_STAGE_ARTIFACT", artifactMessage(stage, file));
   }
 }
 
@@ -357,7 +388,7 @@ function findSplitEvidence(directory: string): string | null {
 /** The default fail-fast input gate. The command preflight remains the authority. */
 export function defaultAssertPrecondition({ stage, cwd, pkg }: StageCheckInput): void {
   if (stage === "workspacify" || stage === "educe") {
-    requireFile(path.join(cwd, "SYSTEM-DESIGN.md"), "MISSING_STAGE_INPUT", stage);
+    requirePreconditionFile(path.join(cwd, "SYSTEM-DESIGN.md"), stage);
     return;
   }
   if (stage === "smooth") {
@@ -365,38 +396,38 @@ export function defaultAssertPrecondition({ stage, cwd, pkg }: StageCheckInput):
   }
   if (pkg === null) return;
   if (stage === "explain" || stage === "grill") {
-    if (owesSeed(pkg)) requireFile(path.join(pkg.directory, "RFC-SEED.md"), "MISSING_STAGE_INPUT", stage);
+    if (owesSeed(pkg)) requirePreconditionFile(path.join(pkg.directory, "RFC-SEED.md"), stage);
     return;
   }
   if (stage === "graphify") {
-    requireFile(path.join(pkg.directory, "RFC.md"), "MISSING_STAGE_INPUT", stage);
+    requirePreconditionFile(path.join(pkg.directory, "RFC.md"), stage);
     return;
   }
   if (stage === "boundify") {
-    requireFile(path.join(pkg.directory, "RFC-GRAPH.json"), "MISSING_STAGE_INPUT", stage);
+    requirePreconditionFile(path.join(pkg.directory, "RFC-GRAPH.json"), stage);
     return;
   }
   if (stage === "split") {
-    requireFile(path.join(pkg.directory, "RFC.md"), "MISSING_STAGE_INPUT", stage);
-    requireFile(path.join(pkg.directory, "RFC-GRAPH.json"), "MISSING_STAGE_INPUT", stage);
+    requirePreconditionFile(path.join(pkg.directory, "RFC.md"), stage);
+    requirePreconditionFile(path.join(pkg.directory, "RFC-GRAPH.json"), stage);
     return;
   }
   if (stage === "crystalize") {
-    requireFile(path.join(pkg.directory, "Tickets.json"), "MISSING_STAGE_INPUT", stage);
+    requirePreconditionFile(path.join(pkg.directory, "Tickets.json"), stage);
     return;
   }
   if (stage === "drill") {
-    requireFile(path.join(pkg.directory, "RFC.md"), "MISSING_STAGE_INPUT", stage);
-    requireFile(path.join(pkg.directory, "RFC-GRAPH.json"), "MISSING_STAGE_INPUT", stage);
-    requireFile(path.join(pkg.directory, "RFC-Dirs-Tree.json"), "MISSING_STAGE_INPUT", stage);
+    requirePreconditionFile(path.join(pkg.directory, "RFC.md"), stage);
+    requirePreconditionFile(path.join(pkg.directory, "RFC-GRAPH.json"), stage);
+    requirePreconditionFile(path.join(pkg.directory, "RFC-Dirs-Tree.json"), stage);
   }
 }
 
 /** The default post-stage evidence gate: existence, not freshness. */
 export function defaultAssertArtifact({ stage, cwd, pkg }: StageCheckInput): void {
   if (stage === "workspacify") {
-    requireFile(path.join(cwd, "WORKSPACIFY-TREE-MANIFEST.json"), "MISSING_STAGE_ARTIFACT", stage);
-    requireFile(path.join(cwd, "WORKSPACIFY-ALLOCATE-MANIFEST.json"), "MISSING_STAGE_ARTIFACT", stage);
+    requireArtifactFile(path.join(cwd, "WORKSPACIFY-TREE-MANIFEST.json"), stage);
+    requireArtifactFile(path.join(cwd, "WORKSPACIFY-ALLOCATE-MANIFEST.json"), stage);
     return;
   }
   if (stage === "educe") {
@@ -404,48 +435,68 @@ export function defaultAssertArtifact({ stage, cwd, pkg }: StageCheckInput): voi
     if (artifact === undefined) {
       throw new StageEngineError(
         "MISSING_STAGE_ARTIFACT",
-        `stage educe requires a root *-sequences.json in ${cwd}, which is absent`,
+        `stage educe ran but did not produce a root *-sequences.json in ${cwd}`,
       );
     }
     return;
   }
   if (stage === "smooth") {
-    requireFile(path.join(cwd, "smooth-sequences", "status.json"), "MISSING_STAGE_ARTIFACT", stage);
+    requireArtifactFile(path.join(cwd, "smooth-sequences", "status.json"), stage);
     return;
   }
   if (pkg === null) return;
   if (stage === "explain") {
-    requireFile(path.join(pkg.directory, "EXPLAIN-RFC-SEED.md"), "MISSING_STAGE_ARTIFACT", stage);
+    requireArtifactFile(path.join(pkg.directory, "EXPLAIN-RFC-SEED.md"), stage);
     return;
   }
   if (stage === "grill") {
-    requireFile(path.join(pkg.directory, "RFC.md"), "MISSING_STAGE_ARTIFACT", stage);
+    requireArtifactFile(path.join(pkg.directory, "RFC.md"), stage);
     return;
   }
   if (stage === "graphify") {
-    requireFile(path.join(pkg.directory, "RFC-GRAPH.json"), "MISSING_STAGE_ARTIFACT", stage);
+    requireArtifactFile(path.join(pkg.directory, "RFC-GRAPH.json"), stage);
     return;
   }
   if (stage === "boundify") {
-    requireFile(path.join(pkg.directory, "RFC-Dirs-Tree.json"), "MISSING_STAGE_ARTIFACT", stage);
+    requireArtifactFile(path.join(pkg.directory, "RFC-Dirs-Tree.json"), stage);
     return;
   }
   if (stage === "split") {
     if (findSplitEvidence(pkg.directory) === null) {
       throw new StageEngineError(
         "MISSING_STAGE_ARTIFACT",
-        `stage split requires a *-SPLIT-Status.json record or Tickets.json in ${pkg.directory}, both absent`,
+        `stage split ran but did not produce a *-SPLIT-Status.json record or Tickets.json in ${pkg.directory}`,
       );
     }
     return;
   }
   if (stage === "crystalize") {
-    requireFile(path.join(pkg.directory, "README.md"), "MISSING_STAGE_ARTIFACT", stage);
+    requireArtifactFile(path.join(pkg.directory, "README.md"), stage);
     return;
   }
   if (stage === "drill") {
-    requireFile(path.join(pkg.directory, "Tickets.json"), "MISSING_STAGE_ARTIFACT", stage);
+    requireArtifactFile(path.join(pkg.directory, "Tickets.json"), stage);
   }
+}
+
+/**
+ * The default terminal acceptance gate.
+ *
+ * Artifact existence proves the command wrote something; this gate proves the
+ * stage reached the state its own status, verdict or certificate records. The
+ * reader is read-only and runs after the artifact gate and before stage end.
+ */
+export function defaultAssertAcceptance(input: StageCheckInput): void {
+  const { stage, cwd, pkg, workspace, lastCommandResponse } = input;
+  const acceptance = readStageAcceptance(stage, {
+    root: workspace.root,
+    ...(pkg === null ? {} : { packagePath: pkg.path, directory: pkg.directory }),
+  });
+  if (acceptance.accepted) return;
+  throw new StageEngineError(
+    "STAGE_NOT_ACCEPTED",
+    formatStageAcceptanceError(stage, cwd, acceptance, lastCommandResponse),
+  );
 }
 
 /** True for the stages whose execution changes the workspace the next step reads. */
@@ -486,12 +537,13 @@ function stageActionSignature(action: {
   return `${action.layer}:${action.stage}:${action.packageId ?? ""}:${action.round}`;
 }
 
-// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-475) --for-spec --no-implementation-order`.
 interface StageActionInput {
   action: Extract<PipelineAction, { kind: "stage" }>;
   workspace: WorkspaceModel;
   checkPrecondition: (input: StageCheckInput) => void;
   checkArtifact: (input: StageCheckInput) => void;
+  checkAcceptance: (input: StageCheckInput) => void;
   runStageCommand: StageCommandRunner;
   onStageStart?: (record: StageRunRecord) => void;
   onStageEnd?: (record: StageRunRecord) => void;
@@ -503,7 +555,7 @@ interface StageActionInput {
   onRelativeProgress?: (record: RelativeProgressRecord) => void;
 }
 
-// [::TICKET::] PX-455, PX-466, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-466, PX-469, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466|PX-469|PX-475) --for-spec --no-implementation-order`.
 async function runStageAction(input: StageActionInput): Promise<void> {
   const { action } = input;
   const definition = stageDefinition(action.stage);
@@ -537,6 +589,7 @@ async function runStageAction(input: StageActionInput): Promise<void> {
 
   input.onStageStart?.(record);
   input.checkPrecondition({ stage: action.stage, cwd, pkg, workspace: input.workspace });
+  let lastCommandResponse = "";
   for (const command of definition.commands) {
     const packageReference = renderPackageReference({
       command,
@@ -550,7 +603,7 @@ async function runStageAction(input: StageActionInput): Promise<void> {
     const packageName = pkg?.name ?? input.workspace.name;
     input.onCommandStart?.({ packageName, command });
     try {
-      await input.runStageCommand({
+      const response = await input.runStageCommand({
         cwd,
         command,
         stage: action.stage,
@@ -560,11 +613,19 @@ async function runStageAction(input: StageActionInput): Promise<void> {
         isResume: action.round > 1,
         ...(packageReference === undefined ? {} : { packageReference }),
       });
+      if (typeof response === "string") lastCommandResponse = response;
     } finally {
       input.onCommandEnd?.();
     }
   }
   input.checkArtifact({ stage: action.stage, cwd, pkg, workspace: input.workspace });
+  input.checkAcceptance({
+    stage: action.stage,
+    cwd,
+    pkg,
+    workspace: input.workspace,
+    lastCommandResponse,
+  });
   input.onStageEnd?.(record);
 
   if (progressBefore !== null) {
@@ -607,6 +668,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
   const previousCwd = process.cwd();
   const checkPrecondition = input.deps.assertPrecondition ?? defaultAssertPrecondition;
   const checkArtifact = input.deps.assertArtifact ?? defaultAssertArtifact;
+  const checkAcceptance = input.deps.assertAcceptance ?? defaultAssertAcceptance;
   const readSnapshot = input.deps.readSnapshot ?? readPipelineSnapshot;
   const readProgress = input.deps.readProgress ?? readStageProgress;
   const scopeRequest = input.packageScopeRequest
@@ -779,6 +841,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         workspace: model,
         checkPrecondition,
         checkArtifact,
+        checkAcceptance,
         runStageCommand: input.deps.runStageCommand,
         onStageStart: input.onStageStart,
         onStageEnd: input.onStageEnd,

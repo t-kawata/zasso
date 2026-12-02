@@ -12,10 +12,13 @@ import { join } from "node:path";
 import {
   StageEngineError,
   createRoundTracker,
+  defaultAssertAcceptance,
   defaultAssertArtifact,
   defaultAssertPrecondition,
+  isFatalStageEngineErrorCode,
   runStagePlan,
 } from "./stage-engine.js";
+import { artifactMessage, preconditionMessage } from "./stage-acceptance.js";
 import type {
   ActionCommitRecord,
   PipelineStepRecord,
@@ -202,7 +205,7 @@ interface FakeDeps {
   loopPackages(): readonly string[] | undefined;
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-475) --for-spec --no-implementation-order`.
 function createFakeDeps(
   state: FakeState,
   overrides: Partial<StageEngineDeps> = {},
@@ -238,6 +241,7 @@ function createFakeDeps(
     readSnapshot: ({ root, plan, workspace: snapModel }) => snapshotOf(state, plan, snapModel, root),
     assertPrecondition: () => {},
     assertArtifact: () => {},
+    assertAcceptance: () => {},
     ...overrides,
   };
 
@@ -1629,5 +1633,139 @@ describe("runStagePlan — session progress", () => {
     assert.deepEqual(commits[1]?.completedRounds, [
       { stage: "explain", round: 1, totalRounds: 1, targets: ["pkg-a", "pkg-b"], ran: 2, skipped: 0 },
     ]);
+  });
+});
+
+// @verifies C002
+// @verifies C004
+// @verifies C005
+describe("runStagePlan — acceptance gate", () => {
+  it("calls acceptance after the artifact gate and before stage end", async () => {
+    const order: string[] = [];
+    const fake = createFakeDeps(createFakeState(), {
+      assertArtifact: () => order.push("artifact"),
+      assertAcceptance: () => order.push("acceptance"),
+    });
+
+    await runStagePlan({
+      plan: parseStagePlan("explain"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onStageEnd: () => order.push("end"),
+    });
+
+    assert.deepEqual(order, [
+      "artifact", "acceptance", "end",
+      "artifact", "acceptance", "end",
+    ]);
+  });
+
+  it("throws STAGE_NOT_ACCEPTED before stage end and relative progress", async () => {
+    const fake = createFakeDeps(createFakeState(), {
+      assertAcceptance: () => {
+        throw new StageEngineError(
+          "STAGE_NOT_ACCEPTED",
+          "stage explain ended without reaching its terminal state",
+        );
+      },
+    });
+    let ended = 0;
+    let progressed = 0;
+
+    await assert.rejects(
+      runStagePlan({
+        plan: parseStagePlan("explain+1"),
+        workspace: workspace(),
+        options: loopOptions(),
+        deps: fake.deps,
+        onStageEnd: () => {
+          ended += 1;
+        },
+        onRelativeProgress: () => {
+          progressed += 1;
+        },
+      }),
+      (error: unknown) =>
+        error instanceof StageEngineError && error.code === "STAGE_NOT_ACCEPTED",
+    );
+
+    assert.equal(ended, 0);
+    assert.equal(progressed, 0);
+  });
+
+  it("passes the last command response to acceptance", async () => {
+    let seen = "";
+    const base = createFakeDeps(createFakeState(), {
+      assertAcceptance: (input) => {
+        seen = input.lastCommandResponse ?? "";
+      },
+    });
+    const deps: StageEngineDeps = {
+      ...base.deps,
+      runStageCommand: async (input) => {
+        await base.deps.runStageCommand(input);
+        return "agent final message";
+      },
+    };
+
+    await runStagePlan({
+      plan: parseStagePlan("explain"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps,
+    });
+
+    assert.equal(seen, "agent final message");
+  });
+
+  it("throws STAGE_NOT_ACCEPTED for a partial graphify status", () => {
+    const root = mkdtempSync(join(tmpdir(), "px475-engine-"));
+    try {
+      const cwd = join(root, "pkg-a");
+      mkdirSync(cwd, { recursive: true });
+      writeFileSync(
+        join(cwd, "RFC-GRAPHIFY-Status.json"),
+        JSON.stringify({ currentStep: 1, steps: { "0": "done", "1": "pending" } }),
+      );
+      const pkg: WorkspacePackage = {
+        ...packageEntry("pkg-a", "pkg-a"),
+        directory: cwd,
+        ticketsPath: join(cwd, "Tickets.json"),
+      };
+
+      assert.throws(
+        () =>
+          defaultAssertAcceptance({
+            stage: "graphify",
+            cwd,
+            pkg,
+            workspace: workspace(),
+          }),
+        (error: unknown) =>
+          error instanceof StageEngineError &&
+          error.code === "STAGE_NOT_ACCEPTED" &&
+          /GRAPHIFY_STEPS_INCOMPLETE/.test(error.message),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("distinguishes precondition and artifact messages", () => {
+    assert.match(preconditionMessage("graphify", "/ws/RFC.md"), /before it runs/);
+    assert.match(artifactMessage("graphify", "/ws/RFC-GRAPH.json"), /ran but did not produce/);
+  });
+
+  it("classifies deterministic stage errors as fatal", () => {
+    for (const code of [
+      "MISSING_STAGE_INPUT",
+      "MISSING_STAGE_ARTIFACT",
+      "STAGE_NOT_ACCEPTED",
+      "STAGE_NOT_ADVANCING",
+    ] as const) {
+      assert.equal(isFatalStageEngineErrorCode(code), true);
+    }
+    assert.equal(isFatalStageEngineErrorCode("UNRELATED" as never), false);
   });
 });
