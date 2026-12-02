@@ -1,5 +1,5 @@
 // conver.ts — process entry: the 5-layer workspace gate, watcher and loop.
-import { parseCliOptions } from "./cli.js";
+import { parseCliOptions, validateSessionFlag, SessionCliError } from "./cli.js";
 import type { CliOptions } from "./cli.js";
 import {
   allPackagesAreEndpoint,
@@ -15,13 +15,52 @@ import {
   CANONICAL_STAGE_DEFINITIONS,
   isImplementationGroupPlan,
   parseStagePlan,
-  listRelativeStageNames,
+  stageHookEnabled,
   StagePlanError,
 } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
 import { runStagePlan } from "./stage-engine.js";
-import type { PipelineStepRecord, RelativeProgressRecord } from "./stage-engine.js";
+import type {
+  ActionCommitRecord,
+  PipelineStepRecord,
+  RelativeProgressRecord,
+  StageRoundCompletion,
+} from "./stage-engine.js";
 import type { StageCommandActivity, StageEngineDeps, StageRunRecord } from "./stage-engine.js";
+import {
+  applyActionCommit,
+  canonicalizeSessionId,
+  computeBatchKey,
+  createSessionRecord,
+  markSessionComplete,
+  markSessionExit,
+  openSession,
+  toRelativeProgress,
+  writeSession,
+  SessionLedgerError,
+  nodeSessionLedgerIo,
+} from "./session-ledger.js";
+import type { SessionRecord } from "./session-ledger.js";
+import {
+  acquireSessionLock,
+  acquireWorkspaceLock,
+  releaseLock,
+  touchLock,
+  DEFAULT_LOCK_STALE_MS,
+  LockError,
+} from "./locks.js";
+import type { LockHandle, LockOptions } from "./locks.js";
+import { processSessionEvents, SessionFatalError } from "./stage-notifier.js";
+import type { SessionEventDeps } from "./stage-notifier.js";
+import {
+  collectCheckpointRepoRoots,
+  runCheckpointPush,
+  CheckpointPushError,
+} from "./checkpoint-push.js";
+import {
+  sendSlackCheckpointFailure,
+  sendSlackStageRoundComplete,
+} from "./notifier.js";
 import { DEFAULT_WATCHER_RUN_MODE, loadWatcherConfig } from "./watcher.js";
 import type { WatcherConfig } from "./watcher.js";
 import { isWithinTimeWindow, waitForWindow } from "./step-timer.js";
@@ -210,6 +249,7 @@ function hasUpstreamStage(plan: StagePlan): boolean {
  * workspacify and split because those stages create the inputs the next stage
  * reads.
  */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
 interface StageModeInput {
   readonly cli: CliOptions;
   readonly plan: StagePlan;
@@ -220,9 +260,10 @@ interface StageModeInput {
   readonly packageScopeRequest: PackageScopeRequest;
   readonly resolvedPackageScope?: PackageScope;
   readonly onPackageScopeResolved?: (scope: PackageScope) => void;
+  readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-466|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474) --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<PipelineCompletionReason> {
   const {
     cli,
@@ -234,6 +275,7 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
     packageScopeRequest,
     resolvedPackageScope,
     onPackageScopeResolved,
+    sessionRuntime,
   } = input;
   const sessionConfig = { apiKey: cli.apiKey, model: cli.model, baseUrl: cli.baseUrl };
   const runOptions = {
@@ -342,11 +384,18 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
     packageScopeRequest,
     ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
     allowWorkspaceScope: cli.allowWorkspaceScope === true,
+    ...(sessionRuntime === undefined
+      ? {}
+      : {
+          initialRelativeProgress: toRelativeProgress(sessionRuntime.record),
+          onActionCommitted: (record: ActionCommitRecord) =>
+            handleActionCommit(sessionRuntime, cli, record),
+        }),
     ...stageHooks,
   });
 }
 
-// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472|PX-474) --for-spec --no-implementation-order`.
 type WatcherModeResult = "terminated" | "endpoint" | "stopped" | "config-error";
 
 /** A completion reason that lets the watcher stop without another tick. */
@@ -365,7 +414,7 @@ function isSettledReason(reason: PipelineCompletionReason): boolean {
  * window, runs the plan, and exits with the plan's outcome. A throw is reported
  * and mapped to "stopped" (exit 1) so the scheduler never retries it.
  */
-// [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-470, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-470|PX-474) --for-spec --no-implementation-order`.
 interface WatcherOnceInput {
   readonly cli: CliOptions;
   readonly plan: StagePlan;
@@ -376,9 +425,10 @@ interface WatcherOnceInput {
   readonly packageScopeRequest: PackageScopeRequest;
   readonly resolvedPackageScope?: PackageScope;
   readonly onPackageScopeResolved?: (scope: PackageScope) => void;
+  readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-470, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-470|PX-474) --for-spec --no-implementation-order`.
 async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeResult> {
   const {
     cli,
@@ -390,6 +440,7 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeResul
     packageScopeRequest,
     resolvedPackageScope,
     onPackageScopeResolved,
+    sessionRuntime,
   } = input;
   const terminationHandle = createTerminationHandle();
   const stages = plan.selections.map((selection) => selection.name).join(",");
@@ -413,6 +464,7 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeResul
       packageScopeRequest,
       ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
       ...(onPackageScopeResolved === undefined ? {} : { onPackageScopeResolved }),
+      ...(sessionRuntime === undefined ? {} : { sessionRuntime }),
     });
     process.stdout.write(`Watcher mode: once completed reason=${reason}\n`);
     return isSettledReason(reason) ? "endpoint" : "stopped";
@@ -425,7 +477,234 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeResul
   }
 }
 
-// [::TICKET::] PX-413, PX-470, PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-470|PX-472) --for-spec --no-implementation-order`.
+/** The durable session a watcher or a volatile non-watcher run writes. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+interface SessionRuntime {
+  record: SessionRecord;
+  persist(record: SessionRecord): void;
+  readonly root: string;
+  readonly sessionId: string;
+}
+
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+interface WatcherSessionRuntime extends SessionRuntime {
+  readonly locks: readonly LockHandle[];
+  readonly lockOptions: LockOptions;
+  heartbeat: ReturnType<typeof setInterval>;
+}
+
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+interface OpenWatcherSessionInput {
+  readonly root: string;
+  readonly workspaceName: string;
+  readonly sessionId: string;
+  readonly plan: StagePlan;
+  readonly packageScope: PackageScopeRequest;
+  readonly allowWorkspaceScope: boolean;
+}
+
+/** Acquire the workspace and session locks, then create or resume the record. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+function openWatcherSession(input: OpenWatcherSessionInput): WatcherSessionRuntime {
+  const sessionId = canonicalizeSessionId(input.sessionId);
+  const lockOptions: LockOptions = {
+    pid: process.pid,
+    now: () => new Date(),
+    isAlive: isProcessAlive,
+  };
+  const workspaceLock = acquireWorkspaceLock(input.root, lockOptions);
+  let sessionLock: LockHandle;
+  try {
+    sessionLock = acquireSessionLock(input.root, sessionId, lockOptions);
+  } catch (error) {
+    releaseLock(workspaceLock);
+    throw error;
+  }
+  try {
+    const batchKey = computeBatchKey({
+      plan: input.plan,
+      packageScope: input.packageScope,
+      allowWorkspaceScope: input.allowWorkspaceScope,
+      workspaceRoot: input.root,
+    });
+    const opened = openSession({
+      root: input.root,
+      sessionId,
+      workspaceName: input.workspaceName,
+      batchKey,
+      plan: input.plan,
+      packageScope: input.packageScope,
+      allowWorkspaceScope: input.allowWorkspaceScope,
+      at: new Date().toISOString(),
+      io: nodeSessionLedgerIo,
+    });
+    process.stdout.write(
+      `[session] id=${sessionId} event=${opened.resumed ? "resume" : "create"} ` +
+        `workspace=${input.workspaceName}\n`,
+    );
+    const runtime: WatcherSessionRuntime = {
+      record: opened.record,
+      root: input.root,
+      sessionId,
+      locks: [workspaceLock, sessionLock],
+      lockOptions,
+      heartbeat: setInterval(() => {}, DEFAULT_LOCK_STALE_MS),
+      persist: (record) => {
+        writeSession(input.root, record, nodeSessionLedgerIo);
+        touchLock(sessionLock, lockOptions);
+        runtime.record = record;
+      },
+    };
+    clearInterval(runtime.heartbeat);
+    runtime.heartbeat = setInterval(() => {
+      touchLock(workspaceLock, lockOptions);
+      touchLock(sessionLock, lockOptions);
+    }, Math.max(1000, Math.floor(DEFAULT_LOCK_STALE_MS / 2)));
+    runtime.heartbeat.unref?.();
+    return runtime;
+  } catch (error) {
+    releaseLock(sessionLock);
+    releaseLock(workspaceLock);
+    throw error;
+  }
+}
+
+/** Persist the terminal status and release the locks in acquisition order. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+function closeWatcherSession(
+  runtime: WatcherSessionRuntime,
+  outcome: WatcherModeResult | "error",
+): void {
+  clearInterval(runtime.heartbeat);
+  const at = new Date().toISOString();
+  const next = outcome === "endpoint"
+    ? markSessionComplete(runtime.record, at)
+    : markSessionExit(runtime.record, outcome, at);
+  try {
+    runtime.persist(next);
+  } catch (error) {
+    process.stderr.write(
+      `[session] cannot persist ${runtime.sessionId}: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+  }
+  for (const lock of [...runtime.locks].reverse()) {
+    releaseLock(lock);
+  }
+  process.stdout.write(
+    `[session] id=${runtime.sessionId} event=${outcome === "endpoint" ? "complete" : "exit"} reason=${outcome}\n`,
+  );
+}
+
+/** A non-watcher run keeps the same event logic without a file or a lock. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+function createVolatileSession(
+  root: string,
+  workspaceName: string,
+  plan: StagePlan,
+  packageScope: PackageScopeRequest,
+  allowWorkspaceScope: boolean,
+): SessionRuntime {
+  const runtime: SessionRuntime = {
+    record: createSessionRecord({
+      sessionId: "volatile",
+      workspaceRoot: root,
+      workspaceName,
+      batchKey: "volatile",
+      plan: plan.selections,
+      packageScope,
+      allowWorkspaceScope,
+      at: new Date().toISOString(),
+    }),
+    root,
+    sessionId: "volatile",
+    persist: (record) => {
+      runtime.record = record;
+    },
+  };
+  return runtime;
+}
+
+/** Commit one successful action and deliver its round events. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+async function handleActionCommit(
+  runtime: SessionRuntime,
+  cli: CliOptions,
+  commit: ActionCommitRecord,
+): Promise<void> {
+  const repoRootsByRound = new Map<string, readonly string[]>();
+  for (const round of commit.completedRounds) {
+    if (!stageHookEnabled(cli.pushStages, round.stage)) continue;
+    try {
+      repoRootsByRound.set(
+        `${round.stage}:${round.round}`,
+        collectCheckpointRepoRoots(
+          round.targets,
+          commit.workspace.root,
+          commit.workspace.packages,
+        ),
+      );
+    } catch (error) {
+      if (error instanceof CheckpointPushError) {
+        throw new SessionFatalError("CHECKPOINT_PUSH_FAILED", error.message);
+      }
+      throw error;
+    }
+  }
+
+  const next = applyActionCommit(runtime.record, {
+    at: new Date().toISOString(),
+    phase: runtime.record.phase,
+    relativeProgress: commit.relativeProgress,
+    completedRounds: commit.completedRounds,
+    lastAction: commit.lastAction,
+    repoRootsByRound,
+    notifyStages: cli.notifyStages,
+    pushStages: cli.pushStages,
+  });
+  runtime.persist(next);
+
+  const processed = await processSessionEvents(next, buildSessionEventDeps(runtime, cli));
+  runtime.record = processed;
+}
+
+/** The side-effect adapter shared by an action commit and startup recovery. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+function buildSessionEventDeps(runtime: SessionRuntime, cli: CliOptions): SessionEventDeps {
+  return {
+    now: () => new Date(),
+    write: (record) => runtime.persist(record),
+    sendSlack: (context) => sendSlackStageRoundComplete(cli.slackWebhookUrl, context),
+    sendCheckpointFailure: (context) =>
+      sendSlackCheckpointFailure(cli.slackWebhookUrl, context),
+    checkpoint: async (event) =>
+      runCheckpointPush({
+        repoRoot: event.repoRoot ?? runtime.root,
+        sessionId: runtime.sessionId,
+        stage: event.stage,
+        round: event.round,
+        allowProtectedBranch: cli.allowProtectedBranch,
+      }),
+  };
+}
+
+/** Deliver pending/failed events before a resumed run issues the next command. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+async function deliverPendingEvents(runtime: SessionRuntime, cli: CliOptions): Promise<void> {
+  const processed = await processSessionEvents(runtime.record, buildSessionEventDeps(runtime, cli));
+  runtime.record = processed;
+}
+
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+// [::TICKET::] PX-413, PX-470, PX-472, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-470|PX-472|PX-474) --for-spec --no-implementation-order`.
 interface WatcherModeInput {
   readonly cli: CliOptions;
   readonly plan: StagePlan;
@@ -434,11 +713,12 @@ interface WatcherModeInput {
   readonly config: WatcherConfig;
   readonly packageScopeRequest: PackageScopeRequest;
   readonly resolvedPackageScope?: PackageScope;
+  readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-472 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-472 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-472, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-472|PX-474) --for-spec --no-implementation-order`.
 async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeResult> {
-  const { cli, plan, model, display, config, packageScopeRequest, resolvedPackageScope } = input;
+  const { cli, plan, model, display, config, packageScopeRequest, resolvedPackageScope, sessionRuntime } = input;
   const requested = packageScopeRequest.names;
 
   // Only the implementation group has a ticket-boundary endpoint that can be
@@ -502,6 +782,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeResul
       packageScopeRequest,
       ...(scope === undefined ? {} : { resolvedPackageScope: scope }),
       onPackageScopeResolved: recordResolvedScope,
+      ...(sessionRuntime === undefined ? {} : { sessionRuntime }),
     });
   }
 
@@ -528,6 +809,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeResul
       packageScopeRequest,
       ...(scope === undefined ? {} : { resolvedPackageScope: scope }),
       onPackageScopeResolved: recordResolvedScope,
+      ...(sessionRuntime === undefined ? {} : { sessionRuntime }),
     });
     if (isSettledReason(reason)) {
       return "settled";
@@ -562,6 +844,10 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeResul
         if (err instanceof LoopStoppedError) {
           scheduler.stop();
           process.exit(1);
+        } else if (err instanceof SessionFatalError) {
+          exitReason = "stopped";
+          scheduler.stop();
+          terminationHandle.stop();
         }
       })
       .finally(() => {
@@ -586,7 +872,21 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeResul
 }
 
 export async function main(): Promise<void> {
-  const options = parseCliOptions(process.argv);
+  let options: CliOptions;
+  try {
+    options = parseCliOptions(process.argv);
+    validateSessionFlag({
+      ...(options.watcherConfig === undefined ? {} : { watcherConfig: options.watcherConfig }),
+      ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+    });
+  } catch (error) {
+    if (error instanceof SessionCliError) {
+      process.stderr.write(`conver.js — ${error.message}\n`);
+      process.exit(1);
+      return;
+    }
+    throw error;
+  }
 
   // -T has one initial value in every mode: the pipeline's full canonical plan.
   // Watcher mode runs the same plan on each tick; it does not substitute a
@@ -613,16 +913,6 @@ export async function main(): Promise<void> {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       process.stderr.write(`conver.js — watcher config error: ${message}\n`);
-      process.exit(1);
-      return;
-    }
-    const relativeStages = listRelativeStageNames(plan);
-    const runMode = watcherConfig.runMode ?? DEFAULT_WATCHER_RUN_MODE;
-    if (relativeStages.length > 0 && runMode !== "once") {
-      process.stderr.write(
-        `conver.js — -T relative counts (+M) require "runMode": "once" in ${options.watcherConfig}: ` +
-          `${relativeStages.join(",")}. The default "recurring" would re-apply the batch on every tick.\n`,
-      );
       process.exit(1);
       return;
     }
@@ -693,6 +983,57 @@ export async function main(): Promise<void> {
     reportResolvedScope(resolvedPackageScope, model.packages.length);
   }
 
+  // The session must be open before the first stage command: a missing, corrupt
+  // or mismatched record exits here rather than after partial work.
+  let sessionRuntime: SessionRuntime | undefined;
+  let watcherSession: WatcherSessionRuntime | undefined;
+  let volatileSession: SessionRuntime | undefined;
+  try {
+    if (options.watcherConfig !== undefined) {
+      watcherSession = openWatcherSession({
+        root: model.root,
+        workspaceName: model.name,
+        sessionId: options.sessionId ?? "",
+        plan,
+        packageScope: packageScopeRequest,
+        allowWorkspaceScope: options.allowWorkspaceScope === true,
+      });
+      sessionRuntime = watcherSession;
+    } else if (options.notifyStages !== "off" || options.pushStages !== "off") {
+      volatileSession = createVolatileSession(
+        model.root,
+        model.name,
+        plan,
+        packageScopeRequest,
+        options.allowWorkspaceScope === true,
+      );
+      sessionRuntime = volatileSession;
+    }
+  } catch (error) {
+    if (error instanceof SessionLedgerError || error instanceof LockError) {
+      process.stderr.write(`conver.js — session error [${error.code}]: ${error.message}\n`);
+      process.exit(1);
+      return;
+    }
+    throw error;
+  }
+
+  // A resumed run retries a push or Slack event that was pending when the
+  // previous process stopped, before issuing the next stage command.
+  if (watcherSession !== undefined) {
+    try {
+      await deliverPendingEvents(watcherSession, options);
+    } catch (error) {
+      if (error instanceof SessionFatalError) {
+        process.stderr.write(`conver.js — session event failed: ${error.message}\n`);
+        closeWatcherSession(watcherSession, "error");
+        process.exit(1);
+        return;
+      }
+      throw error;
+    }
+  }
+
   // Required packages or a too-old Node stop the run here, before the fixed
   // header can overwrite the remedy. Optional packages are reported after the
   // header starts so the command list scrolls into the log instead of being
@@ -730,9 +1071,11 @@ export async function main(): Promise<void> {
         }),
         now: Date.now,
         setRawMode: (enabled) => process.stdin.setRawMode?.(enabled),
-        // The resolved selection is the only set the run may execute, so the
-        // header highlights exactly that set; a deferred selection updates it
-        // through the display callback once workspacify publishes packages.
+        // The header highlights exactly the set the run may execute. Omitting
+        // -P targets every package, so every row is a target; an explicit
+        // selection is resolved here or, for a workspacify-first run, through
+        // the display callback once the stage publishes packages.
+        highlightAllPackages: !packageScopeRequest.given,
         highlightPackages: resolvedPackageScope?.kind === "selected"
           ? resolvedPackageScope.names
           : [],
@@ -808,15 +1151,23 @@ export async function main(): Promise<void> {
         lifecycle.shutdown(1);
         return;
       }
-      const result = await runWatcherMode({
-        cli: options,
-        plan,
-        model,
-        display,
-        config: watcherConfig,
-        packageScopeRequest,
-        ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
-      });
+      let result: WatcherModeResult | undefined;
+      try {
+        result = await runWatcherMode({
+          cli: options,
+          plan,
+          model,
+          display,
+          config: watcherConfig,
+          packageScopeRequest,
+          ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
+          ...(watcherSession === undefined ? {} : { sessionRuntime: watcherSession }),
+        });
+      } finally {
+        if (watcherSession !== undefined) {
+          closeWatcherSession(watcherSession, result ?? "terminated");
+        }
+      }
       // The scheduler and dashboard have already been released; exit through
       // the shared shutdown path so stdin listeners do not keep the process up.
       // A config error already exited with 1 and must not be re-exited as 0
@@ -834,6 +1185,7 @@ export async function main(): Promise<void> {
         display,
         packageScopeRequest,
         ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
+        ...(volatileSession === undefined ? {} : { sessionRuntime: volatileSession }),
       });
     }
   } catch (error) {

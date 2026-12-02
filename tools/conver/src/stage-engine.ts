@@ -17,6 +17,7 @@ import {
 } from "./command-history.js";
 import {
   advanceAfterImplementation,
+  captureStageTargets,
   createInitialPipelineState,
   deriveNextPipelineStep,
 } from "./pipeline-action.js";
@@ -24,6 +25,8 @@ import type {
   PipelineAction,
   PipelineCompletionReason,
   PipelinePhase,
+  PipelineSkip,
+  RelativeStageProgress,
 } from "./pipeline-action.js";
 import { readPipelineSnapshot } from "./pipeline-snapshot.js";
 import type { PipelineSnapshot } from "./pipeline-snapshot.js";
@@ -90,7 +93,7 @@ export interface RelativeProgressRecord {
   readonly changed: boolean;
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-474) --for-spec --no-implementation-order`.
 export type StageCommandRunner = (input: StageCommandInput) => Promise<void>;
 
 export interface StageCheckInput {
@@ -150,7 +153,7 @@ export interface StageCommandActivity {
   readonly command: string;
 }
 
-// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-474) --for-spec --no-implementation-order`.
 export interface RunStagePlanInput {
   plan: StagePlan;
   workspace: WorkspaceModel;
@@ -173,6 +176,145 @@ export interface RunStagePlanInput {
   allowWorkspaceScope?: boolean;
   /** Fires once when a deferred package selection resolves. */
   onPackageScopeResolved?: (scope: PackageScope) => void;
+  /** Persisted relative cursors from an earlier tick or process. */
+  initialRelativeProgress?: ReadonlyMap<StageName, RelativeStageProgress>;
+  /** Called after every successful action with the cursor and any closed rounds. */
+  onActionCommitted?: (record: ActionCommitRecord) => Promise<void>;
+}
+
+/** One upstream round that finished; emitted after its last target action. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+export interface StageRoundCompletion {
+  readonly stage: StageName;
+  readonly round: number;
+  readonly totalRounds: number;
+  readonly targets: readonly (string | null)[];
+  readonly ran: number;
+  readonly skipped: number;
+}
+
+/** The durable facts one successful action adds to the session. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+export interface ActionCommitRecord {
+  readonly relativeProgress: ReadonlyMap<StageName, RelativeStageProgress>;
+  readonly completedRounds: readonly StageRoundCompletion[];
+  readonly lastAction: { stage: StageName; packageId: string | null; round: number } | null;
+  /** The workspace as the action saw it, including packages created upstream. */
+  readonly workspace: WorkspaceModel;
+}
+
+/** The in-run round cursor: one active round plus skips attributed to a round. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+interface ActiveRound {
+  readonly stage: StageName;
+  readonly round: number;
+  readonly targets: readonly (string | null)[];
+  readonly ran: Set<string | null>;
+  readonly skipped: Set<string | null>;
+}
+
+/** A pure helper so round boundaries are unit-tested without a stage command. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+export interface RoundTracker {
+  recordSkips(skips: readonly PipelineSkip[]): void;
+  flushBefore(
+    action: PipelineAction,
+    snapshot: PipelineSnapshot,
+  ): readonly StageRoundCompletion[];
+  recordRun(
+    action: Extract<PipelineAction, { kind: "stage" }>,
+    relativeProgress: ReadonlyMap<StageName, RelativeStageProgress>,
+    snapshot: PipelineSnapshot,
+  ): readonly StageRoundCompletion[];
+  flushAll(snapshot: PipelineSnapshot): readonly StageRoundCompletion[];
+}
+
+/** Track the active (stage, round) and emit one event when its targets finish. */
+export function createRoundTracker(plan: StagePlan): RoundTracker {
+  let active: ActiveRound | null = null;
+  const skippedByRound = new Map<string, Set<string | null>>();
+
+  const totalRoundsOf = (stage: StageName): number =>
+    plan.selections.find((selection) => selection.name === stage)?.count ?? 1;
+
+  const targetsOf = (
+    stage: StageName,
+    relativeProgress: ReadonlyMap<StageName, RelativeStageProgress>,
+    snapshot: PipelineSnapshot,
+  ): readonly (string | null)[] =>
+    relativeProgress.get(stage)?.targets ?? captureStageTargets(stage, snapshot);
+
+  const roundKey = (stage: StageName, round: number): string => `${stage}:${round}`;
+
+  const skippedFor = (stage: StageName, round: number): Set<string | null> => {
+    const key = roundKey(stage, round);
+    const existing = skippedByRound.get(key);
+    if (existing !== undefined) return existing;
+    const created = new Set<string | null>();
+    skippedByRound.set(key, created);
+    return created;
+  };
+
+  const completionOf = (round: ActiveRound): StageRoundCompletion => ({
+    stage: round.stage,
+    round: round.round,
+    totalRounds: totalRoundsOf(round.stage),
+    targets: [...round.targets],
+    ran: round.ran.size,
+    skipped: round.skipped.size,
+  });
+
+  const isComplete = (round: ActiveRound): boolean =>
+    round.targets.every((target) => round.ran.has(target) || round.skipped.has(target));
+
+  const close = (): readonly StageRoundCompletion[] => {
+    if (active === null) return [];
+    const finished = active.ran.size > 0 ? [completionOf(active)] : [];
+    active = null;
+    return finished;
+  };
+
+  return {
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+    recordSkips(skips) {
+      for (const skip of skips) {
+        skippedFor(skip.stage, skip.round).add(skip.packageId);
+        if (active !== null && active.stage === skip.stage && active.round === skip.round) {
+          active.skipped.add(skip.packageId);
+        }
+      }
+    },
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+    flushBefore(action, _snapshot) {
+      if (active === null) return [];
+      if (action.kind === "stage" && action.stage === active.stage && action.round === active.round) {
+        return [];
+      }
+      return close();
+    },
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+    recordRun(action, relativeProgress, snapshot) {
+      const completed: StageRoundCompletion[] = [];
+      if (active === null || active.stage !== action.stage || active.round !== action.round) {
+        completed.push(...close());
+        active = {
+          stage: action.stage,
+          round: action.round,
+          targets: targetsOf(action.stage, relativeProgress, snapshot),
+          ran: new Set(),
+          skipped: new Set(skippedFor(action.stage, action.round)),
+        };
+      }
+      active.ran.add(action.packageId);
+      if (isComplete(active)) completed.push(...close());
+      return completed;
+    },
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+    flushAll(snapshot) {
+      void snapshot;
+      return close();
+    },
+  };
 }
 
 /** The override a stage appends to the shared prompt, or undefined. */
@@ -485,7 +627,28 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
   let model = input.workspace;
   let scope: PackageScope | null = input.resolvedPackageScope
     ?? initialPackageScope(model, input.plan, scopeRequest);
-  let state = createInitialPipelineState(input.plan, input.options.maxCount);
+  let state = createInitialPipelineState(
+    input.plan,
+    input.options.maxCount,
+    input.initialRelativeProgress,
+  );
+  const roundTracker = createRoundTracker(input.plan);
+  let committedProgress: ReadonlyMap<StageName, RelativeStageProgress> = new Map(
+    input.initialRelativeProgress ?? [],
+  );
+  const commitAction = async (
+    completedRounds: readonly StageRoundCompletion[],
+    lastAction: ActionCommitRecord["lastAction"],
+  ): Promise<void> => {
+    if (input.onActionCommitted === undefined) return;
+    if (completedRounds.length === 0 && lastAction === null) return;
+    await input.onActionCommitted({
+      relativeProgress: committedProgress,
+      completedRounds,
+      lastAction,
+      workspace: model,
+    });
+  };
   let runs = 0;
   let skips = 0;
   let cycles = 0;
@@ -506,6 +669,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         ? rawSnapshot
         : filterSnapshotToScope(rawSnapshot, scope);
       const step = deriveNextPipelineStep(snapshot, state);
+      roundTracker.recordSkips(step.skipped);
 
       for (const skipped of step.skipped) {
         const pair = `${skipped.stage}:${skipped.packageId ?? ""}`;
@@ -528,6 +692,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         if (scope === null && scopeRequest.given) {
           throw unresolvedSelectionError("the plan");
         }
+        await commitAction(roundTracker.flushAll(snapshot), null);
         input.onPipelineStep?.({
           phase: "complete",
           stage: null,
@@ -544,6 +709,8 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
 
       if (phase === "evolve" && step.nextState.phase === "implement") cycles += 1;
       state = step.nextState;
+
+      await commitAction(roundTracker.flushBefore(step.action, snapshot), null);
 
       if (step.action.kind === "implement") {
         // The implementation loop must see the published implementation order.
@@ -621,6 +788,16 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         readProgress,
         onRelativeProgress: input.onRelativeProgress,
       });
+
+      committedProgress = state.relativeProgress;
+      await commitAction(
+        roundTracker.recordRun(step.action, state.relativeProgress, snapshot),
+        {
+          stage: step.action.stage,
+          packageId: step.action.packageId,
+          round: step.action.round,
+        },
+      );
 
       if (createsWorkspaceInputs(step.action.stage)) {
         model = input.deps.readWorkspace(input.plan, reReadStartStage(input.plan, step.action.stage));

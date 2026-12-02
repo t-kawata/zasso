@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import {
   PipelineActionError,
   advanceAfterImplementation,
+  captureStageTargets,
   createInitialPipelineState,
   deriveNextPipelineStep,
 } from "./pipeline-action.js";
@@ -131,8 +132,8 @@ describe("upstream phase", () => {
 
     const step = deriveNextPipelineStep(snapshot, state());
     assert.deepEqual(step.skipped, [
-      { stage: "explain", packageId: "pkg-a" },
-      { stage: "explain", packageId: "pkg-b" },
+      { stage: "explain", packageId: "pkg-a", round: 1 },
+      { stage: "explain", packageId: "pkg-b", round: 1 },
     ]);
     assert.deepEqual(step.action, { kind: "implement" });
   });
@@ -562,5 +563,40 @@ describe("relative upstream counts", () => {
     if (step.action.kind === "stage") {
       assert.strictEqual(step.action.round, 2);
     }
+  });
+});
+
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+describe("stage targets and skip rounds", () => {
+  it("C005: captures scoped package targets and the workspace target", () => {
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", { seedRequired: true }),
+        createPackage("pkg-b", { seedRequired: false }),
+        createPackage("pkg-c", { seedRequired: true }),
+      ],
+      plan(["explain", 1], ["educe", 1]),
+    );
+    assert.deepEqual(captureStageTargets("explain", snapshot), ["pkg-a", "pkg-c"]);
+    assert.deepEqual(captureStageTargets("educe", snapshot), [null]);
+  });
+
+  it("C005: attributes skipped pairs to their round", () => {
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", { counts: new Map([["graphify", 1]]) }),
+        createPackage("pkg-b", { counts: new Map([["graphify", 0]]) }),
+      ],
+      plan(["graphify", 1]),
+    );
+    const step = deriveNextPipelineStep(snapshot, state());
+    assert.deepEqual(step.skipped, [{ stage: "graphify", packageId: "pkg-a", round: 1 }]);
+  });
+
+  it("C004: seeds the initial relative progress", () => {
+    const initial = new Map([
+      ["explain" as StageName, { targets: ["pkg-a"], attempt: 2, targetIndex: 0 }],
+    ]);
+    assert.deepEqual(createInitialPipelineState(plan(["explain", 1]), 7, initial).relativeProgress, initial);
   });
 });

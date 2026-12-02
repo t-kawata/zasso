@@ -345,14 +345,22 @@ describe("usageText", () => {
 // [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
 describe("relative -T help", () => {
-  it("C007: documents +M, the 1..99 cap and the watcher restriction", () => {
+  it("C007: documents +M, the 1..99 cap and the session requirement", () => {
     const usage = (cliModule as { usageText?: () => string }).usageText?.() ?? "";
-    const normalized = usage.replace(/\s+/g, " ");
-    assert.ok(normalized.includes("+M"), "the help must document +M");
+    const normalized = usage.replace(/\s+/g, " ").toLowerCase();
+    assert.ok(normalized.includes("+m"), "the help must document +M");
     assert.ok(normalized.includes("1..99"), "the help must document the relative cap");
     assert.ok(
-      normalized.includes('requires "runMode": "once"'),
-      "the help must document the watcher runMode requirement",
+      normalized.includes("-s, --session"),
+      "the help must document the session identity",
+    );
+    assert.ok(
+      normalized.includes("required with -w"),
+      "the help must document that -S is required with -w",
+    );
+    assert.ok(
+      !normalized.includes('requires "runmode": "once"'),
+      "the help must not claim that +M always requires runMode once",
     );
   });
 
@@ -369,5 +377,59 @@ describe("relative -T help", () => {
       parseCliOptions(["node", "conver.js", "-k", "k", "-s", "s", "-T", "grill+2"]).tasks,
       "grill+2",
     );
+  });
+});
+
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+describe("session and upstream hook flags", () => {
+  it("C001: parses -S and the opt-in notify/push selections", () => {
+    const parsed = parseCliOptions([
+      "node", "conver.js", "-k", "k", "-s", "s",
+      "-S", "S-0001",
+      "--notify-stages", "all",
+      "--push-stages", "explain,grill",
+      "--allow-protected-branch", "1",
+    ]);
+    assert.equal(parsed.sessionId, "S-0001");
+    assert.equal(parsed.notifyStages, "all");
+    assert.deepEqual(parsed.pushStages, ["explain", "grill"]);
+    assert.equal(parsed.allowProtectedBranch, true);
+  });
+
+  it("C001: defaults the notify and push selections off", () => {
+    const parsed = parseCliOptions(["node", "conver.js", "-k", "k", "-s", "s"]);
+    assert.equal(parsed.sessionId, undefined);
+    assert.equal(parsed.notifyStages, "off");
+    assert.equal(parsed.pushStages, "off");
+    assert.equal(parsed.allowProtectedBranch, false);
+  });
+
+  it("C001: requires -S with -w and rejects -S without -w", () => {
+    const { validateSessionFlag, SessionCliError } = cliModule as {
+      validateSessionFlag: (input: { watcherConfig?: string; sessionId?: string }) => void;
+      SessionCliError: new (code: string, message: string) => Error & { code: string };
+    };
+    assert.throws(
+      () => validateSessionFlag({ watcherConfig: "/tmp/w.json" }),
+      (error: unknown) => error instanceof SessionCliError && error.code === "SESSION_REQUIRED",
+    );
+    assert.throws(
+      () => validateSessionFlag({ sessionId: "0001" }),
+      (error: unknown) => error instanceof SessionCliError && error.code === "SESSION_UNEXPECTED",
+    );
+    assert.doesNotThrow(() => validateSessionFlag({ watcherConfig: "/tmp/w.json", sessionId: "S-0001" }));
+  });
+
+  it("C001: rejects an invalid session id and an unknown hook stage", () => {
+    const { validateSessionFlag, parseStageHookSelection, SessionCliError } = cliModule as {
+      validateSessionFlag: (input: { watcherConfig?: string; sessionId?: string }) => void;
+      parseStageHookSelection: (raw: string | undefined) => unknown;
+      SessionCliError: new (code: string, message: string) => Error & { code: string };
+    };
+    assert.throws(
+      () => validateSessionFlag({ watcherConfig: "/tmp/w.json", sessionId: "../x" }),
+      (error: unknown) => error instanceof SessionCliError && error.code === "INVALID_SESSION_ID",
+    );
+    assert.throws(() => parseStageHookSelection("make"), /upstream/);
   });
 });

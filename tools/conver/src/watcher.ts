@@ -34,7 +34,7 @@ export type WatcherRunMode = "recurring" | "once";
 export const DEFAULT_WATCHER_RUN_MODE: WatcherRunMode = "recurring";
 
 /** The watcher configuration consumed by conver. */
-// [::TICKET::] PX-403, PX-404, PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-470) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-470, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-470|PX-474) --for-spec --no-implementation-order`.
 export interface WatcherConfig {
   /** IANA timezone name. */
   timezone: string;
@@ -44,9 +44,9 @@ export interface WatcherConfig {
    * How many times the watcher launches the selected plan.
    *
    * "recurring" (default) ticks until the plan settles. "once" waits for the
-   * first matching window, runs the plan exactly once, and exits. A plan with
-   * a relative (+M) selection requires "once"; "recurring" is refused because
-   * it would re-apply the batch on every tick.
+   * first matching window, runs the plan exactly once, and exits. A watcher
+   * always carries an explicit -S session; a relative (+M) selection resumes
+   * from that durable cursor across ticks and restarts.
    */
   runMode?: WatcherRunMode;
   /** Optional package selection; empty or absent means every package. */

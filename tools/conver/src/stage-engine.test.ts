@@ -11,11 +11,13 @@ import { join } from "node:path";
 
 import {
   StageEngineError,
+  createRoundTracker,
   defaultAssertArtifact,
   defaultAssertPrecondition,
   runStagePlan,
 } from "./stage-engine.js";
 import type {
+  ActionCommitRecord,
   PipelineStepRecord,
   StageCheckInput,
   StageCommandInput,
@@ -23,6 +25,7 @@ import type {
   StageRunRecord,
 } from "./stage-engine.js";
 import type { PipelinePackageSnapshot, PipelineSnapshot } from "./pipeline-snapshot.js";
+import type { PipelineSkip } from "./pipeline-action.js";
 import { parseStagePlan } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
 import type { WorkspaceLoopOptions } from "./runner.js";
@@ -1533,5 +1536,98 @@ describe("split evidence gates", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+describe("stage round tracking", () => {
+  const stageAction = (
+    stage: StageName,
+    packageId: string | null,
+    round: number,
+  ) => ({ kind: "stage" as const, layer: "upstream" as const, stage, packageId, round });
+
+  it("C005: completes a relative round after the last target action", () => {
+    const plan = parseStagePlan("explain+1");
+    const tracker = createRoundTracker(plan);
+    const snapshot = snapshotOf(createFakeState(), plan, workspace());
+    assert.deepEqual(tracker.recordRun(stageAction("explain", "pkg-a", 1), new Map(), snapshot), []);
+    assert.deepEqual(
+      tracker.recordRun(
+        stageAction("explain", "pkg-b", 1),
+        new Map([["explain", { targets: ["pkg-a", "pkg-b"], attempt: 2, targetIndex: 0 }]]),
+        snapshot,
+      ),
+      [{ stage: "explain", round: 1, totalRounds: 1, targets: ["pkg-a", "pkg-b"], ran: 2, skipped: 0 }],
+    );
+  });
+
+  it("C005: completes each absolute and workspace round", () => {
+    const grill = parseStagePlan("grill:2");
+    const grillSnapshot = snapshotOf(createFakeState(), grill, workspace());
+    const grillTracker = createRoundTracker(grill);
+    assert.deepEqual(grillTracker.recordRun(stageAction("grill", "pkg-a", 1), new Map(), grillSnapshot), []);
+    assert.deepEqual(
+      grillTracker.recordRun(stageAction("grill", "pkg-b", 1), new Map(), grillSnapshot),
+      [{ stage: "grill", round: 1, totalRounds: 2, targets: ["pkg-a", "pkg-b"], ran: 2, skipped: 0 }],
+    );
+
+    const educe = parseStagePlan("educe:2");
+    const educeSnapshot = snapshotOf(createFakeState(), educe, workspace());
+    const educeTracker = createRoundTracker(educe);
+    assert.deepEqual(educeTracker.recordRun(stageAction("educe", null, 1), new Map(), educeSnapshot), [
+      { stage: "educe", round: 1, totalRounds: 2, targets: [null], ran: 1, skipped: 0 },
+    ]);
+  });
+
+  it("C005: suppresses a fully skipped round", () => {
+    const plan = parseStagePlan("graphify:1");
+    const tracker = createRoundTracker(plan);
+    const snapshot = snapshotOf(createFakeState(), plan, workspace());
+    const skips: PipelineSkip[] = [
+      { stage: "graphify", packageId: "pkg-a", round: 1 },
+      { stage: "graphify", packageId: "pkg-b", round: 1 },
+    ];
+    tracker.recordSkips(skips);
+    assert.deepEqual(tracker.flushAll(snapshot), []);
+  });
+});
+
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+describe("runStagePlan — session progress", () => {
+  it("C004: resumes from initialRelativeProgress and skips completed targets", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await runStagePlan({
+      plan: parseStagePlan("explain+1"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      initialRelativeProgress: new Map([
+        ["explain", { targets: ["pkg-a", "pkg-b"], attempt: 1, targetIndex: 1 }],
+      ]),
+    });
+    assert.deepEqual(
+      fake.records.filter((record) => record.stage === "explain").map((record) => record.packageId),
+      ["pkg-b"],
+    );
+  });
+
+  it("C005: reports completed rounds with the action commit", async () => {
+    const fake = createFakeDeps(createFakeState());
+    const commits: ActionCommitRecord[] = [];
+    await runStagePlan({
+      plan: parseStagePlan("explain+1"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onActionCommitted: async (record) => {
+        commits.push(record);
+      },
+    });
+    assert.equal(commits.length, 2);
+    assert.deepEqual(commits[0]?.completedRounds, []);
+    assert.deepEqual(commits[1]?.completedRounds, [
+      { stage: "explain", round: 1, totalRounds: 1, targets: ["pkg-a", "pkg-b"], ran: 2, skipped: 0 },
+    ]);
   });
 });

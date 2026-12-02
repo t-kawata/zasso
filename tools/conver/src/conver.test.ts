@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import chalk from "chalk";
 
 // [::TICKET::] PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454, PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-471) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-471, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-471|PX-474) --for-spec --no-implementation-order`.
 interface MockCli {
   apiKey: string;
   model: string;
@@ -26,6 +26,10 @@ interface MockCli {
   noFind: boolean;
   watcherConfig?: string;
   tasks?: string;
+  sessionId?: string;
+  notifyStages?: "off" | "all" | string[];
+  pushStages?: "off" | "all" | string[];
+  allowProtectedBranch?: boolean;
 }
 
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
@@ -112,6 +116,14 @@ const state: {
   /** When true, the next withSession call fails once before it runs the body. */
   failFirstSession: boolean;
   waitForWindowCalls: number;
+  sessionInitialProgress: Map<string, { targets: (string | null)[]; attempt: number; targetIndex: number }> | null;
+  sessionCommits: unknown[];
+  sessionStatus: string;
+  sessionExitReason: string | null;
+  sessionResumed: boolean;
+  sessionOpenError: Error | null;
+  stageInitialProgress: unknown;
+  stageActionCommit: ((record: unknown) => Promise<void>) | null;
 } = {
   cli: {
     apiKey: "k",
@@ -128,6 +140,10 @@ const state: {
     dashboardIntervalSeconds: 5,
     noDashboard: false,
     noFind: false,
+    sessionId: "s-test",
+    notifyStages: "off",
+    pushStages: "off",
+    allowProtectedBranch: false,
   },
   workspace: { root: "/ws", name: "ws", packages: [] },
   runOptions: null,
@@ -161,9 +177,17 @@ const state: {
   retryRuns: 0,
   failFirstSession: false,
   waitForWindowCalls: 0,
+  sessionInitialProgress: null,
+  sessionCommits: [],
+  sessionStatus: "in_progress",
+  sessionExitReason: null,
+  sessionResumed: false,
+  sessionOpenError: null,
+  stageInitialProgress: null,
+  stageActionCommit: null,
 };
 
-// [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-474) --for-spec --no-implementation-order`.
 class MockWorkspaceGateError extends Error {}
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
 class MockLoopStoppedError extends Error {
@@ -180,8 +204,28 @@ class MockPackageSelectionError extends Error {
   }
 }
 
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+class MockSessionCliError extends Error {
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
 mock.module("./cli.js", {
-  exports: { parseCliOptions: () => state.cli },
+  exports: {
+    parseCliOptions: () => state.cli,
+    validateSessionFlag: (input: { watcherConfig?: string; sessionId?: string }) => {
+      if (input.watcherConfig !== undefined && input.sessionId === undefined) {
+        throw new MockSessionCliError("SESSION_REQUIRED", "-S / --session is required with -w");
+      }
+    },
+    SessionCliError: MockSessionCliError,
+    parseStageHookSelection: (raw: string | undefined) => {
+      if (raw === undefined || raw === "" || raw === "off") return "off";
+      if (raw === "all") return "all";
+      return raw.split(",").map((value) => value.trim()).filter((value) => value.length > 0);
+    },
+  },
 });
 mock.module("./workspace.js", {
   exports: {
@@ -254,6 +298,120 @@ mock.module("./step-timer.js", {
     },
   },
 });
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+class MockSessionLedgerError extends Error {
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
+mock.module("./session-ledger.js", {
+  exports: {
+    SESSION_VERSION: 1,
+    canonicalizeSessionId: (raw: string) => raw.toLowerCase(),
+    computeBatchKey: () => "sha256:test",
+    openSession: (input: {
+      sessionId: string;
+      workspaceName: string;
+      batchKey: string;
+      allowWorkspaceScope: boolean;
+      at: string;
+    }) => {
+      if (state.sessionOpenError) throw state.sessionOpenError;
+      const record = {
+        version: 1,
+        sessionId: input.sessionId,
+        workspaceRoot: "/ws",
+        workspaceName: input.workspaceName,
+        batchKey: input.batchKey,
+        status: state.sessionStatus,
+        plan: [],
+        packageScope: { given: false, names: [] },
+        allowWorkspaceScope: input.allowWorkspaceScope,
+        phase: "upstream",
+        relative: {},
+        events: {},
+        lastAction: null,
+        lastExitReason: null,
+        createdAt: input.at,
+        updatedAt: input.at,
+      };
+      return { record, resumed: state.sessionResumed };
+    },
+    toRelativeProgress: () => state.sessionInitialProgress ?? new Map(),
+    applyActionCommit: (record: Record<string, unknown>, commit: {
+      completedRounds: Array<{ stage: string; round: number }>;
+      relativeProgress: Map<string, unknown>;
+      lastAction: unknown;
+    }) => {
+      state.sessionCommits.push(commit);
+      const events = { ...(record.events as Record<string, unknown>) };
+      for (const round of commit.completedRounds) {
+        events[`slack:${round.stage}:${round.round}`] = {
+          status: "pending",
+          at: "",
+          kind: "slack",
+          stage: round.stage,
+          round: round.round,
+        };
+      }
+      return { ...record, events, lastAction: commit.lastAction };
+    },
+    writeSession: () => {},
+    markSessionComplete: (record: Record<string, unknown>) => {
+      state.sessionStatus = "complete";
+      return { ...record, status: "complete" };
+    },
+    markSessionExit: (record: Record<string, unknown>, reason: string) => {
+      state.sessionExitReason = reason;
+      return { ...record, lastExitReason: reason };
+    },
+    createSessionRecord: () => ({}),
+    sessionPath: () => "/ws/.conver/sessions/s-test.json",
+    nodeSessionLedgerIo: {},
+    SessionLedgerError: MockSessionLedgerError,
+  },
+});
+mock.module("./locks.js", {
+  exports: {
+    DEFAULT_LOCK_STALE_MS: 600000,
+    acquireWorkspaceLock: () => ({ file: "/ws/.conver/workspace.lock", release: () => {} }),
+    acquireSessionLock: () => ({ file: "/ws/.conver/sessions/s-test.lock", release: () => {} }),
+    releaseLock: () => {},
+    touchLock: () => {},
+    LockError: class extends Error {
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+      constructor(readonly code: string, message: string) {
+        super(message);
+      }
+    },
+  },
+});
+mock.module("./stage-notifier.js", {
+  exports: {
+    processSessionEvents: async (record: Record<string, unknown>) => record,
+    SessionFatalError: class extends Error {
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+      constructor(readonly code: string, message: string) {
+        super(message);
+      }
+    },
+    roundEventKey: (stage: string, round: number) => `slack:${stage}:${round}`,
+    pushEventKey: (repo: string, stage: string, round: number) => `push:${repo}:${stage}:${round}`,
+  },
+});
+mock.module("./checkpoint-push.js", {
+  exports: {
+    collectCheckpointRepoRoots: () => ["/ws"],
+    runCheckpointPush: () => ({ kind: "nothing", reason: "clean" }),
+    CheckpointPushError: class extends Error {
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+      constructor(readonly code: string, message: string) {
+        super(message);
+      }
+    },
+  },
+});
 // [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
 mock.module("./stage-engine.js", {
   exports: {
@@ -267,10 +425,14 @@ mock.module("./stage-engine.js", {
       resolvedPackageScope?: unknown;
       allowWorkspaceScope?: boolean;
       onPackageScopeResolved?: (scope: unknown) => void;
+      initialRelativeProgress?: unknown;
+      onActionCommitted?: (record: unknown) => Promise<void>;
     }) => {
       state.stagePlans.push(input.plan);
       state.stageWatcherConfigs.push(input.options?.watcherConfig);
       state.stageDeps = input.deps ?? null;
+      state.stageInitialProgress = input.initialRelativeProgress ?? null;
+      state.stageActionCommit = input.onActionCommitted ?? null;
       state.stageScope = {
         request: input.packageScopeRequest,
         resolved: input.resolvedPackageScope,
@@ -427,6 +589,10 @@ beforeEach(() => {
   state.callback = null;
   state.cli.watcherConfig = undefined;
   state.cli.tasks = "make,plan,start,review,resolve,consolidate,find";
+  state.cli.sessionId = "s-test";
+  state.cli.notifyStages = "off";
+  state.cli.pushStages = "off";
+  state.cli.allowProtectedBranch = false;
   state.cli.packages = [];
   delete state.cli.packageSelectionGiven;
   delete state.cli.packageSelectionRaw;
@@ -448,6 +614,14 @@ beforeEach(() => {
   state.stageActivityHooks = null;
   state.emitStageActivity = false;
   state.sessionCommands = [];
+  state.sessionInitialProgress = null;
+  state.sessionCommits = [];
+  state.sessionStatus = "in_progress";
+  state.sessionExitReason = null;
+  state.sessionResumed = false;
+  state.sessionOpenError = null;
+  state.stageInitialProgress = null;
+  state.stageActionCommit = null;
 });
 
 // @verifies C003 — endpoint exit and non-endpoint continuation
@@ -594,6 +768,54 @@ describe("main", () => {
       !output.includes(highlightedSibling),
       "a prefix-sharing sibling is not highlighted by the same -P name",
     );
+  });
+
+  it("C002 highlights every package name when -P is omitted", async () => {
+    mockExit();
+    const previousWorkspace = state.workspace;
+    state.workspace = {
+      root: "/ws",
+      name: "alpha",
+      packages: ["alpha-core", "alpha-adapter"].map((name) => ({
+        id: name,
+        name,
+        path: `crates/${name}`,
+        directory: `/ws/crates/${name}`,
+        ticketsPath: `/ws/crates/${name}/Tickets.json`,
+      })),
+    };
+    const previousLevel = chalk.level;
+    chalk.level = 1;
+    const saved = {
+      isTTY: Object.getOwnPropertyDescriptor(process.stdout, "isTTY"),
+      columns: Object.getOwnPropertyDescriptor(process.stdout, "columns"),
+      rows: Object.getOwnPropertyDescriptor(process.stdout, "rows"),
+    };
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    Object.defineProperty(process.stdout, "columns", { value: 80, configurable: true });
+    Object.defineProperty(process.stdout, "rows", { value: 24, configurable: true });
+    // Capture the expected ANSI forms before the finally block restores the
+    // colour level; at level 0 these strings would be plain names and the
+    // assertion would pass on uncoloured output.
+    const highlightedCore = chalk.bold.yellow("core");
+    const highlightedAdapter = chalk.bold.yellow("adapter");
+    assert.notStrictEqual(highlightedCore, "core", "colour is enabled for this test");
+    const stdout = captureStream(process.stdout);
+    try {
+      await main();
+    } finally {
+      stdout.restore();
+      chalk.level = previousLevel;
+      state.workspace = previousWorkspace;
+      for (const [key, descriptor] of Object.entries(saved)) {
+        if (descriptor === undefined) delete (process.stdout as unknown as Record<string, unknown>)[key];
+        else Object.defineProperty(process.stdout, key, descriptor);
+      }
+    }
+
+    const output = stdout.chunks.join("");
+    assert.ok(output.includes(highlightedCore), "the first package is highlighted");
+    assert.ok(output.includes(highlightedAdapter), "the second package is highlighted");
   });
 
   it("exits 1 when the workspace gate fails", async () => {
@@ -891,10 +1113,11 @@ describe("reportFatalError / installCrashHandlers", () => {
 // @verifies C006
 // [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
 describe("relative -T in watcher mode", () => {
-  it("C006: exits 1 before reading the workspace and names the relative stages", async () => {
+  it("C003: exits 1 before reading the workspace when -S is absent", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
     state.cli.tasks = "grill+1";
+    delete state.cli.sessionId;
     const stderr = captureStream(process.stderr);
     try {
       await main();
@@ -903,7 +1126,7 @@ describe("relative -T in watcher mode", () => {
     }
     assert.deepStrictEqual(state.exitCalls, [1]);
     const text = stderr.chunks.join("");
-    assert.ok(text.includes("grill"), text);
+    assert.ok(text.includes("-S"), text);
     assert.strictEqual(state.readInitialWorkspaceCalls, 0);
     assert.strictEqual(state.readWorkspaceCalls, 0);
   });
@@ -915,22 +1138,20 @@ describe("relative -T in watcher mode", () => {
 // @verifies C004
 // [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
 describe("watcher runMode", () => {
-  it("C002: a relative plan with recurring is refused before the workspace read", async () => {
+  it("C009: a relative plan with recurring is accepted when -S is present", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
     state.cli.tasks = "grill+1";
     state.watcherRunMode = "recurring";
-    const stderr = captureStream(process.stderr);
-    try {
-      await main();
-    } finally {
-      stderr.restore();
+    const running = main();
+    for (let attempt = 0; attempt < 20 && !state.schedulerStarted; attempt += 1) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
-    assert.deepStrictEqual(state.exitCalls, [1]);
-    const text = stderr.chunks.join("");
-    assert.ok(text.includes("grill"), text);
-    assert.ok(text.includes("runMode"), text);
-    assert.strictEqual(state.readInitialWorkspaceCalls, 0);
+    assert.equal(state.schedulerStarted, true);
+    state.termination.resolve();
+    await running;
+    assert.deepStrictEqual(state.exitCalls, [0]);
+    assert.equal(state.readInitialWorkspaceCalls, 1);
   });
 
   // @verifies C004
@@ -1268,5 +1489,64 @@ describe("watcher runMode", () => {
       (state.stageScope?.resolved as { names?: string[] } | undefined)?.names,
       ["pkg-b"],
     );
+  });
+});
+
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+describe("watcher session", () => {
+  it("C003: a completed session exits 1 before any stage command", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "grill+1";
+    state.watcherRunMode = "once";
+    state.sessionOpenError = new MockSessionLedgerError(
+      "SESSION_COMPLETE",
+      "session s-test is complete; use a new -S value",
+    );
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    assert.equal(state.stagePlans.length, 0);
+    assert.ok(stderr.chunks.join("").includes("SESSION_COMPLETE"));
+  });
+
+  it("C004: passes the persisted cursor and commits completed rounds", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "explain+1";
+    state.watcherRunMode = "once";
+    state.stageOutcome = "workspace-complete";
+    state.sessionInitialProgress = new Map([
+      ["explain", { targets: ["pkg-a"], attempt: 1, targetIndex: 0 }],
+    ]);
+    await main();
+    assert.equal(state.stageInitialProgress, state.sessionInitialProgress);
+    assert.ok(state.stageActionCommit !== null);
+    await state.stageActionCommit!({
+      relativeProgress: new Map(),
+      completedRounds: [
+        { stage: "explain", round: 1, totalRounds: 1, targets: ["pkg-a"], ran: 1, skipped: 0 },
+      ],
+      lastAction: { stage: "explain", packageId: "pkg-a", round: 1 },
+      workspace: state.workspace,
+    });
+    assert.equal(state.sessionCommits.length, 1);
+    assert.equal(state.sessionStatus, "complete");
+  });
+
+  it("C009: once + -S marks the session complete on a settled run", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "make,plan,start,review,resolve,consolidate,find";
+    state.watcherRunMode = "once";
+    state.stageOutcome = "workspace-complete";
+    state.runResult = { processed: 1, allSelectedComplete: true };
+    await main();
+    assert.deepStrictEqual(state.exitCalls, [0]);
+    assert.equal(state.sessionStatus, "complete");
   });
 });

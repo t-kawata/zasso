@@ -2,7 +2,12 @@
 import { parseArgs } from "node:util";
 import { VERSION } from "./settings.js";
 import { MAX_FIND_ROUNDS } from "./find-policy.js";
-import { DEFAULT_STAGE_PLAN_RAW } from "./stage-plan.js";
+import {
+  DEFAULT_STAGE_PLAN_RAW,
+  UPSTREAM_STAGE_NAMES,
+} from "./stage-plan.js";
+import type { StageHookSelection, StageName } from "./stage-plan.js";
+import { SessionLedgerError, canonicalizeSessionId } from "./session-ledger.js";
 
 // プロバイダー非依存化（PX-151）: -u/--url 未指定時の既定の Anthropic 互換エンドポイント。
 // 後方互換のため従来の DeepSeek エンドポイントを維持する。
@@ -24,7 +29,7 @@ export function normalizeBaseUrl(rawUrl: string): string {
 }
 
 // [::TICKET::] PX-145, PX-146, PX-151, PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-145|PX-146|PX-151|PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-474) --for-spec --no-implementation-order`.
 export interface CliOptions {
   apiKey: string;
   model: string;
@@ -55,6 +60,14 @@ export interface CliOptions {
   watcherConfig?: string;
   /** Raw -T stage list. Undefined means the default implementation plan. */
   tasks?: string;
+  /** Explicit session identity; required with -w and rejected without it. */
+  sessionId?: string;
+  /** Upstream stage rounds that send a Slack notification. Default off. */
+  notifyStages: StageHookSelection;
+  /** Upstream stage rounds that commit and push a checkpoint. Default off. */
+  pushStages: StageHookSelection;
+  /** Permit a checkpoint push on a protected branch. Default false. */
+  allowProtectedBranch: boolean;
 }
 
 // [::TICKET::] PX-145, PX-146, PX-151, PX-403, PX-404, PX-413, PX-454, PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-145|PX-146|PX-151|PX-403|PX-404|PX-413|PX-454|PX-455) --for-spec --no-implementation-order`.
@@ -86,12 +99,24 @@ Options:
   -w, --watcher <path>       Watcher config JSON path. runMode "recurring" (default)
                              ticks until the plan settles; "once" waits for the window,
                              runs the plan once and exits
+  -S, --session <id>         Explicit session identity. Required with -w, rejected
+                             without it. Half-width alphanumerics, - and _, 1..64.
+                             The same id resumes an in-progress batch; a completed
+                             id is refused. Half-width ids are lowercased.
+  --notify-stages <sel>      Slack a completed upstream stage round: off (default),
+                             all, or a comma list (workspacify,educe,explain,grill,
+                             smooth,graphify,boundify,split)
+  --push-stages <sel>        Commit and push a checkpoint after an upstream stage
+                             round: off (default), all, or a comma list
+  --allow-protected-branch <0|1>
+                             Permit a checkpoint push on main/master/release/*
+                             (default: 0)
   -n, --no-find <0|1>        Skip find after all done; consolidate still runs (default: 0)
   -T, --tasks <stages>       Contiguous stage slice to run (default: ${DEFAULT_STAGE_PLAN_RAW})
                              Stages: workspacify,educe,explain,grill,smooth,graphify,boundify,split,make,plan,
                              start,review,resolve,consolidate,find,crystalize,drill; repeatable stages accept :N
                              (absolute target); the eight upstream stages accept +M (M additional runs, 1..99);
-                             +M with --watcher requires "runMode": "once" in the watcher config
+                             +M with --watcher requires -S; recurring resumes the durable session record
   --max-find-rounds <num>    Find executions allowed per package before stopping (default: 5)
   --allow-workspace-scope <0|1>
                              With -P, let workspace-scoped stages run once for the
@@ -142,6 +167,10 @@ export function parseCliOptions(argv: string[]): CliOptions {
       "no-dashboard": { type: "boolean", default: false },
       "dashboard-interval": { type: "string", default: "5" },
       watcher: { type: "string", short: "w" },
+      session: { type: "string", short: "S" },
+      "notify-stages": { type: "string" },
+      "push-stages": { type: "string" },
+      "allow-protected-branch": { type: "string", default: "0" },
       help: { type: "boolean", short: "h", default: false },
       version: { type: "boolean", default: false },
     },
@@ -189,5 +218,78 @@ export function parseCliOptions(argv: string[]): CliOptions {
     dashboardIntervalSeconds: clampDashboardInterval(parsed.values["dashboard-interval"]),
     watcherConfig: parsed.values.watcher,
     tasks: parsed.values.tasks,
+    ...(parsed.values.session === undefined ? {} : { sessionId: parsed.values.session }),
+    notifyStages: parseStageHookSelection(parsed.values["notify-stages"]),
+    pushStages: parseStageHookSelection(parsed.values["push-stages"]),
+    allowProtectedBranch: parsed.values["allow-protected-branch"] === "1",
   };
+}
+
+/** A CLI-level session or stage-hook mistake, reported before any stage command. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+export class SessionCliError extends Error {
+  constructor(
+    readonly code:
+      | "SESSION_REQUIRED"
+      | "SESSION_UNEXPECTED"
+      | "INVALID_SESSION_ID"
+      | "INVALID_STAGE_HOOK",
+    message: string,
+  ) {
+    super(message);
+    this.name = "SessionCliError";
+  }
+}
+
+/** Parse `all`, `off` or a comma list of upstream stages. */
+export function parseStageHookSelection(raw: string | undefined): StageHookSelection {
+  if (raw === undefined) return "off";
+  const trimmed = raw.trim();
+  if (trimmed === "" || trimmed === "off") return "off";
+  if (trimmed === "all") return "all";
+  const names: StageName[] = [];
+  for (const token of trimmed.split(",")) {
+    const name = token.trim();
+    if (name === "") continue;
+    if (!UPSTREAM_STAGE_NAMES.includes(name as StageName)) {
+      throw new SessionCliError(
+        "INVALID_STAGE_HOOK",
+        `stage is not an upstream stage: ${name}`,
+      );
+    }
+    if (!names.includes(name as StageName)) names.push(name as StageName);
+  }
+  if (names.length === 0) return "off";
+  return names;
+}
+
+/** Require -S with -w, reject it without -w, and validate its grammar. */
+export function validateSessionFlag(input: {
+  watcherConfig?: string;
+  sessionId?: string;
+}): void {
+  const sessionId = input.sessionId?.trim();
+  if (input.watcherConfig !== undefined) {
+    if (sessionId === undefined || sessionId === "") {
+      throw new SessionCliError(
+        "SESSION_REQUIRED",
+        "-S / --session <id> is required with -w; the session is the resume identity",
+      );
+    }
+    try {
+      canonicalizeSessionId(sessionId);
+    } catch (error) {
+      if (error instanceof SessionLedgerError) {
+        throw new SessionCliError("INVALID_SESSION_ID", error.message);
+      }
+      throw error;
+    }
+    return;
+  }
+  if (sessionId !== undefined && sessionId !== "") {
+    throw new SessionCliError(
+      "SESSION_UNEXPECTED",
+      "-S / --session is only valid with -w",
+    );
+  }
 }

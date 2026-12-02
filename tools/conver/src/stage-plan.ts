@@ -55,7 +55,7 @@ export interface StagePlan {
   readonly selections: readonly StageSelection[];
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-469|PX-474) --for-spec --no-implementation-order`.
 export type StagePlanErrorCode =
   | "UNKNOWN_STAGE"
   | "DUPLICATE_STAGE"
@@ -150,6 +150,17 @@ export const UPSTREAM_STAGE_NAMES: readonly StageName[] = Object.freeze([
 ]);
 
 export const RELATIVE_STAGE_NAMES: readonly StageName[] = UPSTREAM_STAGE_NAMES;
+
+/** Which upstream stages receive a Slack notification or a checkpoint push. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+export type StageHookSelection = "off" | "all" | readonly StageName[];
+
+/** True when the selection includes this stage. */
+export function stageHookEnabled(selection: StageHookSelection, stage: StageName): boolean {
+  if (selection === "off") return false;
+  if (selection === "all") return true;
+  return selection.includes(stage);
+}
 
 /** A relative count is bounded so a typo cannot become an unbounded run. */
 export const MAX_RELATIVE_RUNS = 99;

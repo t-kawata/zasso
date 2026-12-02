@@ -56,7 +56,7 @@ export interface PipelineRunState {
   readonly stopReason?: PipelineStopReason;
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-474) --for-spec --no-implementation-order`.
 export type PipelineStageLayer = "upstream" | "ship" | "evolve";
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -73,10 +73,11 @@ export type PipelineAction =
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 /** One upstream (stage, package) pair that the count already satisfied. */
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-474) --for-spec --no-implementation-order`.
 export interface PipelineSkip {
   readonly stage: StageName;
   readonly packageId: string | null;
+  readonly round: number;
 }
 
 // [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
@@ -88,7 +89,7 @@ export interface PipelineStep {
   readonly relative?: { readonly targets: number; readonly attempts: number };
 }
 
-// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-474) --for-spec --no-implementation-order`.
 export type PipelineActionErrorCode =
   | "IMPLEMENTATION_NOT_SETTLED"
   | "INVALID_TICKET_STATUS"
@@ -124,7 +125,7 @@ function owesSeed(pkg: PipelinePackageSnapshot): boolean {
 
 /** The targets a relative stage must execute, in implementation order. */
 // [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
-function captureRelativeTargets(
+export function captureStageTargets(
   stage: StageName,
   snapshot: PipelineSnapshot,
 ): readonly (string | null)[] {
@@ -134,7 +135,11 @@ function captureRelativeTargets(
     .map((pkg) => pkg.id);
 }
 
-export function createInitialPipelineState(plan: StagePlan, budget: number): PipelineRunState {
+export function createInitialPipelineState(
+  plan: StagePlan,
+  budget: number,
+  initialRelativeProgress: ReadonlyMap<StageName, RelativeStageProgress> = new Map(),
+): PipelineRunState {
   return {
     phase: "upstream",
     shipIndex: 0,
@@ -144,7 +149,7 @@ export function createInitialPipelineState(plan: StagePlan, budget: number): Pip
     remainingBudget: budget,
     implementationRan: false,
     implementationSettled: false,
-    relativeProgress: new Map(),
+    relativeProgress: new Map(initialRelativeProgress),
   };
 }
 
@@ -228,14 +233,14 @@ interface UpstreamDecision {
  * target; consulting the counter is what makes the old `:N` form skip an
  * advanced workspace.
  */
-// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-469|PX-474) --for-spec --no-implementation-order`.
 function deriveRelativeAction(
   stage: StageName,
   selection: StageSelection,
   snapshot: PipelineSnapshot,
   progress: RelativeStageProgress | undefined,
 ): { action: PipelineAction; progress: RelativeStageProgress } | null {
-  const targets = progress?.targets ?? captureRelativeTargets(stage, snapshot);
+  const targets = progress?.targets ?? captureStageTargets(stage, snapshot);
   if (targets.length === 0) return null;
   const current = progress ?? { targets, attempt: 1, targetIndex: 0 };
   if (current.attempt > selection.count) return null;
@@ -252,7 +257,7 @@ function deriveRelativeAction(
   };
 }
 
-// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-474) --for-spec --no-implementation-order`.
 function deriveUpstreamAction(
   snapshot: PipelineSnapshot,
   selections: ReadonlyMap<StageName, StageSelection>,
@@ -260,11 +265,11 @@ function deriveUpstreamAction(
 ): UpstreamDecision {
   const skipped: PipelineSkip[] = [];
   const recorded = new Set<string>();
-  const recordSkip = (stage: StageName, packageId: string | null): void => {
+  const recordSkip = (stage: StageName, packageId: string | null, round: number): void => {
     const key = `${stage}:${packageId ?? ""}`;
     if (recorded.has(key)) return;
     recorded.add(key);
-    skipped.push({ stage, packageId });
+    skipped.push({ stage, packageId, round });
   };
 
   for (const stage of UPSTREAM_STAGE_NAMES) {
@@ -295,7 +300,7 @@ function deriveUpstreamAction(
         if (decideStageRun({ count, target: round }) === "run") {
           return { action: { kind: "stage", layer: "upstream", stage, packageId: null, round }, skipped, relativeProgress };
         }
-        recordSkip(stage, null);
+        recordSkip(stage, null, round);
         continue;
       }
 
@@ -305,7 +310,7 @@ function deriveUpstreamAction(
         if (decideStageRun({ count, target: round }) === "run") {
           return { action: { kind: "stage", layer: "upstream", stage, packageId: pkg.id, round }, skipped, relativeProgress };
         }
-        recordSkip(stage, pkg.id);
+        recordSkip(stage, pkg.id, round);
       }
     }
   }

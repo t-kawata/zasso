@@ -382,3 +382,62 @@ export async function sendSlackFindUnfinished(
     text: buildFindUnfinishedMessage(context),
   });
 }
+
+/** One upstream stage round that completed, with its side-effect summary. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+export interface StageRoundCompleteContext {
+  workspace: string;
+  stage: string;
+  round: number;
+  totalRounds: number;
+  targets: number;
+  ran: number;
+  skipped: number;
+  sessionId: string;
+  pushed: boolean;
+}
+
+/** Notify Slack that one upstream stage round completed. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+export async function sendSlackStageRoundComplete(
+  webhookUrl: string,
+  context: StageRoundCompleteContext,
+): Promise<void> {
+  const push = context.pushed ? " — pushed" : "";
+  const text =
+    `[${context.workspace}] ${context.stage} round ${context.round}/${context.totalRounds} complete: ` +
+    `${context.targets} packages (ran=${context.ran}, skipped=${context.skipped})` +
+    ` — session ${context.sessionId}${push}`;
+  await sendSlackWithRetry(webhookUrl, {
+    username: "conver",
+    icon_emoji: ":package:",
+    text,
+  });
+}
+
+/** One checkpoint push that was refused or failed. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+export interface CheckpointFailureContext {
+  workspace: string;
+  stage: string;
+  round: number;
+  sessionId: string;
+  code: string;
+  detail: string;
+}
+
+/** Notify Slack that a checkpoint push was refused or failed. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+export async function sendSlackCheckpointFailure(
+  webhookUrl: string,
+  context: CheckpointFailureContext,
+): Promise<void> {
+  const text =
+    `[${context.workspace}] checkpoint push ${context.code} at ${context.stage} round ${context.round} ` +
+    `(session ${context.sessionId}): ${context.detail}`;
+  await sendSlackWithRetry(webhookUrl, {
+    username: "conver",
+    icon_emoji: ":warning:",
+    text,
+  });
+}
