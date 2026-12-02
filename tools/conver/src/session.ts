@@ -20,6 +20,8 @@ import { fileURLToPath } from "node:url";
 import * as acp from "@agentclientprotocol/sdk";
 import { CommandTimeoutError } from "./error.js";
 import { MessageLineWriter } from "./line-writer.js";
+import { waitForWindow } from "./step-timer.js";
+import type { WatcherConfig } from "./watcher.js";
 import { sanitizeTerminalText } from "./display/terminal-text.js";
 import { composePrompt } from "./command-history.js";
 import {
@@ -58,10 +60,16 @@ export interface AcpSession {
 }
 
 // runCommand のオプション
-// [::TICKET::] PX-403, PX-404, PX-454, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454|PX-466) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-454, PX-466, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454|PX-466|P28-1) --for-spec --no-implementation-order`.
 export interface RunCommandOptions {
   timeoutMs: number;
   verbose: boolean;
+  /**
+   * Watcher window applied before this command is sent.
+   * Undefined means a non-watcher run: waitForWindow returns immediately.
+   */
+  // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
+  watcherConfig?: WatcherConfig;
   /** Repetition escalation level appended to the prompt (0 = none). */
   escalationLevel?: number;
   /** Stage-specific override appended after the shared directive (undefined = none). */
@@ -239,11 +247,11 @@ export function buildClientApp(): acp.ClientApp {
 //
 // 1. spawnAgent() で claude-agent-acp 子プロセス + ndjson stream 起動
 // 2. connectWith() で接続を開き、initialize → buildSession を実行
-// 3. fn(session) を connectWith のコールバック内部で実行（接続が閉じる前）
+// 3. callback(session) を connectWith のコールバック内部で実行（接続が閉じる前）
 // 4. finally でセッションと子プロセスをクリーンアップ
 //
 // 注意: connectWith の runUntil はコールバック完了後に接続を閉じるため、
-// fn は必ずコールバック内部で実行しなければならない。
+// コールバックは必ず接続コールバックの内部で実行しなければならない。
 export async function withSession<T>(
   cwd: string,
   config: SessionConfig,
@@ -278,7 +286,7 @@ export async function runSession<T>(
     }, SESSION_INIT_TIMEOUT_MS);
 
     // ★ acp-test.mjs と同じ connectWith パターン
-    //    fn をコールバック内部で実行し、接続が閉じられる前に完了させる
+    //    callback をコールバック内部で実行し、接続が閉じられる前に完了させる
     const connectPromise = app.connectWith(stream, async (ctx) => {
       let activeSession: acp.ActiveSession | null = null;
       try {
@@ -347,6 +355,13 @@ export async function runCommand(
       `claude-agent-acp 子プロセスはすでに終了しています (command=${command}, exit code=${acpSession.proc.exitCode}, signal=${acpSession.proc.signalCode ?? "none"})`,
     );
   }
+
+  // Every command path funnels through this function, so this is the one gate
+  // that keeps a stage-engine command, pickup, retry, or shared-session command
+  // from starting outside the watcher window. A command that already started is
+  // never interrupted: the gate only prevents the next prompt.
+  // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
+  await waitForWindow(options.watcherConfig);
 
   // Race nextUpdate() against the child's 'exit' so a mid-command child crash
   // never hangs until timeoutMs and surfaces a clear, phase-attributable error.

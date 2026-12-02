@@ -8,8 +8,9 @@
 // of silently moving on.
 //
 // A package that arrives with every ticket terminal and no completed boundary
-// for its ticket set is adopted, never scanned. A completed find with a stale
-// digest, and a review-created record with no started boundary, still run it.
+// belonging to its ticket set is adopted, never scanned. A completed find with
+// a stale digest, and a review-created record with no started boundary, still
+// run it.
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -142,13 +143,13 @@ export interface UnfinishedFindReport {
 }
 
 /** Mechanical evidence seam; the default reads the installed detector script. */
-// [::TICKET::] P27-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-2 --for-spec --no-implementation-order`.
+// [::TICKET::] P27-2, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P27-2|P28-1) --for-spec --no-implementation-order`.
 export type DetectUnfinishedFind = (
   pkg: WorkspacePackage,
 ) => Promise<UnfinishedFindReport>;
 
 /** Session and notification seams, injected by tests. */
-// [::TICKET::] PX-403, PX-404, PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-413, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413|P28-1) --for-spec --no-implementation-order`.
 export interface PackageLoopDeps {
   withSession: typeof withSession;
   runCommand: typeof runCommand;
@@ -173,7 +174,20 @@ export interface PackageLoopDeps {
   ) => Promise<void>;
   /** Availability seam; absent means the installed-command/upstream check runs. */
   pickupAvailability?: (root: string) => PickupAvailability;
+  /**
+   * Window gate seam; absent means the real waitForWindow runs.
+   * The command-level gate in runCommand is the backstop; this seam lets the
+   * package loop avoid opening a session while the window is closed.
+   */
+  // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
+  waitForWindow?: typeof waitForWindow;
   now: () => number;
+}
+
+/** The window gate for one package loop, with the real function as the default. */
+// [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
+function waitForWindowOf(deps: PackageLoopDeps): typeof waitForWindow {
+  return deps.waitForWindow ?? waitForWindow;
 }
 
 /** What one workspace tick did, and whether every selected package is at its endpoint. */
@@ -359,7 +373,7 @@ function toSessionConfig(options: LoopOptions): SessionConfig {
   return { apiKey: options.apiKey, model: options.model, baseUrl: options.baseUrl };
 }
 
-// [::TICKET::] PX-403, PX-404, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-466) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-466, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-466|P28-1) --for-spec --no-implementation-order`.
 function toRunCommandOptions(
   options: WorkspaceLoopOptions,
   pkg?: WorkspacePackage,
@@ -378,6 +392,7 @@ function toRunCommandOptions(
   return {
     timeoutMs: options.timeoutMs,
     verbose: options.verbose,
+    ...(options.watcherConfig === undefined ? {} : { watcherConfig: options.watcherConfig }),
     ...(options.display === undefined
       ? {}
       : { onUpdate: (update: SessionUpdate) => options.display?.onUpdate(update), onFlush: () => options.display?.onFlush() }),
@@ -667,12 +682,17 @@ async function stopAndThrow(
  * them. The session is rooted at the workspace, not the package directory,
  * because the command scans the .claude that owns the run.
  */
+// [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
 async function runPickupBeforePush(
   options: WorkspaceLoopOptions,
   deps: PackageLoopDeps,
 ): Promise<void> {
   const runPickup = deps.runPickup;
   if (runPickup === undefined) return;
+  // Pickup is a command invocation like any other; gate it before the
+  // availability check so no session is opened outside the window.
+  // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
+  await waitForWindowOf(deps)(options.watcherConfig);
   await runPickupAtBoundary({
     root: options.workspace.root,
     execute: (cwd) =>
@@ -683,7 +703,7 @@ async function runPickupBeforePush(
   });
 }
 
-// [::TICKET::] PX-403, PX-404, PX-449, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-449|PX-466) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-449|PX-466|P28-1) --for-spec --no-implementation-order`.
 async function runResolve(
   pkg: WorkspacePackage,
   options: WorkspaceLoopOptions,
@@ -705,7 +725,7 @@ async function runResolve(
     execute: () =>
       runWithDeps(pkg, config, deps, async (session) => {
         await deps.runCommand(session, "/resolve-ticket", resolveOptions);
-      }),
+      }, options.watcherConfig),
   });
   process.stdout.write("\n>>> ✅ resolve 完了\n");
 
@@ -722,7 +742,7 @@ async function runResolve(
       execute: () =>
         runWithDeps(pkg, config, deps, async (session) => {
           await deps.runCommand(session, "/epush-branch", pushOptions);
-        }),
+        }, options.watcherConfig),
     });
     process.stdout.write("\n>>> ✅ epush-branch 完了\n");
   }
@@ -733,9 +753,16 @@ function runWithDeps<T>(
   config: SessionConfig,
   deps: PackageLoopDeps,
   fn: (session: AcpSession) => Promise<T>,
+  watcherConfig?: WatcherConfig,
 ): Promise<T> {
   return retryWithBackoff(
-    () => deps.withSession(pkg.directory, config, fn),
+    async () => {
+      // Gate each attempt before the session exists; a retry must not bypass
+      // the window just because the first attempt started inside it.
+      // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
+      await waitForWindowOf(deps)(watcherConfig);
+      return deps.withSession(pkg.directory, config, fn);
+    },
     {
       maxAttempts: retryPolicy.maxAttempts,
       baseDelayMs: retryPolicy.baseDelayMs,
@@ -755,7 +782,7 @@ interface BoundaryCommandInput {
   isResume: boolean;
 }
 
-// [::TICKET::] PX-403, PX-404, PX-449, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-449|PX-466) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-449|PX-466|P28-1) --for-spec --no-implementation-order`.
 async function runBoundary(input: BoundaryCommandInput): Promise<void> {
   const { pkg, command, options, deps, ticketKey, isResume } = input;
   const runOptions = {
@@ -774,7 +801,7 @@ async function runBoundary(input: BoundaryCommandInput): Promise<void> {
     execute: () =>
       runWithDeps(pkg, toSessionConfig(options), deps, async (session) => {
         await deps.runCommand(session, command, runOptions);
-      }),
+      }, options.watcherConfig),
   });
   process.stdout.write(`\n>>> ✅ ${label.replace("/", "")} 完了\n`);
 }
@@ -914,10 +941,10 @@ interface FindBoundaryRequest {
  * the package directory, so conver never injects a path.
  */
 // [::TICKET::] P27-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-2 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-439, PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-439|PX-449) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-439, PX-449, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-439|PX-449|P28-1) --for-spec --no-implementation-order`.
 async function runFindBoundary(request: FindBoundaryRequest): Promise<BoundaryRunResult> {
   const { pkg, options, deps, state, resume, ticketKey } = request;
-  await waitForWindow(options.watcherConfig);
+  await waitForWindowOf(deps)(options.watcherConfig);
   if (resume) await notifyFindUnfinished(options, pkg, ticketKey, deps);
   const command = buildFindCommand(resume);
   return runPackageBoundary({
@@ -1019,10 +1046,10 @@ interface TicketStepInput {
   deps: PackageLoopDeps;
 }
 
-// [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|P28-1) --for-spec --no-implementation-order`.
 async function runTicketStep(input: TicketStepInput): Promise<void> {
   const { pkg, options, action, state, deps } = input;
-  await waitForWindow(options.watcherConfig);
+  await waitForWindowOf(deps)(options.watcherConfig);
   const config = toSessionConfig(options);
   const firstLevel = escalationLevelFor(action);
 
@@ -1036,7 +1063,7 @@ async function runTicketStep(input: TicketStepInput): Promise<void> {
         escalationLevel: firstLevel,
         deps,
       });
-    });
+    }, options.watcherConfig);
     return;
   }
 
@@ -1044,6 +1071,11 @@ async function runTicketStep(input: TicketStepInput): Promise<void> {
     let currentAction = action;
     let currentLevel = firstLevel;
     for (;;) {
+      // One session may carry several commands; each start is gated again so a
+      // window that closes mid-session stops the next command, not the one in
+      // flight.
+      // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
+      await waitForWindowOf(deps)(options.watcherConfig);
       await executeCommand({
         session,
         options,
@@ -1060,7 +1092,7 @@ async function runTicketStep(input: TicketStepInput): Promise<void> {
       currentAction = next;
       currentLevel = escalationLevelFor(next);
     }
-  });
+  }, options.watcherConfig);
 }
 
 /**
@@ -1273,7 +1305,7 @@ export async function runPackageLoop(
       }
 
       if (action.kind === "resolve") {
-        await waitForWindow(options.watcherConfig);
+        await waitForWindowOf(deps)(options.watcherConfig);
         await runResolve(pkg, options, deps);
         state.progress.reviewedSinceResolve = 0;
         boundaryState = markResolved(boundaryState);
@@ -1282,7 +1314,7 @@ export async function runPackageLoop(
       }
 
       if (action.kind === "consolidate") {
-        await waitForWindow(options.watcherConfig);
+        await waitForWindowOf(deps)(options.watcherConfig);
         const consolidated = await runPackageBoundary({
           pkg,
           kind: "consolidate",

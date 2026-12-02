@@ -26,6 +26,7 @@ import {
 } from "./boundary-state.js";
 import type { BoundaryState } from "./boundary-state.js";
 import type { WorkspacePackage } from "./workspace.js";
+import type { WatcherConfig } from "./watcher.js";
 import { buildFamilyIndex } from "./package-relationship.js";
 import type {
   BoundaryCompleteContext,
@@ -447,6 +448,103 @@ describe("runPackageLoop — strict order and cwd", () => {
     assert.ok(pickupIndex >= 0, `commands: ${commands.join(", ")}`);
     assert.ok(epushIndex >= 0, `commands: ${commands.join(", ")}`);
     assert.ok(pickupIndex < epushIndex);
+  });
+
+  // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
+  // @verifies C003
+  it("C003 waits for the window before every package-loop command and passes watcherConfig", async () => {
+    const fixture = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]));
+    const recorded = emptyRecorded();
+    const watcherConfig = {
+      timezone: "UTC",
+      intervalMinutes: 5,
+      filters: [{ startTime: "00:00", endTime: "23:59" }],
+    } as WatcherConfig;
+    const order: string[] = [];
+    const base = deps(fixture, recorded, advanceStatus, {
+      waitForWindow: async (config: unknown) => {
+        assert.equal(config, watcherConfig);
+        order.push("wait");
+      },
+    } as Partial<PackageLoopDeps>);
+    const baseRunCommand = base.runCommand;
+    base.runCommand = async (session, command, runOptions) => {
+      assert.equal(
+        (runOptions as { watcherConfig?: unknown }).watcherConfig,
+        watcherConfig,
+      );
+      order.push(`run:${command}`);
+      return baseRunCommand(session, command, runOptions);
+    };
+
+    await runPackageLoop(
+      fixture.packageEntry,
+      options({ watcherConfig, resolveEvery: 1, pushEnabled: true }),
+      base,
+    );
+
+    const runIndexes = order
+      .map((entry, index) => (entry.startsWith("run:") ? index : -1))
+      .filter((index) => index >= 0);
+    assert.ok(
+      runIndexes.length >= 4,
+      `expected several commands, got: ${recorded.commands.map((entry) => entry.command).join(", ")}`,
+    );
+    for (const index of runIndexes) {
+      assert.equal(
+        order[index - 1],
+        "wait",
+        `command at position ${index} was not preceded by a window wait`,
+      );
+    }
+  });
+
+  it("C003 waits for the window before pickup", async () => {
+    const fixture = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]));
+    const recorded = emptyRecorded();
+    const watcherConfig = {
+      timezone: "UTC",
+      intervalMinutes: 5,
+      filters: [{ startTime: "00:00", endTime: "23:59" }],
+    } as WatcherConfig;
+    const order: string[] = [];
+    await runPackageLoop(
+      fixture.packageEntry,
+      options({ watcherConfig, resolveEvery: 1, pushEnabled: true }),
+      deps(fixture, recorded, advanceStatus, {
+        waitForWindow: async (config: unknown) => {
+          assert.equal(config, watcherConfig);
+          order.push("wait");
+        },
+        runPickup: async () => {
+          order.push("pickup");
+        },
+        pickupAvailability: () => ({ ok: true }),
+      } as Partial<PackageLoopDeps>),
+    );
+
+    const pickupIndex = order.indexOf("pickup");
+    assert.ok(pickupIndex > 0, `order: ${order.join(", ")}`);
+    assert.equal(order[pickupIndex - 1], "wait");
+  });
+
+  // @verifies C004
+  it("C004 calls the window gate with undefined in non-watcher mode", async () => {
+    const fixture = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]));
+    const recorded = emptyRecorded();
+    const configs: unknown[] = [];
+    await runPackageLoop(
+      fixture.packageEntry,
+      options({ resolveEvery: 1 }),
+      deps(fixture, recorded, advanceStatus, {
+        waitForWindow: async (config: unknown) => {
+          configs.push(config);
+        },
+      } as Partial<PackageLoopDeps>),
+    );
+
+    assert.ok(configs.length > 0);
+    assert.ok(configs.every((config) => config === undefined));
   });
 
   it("does not run pickup when push is disabled", async () => {

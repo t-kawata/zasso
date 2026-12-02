@@ -85962,6 +85962,169 @@
           "reviewed_at": "2026-11-14T01:18:26.621Z"
         }
       ]
+    },
+    {
+      "id": 28,
+      "phaseId": 28,
+      "status": "draft",
+      "name": "P28: Watcher time-window enforcement — every command start obeys the configured filters",
+      "externalDependencies": "",
+      "tickets": [
+        {
+          "id": 1,
+          "phaseId": 28,
+          "status": "reviewed",
+          "title": "Watcher time window gates every command start, including stage-engine commands",
+          "background": "### Goal\nIn watcher mode (-w), no Claude command prompt is sent outside the configured filters. The gate applies to every command path: stage-engine stages (workspacify, educe, explain, grill, smooth, graphify, boundify, split, crystalize, drill), beforeImplementation pickup, resolve, epush-branch, find, consolidate, ticket commands, retries, and every iteration of bind-review-in-one-session.\n\n### Purpose\nThe watcher config exists to bound when work runs. Today waitForWindow is called only before a package implementation action, before find, before resolve/consolidate, and before the outer tick. Kb -> aB -> runStageCommand and beforeImplementation never call it, so those commands start at any hour.\n\n### Motivation\nOn a second PC, -T consolidate,find,crystalize,drill and -T graphify+1,boundify+1,split+1 kept starting commands after the 13:05-14:45 window closed (observed at 15:06). session.prompt is the single command choke point (src/session.ts:383); gating it closes the gap without touching the scheduler or stage engine.\n\n### Constraints\n- Start gate only: never abort an in-flight command; a command started in-window may finish after endTime.\n- watcherConfig undefined (non-watcher mode) must be a no-op.\n- The filter timezone remains the configured Asia/Tokyo; local-time semantics are out of scope.\n- No change to config parsing, validation, stage ordering, cron scheduling, or session lifecycle.\n- Keep the existing early waitForWindow calls; the new gate is the authoritative backstop.\n- Source changes only; rebuild dist and the installed .claude/scripts/conver/conver.js bundle.",
+          "scope": [
+            "Change: src/session.ts adds watcherConfig?: WatcherConfig to RunCommandOptions and awaits waitForWindow(options.watcherConfig) at the top of runCommand, before session.prompt.",
+            "Change: src/conver.ts runStageMode passes watcherConfig into runOptions so runStageCommand and beforeImplementation pickup carry it, and runSessionCommand awaits waitForWindow before withSession inside the retry callback.",
+            "Change: src/runner.ts toRunCommandOptions includes watcherConfig so ticket, resolve, epush, find, consolidate, and pickup options carry it; runWithDeps and runPickup await waitForWindow before withSession; the bindReviewInOneSession loop awaits waitForWindow before each executeCommand.",
+            "Before/after: before, stage-engine commands and beforeImplementation pickup started at any hour; after, no session.prompt is sent while the configured filter rejects the current instant.",
+            "API: RunCommandOptions gains an optional watcherConfig field; no existing caller is required to provide it.",
+            "Schema: WatcherConfig schema is unchanged.",
+            "Config: watcher-config JSON is unchanged; timezone semantics stay Asia/Tokyo.",
+            "Dependency: no new crate or npm dependency.",
+            "Non-change: in-flight commands are not aborted; a command started in-window may finish after endTime.",
+            "Non-change: cron scheduling and intervalMinutes semantics are unchanged.",
+            "Non-change: non-watcher mode behavior is unchanged because waitForWindow(undefined) returns immediately.",
+            "Impact component: src/session.ts, src/conver.ts, src/runner.ts and their unit tests; installed bundle dist/conver.js and .claude/scripts/conver/conver.js.",
+            "Impact nature: behavior change only in watcher mode; source-compatible optional option field.",
+            "Impact response: rebuild with make build-conver and run the impact-set unit tests; the second PC must receive the rebuilt bundle."
+          ],
+          "invariants": "- 【Normal establishment】runCommand awaits waitForWindow(options.watcherConfig) before session.prompt; an in-window command prompts immediately.\n- 【Invariant on error】While waitForWindow waits, no prompt is sent and no command state is mutated; invalid config still fails at load, not inside the gate.\n- 【Internal invariant】session.prompt is called only inside runCommand; every command path passes options.watcherConfig through to it.\n- 【Boundary invariant】watcherConfig undefined makes waitForWindow return immediately; non-watcher behavior is unchanged.",
+          "acceptanceCriteria": [
+            "Happy path: an in-window stage command (graphify, boundify, split, crystalize, drill) reaches session.prompt immediately with no added wait.",
+            "Happy path: an out-of-window stage command prints the wait message and sends no prompt until the window opens.",
+            "Happy path: beforeImplementation pickup, resolve, epush-branch, find, consolidate, ticket commands, retries, and bind-loop iterations all observe the gate.",
+            "Error case: non-watcher runs (watcherConfig undefined) keep the existing command flow with no wait calls.",
+            "Error case: an invalid watcher config still fails at load; the gate does not swallow it.",
+            "Edge case: the window closes between the outer tick and the command; the command-level gate waits before the prompt.",
+            "Edge case: a command starts in-window and the window closes during execution; it completes because this ticket is start-gate only."
+          ],
+          "testUnit": [
+            "UT: C001 [Normal] runCommand calls waitForWindow(options.watcherConfig) before session.prompt; an in-window config prompts immediately.",
+            "UT: C001 [Boundary] runCommand with an out-of-window config sends no prompt; the mock waitForWindow blocks until the window opens, then the prompt is sent once.",
+            "UT: C001 [Invariant] session.prompt is not called when waitForWindow waits or rejects; call order is wait then prompt.",
+            "UT: C002 [Normal] runStageMode's runSessionCommand calls waitForWindow(watcherConfig) before withSession; graphify, boundify, split, crystalize, and drill stage commands and the beforeImplementation pickup route through it.",
+            "UT: C002 [Boundary] a stage command outside the window does not invoke withSession or runCommand until the window opens.",
+            "UT: C003 [Normal] toRunCommandOptions returns watcherConfig from LoopOptions; resolve, epush, find, consolidate, ticket, and pickup options all carry it.",
+            "UT: C003 [Boundary] bindReviewInOneSession re-checks waitForWindow before each executeCommand; a retry attempt goes through runCommand and re-checks.",
+            "UT: C004 [Normal] watcherConfig undefined makes waitForWindow return immediately and preserves the existing non-watcher command flow.",
+            "UT: [Invariant] all command prompt calls go through runCommand in src/session.ts, the single choke point.",
+            "UT: C001 precondition: options.watcherConfig is undefined or a validated WatcherConfig. runCommand is exercised with both the undefined path and a configured path.",
+            "UT: C001 postcondition: runCommand awaits waitForWindow before session.prompt, and the prompt is reached only when the window is open. The call-order test asserts wait then prompt.",
+            "UT: C001 invariant: no prompt is sent while the filter rejects the current instant. The rejecting-gate test asserts the prompt count stays zero.",
+            "UT: C002 precondition: a stage-engine command or beforeImplementation pickup is about to run. The stage-command test invokes runStageCommand through the captured deps and observes the gate.",
+            "UT: C002 postcondition: runSessionCommand waits for the window before withSession and runCommand; the command options carry watcherConfig. The blocked-gate test asserts no session is opened before release.",
+            "UT: C002 invariant: no stage path bypasses the gate. graphify, boundify, split, crystalize, drill and pickup all share runSessionCommand.",
+            "UT: C003 precondition: a package-loop command (ticket command, resolve, epush, find, consolidate, pickup) is built. The package-loop test runs the full fixture and reaches every command kind.",
+            "UT: C003 postcondition: toRunCommandOptions includes watcherConfig and every deps.runCommand call receives it. The test asserts the captured runOptions value equals the configured object.",
+            "UT: C003 invariant: all package-loop commands are gated, including retries and bind-loop iterations. The order test asserts every run command is preceded by a wait.",
+            "UT: C004 precondition: watcherConfig is undefined. The non-watcher test runs the package loop without a config and observes the same commands.",
+            "UT: C004 postcondition: waitForWindow returns immediately. The injected gate resolves immediately and the command flow completes.",
+            "UT: C004 invariant: non-watcher runs add no wait. The gate is called with undefined and does not block."
+          ],
+          "testIntegration": [
+            "IT: C002 runStagePlan with -T graphify+1,boundify+1,split+1 and a fake clock outside the window: runStageCommand is not invoked before the window opens; it runs once in-window.",
+            "IT: C002 runStagePlan with -T consolidate,find,crystalize,drill: crystalize and drill are gated; consolidate and find remain gated through the implementation loop.",
+            "IT: C003 runPackageLoop with resolve and pushEnabled: resolve, pickup, and epush each wait before their session; no prompt is sent outside the window.",
+            "IT: C004 a non-watcher run (watcherConfig undefined) reaches the same commands with no wait calls.",
+            "IT: Happy path: beforeImplementation pickup, resolve, epush-branch, find, consolidate, ticket commands, retries, and bind-loop iterations all observe the gate. The package-loop fixture reaches all of them and asserts a wait before each command.",
+            "IT: Error case: an invalid watcher config still fails at load; the gate does not swallow it. loadWatcherConfig validates the file before the scheduler starts, and the gate receives only a validated config.",
+            "IT: Edge case: the window closes between the outer tick and the command; the command-level gate waits before the prompt. The stage-command test holds the gate after the outer tick and releases it before the prompt.",
+            "IT: Edge case: a command starts in-window and the window closes during execution; it completes because this ticket is start-gate only. The gate is checked before the prompt and never aborts an in-flight command."
+          ],
+          "testExceptions": [],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "watcher filter -> runCommand",
+              "precondition": "options.watcherConfig is undefined or a validated WatcherConfig",
+              "postcondition": "runCommand awaits waitForWindow before session.prompt, and the prompt is reached only when the window is open",
+              "invariant": "no prompt is sent while the filter rejects the current instant"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "stage engine -> runStageCommand and beforeImplementation",
+              "precondition": "a stage-engine command or beforeImplementation pickup is about to run",
+              "postcondition": "runSessionCommand waits for the window before withSession and runCommand; the command options carry watcherConfig",
+              "invariant": "no stage path bypasses the gate"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "package loop -> toRunCommandOptions and deps.runCommand",
+              "precondition": "a package-loop command (ticket command, resolve, epush, find, consolidate, pickup) is built",
+              "postcondition": "toRunCommandOptions includes watcherConfig and every deps.runCommand call receives it",
+              "invariant": "all package-loop commands are gated, including retries and bind-loop iterations"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "non-watcher mode -> waitForWindow",
+              "precondition": "watcherConfig is undefined",
+              "postcondition": "waitForWindow returns immediately",
+              "invariant": "non-watcher runs add no wait"
+            }
+          ],
+          "default_files": [
+            "src/session.ts",
+            "src/conver.ts",
+            "src/runner.ts",
+            "src/session.test.ts",
+            "src/conver.test.ts",
+            "src/runner.test.ts"
+          ],
+          "investigation": "src/session.ts:339 defines runCommand and :383 is the only session.prompt call in the non-test source. src/conver.ts:301 defines runSessionCommand, :333 runStageCommand, :342 beforeImplementation; none call waitForWindow. src/runner.ts:363 builds RunCommandOptions without watcherConfig; the existing gates are at :920 (find), :1025 (ticket command), :1276 (resolve), :1285 (consolidate). src/runner.ts:196 runPickup and :1043-1063 bindReviewInOneSession have no gate. src/step-timer.ts:59 defines waitForWindow, which returns immediately for undefined config. src/watcher.ts imports only time-window.js, so a session.ts -> step-timer.ts import creates no cycle. dist/conver.js is the bundled counterpart of src.",
+          "boyScoutPlan": "Keep one named gate (waitForWindow) and one option field (watcherConfig) instead of ad-hoc sleeps. Name the option builder toRunCommandOptions as the single options seam and keep runSessionCommand as the single stage-mode command seam. No hardcoded wait values: reuse WINDOW_WAIT_SLEEP_MS. Comments carry the ticket key and the runnable show-ticket-context command.",
+          "notes": "Implementation order: Red tests first, then the runCommand gate and option threading, then pre-session gates, then Green, then Refactor. Risks: a long wait inside an open ACP session (mitigated by pre-session gates); module-mock ordering in tests (use dynamic import after mock.module); the installed bundle must be rebuilt with make build-conver and copied to the second PC. Out of scope: aborting an in-flight command at endTime and local-timezone filters; both need separate tickets.\nImplementation summary:\n- Changed files: src/session.ts, src/conver.ts, src/runner.ts, src/session-window.test.ts, src/conver.test.ts, src/runner.test.ts, Makefile, VERSION.json, dist/conver.js, .claude/scripts/conver/conver.js\n- Key changes: runCommand is the single start gate; stage-mode and package-loop sessions gate before creation; retries and shared-session commands re-check.\n- Tests: 219 impact-set tests pass; typecheck passes; bundle freshness passes; incomplete-implementation scan 0; quality checks 0 issues.\n- Known baseline: dist/watcher.test.js 'closes the Monday-morning gap' fails against the shipped config endTime 09:45 (expects false at 09:31). watcher.ts, time-window.ts, and the config were not changed by P28-1; the mismatch predates this ticket and is outside its scope.\nReview report:\n- Static quality check: passed (0 issues)\n- Translatability: no new issues in changed code\n- Dependencies: optional RunCommandOptions field and PackageLoopDeps seam; backward compatible\n- Contract delivery: C001-C004 covered; verify-final-contracts 100% (1/1)\n- Annotation: 7 changed source files verified, no AMBIGUOUS markers\n- Commit: not created; changes remain in the working tree because commits require an explicit request in this session.",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-02T06:32:00.335Z",
+          "planTestCode": [
+            "UT: C001 [Normal] runCommand waits before prompt.\n```ts\nconst order: string[] = [];\nconst cfg = inWindowConfig();\nwaitForWindowMock = async (config) => { order.push(\"wait\"); assert.equal(config, cfg); };\nconst session = mockSession({ session: { prompt: () => order.push(\"prompt\"), nextUpdate: stopAfterOneTurn(), dispose: () => {} } });\nawait runCommand(session, \"/stage\", { timeoutMs: 1000, verbose: false, watcherConfig: cfg });\nassert.deepEqual(order, [\"wait\", \"prompt\"]);\n```",
+            "UT: C001 [Boundary] out-of-window config sends no prompt until the mock gate resolves.\n```ts\nlet release!: () => void;\nconst gate = new Promise<void>((resolve) => { release = resolve; });\nwaitForWindowMock = async () => { await gate; };\nlet prompted = false;\nconst pending = runCommand(mockSession({ session: { prompt: () => { prompted = true; }, nextUpdate: stopAfterOneTurn(), dispose: () => {} } }), \"/stage\", { timeoutMs: 1000, verbose: false, watcherConfig: outOfWindowConfig() });\nawait Promise.resolve();\nassert.equal(prompted, false);\nrelease();\nawait pending;\nassert.equal(prompted, true);\n```",
+            "UT: C001 [Invariant] the prompt is skipped when the gate rejects.\n```ts\nwaitForWindowMock = async () => { throw new Error(\"window gate failed\"); };\nlet prompted = false;\nawait assert.rejects(runCommand(mockSession({ session: { prompt: () => { prompted = true; }, nextUpdate: stopAfterOneTurn(), dispose: () => {} } }), \"/stage\", { timeoutMs: 1000, verbose: false, watcherConfig: outOfWindowConfig() }));\nassert.equal(prompted, false);\n```",
+            "UT: C002 [Normal] runSessionCommand waits before withSession for stage-engine commands and pickup.\n```ts\nconst order: string[] = [];\nconst runSessionCommand = createStageRunner({ waitForWindow: async () => order.push(\"wait\"), withSession: async (_cwd, _cfg, fn) => { order.push(\"session\"); return fn(mockSession()); }, runCommand: async () => order.push(\"run\") });\nawait runSessionCommand({ cwd: \"/ws\", command: \"/graphify\", watcherConfig: cfg });\nassert.deepEqual(order.slice(0, 2), [\"wait\", \"session\"]);\n```",
+            "UT: C002 [Boundary] an out-of-window stage command does not invoke withSession.\n```ts\nlet sessions = 0;\nconst runSessionCommand = createStageRunner({ waitForWindow: async () => { throw new Error(\"blocked\"); }, withSession: async () => { sessions += 1; }, runCommand: async () => {} });\nawait assert.rejects(runSessionCommand({ cwd: \"/ws\", command: \"/crystalize-readme\", watcherConfig: outOfWindowConfig() }));\nassert.equal(sessions, 0);\n```",
+            "UT: C003 [Normal] package-loop run options carry watcherConfig.\n```ts\nconst cfg = inWindowConfig();\nconst seen: Array<unknown> = [];\nawait runPackageLoop(pkg, { ...loopOptions, watcherConfig: cfg, bindReviewInOneSession: false }, { withSession: async (_cwd, _cfg, fn) => fn(mockSession()), runCommand: async (_s, _cmd, opts) => { seen.push(opts.watcherConfig); }, now: () => 0 });\nassert.ok(seen.every((value) => value === cfg));\n```",
+            "UT: C003 [Boundary] bindReviewInOneSession re-checks before each command.\n```ts\nconst waits: unknown[] = [];\nawait runPackageLoop(pkg, { ...loopOptions, watcherConfig: cfg, bindReviewInOneSession: true }, { withSession: async (_cwd, _cfg, fn) => fn(mockSession()), runCommand: async () => {}, now: () => 0, waitForWindow: async (config) => waits.push(config) });\nassert.ok(waits.length >= 2);\n```",
+            "UT: C004 [Normal] undefined watcherConfig is a no-op.\n```ts\nwaitForWindowMock = async (config) => { assert.equal(config, undefined); };\nawait runCommand(mockSession({ session: { prompt: () => {}, nextUpdate: stopAfterOneTurn(), dispose: () => {} } }), \"/stage\", { timeoutMs: 1000, verbose: false });\nassert.equal(waitCalls, 1);\n```"
+          ],
+          "planned_at": "2026-12-02T06:32:30.712Z",
+          "changes": [
+            {
+              "before": "runCommand sent the prompt without consulting the watcher window",
+              "after": "runCommand awaits waitForWindow(options.watcherConfig) before session.prompt",
+              "description": "Single command choke point now enforces -w for every command path"
+            },
+            {
+              "before": "stage-engine runSessionCommand and beforeImplementation opened sessions with no window gate",
+              "after": "runSessionCommand awaits waitForWindow(watcherConfig) inside each retry attempt and carries watcherConfig in runOptions",
+              "description": "graphify, boundify, split, crystalize, drill and beforeImplementation pickup obey -w"
+            },
+            {
+              "before": "package-loop RunCommandOptions omitted watcherConfig; runWithDeps, pickup, and bind-loop commands had no gate",
+              "after": "toRunCommandOptions carries watcherConfig; runWithDeps, runPickupBeforePush, and each bind-loop command await the gate",
+              "description": "ticket commands, resolve, epush, find, consolidate, pickup, retries, and shared-session commands obey -w"
+            },
+            {
+              "before": "no tests covered command-start gating",
+              "after": "session-window.test.ts plus new conver and runner tests assert wait-before-prompt, a blocked gate, and the non-watcher no-op",
+              "description": "TDD Red-Green coverage for C001-C004"
+            },
+            {
+              "before": "installed bundle predated the gate",
+              "after": "rebuilt dist/conver.js and .claude/scripts/conver/conver.js at v0.0.171",
+              "description": "Bundle freshness verified with make check-bundle-fresh"
+            }
+          ],
+          "done_at": "2026-12-02T06:39:12.562Z",
+          "instrumentation": "Static quality check: 0 issues across 6 changed files. Translatability grep: no new generic names, hardcoded values, or debug output. Impact-set tests: 219 passed, 0 failed. Typecheck: npx tsc clean. Bundle: make check-bundle-fresh pass. Incomplete-implementation scan: 0. Known baseline outside scope: dist/watcher.test.js Monday-morning gap fails against the shipped 09:45 endTime; watcher/time-window/config were not changed by P28-1.",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-02",
+          "reviewed_at": "2026-12-02T06:39:45.123Z"
+        }
+      ]
     }
   ]
 }

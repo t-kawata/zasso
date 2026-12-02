@@ -116,6 +116,9 @@ const state: {
   /** When true, the next withSession call fails once before it runs the body. */
   failFirstSession: boolean;
   waitForWindowCalls: number;
+  waitGate: Deferred | null;
+  waitOrder: string[];
+  sessionOrder: string[];
   sessionInitialProgress: Map<string, { targets: (string | null)[]; attempt: number; targetIndex: number }> | null;
   sessionCommits: unknown[];
   sessionStatus: string;
@@ -179,6 +182,9 @@ const state: {
   retryRuns: 0,
   failFirstSession: false,
   waitForWindowCalls: 0,
+  waitGate: null,
+  waitOrder: [],
+  sessionOrder: [],
   sessionInitialProgress: null,
   sessionCommits: [],
   sessionStatus: "in_progress",
@@ -299,6 +305,9 @@ mock.module("./step-timer.js", {
     isWithinTimeWindow: () => state.withinWindow,
     waitForWindow: async () => {
       state.waitForWindowCalls += 1;
+      state.waitOrder.push("wait");
+      if (state.waitGate !== null) await state.waitGate.promise;
+      state.waitOrder.push("ready");
     },
   },
 });
@@ -566,6 +575,7 @@ mock.module("./session.js", {
         state.failFirstSession = false;
         throw new Error("recoverable session failure");
       }
+      state.sessionOrder.push("session");
       return run({});
     },
     runCommand: async (
@@ -573,6 +583,7 @@ mock.module("./session.js", {
       command: string,
       runOptions: Record<string, unknown>,
     ): Promise<string> => {
+      state.sessionOrder.push(`run:${command}`);
       state.sessionCommands.push({ command, runOptions });
       return "";
     },
@@ -638,6 +649,9 @@ beforeEach(() => {
   state.stageOutcome = "workspace-complete";
   state.stageError = null;
   state.waitForWindowCalls = 0;
+  state.waitGate = null;
+  state.waitOrder = [];
+  state.sessionOrder = [];
   state.stageWatcherConfigs = [];
   state.stageDeps = null;
   state.stageScope = null;
@@ -1045,6 +1059,50 @@ describe("main", () => {
       state.stageWatcherConfigs[0] !== undefined,
       "the implementation loop inside the tick keeps the watcher window config",
     );
+  });
+
+  // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
+  // @verifies C002
+  it("C002: a stage command opens no session until the window opens", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "graphify+1,boundify+1,split+1";
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const stageDeps = state.stageDeps;
+      assert.ok(stageDeps !== null, "the stage deps are captured by the tick");
+      const runStageCommand = stageDeps.runStageCommand;
+      assert.ok(runStageCommand !== undefined, "the stage command seam is present");
+
+      state.waitGate = createDeferred();
+      state.sessionCommands.length = 0;
+      const pending = runStageCommand({
+        cwd: "/ws",
+        command: "/graphify",
+        stage: "graphify",
+        round: 1,
+        packageId: null,
+      });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.equal(
+        state.sessionCommands.length,
+        0,
+        "no command starts while the window gate is closed",
+      );
+
+      state.waitGate.resolve();
+      await pending;
+      assert.equal(state.sessionCommands.length, 1);
+      assert.equal(state.sessionCommands[0]?.command, "/graphify");
+      state.waitGate = null;
+    } finally {
+      state.termination.resolve();
+      await running;
+    }
   });
 
   it("C001: -w treats an empty -T as the default full plan", async () => {

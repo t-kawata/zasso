@@ -276,7 +276,7 @@ interface StageModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475|P28-1) --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<PipelineCompletionReason> {
   const {
     cli,
@@ -297,6 +297,7 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
     ...(display === undefined
       ? {}
       : { onUpdate: display.onUpdate, onFlush: display.onFlush }),
+    ...(watcherConfig === undefined ? {} : { watcherConfig }),
   };
   const runSessionCommand = async (
     cwd: string,
@@ -308,7 +309,12 @@ async function runStageMode(input: StageModeInput): Promise<PipelineCompletionRe
     let attempt = 0;
     let responseText = "";
     await retryWithBackoff(
-      () => {
+      async () => {
+        // Gate before the session exists: a long off-window wait must not hold
+        // an idle ACP child. The command-level gate in runCommand stays as the
+        // backstop for a window that closes between this check and the prompt.
+        // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
+        await waitForWindow(watcherConfig);
         attempt += 1;
         return withSession(cwd, sessionConfig, async (session) => {
           responseText = await runCommand(session, command, {
