@@ -532,3 +532,55 @@ describe('refine, residue, and workspace extensions — PX-451', () => {
     assert.equal(status.grill.workspace.state, 'updated');
   });
 });
+
+describe('runs counter', () => {
+// [::TICKET::] PX-477 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-477 --for-spec --no-implementation-order`.
+  function completedStatus() {
+    const status = createDefaultStatus(graphPath);
+    executeProposeHeading(status, { id: 'H1', heading: 'Section' });
+    executeConfirmHeading(status, { id: 'H1', confirmedContent: 'body' });
+    return status;
+  }
+
+  it('first completion writes runs 1', () => {
+    const status = completedStatus();
+    executeEndStep(status, 1);
+    executeEndStep(status, 3);
+    assert.equal(status.runs, 1);
+  });
+
+  it('a second completed run increments runs to 2', () => {
+    const status = completedStatus();
+    executeEndStep(status, 1);
+    executeEndStep(status, 3);
+    executeEndStep(status, 1);
+    executeEndStep(status, 3);
+    assert.equal(status.runs, 2);
+  });
+
+  it('a repeated end-step 3 leaves runs unchanged', () => {
+    const status = completedStatus();
+    executeEndStep(status, 1);
+    executeEndStep(status, 3);
+    executeEndStep(status, 3);
+    assert.equal(status.runs, 1);
+    assert.equal(status.currentStep, 4);
+  });
+
+  it('a legacy completed status becomes 2 on the next completion', () => {
+    const status = completedStatus();
+    status.completed_at = '2026-12-01T00:00:00.000Z';
+    status.steps['3'] = STATUS_DONE;
+    status.currentStep = MAX_STEP + 1;
+    executeEndStep(status, 1);
+    executeEndStep(status, 3);
+    assert.equal(status.runs, 2);
+  });
+
+  it('an incomplete run leaves runs absent', () => {
+    const status = completedStatus();
+    executeEndStep(status, 1);
+    assert.equal(status.runs, undefined);
+    assert.equal(status.currentStep, 2);
+  });
+});

@@ -9,19 +9,22 @@
 // and this module. It is the test that makes "shared, not copied" falsifiable.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
   createOnceReporter,
+  formatCrystalToken,
   formatStageToken,
   formatStageTokens,
+  readCrystalToken,
   readStageTokens,
-// [::TICKET::] PX-460 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-460 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-460, PX-477 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-460|PX-477) --for-spec --no-implementation-order`.
   type StageSource,
 } from "./stage-progress.js";
 import { materializeOrderWorkspace } from "../../tests/workspacify-order/helpers/order-workspace.mjs";
+import { renderHeader } from "./layout.js";
 import { loadWorkspace } from "../../.claude/scripts/workspacify-order/lib/workspace.mjs";
 import { buildModel } from "../../.claude/scripts/workspacify-order/lib/levels.mjs";
 import { readPipelineCells } from "../../.claude/scripts/workspacify-order/lib/pipeline-cells.mjs";
@@ -98,9 +101,14 @@ describe("readStageTokens", () => {
     });
     const sharedCells = readPipelineCells(model, "pkg-0001");
     const tokens = readStageTokens(source);
+    const packageTokens = tokens.get(fixture.pathOf.get("pkg-0001")!)!;
 
-    assert.deepEqual(tokens.get(fixture.pathOf.get("pkg-0001")!), formatStageTokens(sharedCells));
-    assert.equal(tokens.get(fixture.pathOf.get("pkg-0001")!)!.length, 10);
+    // The first ten tokens stay the shared workspacify-order cells; the eleventh
+    // is the conver-local crystalize token (absent here because the fixture has
+    // no README.md).
+    assert.deepEqual(packageTokens.slice(0, 10), formatStageTokens(sharedCells));
+    assert.equal(packageTokens.length, 11);
+    assert.equal(packageTokens[10], "--");
 
     // The counts are the same execution counts workspacify-order prints after ":".
     const byKey = new Map(sharedCells.map((sharedCell) => [sharedCell.key, sharedCell]));
@@ -155,5 +163,133 @@ describe("readStageTokens", () => {
     report("first");
     report("second");
     assert.deepEqual(reports, ["first"]);
+  });
+});
+
+describe("formatCrystalToken", () => {
+  it("C003 renders -- without a README", () => {
+    assert.equal(formatCrystalToken({ hasReadme: false, readmeText: "", status: null }), "--");
+  });
+
+  it("C003 renders C? when completion is not proven", () => {
+    assert.equal(formatCrystalToken({
+      hasReadme: true,
+      readmeText: "<::README-RESIDUE::>\n",
+      status: { steps: { "3": "pending" } },
+    }), "C?");
+  });
+
+  it("C003 renders the gem for a completed run with zero residue", () => {
+    assert.equal(formatCrystalToken({
+      hasReadme: true,
+      readmeText: "# Package\n",
+      status: { steps: { "3": "done" }, completed_at: "2026-12-02T00:00:00.000Z", runs: 2 },
+    }), "💎");
+  });
+
+  it("C003 renders C1 for a completed legacy run with residue", () => {
+    assert.equal(formatCrystalToken({
+      hasReadme: true,
+      readmeText: "<::README-RESIDUE::>\n",
+      status: { steps: { "3": "done" }, completed_at: "2026-12-02T00:00:00.000Z" },
+    }), "C1");
+  });
+
+  it("C003 renders C2 when runs is 2", () => {
+    assert.equal(formatCrystalToken({
+      hasReadme: true,
+      readmeText: "<::README-RESIDUE::>\n",
+      status: { steps: { "3": "done" }, completed_at: "2026-12-02T00:00:00.000Z", runs: 2 },
+    }), "C2");
+  });
+
+  it("C003 treats runs 0 as C? and never C1", () => {
+    assert.equal(formatCrystalToken({
+      hasReadme: true,
+      readmeText: "<::README-RESIDUE::>\n",
+      status: { steps: { "3": "done" }, completed_at: "2026-12-02T00:00:00.000Z", runs: 0 },
+    }), "C?");
+  });
+
+  it("C003 treats a malformed runs value as C?", () => {
+    assert.equal(formatCrystalToken({
+      hasReadme: true,
+      readmeText: "<::README-RESIDUE::>\n",
+      status: { steps: { "3": "done" }, completed_at: "2026-12-02T00:00:00.000Z", runs: "2" },
+    }), "C?");
+  });
+
+  it("C003 renders C? when a completed README still carries a template", () => {
+    assert.equal(formatCrystalToken({
+      hasReadme: true,
+      readmeText: "<::TEMPLATE-README::>\n",
+      status: { steps: { "3": "done" }, completed_at: "2026-12-02T00:00:00.000Z" },
+    }), "C?");
+  });
+});
+
+describe("readCrystalToken", () => {
+  it("C003 returns -- when README.md is absent", (t) => {
+    const directory = mkdtempSync(join(tmpdir(), "conver-crystal-"));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    writeFileSync(join(directory, "CRYSTALIZE-Status.json"), JSON.stringify({ steps: { "3": "done" } }));
+    assert.equal(readCrystalToken(directory), "--");
+  });
+
+  it("C003 returns C? for an unreadable status", (t) => {
+    const directory = mkdtempSync(join(tmpdir(), "conver-crystal-"));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    writeFileSync(join(directory, "README.md"), "<::README-RESIDUE::>\n");
+    writeFileSync(join(directory, "CRYSTALIZE-Status.json"), "{not json");
+    assert.equal(readCrystalToken(directory), "C?");
+  });
+});
+
+describe("readStageTokens crystal token", () => {
+  it("C002 appends one crystal token after the shared cells", (t) => {
+    const { fixture, source } = stageFixture();
+    t.after(() => fixture.remove());
+    const directory = join(fixture.root, fixture.pathOf.get("pkg-0001")!);
+    writeFileSync(join(directory, "README.md"), "# Package\n");
+    writeFileSync(join(directory, "CRYSTALIZE-Status.json"), JSON.stringify({
+      steps: { "3": "done" },
+      completed_at: "2026-12-02T00:00:00.000Z",
+      runs: 2,
+    }));
+    const packageTokens = readStageTokens(source).get(fixture.pathOf.get("pkg-0001")!);
+    assert.equal(packageTokens!.length, 11);
+    assert.equal(packageTokens![10], "💎");
+  });
+
+  it("C002 appends C2 when the completed run left residue", (t) => {
+    const { fixture, source } = stageFixture();
+    t.after(() => fixture.remove());
+    const directory = join(fixture.root, fixture.pathOf.get("pkg-0001")!);
+    writeFileSync(join(directory, "README.md"), "<::README-RESIDUE::>\n");
+    writeFileSync(join(directory, "CRYSTALIZE-Status.json"), JSON.stringify({
+      steps: { "3": "done" },
+      completed_at: "2026-12-02T00:00:00.000Z",
+      runs: 2,
+    }));
+    const packageTokens = readStageTokens(source).get(fixture.pathOf.get("pkg-0001")!);
+    assert.equal(packageTokens![10], "C2");
+  });
+});
+
+describe("renderHeader crystal token", () => {
+  it("C002 renders the crystal token without shifting the percent column", () => {
+    const header = renderHeader(
+      {
+        packages: [{
+          name: "pkg",
+          path: "pkg",
+          phases: [],
+          stages: [...Array(10).fill("-"), "C2"],
+        }],
+      },
+      { terminalWidth: 80, color: false, shortNames: ["pkg"] },
+    );
+    assert.ok(header[0]!.includes("C2"));
+    assert.ok(header[0]!.endsWith("  0%"));
   });
 });

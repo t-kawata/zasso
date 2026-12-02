@@ -75859,6 +75859,176 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-02",
           "reviewed_at": "2026-12-02T02:44:08.889Z"
+        },
+        {
+          "id": 477,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Display crystalize-readme progress token in the dashboard header",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-477.md",
+          "background": "The conver progress header lists ten workspacify-order stage cells. /crystalize-readme has no cell. Add one conver-local eleventh token after the shared cells: -- when the package has no README.md, the gem when a completed run leaves zero residue markers, and C<runs> when a completed run leaves residue. Store the execution count as a durable runs field in CRYSTALIZE-Status.json because the legacy .conver-history.jsonl is untracked. Legacy completed statuses without runs render C1 only under the fleet assumption that at most one legacy completed run exists. Never extend the shared FIELD_SEQUENCE 5x2 grid.\n\nGoal: the dashboard shows the crystalize stage and its execution count in the same fixed header that already shows the ten workspacify stages.\nPurpose: an operator sees whether a package has been crystallized and whether the last completed run left residue, without opening README.md or CRYSTALIZE-Status.json.\nMotivation: /crystalize-readme is the last upstream stage before implementation tickets; its absence from the header hides a real pipeline state, and the existing history file is untracked so it cannot be the durable count source.\nConstraints: no shared FIELD_SEQUENCE change (5x2 grid); read-only dashboard; the writer must stay idempotent per completed run; legacy statuses without runs may render C1 only when completion is proven and only under the stated fleet assumption; other workspace .claude copies are deployment targets outside this ticket.",
+          "scope": [
+            "Add a durable runs counter to .claude/scripts/crystalize-readme/update-step-status.js incremented once per completed run at end-step 3.",
+            "Change path: .claude/scripts/crystalize-readme/update-step-status.js (workspace writer copy).",
+            "Action: modify executeEndStep; createDefaultStatus stays unchanged so runs is absent until the first completion.",
+            "Detail: prior = Number.isInteger(status.runs) ? status.runs : (status.completed_at ? 1 : 0); the mutation happens only when n === MAX_STEP and status.currentStep !== MAX_STEP + 1 before the step update.",
+            "Before -> After: end-step 3 sets steps[3] = done and currentStep = 4 only; after the change it also writes a positive integer status.runs on the first completion of a run.",
+            "API contract change: executeEndStep keeps its (status, n) signature and remains an in-memory mutation; no CLI argument changes.",
+            "Data schema change: CRYSTALIZE-Status.json gains an optional integer runs field; absent means a legacy or not-yet-completed status; 0 is never written.",
+            "Config/env change: none.",
+            "Dependency added/removed: none; the writer uses the existing MAX_STEP and status.completed_at values.",
+            "Change path: tools/conver/.claude/scripts/crystalize-readme/update-step-status.js is kept byte-identical to the writable workspace copy because tools/conver/tests/crystalize-readme/update-step-status.test.cjs requires this copy.",
+            "Change path: tools/conver/src/progress/stage-progress.ts appends one conver-local crystal token after the shared cells.",
+            "Detail: add formatCrystalToken(input) and readCrystalToken(packageDirectory) with constants CRYSTALIZE_STATUS_FILE_NAME, README_FILE_NAME, CRYSTAL_TOKEN_ABSENT = --, CRYSTAL_TOKEN_COMPLETE = gem, CRYSTAL_TOKEN_UNKNOWN = C?, README_RESIDUE_MARKERS and README_TEMPLATE_MARKERS.",
+            "Before -> After: readStageTokens returns the ten shared tokens; after the change it returns those ten plus one crystal token per mapped package.",
+            "Change path: tools/conver/src/progress/stage-progress.test.ts covers token precedence, unknown states, readStageTokens appending and renderHeader percent alignment.",
+            "Change path: tools/conver/tests/crystalize-readme/update-step-status.test.cjs covers runs increment, idempotency and legacy migration.",
+            "Out of scope: extending FIELD_SEQUENCE. Why: FIELD_COLUMNS=5 and FIELD_ROWS=2 make an eleventh shared cell fall off the workspacify-order plan grid.",
+            "Out of scope: syncing the other workspace .claude copies (gaia, crystal, doors, rtx, loom). Why: deployment step; this ticket keeps only the two in-repo copies identical.",
+            "Out of scope: reading .conver-history.jsonl for the count. Why: untracked and not durable; runs is the new source of truth.",
+            "Affected component: conver progress dashboard header. Nature: display surface and data format. Response: append a token without changing the percent column or the shared cells.",
+            "Affected component: crystalize-readme status writer. Nature: data schema addition and completion side effect. Response: runs increment at the existing completion instant.",
+            "Affected component: workspacify-order plan grid. Nature: none; FIELD_SEQUENCE is untouched. Response: no change."
+          ],
+          "testUnit": [
+            "UT: end-step 3 increments status.runs from absent to 1 on the first completed run",
+            "UT: a second completed run after end-step 1 increments status.runs from 1 to 2",
+            "UT: a repeated end-step 3 in the same run does not increment status.runs",
+            "UT: a legacy status with completed_at and no runs becomes 2 after the next completed run",
+            "UT: an incomplete run leaves status.runs absent",
+            "UT: formatCrystalToken renders -- when the package has no README.md",
+            "UT: formatCrystalToken renders the gem when a completed run has zero README-RESIDUE and EXAMPLES-RESIDUE markers",
+            "UT: formatCrystalToken renders C1 when a completed run has residue and runs is absent",
+            "UT: formatCrystalToken renders C2 when runs is 2",
+            "UT: formatCrystalToken renders C? when the status exists but completion is not proven",
+            "UT: formatCrystalToken treats runs 0 as C? and never claims C1",
+            "UT: [Normal] executeEndStep(status, 1) moves currentStep to 2 and executeEndStep(status, 3) then sets status.runs to 1 for a fresh status",
+            "UT: [Normal] a completed status with runs 1 and completed_at, after executeEndStep(status, 1) and executeEndStep(status, 3), sets status.runs to 2 using the prior integer",
+            "UT: [Normal] formatCrystalToken with README text containing neither README-RESIDUE nor EXAMPLES-RESIDUE returns the gem for a completed status",
+            "UT: [Normal] formatCrystalToken with README text containing README-RESIDUE returns C1 when runs is absent and C2 when runs is 2",
+            "UT: [Error] readCrystalToken with a README but an unreadable or malformed CRYSTALIZE-Status.json returns C? without throwing",
+            "UT: [Error] readCrystalToken with a missing README returns -- even when a status file exists",
+            "UT: [Boundary] formatCrystalToken with runs 0 returns C? and never C1",
+            "UT: [Boundary] formatCrystalToken with a completed status and README text containing TEMPLATE-README returns C? rather than the gem",
+            "UT: [Invariant] repeated executeEndStep(status, 3) after currentStep is MAX_STEP+1 leaves status.runs unchanged",
+            "UT: [Invariant] an incomplete run with only executeEndStep(status, 1) leaves status.runs absent",
+            "UT: [Invariant] the gem takes precedence over C<n>; formatCrystalToken returns -- for an absent README, the gem for a completed run with zero residue, C<n> for a completed run with residue, and C? otherwise",
+            "UT: [Invariant] formatStageTokens still returns exactly ten tokens in FIELD_SEQUENCE order and FIELD_SEQUENCE length and order are unchanged",
+            "UT: [Contract C001] status.currentStep is not MAX_STEP+1 before end-step 3; status.runs becomes prior+1 with prior from an integer runs value or completed_at; a repeated end-step 3 leaves status.runs unchanged"
+          ],
+          "testIntegration": [
+            "IT: readStageTokens appends exactly one crystal token after the ten shared FIELD_SEQUENCE cells for a synthetic workspace",
+            "IT: the dashboard header renders the appended crystal token without shifting the percent column",
+            "IT: end-step 3 writes runs into CRYSTALIZE-Status.json and readStageTokens consumes the same file",
+            "IT: [Integration point] materializeOrderWorkspace with two packages writes a completed CRYSTALIZE-Status.json with runs 2 and a README.md with README-RESIDUE; readStageTokens returns eleven tokens and the last token is C2",
+            "IT: [Verification] stage-progress readStageTokens to layout renderHeader; the crystal token is the last element consumed by stageBlock and the shared ten tokens are unchanged",
+            "IT: [Prerequisites] the workspacify tree and allocate manifests exist; materializeOrderWorkspace provides them; the package directory contains README.md and CRYSTALIZE-Status.json",
+            "IT: [Related tickets] PX-460 shared cells, PX-471 progress workspace reader, PX-313 status runs and generation precedent",
+            "IT: [Contract C002] the returned token array length is the shared cell count plus one and the last token is the crystal token; FIELD_SEQUENCE length and order are unchanged",
+            "IT: [Contract C003] the package directory is read for README.md and CRYSTALIZE-Status.json; the token is -- without README, the gem for a completed run with zero residue, C<n> for a completed run with residue, and C? otherwise"
+          ],
+          "testExceptions": [
+            "Terminal emoji width cannot test portably because the renderer depends on the terminal font; this is not a design defect because the existing string-width fitter measures the gem as two columns and the shared layout tests cover the percent column.",
+            "The other workspace installed copies cannot test in this repository because their .claude trees live outside the checkout; this is not a design defect because the ticket keeps the two in-repo copies identical and verifies that with a file comparison.",
+            "The legacy fleet history on another PC cannot test directly because the artifacts are not in this checkout; this is not a design defect because a synthetic legacy status with completed_at and no runs reproduces the migration path."
+          ],
+          "default_files": [
+            ".claude/scripts/crystalize-readme/update-step-status.js",
+            "tools/conver/.claude/scripts/crystalize-readme/update-step-status.js",
+            "tools/conver/src/progress/stage-progress.ts",
+            "tools/conver/src/progress/stage-progress.test.ts",
+            "tools/conver/tests/crystalize-readme/update-step-status.test.cjs"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: a completed run with residue and runs=1 renders C1 and runs=2 renders C2",
+            "Happy path: a completed run with zero README-RESIDUE and EXAMPLES-RESIDUE markers renders the gem",
+            "Error case: no README.md renders -- and an unreadable status renders C? without throwing",
+            "Edge case: a legacy completed status without runs renders C1, a repeated end-step 3 does not increment runs, and an incomplete status renders C?",
+            "Happy path detail: the fixed header keeps the four-column percent suffix and the ten shared tokens unchanged when the crystal token is appended",
+            "Error case detail: an unreadable status degrades to C? and the dashboard keeps the previous snapshot while reporting the read failure once",
+            "Edge case detail: runs 0 and a status without completion proof both render C? rather than C1 or the gem"
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "end-step 3 completion transition",
+              "precondition": "status.currentStep is not MAX_STEP+1 before end-step 3",
+              "postcondition": "status.runs becomes prior+1 where prior is an integer runs value or 1 when completed_at exists or 0 otherwise",
+              "invariant": "a repeated end-step 3 with currentStep equal to MAX_STEP+1 leaves status.runs unchanged"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "readStageTokens to renderHeader",
+              "precondition": "the shared workspacify-order cells are available for a package",
+              "postcondition": "the returned token array length is the shared cell count plus one and the last token is the crystal token",
+              "invariant": "FIELD_SEQUENCE length and order are unchanged"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "crystal token precedence",
+              "precondition": "the package directory is read for README.md and CRYSTALIZE-Status.json",
+              "postcondition": "the token is -- without README, the gem for a completed run with zero residue and zero template markers, C<n> for a completed run with residue, and C? otherwise",
+              "invariant": "the gem takes precedence over C<n> and runs 0 never renders C1"
+            }
+          ],
+          "notes": "- Implementation steps: add the runs increment to executeEndStep in both update-step-status.js copies; add formatCrystalToken and readCrystalToken to stage-progress.ts and append the token in readStageTokens; add the writer and reader tests; run npx tsc, the targeted dist tests and the crystalize .cjs test.\n- Risks: the command does not call start-step, so the completion transition guard relies on end-step 1 moving currentStep away from MAX_STEP+1; a manual reset-to-step 3 followed by end-step 3 can increment twice.\n- Caveats: CRYSTALIZE-Status.json lives in rfcDir, which may differ from the package root; the reader probes the package directory and degrades to C? when the status is absent. Legacy completed statuses without runs render C1 only under the fleet assumption.\n- Open items: syncing the other workspace .claude copies is a deployment task outside this ticket.\n- Future improvements: if the status location diverges in practice, add a bounded package search or a package-root pointer.\n- Law: not applicable — the applies check skipped rust-interface-law because no crates/** interface unit matched (exit 3).\nImplementation summary:\n- Changed files: .claude/scripts/crystalize-readme/update-step-status.js, tools/conver/.claude/scripts/crystalize-readme/update-step-status.js, tools/conver/src/progress/stage-progress.ts, tools/conver/src/progress/stage-progress.test.ts, tools/conver/tests/crystalize-readme/update-step-status.test.cjs, tools/conver/.claude/scripts/conver/conver.js.\n- Key changes: status.runs increments once per completed run at end-step 3 using the currentStep !== MAX_STEP+1 transition guard; legacy completed_at with no runs counts as one prior run; readStageTokens appends --, C?, gem, or C<n> after the ten shared FIELD_SEQUENCE cells; FIELD_SEQUENCE and layout.ts are untouched.\n- Test results: crystalize writer suite 55 pass; progress suite 108 pass; dist/progress/stage-progress.test.js 20 pass; npx tsc pass; quality checks 0 issues; check-bundle-fresh pass.\n- Known unrelated failure: make test-conver reports 798 pass and 1 fail in dist/watcher.test.js (the shipped DeepSeek off-peak config changed in 746bff12 without updating the test; no file touched by PX-477 is involved).\n- No [::STUB::] markers or unresolved crimes in the changed files.\nReview report:\n- Static quality check: passed\n- Translatability: no issues\n- Dependencies: consistency verified\n- Contracts C001-C003: covered\n- Issues found and fixes applied: none in PX-477 code\n- Known baseline outside scope: watcher Monday-morning gap (config 09:45 vs PX-435 contract 09:30), also recorded by P28-1\n- Law: not applicable (applies exit 3)\n- Annotation: 6 files verified, 0 missing, 0 ambiguous\n- Stubs/crimes: 0",
+          "invariants": "- 【Normal establishment】A completed crystalize run records exactly one increment of status.runs in CRYSTALIZE-Status.json; a fresh status has no runs field until the first end-step 3.\n- 【Invariant on error】A malformed or unreadable CRYSTALIZE-Status.json never throws from the progress reader; the crystal token degrades to C? and the dashboard keeps the previous snapshot.\n- 【Internal state invariant】status.currentStep is set to n+1 by every end-step n, and the completion transition is identified by currentStep !== MAX_STEP+1 before the mutation; a repeated end-step 3 therefore leaves runs unchanged.\n- 【Boundary invariant】runs is a positive integer once written; 0 is never written and 0 is never rendered as C1. The gem is rendered only when the status proves completion and the README carries zero residue and zero template markers.",
+          "instrumentation": "- Logging: the progress reader reports an unreadable CRYSTALIZE-Status.json once through the existing createOnceReporter ([conver] stage progress read failed), not once per poll.\n- Metrics: none; the token itself is the observable state and the header redraw cadence is unchanged.\n- Error tracking: a malformed status or README is not fatal; the token degrades to C? and the dashboard keeps the previous snapshot.\n- Health check: readStageTokens returns the shared tokens even when the crystal token degrades, so one missing status cannot blank the package row.\nStatic quality check: passed (0 issues)\nTranslatability: no new generic names, magic numbers, or debug output\nTests: writer 55 pass, reader/progress 20 pass, progress suite 108 pass\nBundle freshness: pass\nKnown baseline outside scope: dist/watcher.test.js Monday-morning gap fails against the shipped 09:45 endTime (PX-435 C004 requires 09:30); unchanged by PX-477",
+          "investigation": "- src/progress/stage-progress.ts:77 readStageTokens builds the workspacify-order model and returns formatStageTokens(readPipelineCells(...)) keyed by package path; it appends nothing today.\n- src/progress/layout.ts:187 stageBlock joins packageEntry.stages with commas; layout.ts:202 rowBlocks puts the stage bracket before the phase blocks; layout.ts:333 renderHeader fits the bracket before phases.\n- .claude/scripts/workspacify-order/lib/pipeline-cells.mjs:89 FIELD_SEQUENCE has ten keys; pipeline-cells.mjs:316 readPipelineCells returns them; render.mjs:125-128 assumes FIELD_COLUMNS=5 and FIELD_ROWS=2, so an eleventh shared cell would fall off the plan grid.\n- .claude/scripts/crystalize-readme/update-step-status.js:159 createDefaultStatus has no runs field; update-step-status.js:277 executeEndStep sets steps[n] and currentStep=n+1 only; update-step-status.js:856-862 sets completed_at on end-step 3 and deletes it on start-step/fail-step/reset-to-step.\n- .claude/scripts/crystalize-readme/loop-drive-readme.js:726 updates grill.sections for examples residue; update-step-status.js:478 and 507 set section state complete or residue, so status-based residue exists, but this ticket follows the README marker rule.\n- tools/conver/tests/crystalize-readme/update-step-status.test.cjs requires tools/conver/.claude/scripts/crystalize-readme/update-step-status.js, so both copies must stay identical.\n- Makefile:44 test-conver runs npx tsc and node --test dist/progress/stage-progress.test.js; tests/run-all-surfaces.mjs discovers .cjs tests under tests/ and excludes dist.\n- rust-interface-law applies check: no crates/** interface unit matched; skip.",
+          "boyScoutPlan": "- Extract the token rules into formatCrystalToken with named constants, so the precedence order reads as prose: absent README, completion proof, residue, count.\n- Name the status and README filenames and the marker lists as constants instead of inline literals.\n- Keep readCrystalToken a thin file-reading wrapper over the pure formatter; do not mix IO and precedence in one function.\n- In update-step-status.js, name the legacy prior-run rule in a small helper (priorRuns) so the completion transition and the migration assumption are not buried in executeEndStep.\n- Change no existing behavior; the Boy Scout change is limited to the touched functions and adds no fallback that hides an error.",
+          "created_at": "2026-12-02",
+          "updated_at": "2026-12-02",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-02T07:11:36.442Z",
+          "planTestCode": [
+            "C001 [writer] end-step 3 completion transition\n```js\n// tools/conver/tests/crystalize-readme/update-step-status.test.cjs\nit('C001 first completion writes runs 1', () => {\n  const status = createDefaultStatus(graphPath);\n  executeProposeHeading(status, { id: 'H1', heading: 'Section' });\n  executeConfirmHeading(status, { id: 'H1', confirmedContent: 'body' });\n  executeEndStep(status, 1);\n  assert.equal(status.currentStep, 2);\n  executeEndStep(status, 3);\n  assert.equal(status.runs, 1);\n});\n\nit('C001 legacy completed status becomes 2', () => {\n  const status = createDefaultStatus(graphPath);\n  executeProposeHeading(status, { id: 'H1', heading: 'Section' });\n  executeConfirmHeading(status, { id: 'H1', confirmedContent: 'body' });\n  status.completed_at = '2026-12-01T00:00:00.000Z';\n  status.steps['3'] = 'done';\n  status.currentStep = 4;\n  executeEndStep(status, 1);\n  executeEndStep(status, 3);\n  assert.equal(status.runs, 2);\n});\n\nit('C001 repeated end-step 3 leaves runs unchanged', () => {\n  const status = createDefaultStatus(graphPath);\n  executeProposeHeading(status, { id: 'H1', heading: 'Section' });\n  executeConfirmHeading(status, { id: 'H1', confirmedContent: 'body' });\n  executeEndStep(status, 1);\n  executeEndStep(status, 3);\n  executeEndStep(status, 3);\n  assert.equal(status.runs, 1);\n  assert.equal(status.currentStep, 4);\n});\n```",
+            "C002 [reader] readStageTokens appends one crystal token\n```ts\n// tools/conver/src/progress/stage-progress.test.ts\nit('C002 appends one crystal token after the shared cells', (t) => {\n  const { fixture, source } = stageFixture();\n  t.after(() => fixture.remove());\n  const directory = fixture.directoryOf('pkg-0001');\n  writeFileSync(join(directory, 'README.md'), '# Package\\n');\n  writeFileSync(join(directory, 'CRYSTALIZE-Status.json'), JSON.stringify({\n    steps: { '3': 'done' },\n    completed_at: '2026-12-02T00:00:00.000Z',\n    runs: 2,\n  }));\n  const tokens = readStageTokens(source);\n  const packageTokens = tokens.get(fixture.pathOf.get('pkg-0001')!);\n  assert.equal(packageTokens!.length, 11);\n  assert.equal(packageTokens![10], '💎');\n});\n```",
+            "C003 [reader] crystal token precedence\n```ts\n// tools/conver/src/progress/stage-progress.test.ts\nit('C003 precedence without README and without completion', () => {\n  assert.equal(formatCrystalToken({ hasReadme: false, readmeText: '', status: null }), '--');\n  assert.equal(formatCrystalToken({\n    hasReadme: true,\n    readmeText: '<::README-RESIDUE::>\\n',\n    status: { steps: { '3': 'pending' } },\n  }), 'C?');\n});\n\nit('C003 completed run precedence over runs', () => {\n  assert.equal(formatCrystalToken({\n    hasReadme: true,\n    readmeText: '# Package\\n',\n    status: { steps: { '3': 'done' }, completed_at: '2026-12-02T00:00:00.000Z', runs: 2 },\n  }), '💎');\n  assert.equal(formatCrystalToken({\n    hasReadme: true,\n    readmeText: '<::README-RESIDUE::>\\n',\n    status: { steps: { '3': 'done' }, completed_at: '2026-12-02T00:00:00.000Z' },\n  }), 'C1');\n  assert.equal(formatCrystalToken({\n    hasReadme: true,\n    readmeText: '<::README-RESIDUE::>\\n',\n    status: { steps: { '3': 'done' }, completed_at: '2026-12-02T00:00:00.000Z', runs: 2 },\n  }), 'C2');\n});\n\nit('C003 runs 0 and template residue never claim C1 or the gem', () => {\n  assert.equal(formatCrystalToken({\n    hasReadme: true,\n    readmeText: '<::README-RESIDUE::>\\n',\n    status: { steps: { '3': 'done' }, completed_at: '2026-12-02T00:00:00.000Z', runs: 0 },\n  }), 'C?');\n  assert.equal(formatCrystalToken({\n    hasReadme: true,\n    readmeText: '<::TEMPLATE-README::>\\n',\n    status: { steps: { '3': 'done' }, completed_at: '2026-12-02T00:00:00.000Z' },\n  }), 'C?');\n});\n```"
+          ],
+          "planned_at": "2026-12-02T07:12:59.421Z",
+          "startedAt": "2026-12-02",
+          "changes": [
+            {
+              "before": "executeEndStep set steps[n] and currentStep = n + 1 only",
+              "after": "executeEndStep also writes status.runs = resolvePriorRunCount(status) + 1 when end-step 3 completes a run",
+              "description": "Add the durable crystalize run counter in both update-step-status.js copies"
+            },
+            {
+              "before": "tools/conver/.claude/scripts/crystalize-readme/update-step-status.js was a separate copy",
+              "after": "Both in-repo update-step-status.js copies are byte-identical",
+              "description": "Keep the test-target copy identical to the workspace writer copy"
+            },
+            {
+              "before": "readStageTokens returned the ten shared workspacify-order tokens",
+              "after": "readStageTokens appends one conver-local crystal token per mapped package",
+              "description": "Append the crystalize token after the shared cells without touching FIELD_SEQUENCE"
+            },
+            {
+              "before": "No crystal token formatter existed",
+              "after": "formatCrystalToken and readCrystalToken implement --, C?, gem, and C<n> precedence from README.md and CRYSTALIZE-Status.json",
+              "description": "Add pure precedence function plus a thin file-reading wrapper"
+            },
+            {
+              "before": "The crystalize writer tests covered step transitions only",
+              "after": "The writer tests cover first completion, second run, repeated end-step 3, legacy completed status, and incomplete run",
+              "description": "Add runs counter tests to the crystalize suite"
+            },
+            {
+              "before": "The reader tests asserted exactly ten tokens",
+              "after": "The reader tests assert the first ten shared tokens plus the eleventh crystal token, and cover --, C?, gem, C1, C2, runs 0, malformed runs, and header percent alignment",
+              "description": "Extend the reader test set for the new contract"
+            },
+            {
+              "before": "dist/conver.js and .claude/scripts/conver/conver.js predated the change",
+              "after": "Both bundles are rebuilt from src and check-bundle-fresh passes",
+              "description": "Refresh the generated bundle for the installed command"
+            }
+          ],
+          "done_at": "2026-12-02T07:17:45.767Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-02",
+          "reviewed_at": "2026-12-02T07:20:00.439Z"
         }
       ]
     },

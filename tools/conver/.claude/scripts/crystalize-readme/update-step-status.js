@@ -272,14 +272,34 @@ function canEndStep(status, n) {
   return n !== 1 || isTocComplete(status);
 }
 
+/**
+ * The completed runs the status can prove.
+ *
+ * An integer runs value is authoritative. A legacy status written before the field
+ * existed carries completed_at but no runs; the fleet assumption is that such a
+ * status is one completed run, so the next completion counts from one. A status
+ * with neither value has no completed run yet.
+ */
+// [::TICKET::] PX-477 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-477 --for-spec --no-implementation-order`.
+function resolvePriorRunCount(status) {
+  if (Number.isInteger(status.runs)) return status.runs;
+  return status.completed_at ? 1 : 0;
+}
+
 /** end-step <N>: mark a step done and advance currentStep to N+1. */
-// [::TICKET::] PX-152, PX-153 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-152|PX-153) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-152, PX-153, PX-477 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-152|PX-153|PX-477) --for-spec --no-implementation-order`.
 function executeEndStep(status, n) {
   if (!canEndStep(status, n)) {
     throw new Error('Step 1 cannot end while the TOC grill is incomplete (not every proposed heading id is confirmed).');
   }
+  // The command does not call start-step; end-step 1 moves currentStep back from
+  // the completed value, which is how this function recognizes a new run.
+  const isCompletingRun = n === MAX_STEP && status.currentStep !== MAX_STEP + 1;
   status.steps[String(n)] = STATUS_DONE;
   status.currentStep = n + 1;
+  if (isCompletingRun) {
+    status.runs = resolvePriorRunCount(status) + 1;
+  }
   process.stdout.write(`Step ${n} completed. Status: ${STATUS_DONE}.\n`);
 }
 
