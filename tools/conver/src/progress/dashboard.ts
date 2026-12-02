@@ -38,6 +38,12 @@ export interface DashboardOptions {
   log?: (message: string) => void;
   /** Full package names selected with -P; highlighted in the header. */
   highlightPackages?: readonly string[];
+  /**
+   * The run targets every package (-P omitted), so every row is a target and is
+   * highlighted. Kept separate from `highlightPackages` because an all-scope is
+   * a mode, not a list: a workspacify-first run discovers rows after construction.
+   */
+  highlightAllPackages?: boolean;
 }
 
 const LOG_MIN_ROWS = 4;
@@ -118,15 +124,20 @@ export class ProgressDashboard {
   #reportedReadFailures = new Set<string>();
   #workspaceModel: WorkspaceModel;
   #highlightPackages: readonly string[];
+  #highlightAllPackages: boolean;
 
 // [::TICKET::] PX-404, PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-404|PX-471) --for-spec --no-implementation-order`.
   constructor(options: DashboardOptions) {
     this.#options = options;
     this.#workspaceModel = options.workspace;
     this.#highlightPackages = options.highlightPackages ?? [];
+    this.#highlightAllPackages = options.highlightAllPackages === true;
   }
 
-  /** Replace the highlighted selection when a deferred -P resolves. */
+  /**
+   * Replace the highlighted selection when a deferred -P resolves. Only a
+   * selected scope defers, so this never runs while the all-scope mode is on.
+   */
   setHighlightPackages(names: readonly string[]): void {
     this.#highlightPackages = [...names];
     if (this.#running) this.#redraw();
@@ -339,7 +350,9 @@ export class ProgressDashboard {
           terminalWidth: columns,
           color: true,
           shortNames: shortNames.slice(start, end),
-          highlightNames: this.#highlightPackages,
+          // An all-scope highlights whatever the current poll discovered; a
+          // selected scope paints only the names -P resolved.
+          highlightNames: this.#highlightAllPackages ? workspaceNames : this.#highlightPackages,
         },
       );
     const indicator = (text: string): string =>

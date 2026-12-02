@@ -294,6 +294,39 @@ describe("ProgressDashboard", () => {
     }
   });
 
+  it("paints every package name bold yellow when the run targets all packages", () => {
+    const previousLevel = chalk.level;
+    chalk.level = 1;
+    try {
+      const timer = fakeTimer();
+      const writes: string[] = [];
+      // The option is staged in a variable so the red run reaches the
+      // assertion instead of stopping at an excess-property type error.
+      const options = {
+        workspace: crystalWorkspace(),
+        intervalMs: 5000,
+        isTty: true,
+        write: (chunk: string) => writes.push(chunk),
+        readSnapshot: () => crystalSnapshot(),
+        terminalSize: () => ({ columns: 120, rows: 30 }),
+        now: () => 0,
+        setInterval: timer.setInterval,
+        clearInterval: timer.clearInterval,
+        setRawMode: () => {},
+        highlightAllPackages: true,
+      };
+      const dashboard = new ProgressDashboard(options);
+      dashboard.start();
+      dashboard.stop();
+      const output = writes.join("");
+      assert.ok(output.includes(chalk.bold.yellow("core")));
+      assert.ok(output.includes(chalk.bold.yellow("adapter-clock")));
+      assert.ok(output.includes(chalk.bold.yellow("protocol-types")));
+    } finally {
+      chalk.level = previousLevel;
+    }
+  });
+
   it("preserves the cursor across the scroll-region reset on stop", () => {
     const timer = fakeTimer();
     const writes: string[] = [];

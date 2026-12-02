@@ -98,7 +98,7 @@ const FENCE_CLOSE = /^\s*```\s*$/;
  * empty string argument into "no argument" and a struct literal into several.
  */
 // [::TICKET::] PX-369 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-369 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-386, PX-387 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-386|PX-387) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-386, PX-387, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-386|PX-387|PX-476) --for-spec --no-implementation-order`.
 function splitTopLevel(text) {
   const source = String(text ?? '');
   const parts = [];
@@ -106,6 +106,7 @@ function splitTopLevel(text) {
   let current = '';
   let inString = false;
   let inLineComment = false;
+  let inClosureParameters = false;
   let escaped = false;
   for (let index = 0; index < source.length; index += 1) {
     const character = source[index];
@@ -131,9 +132,18 @@ function splitTopLevel(text) {
       current += character;
       continue;
     }
+    // A closure's parameter list is `|a, b|`. The comma inside it separates the
+    // closure's parameters, not the call's arguments, so it must not split the slot.
+    if (character === '|') {
+      if (inClosureParameters) {
+        inClosureParameters = false;
+      } else if (opensClosureParameters(source, index)) {
+        inClosureParameters = true;
+      }
+    }
     if (character === '<' || character === '(' || character === '[' || character === '{') depth += 1;
     if (character === '>' || character === ')' || character === ']' || character === '}') depth -= 1;
-    if (character === ',' && depth === 0) {
+    if (character === ',' && depth === 0 && !inClosureParameters) {
       parts.push(current);
       current = '';
     } else {
@@ -142,6 +152,16 @@ function splitTopLevel(text) {
   }
   if (current.trim().length > 0) parts.push(current);
   return parts.map((part) => part.trim()).filter((part) => part.length > 0);
+}
+
+/** Whether a `|` opens a closure parameter list rather than a bitwise or a pattern. */
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
+function opensClosureParameters(source, index) {
+  const before = source.slice(0, index).trimEnd();
+  if (before.length === 0) return true;
+  const last = before[before.length - 1];
+  if (last === '(' || last === ',' || last === '=') return true;
+  return /(?:^|[^\w])move$/.test(before);
 }
 
 /** The number of argument slots in a call's inner text. */
@@ -368,7 +388,7 @@ function parseUseEntry(entry, prefixSegments) {
 }
 
 /** Flatten a use body, including one or more braced groups, into path entries. */
-// [::TICKET::] PX-382, PX-383 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-382|PX-383) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-382, PX-383, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-382|PX-383|PX-476) --for-spec --no-implementation-order`.
 function flattenUseBody(body, prefixSegments = []) {
   const braceIndex = body.indexOf('{');
   if (braceIndex === -1) {
@@ -480,6 +500,73 @@ function collectUseStatements(lines, firstLine, origin) {
 }
 
 /**
+ * The brace-balanced body of a `macro_rules!` definition, or null.
+ *
+ * Strings and line comments are skipped so a brace inside a quoted example does
+ * not end the body early.
+ */
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
+function macroBodyAt(source, openIndex) {
+  let depth = 0;
+  let inString = false;
+  let inLineComment = false;
+  let escaped = false;
+  for (let index = openIndex; index < source.length; index += 1) {
+    const character = source[index];
+    if (inLineComment) {
+      if (character === '\n') inLineComment = false;
+      continue;
+    }
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (character === '\\') escaped = true;
+      else if (character === '"') inString = false;
+      continue;
+    }
+    if (character === '"') { inString = true; continue; }
+    if (character === '/' && source[index + 1] === '/') { inLineComment = true; index += 1; continue; }
+    if (character === '{') { depth += 1; continue; }
+    if (character === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(openIndex + 1, index);
+    }
+  }
+  return null;
+}
+
+/**
+ * The macros in one source that expand to a Rust type declaration.
+ *
+ * A workspace may declare its nominal types through its own macro, such as
+ * `define_nominal_uuid7!(ActivityId, "act")`. The macro name is read from the
+ * specification's `macro_rules!` body, so no project-specific name enters this
+ * parser.
+ */
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
+function nominalTypeMacrosOf(sourceText) {
+  const source = String(sourceText ?? '');
+  const macros = new Set();
+  const pattern = /macro_rules!\s+([A-Za-z_]\w*)\s*\{/g;
+  let match = pattern.exec(source);
+  while (match !== null) {
+    const body = macroBodyAt(source, match.index + match[0].length - 1);
+    if (body !== null && /\bstruct\s+(?:[A-Za-z_]\w*|\$[A-Za-z_]\w*)/.test(body)) {
+      macros.add(match[1]);
+    }
+    pattern.lastIndex = match.index + match[0].length;
+    match = pattern.exec(source);
+  }
+  return macros;
+}
+
+/** The invocation shape of a declared nominal type macro, or null when none exist. */
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
+function nominalInvocationPattern(macros) {
+  if (macros.size === 0) return null;
+  return new RegExp(`^\\s*(?:${[...macros].join('|')})!\\s*\\(\\s*([A-Za-z_]\\w*)\\s*(?:,|\\))`);
+}
+
+/**
  * Read one Rust fence into declarations, references and unparsed constructs.
  *
  * @param {string[]} lines — the fence body, without the fence markers
@@ -487,8 +574,9 @@ function collectUseStatements(lines, firstLine, origin) {
  * @param {{ packageId: string, rfcPath: string }} origin
  * @returns {{ declarations: object[], references: object[], unparsed: object[], imports: object[] }}
  */
-// [::TICKET::] PX-369, PX-371, PX-372, PX-382, PX-383, PX-386, PX-387 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-369|PX-371|PX-372|PX-382|PX-383|PX-386|PX-387) --for-spec --no-implementation-order`.
-function parseFence(lines, firstLine, origin) {
+// [::TICKET::] PX-369, PX-371, PX-372, PX-382, PX-383, PX-386, PX-387, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-369|PX-371|PX-372|PX-382|PX-383|PX-386|PX-387|PX-476) --for-spec --no-implementation-order`.
+function parseFence(lines, firstLine, origin, nominalMacros = new Set()) {
+  const nominalInvocation = nominalInvocationPattern(nominalMacros);
   const declarations = [];
   const references = [];
   const unparsed = [];
@@ -628,6 +716,24 @@ function parseFence(lines, firstLine, origin) {
       continue;
     }
 
+    if (nominalInvocation !== null) {
+      const nominal = nominalInvocation.exec(line);
+      if (nominal !== null) {
+        declarations.push({
+          symbol: nominal[1],
+          kind: 'struct',
+          genericArity: 0,
+          parameterCount: 0,
+          fields: [],
+          packageId: origin.packageId,
+          rfcPath: origin.rfcPath,
+          line: lineNumber,
+        });
+        declaredTypeNames.add(nominal[1]);
+        continue;
+      }
+    }
+
     const declaration = DECLARATION_KEYWORD.exec(line);
     if (declaration !== null) {
       const [, keyword, symbol, genericText] = declaration;
@@ -761,16 +867,15 @@ function parseFence(lines, firstLine, origin) {
       });
     }
 
-    // A struct, enum or type declaration holds types, never call expressions.
+    // A declaration line holds names, never call expressions.
     if (typeDeclarationLines.has(index)) continue;
     for (const match of code.matchAll(PATH_CALL_USE)) {
       const symbol = match[1];
       const matchColumn = match.index ?? 0;
       if (KEYWORD_CALLS.has(symbol) || BUILTIN_SYMBOLS.has(symbol)) continue;
-      // A declaration's own signature is not a call. This is the difference between
-      // `pub fn admit(` and a call to `admit`: the opening line of a multi-line
-      // signature used to become a zero-argument call against another package's
-      // declaration.
+      // A declaration's own signature is not a call. The opening line of a
+      // multi-line signature used to become a zero-argument call against
+      // another package's declaration.
       if (isInsideSignature(signatureSpans, index, matchColumn)) continue;
       if (unparsedDeclarationLines.has(index) && !code.slice(0, matchColumn).includes('{')) continue;
       // The signature's own name is a declaration, not a call; a call in the same
@@ -806,6 +911,7 @@ function parseFence(lines, firstLine, origin) {
  */
 export function parseRustSurface({ rfcText, packageId, rfcPath = '' } = {}) {
   const lines = String(rfcText ?? '').split('\n');
+  const nominalMacros = nominalTypeMacrosOf(rfcText);
   const declarations = [];
   const references = [];
   const unparsed = [];
@@ -817,7 +923,7 @@ export function parseRustSurface({ rfcText, packageId, rfcPath = '' } = {}) {
     const bodyStart = index + 1;
     let bodyEnd = bodyStart;
     while (bodyEnd < lines.length && !FENCE_CLOSE.test(lines[bodyEnd])) bodyEnd += 1;
-    const parsed = parseFence(lines.slice(bodyStart, bodyEnd), bodyStart + 1, origin);
+    const parsed = parseFence(lines.slice(bodyStart, bodyEnd), bodyStart + 1, origin, nominalMacros);
     declarations.push(...parsed.declarations);
     references.push(...parsed.references);
     unparsed.push(...parsed.unparsed.map((entry) => ({ ...entry, packageId, rfcPath })));

@@ -364,12 +364,16 @@ function findObjectFlows(index) {
 
 /** A step set that implies no operation edge at all. */
 // [::TICKET::] PX-288, PX-297 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-288|PX-297) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-295, PX-296, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-295|PX-296|PX-476) --for-spec --no-implementation-order`.
 function findEmptyGraph(index) {
   if (index.schemaVersion !== 3) return [];
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
   const steps = index.artifact.steps ?? [];
   if (steps.length === 0) return [];
+  // Object flow is step-to-step inside a realized sequence. When no sequence carries
+  // two or more steps there is nowhere for a consumed fact to come from, so an empty
+  // graph is the artifact's shape rather than an omission a step contract owes.
+  if (multiStepSequences(index).length === 0) return [];
   if (buildOperationEdges(index).size > 0) return [];
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
   const first = steps[0];

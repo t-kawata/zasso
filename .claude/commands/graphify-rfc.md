@@ -170,12 +170,7 @@ The unit anchor — a section written for a distributed unit records the unit's 
 G0 heading-dedup: same-level/same-text headings cannot resolve uniquely; mechanically append A-Z.
 
 ```bash
-RUN_ID="$(date +%s%N)-$$"
-node "$CLAUDE_DIR/scripts/rfc-graph/update-step-status.js" --graphify-status="$statusPath" begin-run --run-id="$RUN_ID"
-node "$CLAUDE_DIR/scripts/rfc-graph/update-step-status.js" --graphify-status="$statusPath" start-step 0
-node "$CLAUDE_DIR/scripts/rfc-graph/verify-smooth-verdict.mjs" --package="$(dirname "$sourcePath")" --write
-node "$CLAUDE_DIR/scripts/rfc-graph/deduplicate-headings.js" "$sourcePath"
-node "$CLAUDE_DIR/scripts/rfc-graph/update-step-status.js" --graphify-status="$statusPath" end-step 0
+bash "$CLAUDE_DIR/scripts/rfc-graph/run-graphify-step0.sh" "$sourcePath" "$statusPath"
 ```
 
 - The verdict gate runs before heading deduplication can change the source. It verifies `smooth-sequences/status.json`, the closure certificate and the frozen design snapshot, then writes the workspace-level `SMOOTH-VERDICT.json`.

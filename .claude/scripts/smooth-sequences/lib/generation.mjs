@@ -119,6 +119,7 @@ function archiveCurrentPair(root, previousGeneration) {
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-389 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-389 --for-spec --no-implementation-order`.
 export function writeGeneration(input) {
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-476 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-386 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-386 --for-spec --no-implementation-order`.
   const {
     root,
@@ -195,6 +196,7 @@ export function writeGeneration(input) {
     previousCheckSetDigest: checkSet?.previousDigest ?? null,
     checkSetStale: checkSet?.stale ?? null,
     verdict,
+    evidencePolicy: report.evidencePolicy ?? null,
     remainingOpen: Number.isInteger(report.remainingOpen) ? report.remainingOpen : null,
     effortDebt: report.effortDebt ?? null,
     assuranceSchemaVersion: report.certificate?.assuranceSchemaVersion ?? null,

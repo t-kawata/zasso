@@ -159,12 +159,47 @@ function operationForFact(index, fact, step) {
   return (index?.artifact?.operations ?? []).find((row) => row?.id === operationId);
 }
 
+/**
+ * Whether a fact cites the operation line `migrate-v3` also accepts as its source.
+ *
+ * A sequence step's own quote is often only the operation id, which cannot support a
+ * prose contract; migration therefore records `{operation, line, quote}` on the
+ * operation line. The detector must judge that form the same way, or every contract the
+ * migration accepts is reported back as missing its source.
+ *
+ * @returns {boolean|null} null when the specification text is not loaded, so the caller
+ *   can fall back to the step citation
+ */
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
+function isCitedOnOperationLine(fact, step, index) {
+  const source = fact.source;
+  if (source.operation !== step.operation) return false;
+  if (!Number.isInteger(source.line) || source.line < 1) return false;
+  const specPath = index?.artifact?.spec?.path;
+  const specLine = index?.linesByPath?.[specPath]?.[source.line - 1];
+  if (typeof specLine !== 'string') return null;
+  const quote = normalizeQuote(source.quote);
+  if (quote === '' || !normalizeQuote(specLine).includes(quote)) return false;
+  const options = {
+    operation: operationForFact(index, fact, step),
+    contractRegistry: index?.contractRegistry ?? [],
+    step,
+  };
+  const origin = resolveFactOrigin(fact, options);
+  if (origin !== null && origin !== 'authored') return typedFactSupports(fact, origin, options);
+  return isFactTextSupported(fact.text, specLine);
+}
+
 /** Whether a fact cites the step line and a quote the step actually carries. */
-// [::TICKET::] PX-286, PX-306, PX-310 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-286|PX-306|PX-310) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-286, PX-306, PX-310, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-286|PX-306|PX-310|PX-476) --for-spec --no-implementation-order`.
 function isCitedFact(fact, step, index) {
   if (fact === null || typeof fact !== 'object' || Array.isArray(fact)) return false;
   const source = fact.source;
   if (source === null || typeof source !== 'object' || Array.isArray(source)) return false;
+  if (typeof source.operation === 'string' && source.operation.length > 0) {
+    const cited = isCitedOnOperationLine(fact, step, index);
+    if (cited !== null) return cited;
+  }
   if (source.step !== step.id || source.line !== step.line) return false;
   const quote = normalizeQuote(source.quote);
   if (quote === '' || !normalizeQuote(step.quote).includes(quote)) return false;

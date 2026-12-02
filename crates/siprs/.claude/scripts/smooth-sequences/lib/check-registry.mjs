@@ -26,6 +26,7 @@ export { CHECK_FAMILY_COUNT, CHECK_REGISTRY };
 // [::TICKET::] PX-285 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-285 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-307 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-307 --for-spec --no-implementation-order`.
 export function evaluateCheckRegistry(index) {
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-476 --for-spec --no-implementation-order`.
   const results = [
     collectEnumerationIntegrity(index),
     collectOperationEnvelope(index),
@@ -45,9 +46,14 @@ export function evaluateCheckRegistry(index) {
       surface: entry.surface,
       reason: entry.reason,
     }));
-  const blockedIds = new Set(blocked.map((entry) => entry.checkId));
+  // A check declared not applicable is as unmeasured as a blocked one: its collector
+  // still walks the artifact, so its findings would otherwise contradict the authored
+  // ground that the check family does not apply to this workspace.
+  const inactiveIds = new Set(subChecks
+    .filter((entry) => entry.status === 'blocked' || entry.status === 'notApplicable')
+    .map((entry) => entry.id));
   const findings = results
     .flatMap((result) => result.findings)
-    .filter((finding) => !blockedIds.has(finding.checkId));
+    .filter((finding) => !inactiveIds.has(finding.checkId));
   return { findings, subChecks, blocked };
 }

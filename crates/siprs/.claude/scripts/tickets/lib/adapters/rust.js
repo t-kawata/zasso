@@ -19,7 +19,11 @@ const LANGUAGE = 'rust';
 // A bare test id is the filter cargo matches. --exact compares the fully
 // qualified name and therefore matches zero bare ids.
 const RUNNER = 'cargo test {test}';
-const TEST_ROOTS = Object.freeze(['tests', 'src/tests']);
+// Unit tests are declared in a `#[cfg(test)]` module beside the code they test,
+// so indexing only `src/tests` hides most of the test population and makes every
+// contract verified there look unmapped.
+const TEST_ROOTS = Object.freeze(['tests', 'src']);
+// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-476 --for-spec --no-implementation-order`.
 const EXTENSIONS = Object.freeze(['.rs']);
 const TEST_ATTRIBUTE = /^\s*#\[(?:tokio::)?test\]/;
 const IGNORE_ATTRIBUTE = /^\s*#\[ignore\b/;

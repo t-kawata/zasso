@@ -18,7 +18,10 @@ export interface HeaderOptions {
   color: boolean;
   /** Names supplied by the dashboard so rows and the NOW line agree. */
   shortNames?: readonly string[];
-  /** Resolved -P package names; each full name renders bold yellow on its row. */
+  /**
+   * Full package names to paint bold yellow; the caller passes the resolved -P
+   * selection, or every package when the run targets all of them.
+   */
   highlightNames?: readonly string[];
 }
 
