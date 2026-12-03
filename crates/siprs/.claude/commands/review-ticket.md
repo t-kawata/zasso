@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
 
 Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
@@ -82,19 +85,20 @@ judge: evaluate against source, not cached summaries.
 ## Workflow
 
 ### Step 0
-G0 status: `node "$CLAUDE_DIR/scripts/tickets/check-ticket-status.js" --ticket-key="$ARGUMENTS" --phase=review`
+G0 status: `node "$CLAUDE_DIR/scripts/tickets/check-ticket-status.js" --ticket-key="$ARGUMENT_LINE" --phase=review`
 - exit0 → prerequisite gate below → G1
 - exit1 → stop; out: "Status gate blocked: /review-ticket cannot proceed until the ticket status is 'done'. Run /start-ticket first."
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/check-ticket-prerequisites.js" --ticket-key="$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/check-ticket-prerequisites.js" --ticket-key="$ARGUMENT_LINE"
 ```
 
 - exit 0, or `skipped:no-prerequisites` / `skipped:ticket-not-found` → G1.
 - exit 1 → stop; the named `PREREQUISITE_*`, `OWNER_ROLE_UNDECIDED`, `MISSING_PACKAGE_VIEW` or `STALE_IMPLEMENTATION_ORDER` finding must be resolved before review.
 
 ### Step 1
-G1 existence: `node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" --ticket-key="$ARGUMENTS" --for-spec --review`
+G1 existence: `node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" --ticket-key="$ARGUMENT_LINE" --for-spec --review`
 - output starts `# {ticketKey}: Not Found` → stop; out: "The ticket does not exist, so /review-ticket is interrupted."
 - else → Markdown design info + related-info exploration methods = context → G2
 
@@ -118,12 +122,13 @@ also-check: unmarked incomplete implementation in this ticket's code.
 found →
 1. add marker (do NOT edit source directly):
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 # insert-stub.js: Insert [::STUB::] marker with resolve-by-ticket validation
 #   --resolve-by-ticket:   Ticket key that WILL resolve this stub (e.g. P0-1).
 #                          MUST already exist in Tickets.json.
 #                          MUST have effective status 'todo' (missing status = 'todo').
 #                          MUST NOT be a PX-{id} ticket.
-#   --ticket-key:          REQUIRED current ticket key ($ARGUMENTS). Omitting it is
+#   --ticket-key:          REQUIRED current ticket key ($ARGUMENT_LINE). Omitting it is
 #                          forbidden in this command — --resolve-by-ticket must not
 #                          be earlier than it.
 #   --stub-reason:         Why this code is left as a stub — be specific.
@@ -142,7 +147,7 @@ node "$CLAUDE_DIR/scripts/tickets/insert-stub.js" \
   --stub-reason="P1-3 blocked: User::role changed to enum, login(&str) signature incompatible" \
   --resolve-plan="Replace Ok(()) with INSERT INTO sessions (user_id, token) VALUES (?, ?); add integration test" \
   --tickets-path=Tickets.json \
-  --ticket-key="$ARGUMENTS"
+  --ticket-key="$ARGUMENT_LINE"
 ```
 retry: exit≠0 → read error (problem/blocking-reason/redo-instruction); fix args; re-run. never abort this command on this failure.
 2. record crime via `malfeasance-create.js`
@@ -179,18 +184,18 @@ Criteria (8, exhaustive scan of changed code; all must be `[::STUB::]`-marked or
 | 7 | `#[allow(...)]` | suppression reason has `[::STUB::]`? |
 | 8 | ticket-key provenance annotation | every changed source file annotated? |
 
-G-annotate: `node "$CLAUDE_DIR/scripts/tickets/annotate-ticket-context-by-git-diff.js" --ticket-key="$ARGUMENTS" --verify`
+G-annotate: `node "$CLAUDE_DIR/scripts/tickets/annotate-ticket-context-by-git-diff.js" --ticket-key="$ARGUMENT_LINE" --verify`
 - file lacks annotation → defect (implementer skipped start-ticket.md's annotation step) → out: review finding + request re-run
 - all changed files non-source → script reports no source files → ok, no action
 - file has `[::AMBIGUOUS::]` → Heal-loop ambiguous below, then re-verify
 
 Heal-loop ambiguous (hard gate: zero remaining before Step 6):
-check: `node "$CLAUDE_DIR/scripts/tickets/annotate-ticket-context-by-git-diff.js" --ticket-key="$ARGUMENTS" --check-ambiguous`
+check: `node "$CLAUDE_DIR/scripts/tickets/annotate-ticket-context-by-git-diff.js" --ticket-key="$ARGUMENT_LINE" --check-ambiguous`
 - exit0 → next
 - exit1 → for each reported file:
-  phase1 (read-only): `node "$CLAUDE_DIR/scripts/tickets/resolve-ambiguous-markers.js" --mode=list-definitions --file="<file-path>" --ticket-key="$ARGUMENTS"`
+  phase1 (read-only): `node "$CLAUDE_DIR/scripts/tickets/resolve-ambiguous-markers.js" --mode=list-definitions --file="<file-path>" --ticket-key="$ARGUMENT_LINE"`
   judge: read JSON (line/name/kind + `[::AMBIGUOUS::]` line); pick correct definition line(s)
-  phase2 (write): `node "$CLAUDE_DIR/scripts/tickets/resolve-ambiguous-markers.js" --mode=inject-at --file="<file-path>" --ticket-key="$ARGUMENTS" --definition-line=<N1,N2,...>`
+  phase2 (write): `node "$CLAUDE_DIR/scripts/tickets/resolve-ambiguous-markers.js" --mode=inject-at --file="<file-path>" --ticket-key="$ARGUMENT_LINE" --definition-line=<N1,N2,...>`
   invariant: annotation format always via `buildAnnotation()`; never hand-typed. multi-line comma-separated (e.g. `5,14`); descending-order insert; auto-dedup.
   re-run check
 rule: reaching Step 6 with unresolved `[::AMBIGUOUS::]` = defect
@@ -251,33 +256,35 @@ cmd: re-execute all grep commands defined by the translatability-check definitio
 
 ### Step 10
 Artifacts:
-- staging: `specs/$ARGUMENTS.md` (regenerated snapshot; overwritten each run, not itself the record)
+- staging: `specs/$ARGUMENT_LINE.md` (regenerated snapshot; overwritten each run, not itself the record)
 - published: Tickets.json fields `instrumentation`, `rfcDiscrepancies`, `notes` (the record)
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 echo '{
   "instrumentation": "Static quality check: passed\nTranslatability: no issues\nTests: all xx tests passed",
   "rfcDiscrepancies": [],
   "notes": "Review report:\n- Static quality check: passed\n- Translatability: no issues\n- Dependencies: consistency verified\n- Issues found and fixes applied: ..."
-}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENTS" --append
+}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENT_LINE" --append
 ```
 then (re-export spec, final snapshot):
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 mkdir -p specs && \
 node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" \
-  --ticket-key="$ARGUMENTS" --for-spec > "specs/$ARGUMENTS.md"
+  --ticket-key="$ARGUMENT_LINE" --for-spec > "specs/$ARGUMENT_LINE.md"
 ```
 
 ### Step 10b
-G7 contracts: `node "$CLAUDE_DIR/scripts/tickets/verify-final-contracts.js" --ticket-key="$ARGUMENTS" --tickets="Tickets.json"`
-G7b targets: `node "$CLAUDE_DIR/scripts/tickets/validate-ticket-targets.js" --ticket-key="$ARGUMENTS" --tickets="Tickets.json"`
+G7 contracts: `node "$CLAUDE_DIR/scripts/tickets/verify-final-contracts.js" --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"`
+G7b targets: `node "$CLAUDE_DIR/scripts/tickets/validate-ticket-targets.js" --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"`
 
 Heal-loop contracts+targets:
 either exits 1 → fix reported violations (resolve remaining stubs, update statuses); re-run
 both pass → Step 11
 rule: loop until both G7 and G7b pass before proceeding
 
-**Step 10b-report:** `node "$CLAUDE_DIR/scripts/tickets/reverify-ticket.js" --ticket-key="$ARGUMENTS" --tickets="Tickets.json"` → plan. apply `fixes[]`; rerun until count 0 twice, same digest; `--write-certificate --run-count=2`. G7/G7b first.
+**Step 10b-report:** `node "$CLAUDE_DIR/scripts/tickets/reverify-ticket.js" --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"` → plan. apply `fixes[]`; rerun until count 0 twice, same digest; `--write-certificate --run-count=2`. G7/G7b first.
 
 ### Step 10c
 G7c formula obligations: re-run the merge dry-run against the current graph and Dirs-Tree:
@@ -290,7 +297,8 @@ both G7 and G7b pass and G7c exits 0 → Step 11
 ### Step 11
 publish:
 ```bash
-echo "{\"status\":\"reviewed\",\"completedAt\":\"$(date +%Y-%m-%d)\"}" | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+echo "{\"status\":\"reviewed\",\"completedAt\":\"$(date +%Y-%m-%d)\"}" | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENT_LINE"
 ```
 
 ### Step 12 (commit only, no push)
@@ -315,20 +323,21 @@ Ticket: <ticketKey>
 ```
 judge: retrieve ticket title via `show-ticket-context.js`; review via `git diff --stat`/`git diff`; compose per repo commit-convention rules (role: git-workflow conventions; contract: conventional-commit format as templated above — see .claude/rules/common/git-workflow.md)
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" --ticket-key="$ARGUMENTS" --no-implementation-order 2>/dev/null | head -20
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" --ticket-key="$ARGUMENT_LINE" --no-implementation-order 2>/dev/null | head -20
 git add -A
 git commit -m "<type>(<scope>): <subject line>
 
 <body lines...>
 
-Ticket: $ARGUMENTS"
+Ticket: $ARGUMENT_LINE"
 ```
 verify: `git log -1 --oneline`
 
 ## Done
 - ticket status = `reviewed`, `completedAt` set
 - Tickets.json `notes`/`instrumentation`/`rfcDiscrepancies` recorded
-- `specs/$ARGUMENTS.md` re-exported (post-fix snapshot)
+- `specs/$ARGUMENT_LINE.md` re-exported (post-fix snapshot)
 - zero open crimes; zero unclassified `[::STUB::]`; zero `[::AMBIGUOUS::]`
 - compile + tests clean, zero warnings/errors
 - exactly one commit created; NOT pushed

@@ -5,6 +5,9 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
 
 Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
@@ -178,10 +181,11 @@ Loop limit rule: each Step states its loop count. phase with all loops spent is 
 ### Step 0 — Open the generation and read what it inherited (deterministic)
 
 ```bash
-node "$CLAUDE_DIR/scripts/educe-sequences/rail/phase.mjs" begin "" "$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/educe-sequences/rail/phase.mjs" begin "" "$ARGUMENT_LINE"
 ```
 
-The empty first token selects the fixed `<dir of spec-file>/SYSTEM-DESIGN.md`; `$ARGUMENTS` (if any) is supplied material → filed under `<dir of spec-file>/educe-sequences/supplied/`; digested into artifact.
+The empty first token selects the fixed `<dir of spec-file>/SYSTEM-DESIGN.md`; `$ARGUMENT_LINE` (if any) is supplied material → filed under `<dir of spec-file>/educe-sequences/supplied/`; digested into artifact.
 
 Exit 0 prints five lines: (1) generation; whether `begin` opened one or reported a verification; (2) digest of everything the run inherits; (3) count of supplied files filed; (4) count of inherited assets no longer citing the text; (5) next phase. plus up to two: `notice:` line when generation repeats one that halted over a set nothing has changed; `superseded generation measured:` line = counts and spec lines previous artifact reached. not whole table; `phase.mjs status` prints 18 lines, one per phase, when wanted.
 

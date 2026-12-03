@@ -71,24 +71,71 @@ function relativePath(rfcDir, workspaceRoot) {
   return relative === '' ? '.' : relative;
 }
 
-// [::TICKET::] PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452) --for-spec --no-implementation-order`.
-function unitMatches(unit, relative) {
-  for (const pattern of unit.paths || []) {
-    if (pattern === '/**' || pattern === '**' || pattern === '.') return true;
-    const prefix = String(pattern).replace(/\/\*\*$/, '').replace(/\/\*$/, '');
-    if (relative === prefix || relative.startsWith(`${prefix}/`)) return true;
-  }
-  return false;
+// [::TICKET::] PX-451, PX-452, PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452|PX-479) --for-spec --no-implementation-order`.
+function isCatchAllPattern(pattern) {
+  return pattern === '/**' || pattern === '**' || pattern === '.';
 }
 
-// [::TICKET::] PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452) --for-spec --no-implementation-order`.
-function unitPackagePath(unit, workspaceRoot) {
+// [::TICKET::] PX-451, PX-452, PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452|PX-479) --for-spec --no-implementation-order`.
+function literalPrefix(pattern) {
+  return String(pattern).replace(/\/\*\*$/, '').replace(/\/\*$/, '');
+}
+
+// [::TICKET::] PX-451, PX-452, PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452|PX-479) --for-spec --no-implementation-order`.
+function patternMatchesPath(pattern, relative) {
+  if (isCatchAllPattern(pattern)) return true;
+  const prefix = literalPrefix(pattern);
+  return relative === prefix || relative.startsWith(`${prefix}/`);
+}
+
+// A unit's specificity is the longest literal prefix among the patterns that
+// match the RFC directory. The catch-all pattern has specificity 0, so a
+// concrete unit declaration always outranks it instead of being shadowed by
+// declaration order.
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+function unitSpecificity(unit, relative) {
+  let specificity = -1;
   for (const pattern of unit.paths || []) {
-    if (pattern === '/**' || pattern === '**') return workspaceRoot;
-    const prefix = String(pattern).replace(/\/\*\*$/, '').replace(/\/\*$/, '');
-    if (prefix !== '') return path.join(workspaceRoot, prefix);
+    if (!patternMatchesPath(pattern, relative)) continue;
+    const literalLength = isCatchAllPattern(pattern) ? 0 : literalPrefix(pattern).length;
+    specificity = Math.max(specificity, literalLength);
   }
-  return workspaceRoot;
+  return specificity;
+}
+
+// [::TICKET::] PX-451, PX-452, PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452|PX-479) --for-spec --no-implementation-order`.
+function unitMatches(unit, relative) {
+  return unitSpecificity(unit, relative) >= 0;
+}
+
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+function findMatchingUnit(units, relative) {
+  let selected = null;
+  let bestSpecificity = -1;
+  for (const unit of units) {
+    const specificity = unitSpecificity(unit, relative);
+    if (specificity > bestSpecificity) {
+      selected = unit;
+      bestSpecificity = specificity;
+    }
+  }
+  return selected;
+}
+
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+function unitPackagePath(unit, workspaceRoot, relative) {
+  let bestPrefix = null;
+  let bestLength = -1;
+  for (const pattern of unit.paths || []) {
+    if (!patternMatchesPath(pattern, relative)) continue;
+    const prefix = isCatchAllPattern(pattern) ? '' : literalPrefix(pattern);
+    if (prefix.length > bestLength) {
+      bestPrefix = prefix;
+      bestLength = prefix.length;
+    }
+  }
+  if (bestPrefix === null || bestPrefix === '') return workspaceRoot;
+  return path.join(workspaceRoot, bestPrefix);
 }
 
 /**
@@ -98,12 +145,12 @@ function unitPackagePath(unit, workspaceRoot) {
  * @param {string} workspaceRoot
  * @returns {string}
  */
-// [::TICKET::] PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-451, PX-452, PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452|PX-479) --for-spec --no-implementation-order`.
 function findPackageRoot(rfcDir, workspaceRoot) {
   const relative = relativePath(rfcDir, workspaceRoot);
   const map = loadWorkspaceMap(workspaceRoot);
-  const unit = map.units.find((candidate) => unitMatches(candidate, relative));
-  if (unit) return unitPackagePath(unit, workspaceRoot);
+  const unit = findMatchingUnit(map.units, relative);
+  if (unit) return unitPackagePath(unit, workspaceRoot, relative);
 
   let current = path.resolve(rfcDir);
   const boundary = path.resolve(workspaceRoot);
@@ -129,14 +176,14 @@ function detectLanguage(packageRoot) {
  * @param {{rfcDir: string, workspaceRoot?: string}} input
  * @returns {object}
  */
-// [::TICKET::] PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-451, PX-452, PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452|PX-479) --for-spec --no-implementation-order`.
 function discoverBoundary({ rfcDir, workspaceRoot = null } = {}) {
   const resolvedRfcDir = path.resolve(rfcDir);
   const resolvedWorkspace = path.resolve(workspaceRoot || findWorkspaceRoot(resolvedRfcDir));
   const packageRoot = findPackageRoot(resolvedRfcDir, resolvedWorkspace);
   const relative = relativePath(resolvedRfcDir, resolvedWorkspace);
   const map = loadWorkspaceMap(resolvedWorkspace);
-  const unit = map.units.find((candidate) => unitMatches(candidate, relative));
+  const unit = findMatchingUnit(map.units, relative);
   const fallbackId = path.relative(resolvedWorkspace, packageRoot).replace(/\\/g, '/').replace(/\//g, '__') || path.basename(resolvedWorkspace);
 
   return {

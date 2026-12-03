@@ -17,6 +17,11 @@ const EXCLUDED_DIRS = new Set([
 ]);
 const MAX_DEPTH = 8;
 const INTERFACES = ['rest', 'websocket', 'cli', 'grpc', 'mcp', 'a2a'];
+// Adapters are named after their wire protocol; `ws` is the conventional
+// abbreviation, so a crate such as `rtx-adapter-ws` must classify as the
+// websocket interface rather than falling through to the generic adapter role.
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+const INTERFACE_ALIASES = { ws: 'websocket' };
 const PHASES_BY_ROLE = {
   rest: ['contract', 'core', 'operation', 'adapter', 'docs', 'conformance'],
   websocket: ['contract', 'core', 'operation', 'adapter', 'docs', 'conformance'],
@@ -121,9 +126,11 @@ function crateName(dir) {
   return basename(dir);
 }
 
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
 function roleFor(name, path) {
-  const interfaceName = INTERFACES.find((candidate) =>
-    name.split(/[-_]/).includes(candidate));
+  const nameSegments = name.split(/[-_]/);
+  const interfaceName = INTERFACES.find((candidate) => nameSegments.includes(candidate))
+    ?? nameSegments.map((segment) => INTERFACE_ALIASES[segment]).find(Boolean);
   if (interfaceName) return interfaceName;
   if (name.includes('websocket')) return 'websocket';
   if (path.includes('/conformance/') || name.includes('conformance')) return 'conformance';

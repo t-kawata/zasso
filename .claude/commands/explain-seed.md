@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # /explain-seed
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 In: nothing. The seed is the `RFC-SEED.md` in the current directory; the command never searches a parent directory.
 Out: `INFO-RFC-SEED.md`, `EXPLAIN-RFC-SEED.md` beside it; facts of the first on stdout.
 Does: explains; settles every point the AI can ground; grills the human with few direction questions over multiple rounds; settles the rest from the answers; writes answers down; ends when zero points are open; re-opens on a viewpoint the human brings after that, recording it and running the loop again.

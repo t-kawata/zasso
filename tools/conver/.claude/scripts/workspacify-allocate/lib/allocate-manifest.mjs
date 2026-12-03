@@ -72,6 +72,13 @@ export function buildAllocateManifest({ manifestRef, plan, renderedByPackage = n
       violations: (violations?.violations ?? []).map((entry) => ({ class: entry.class, detail: entry.detail })),
     },
     implementation_order: { serial: order?.serial ?? [], levels: order?.levels ?? [] },
+    // The workspace dependency policy the allocator was handed. A lower-tier consumer
+    // may use an earlier wave's canonical vocabulary without a new stage-2 boundary;
+    // the API gate reads this to exempt exactly that, never a same-tier import.
+    // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+    ...(review?.dependencyBoundaryPolicy === undefined
+      ? {}
+      : { dependency_boundary_policy: review.dependencyBoundaryPolicy }),
     allocation: {
       package_count: packages.length,
       seed_count: seedIndex.length,

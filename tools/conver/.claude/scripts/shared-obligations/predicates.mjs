@@ -112,11 +112,23 @@ export function classifyMechanicalCheck({ subCheck, findings = [], required = tr
   if (findings.length > 0) {
     return { state: OBLIGATION_STATE.OPEN, code: 'FINDING' };
   }
+  // The check-status layer is the authority on what a zero claim count means:
+  // `notApplicable` is an authored applicability claim, and a declaration or
+  // empty-population check legitimately executes over zero facts. Only the
+  // layer's own `vacuous` verdict is an unproven check.
+  // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+  if (subCheck.status === 'notApplicable') {
+    return {
+      state: OBLIGATION_STATE.NOT_APPLICABLE,
+      code: null,
+      reason: subCheck.reason ?? null,
+    };
+  }
+  if (subCheck.status === 'vacuous') {
+    return { state: OBLIGATION_STATE.OPEN, code: 'VACUOUS' };
+  }
   if (required && evaluatedClaims === null) {
     return { state: OBLIGATION_STATE.OPEN, code: 'MISSING_DENOMINATOR' };
-  }
-  if (required && evaluatedClaims === 0) {
-    return { state: OBLIGATION_STATE.OPEN, code: 'VACUOUS' };
   }
   return { state: OBLIGATION_STATE.CLOSED, code: null };
 }

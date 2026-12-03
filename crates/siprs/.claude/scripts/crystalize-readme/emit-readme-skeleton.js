@@ -169,6 +169,22 @@ function backupHumanReadme(readmePath) {
  * @returns {string} README skeleton with per-section work-unit markers
  */
 // [::TICKET::] PX-156, PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-156|PX-451|PX-452) --for-spec --no-implementation-order`.
+/**
+ * Compare headings the same way the marker scanner does: trim, collapse
+ * whitespace, fold case.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+function normalizeHeading(text) {
+  return String(text || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
 function emitSkeleton(status, options = {}) {
   const title = path.basename(status.sourceFile, '.md');
   const lines = [
@@ -181,7 +197,18 @@ function emitSkeleton(status, options = {}) {
 
   const planNodes = options.plan && Array.isArray(options.plan.nodes) ? options.plan.nodes : null;
   const nodes = planNodes || (status.grill && status.grill.toc && status.grill.toc.nodes) || [];
-  for (const node of nodes) {
+  // The TOC carries the trailing examples heading as its last node. Rendering it
+  // as a usage section as well as the trailing section would emit the heading
+  // twice and leave an extra template marker that blocks convergence.
+  // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+  const lastNode = nodes.length > 0 ? nodes[nodes.length - 1] : null;
+  const trailingNode =
+    lastNode && normalizeHeading(lastNode.heading) === normalizeHeading(TRAILING_SECTION_TITLE)
+      ? lastNode
+      : null;
+  const usageNodes = trailingNode ? nodes.slice(0, -1) : nodes;
+
+  for (const node of usageNodes) {
     lines.push(`${'#'.repeat(node.level || String(node.id).split('-').length)} ${node.heading}`, '');
     if (node.action === 'preserve' && typeof node.body === 'string') {
       if (HEADING_LINE_PATTERN.test(node.body)) {
@@ -193,7 +220,12 @@ function emitSkeleton(status, options = {}) {
     }
   }
 
-  const examples = options.plan && options.plan.examples;
+  const plannedExamples = options.plan && options.plan.examples;
+  const examples =
+    plannedExamples ||
+    (trailingNode && trailingNode.action === 'preserve' && typeof trailingNode.body === 'string'
+      ? trailingNode
+      : null);
   lines.push(`# ${TRAILING_SECTION_TITLE}`, '');
   if (examples && examples.action === 'preserve' && typeof examples.body === 'string') {
     if (HEADING_LINE_PATTERN.test(examples.body)) {

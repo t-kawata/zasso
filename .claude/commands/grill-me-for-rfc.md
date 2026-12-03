@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # /grill-me-for-rfc
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 **Path anchor (mandatory — resolve once).**
 
 Run this once at the start of the command:
@@ -249,7 +252,7 @@ Invocation:
 | `$WORKSPACE_ROOT` | `init.js` stdout `workspaceRoot`; null → `$RFC_DIR` | root the obligation gates read |
 | `$SEQUENCES_ARTIFACT` | `init.js` stdout `sequenceArtifact` | the one artifact the carriage reads |
 
-`$ARGUMENTS` is deliberately unquoted, as in `/drill-rfc-down`: the shell passes each
+`$ARGUMENT_LINE` is deliberately unquoted, as in `/drill-rfc-down`: the shell passes each
 space-separated argument as argv, and init.js appends each one to the material it
 discovers. Discovery is unconditional; arguments never replace it.
 
@@ -296,7 +299,8 @@ exit 1 → stop on a blocking finding: `SPEC_HASH_MISMATCH`, `SPECIFICATION_UNRE
 is advisory: list the record and hash, continue, and name `/explain-seed` or `/educe-sequences`.
 
 ```bash
-node "$CLAUDE_DIR/scripts/grill-me-for-rfc/init.js" "$RFC_DIR" $ARGUMENTS
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/grill-me-for-rfc/init.js" "$RFC_DIR" $ARGUMENT_LINE
 node "$CLAUDE_DIR/scripts/grill-me-for-rfc/update-status.js" "$RFC_DIR" begin-run
 ```
 

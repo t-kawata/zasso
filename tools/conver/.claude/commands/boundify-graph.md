@@ -5,6 +5,9 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
 
 Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
@@ -52,11 +55,12 @@ In:
 Preflight (runs before Step 0 writes anything):
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 graphPath="RFC-GRAPH.json"
 dirsTreePath="RFC-Dirs-Tree.json"
 statusPath="RFC-BOUNDIFY-Status.json"
 
-if [ -n "$ARGUMENTS" ]; then
+if [ -n "$ARGUMENT_LINE" ]; then
   echo "[ERROR] UNEXPECTED_ARGUMENT: /boundify-graph takes no argument; the graph is ./RFC-GRAPH.json"
   echo "Cause: a caller-supplied path would select a graph other than the package's canonical graph"
   echo "Action: run /boundify-graph with no argument"
@@ -271,7 +275,7 @@ node "$CLAUDE_DIR/scripts/rfc-graph/update-boundify-step-status.js" end-step 3
 - header: source graph, mapped nodes, language, timestamp; language-appropriate comment.
 - header units line: every mapped node's `unitIds` are written as `units: <comma-separated ids>`; a file with no mapped units omits the line.
 - header formulas line: every mapped node's `formulaIds` are written as `formulas: <comma-separated fx ids>`; a file with no mapped formulas omits the line.
-- formula placement: `distribution.formulas[<fx-id>]` records `{nodeIds, filePaths, symbols}`. Every formula resolves to one node and a leaf file whose header names it; a notation-only formula may name an RFC record instead of a runtime file, but it still needs a node and a symbol. `verify-formula-file-coverage.js` reports `FORMULA_WITHOUT_NODE`, `FORMULA_WITHOUT_INDEX`, `FORMULA_WITHOUT_FILE`, `FORMULA_WITHOUT_SYMBOL`, `FORMULA_HEADER_MISSING` and `HEADER_FORMULA_NOT_ON_NODE`.
+- formula placement: `distribution.formulas[<fx-id>]` records `{nodeIds, filePaths, symbols}`. Every formula resolves to one node and a leaf file whose header names it; a notation-only formula may name an RFC record instead of a runtime file, and a formula carried only by a prose node (`rationale` / `glossary` / `requirement`) is transcribed rather than realized so it too names no runtime file. Both exceptions still need a node and a symbol. `verify-formula-file-coverage.js` reports `FORMULA_WITHOUT_NODE`, `FORMULA_WITHOUT_INDEX`, `FORMULA_WITHOUT_FILE`, `FORMULA_WITHOUT_SYMBOL`, `FORMULA_HEADER_MISSING` and `HEADER_FORMULA_NOT_ON_NODE`.
 - unit placement: every unit-bearing node resolves to a leaf file. An architecture node with units gets a designated entry file (`mod.rs`, `doc.go`, `index.ts`); a prose node with a unit is `UNIT_REQUIRES_FILE`. `verify-unit-file-coverage.js` reports `UNIT_WITHOUT_FILE`, `UNIT_WITHOUT_HEADER` and `HEADER_UNIT_NOT_ON_NODE`.
 - empty/unimplemented: language/kind declaration stub: struct declaration or function signature + implementation TODO comment.
 - prose-node connection: header embeds design-intent reference; explicit `→`/`←`, connected file path.

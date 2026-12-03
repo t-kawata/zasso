@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
 
 Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
@@ -50,7 +53,8 @@ The same `lib/resolve-graph-path.js` locator used by `/find-omissions` resolves 
 ## Preflight: derive the graph and the boundary paths (deterministic)
 
 ```bash
-[ -z "$ARGUMENTS" ] || { echo "[ERROR] UNEXPECTED_ARGUMENT"; echo "Cause: /crystalize-readme takes no graph path."; echo "Action: Run it with no argument in the package directory."; exit 1; }
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+[ -z "$ARGUMENT_LINE" ] || { echo "[ERROR] UNEXPECTED_ARGUMENT"; echo "Cause: /crystalize-readme takes no graph path."; echo "Action: Run it with no argument in the package directory."; exit 1; }
 GRAPH_PATH="$(node "$CLAUDE_DIR/scripts/crystalize-readme/derive-graph-path.js")" || exit 1
 node "$CLAUDE_DIR/scripts/crystalize-readme/derive-output-paths.js" --graph="$GRAPH_PATH" || exit 1
 SOURCE_FILE="$(node "$CLAUDE_DIR/scripts/crystalize-readme/derive-output-paths.js" --graph="$GRAPH_PATH" --field=sourceFile)" || exit 1

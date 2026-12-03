@@ -359,7 +359,16 @@ export function compareOperationCensus({
   const mismatches = [];
   const rows = Array.isArray(censusRows) ? censusRows : [];
   const operations = Array.isArray(artifact?.operations) ? artifact.operations : [];
-  const censusByKind = new Map(rows.map((row) => [row?.kind, row]));
+  // A supplied census may name only the operation ids: a `tableColumn` pin yields
+  // `{key, value}` rows, and a full-row pin keeps `kind`. The census states what it
+  // states; the comparator must not read an absent column as an empty expectation.
+  // `operation_id` is the parameter an authored census names its rows by; a legacy
+  // census used `kind` for the same role. Either is the identity, never a column.
+  // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+  const censusKeyOf = (row) => row?.operation_id ?? row?.kind ?? row?.key ?? null;
+  const censusByKind = new Map(
+    rows.filter((row) => censusKeyOf(row) !== null).map((row) => [censusKeyOf(row), row]),
+  );
   const artifactById = new Map(operations.map((operation) => [operation?.id, operation]));
 
   for (const kind of censusByKind.keys()) {
@@ -375,7 +384,16 @@ export function compareOperationCensus({
   for (const [kind, row] of censusByKind) {
     const operation = artifactById.get(kind);
     if (operation === undefined) continue;
-    if (operation.disposition !== row.disposition) {
+    // A key-only row states the id and nothing more, so presence is its whole claim.
+    // A row that names no other key than its identity has no column to compare.
+    // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+    const identityField = row?.operation_id !== undefined ? 'operation_id' : (row?.kind !== undefined ? 'kind' : 'key');
+    // `{key, value}` is a table-column row: the value repeats the id, so it states no
+    // column beyond the identity. `operation_id` and `kind` are identities, not columns.
+    const statedColumns = Object.keys(row ?? {}).filter((key) => key !== identityField
+      && !(identityField === 'key' && key === 'value'));
+    const statesColumns = statedColumns.length > 0;
+    if (statesColumns && operation.disposition !== row.disposition) {
       mismatches.push({
         operationId: kind,
         field: 'disposition',
@@ -384,7 +402,7 @@ export function compareOperationCensus({
         source: 'artifact',
       });
     }
-    for (const column of OPERATION_COLUMNS) {
+    for (const column of statesColumns ? OPERATION_COLUMNS.filter((name) => name !== identityField) : []) {
       if (!sameValue(operation[column], row[column])) {
         mismatches.push({
           operationId: kind,

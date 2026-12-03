@@ -139,7 +139,7 @@ function computePackageDigest(digests) {
  *   sourceFile?: string, ticketsPath?: string, examplesDir?: string, unitId?: string}} input
  * @returns {Promise<object>}
  */
-// [::TICKET::] PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-451, PX-452, PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452|PX-479) --for-spec --no-implementation-order`.
 async function collectEvidence(input = {}) {
   const {
     packageRoot,
@@ -165,9 +165,14 @@ async function collectEvidence(input = {}) {
     graphError = error.message;
   }
 
-  const resolvedSource = sourceFile
-    || graph.sourceFile
-    || path.join(packageRoot, 'RFC.md');
+  // RFC-GRAPH.json stores `~/...`; expanding it here keeps the source digest
+  // bound to the RFC instead of hashing the empty string a failed read yields.
+  // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+  const resolvedSource = fromHomeRelative(
+    sourceFile
+      || graph.sourceFile
+      || path.join(packageRoot, 'RFC.md'),
+  );
   const sourceText = readIfExists(resolvedSource) || '';
 
   const examples = listExamples(packageRoot, examplesDir);

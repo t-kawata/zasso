@@ -43,6 +43,13 @@ function finding(code, subject, message) {
 }
 
 // [::TICKET::] PX-361 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-361) --for-spec --no-implementation-order`.
+// Prose kinds carry no file targets by the boundify prose exclusion, so a formula
+// they carry is transcribed rather than realized. The symbol keeps the realization
+// site measurable; demanding a leaf file would contradict the exclusion.
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+const PROSE_KINDS = new Set(['rationale', 'glossary', 'requirement']);
+
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
 function verifyFormulaFileCoverage({ graph, dirsTree, sidecar, root }) {
   const findings = [];
   const nodes = new Map((graph?.nodes ?? []).map((node) => [node.id, node]));
@@ -71,8 +78,11 @@ function verifyFormulaFileCoverage({ graph, dirsTree, sidecar, root }) {
       findings.push(finding('FORMULA_WITHOUT_SYMBOL', formula.id, `${formula.id} names no realization symbol`));
     }
     const filePaths = entry.filePaths ?? [];
-    const notationWithoutRuntime = formula.implementation?.class === 'notation' && (entry.symbols ?? []).length > 0;
-    if (filePaths.length === 0 && !notationWithoutRuntime) {
+    const hasSymbol = (entry.symbols ?? []).length > 0;
+    const notationWithoutRuntime = formula.implementation?.class === 'notation' && hasSymbol;
+    const transcribedWithoutRuntime =
+      carriers.every((node) => PROSE_KINDS.has(node.kind)) && hasSymbol;
+    if (filePaths.length === 0 && !notationWithoutRuntime && !transcribedWithoutRuntime) {
       findings.push(finding('FORMULA_WITHOUT_FILE', formula.id, `${formula.id} resolves to no leaf file`));
       continue;
     }

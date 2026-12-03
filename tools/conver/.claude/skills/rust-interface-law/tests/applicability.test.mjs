@@ -59,6 +59,22 @@ test('applies selects interface paths and skips unrelated paths', () => {
   }
 });
 
+test('applies resolves the ws crate abbreviation to the websocket interface role', () => {
+  // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+  const repo = mkdtempSync(join(tmpdir(), 'law-applies-ws-'));
+  mkdirSync(join(repo, 'crates', 'app-ws', 'src'), { recursive: true });
+  writeFileSync(join(repo, 'crates', 'app-ws', 'src/lib.rs'), 'pub fn ready() {}\n');
+  try {
+    const result = run(repo, ['--paths', 'crates/app-ws/src/lib.rs']);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /Law applicability — APPLIES/);
+    assert.match(result.stdout, /`app-ws` \(websocket\)/);
+    assert.match(result.stdout, /contract, core, operation, adapter, docs, conformance/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test('the selection is driven by source/applicability.json', () => {
   const record = JSON.parse(readFileSync(join(here, '..', 'source/applicability.json'), 'utf8'));
   const units = [

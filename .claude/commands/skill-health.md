@@ -4,6 +4,9 @@ description: Check the health status of installed skills and their dependencies.
 
 # /skill-health
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 Check health status of installed skills, their required tools, and configuration.
 
 ```

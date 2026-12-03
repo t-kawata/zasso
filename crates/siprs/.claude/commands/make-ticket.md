@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
 
 Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
@@ -52,7 +55,7 @@ Done: validated `Tickets.json` ticket, `specs/<ticketKey>.md`, status `made`.
 ## Argument Interpretation
 
 In:
-- `$ARGUMENTS`: required `P{phaseID}-{ticketID}`; e.g. `P0-1`, `PX-{id}`
+- `$ARGUMENT_LINE`: required `P{phaseID}-{ticketID}`; e.g. `P0-1`, `PX-{id}`
 - pass unchanged to `show-ticket-context.js --ticket-key`
 - missing, numeric-only, or other format → error; stop
 - Run from the package directory that holds the target ticket's `Tickets.json`. Steps 0 and 1 resolve that file relative to the current directory, so a same-keyed ticket in another directory is not the target.
@@ -93,7 +96,8 @@ Invariants:
 ### Step 0: Implementation-prerequisite gate (conditional)
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/check-ticket-prerequisites.js" --ticket-key=$ARGUMENTS
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/check-ticket-prerequisites.js" --ticket-key="$ARGUMENT_LINE"
 ```
 
 - exit 0 → Step 1.
@@ -106,7 +110,8 @@ node "$CLAUDE_DIR/scripts/tickets/check-ticket-prerequisites.js" --ticket-key=$A
 ### Step 1: Display context (show-ticket-context.js)
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" --ticket-key=$ARGUMENTS
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" --ticket-key="$ARGUMENT_LINE"
 ```
 
 Output: every nonempty ticket field:
@@ -165,8 +170,9 @@ Keep Step 1 Markdown; continue Step 3. auto; never ask.
 Use all agreed conversation information:
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/ensure-ticket.js" \
-  --ticket-key=$ARGUMENTS \
+  --ticket-key="$ARGUMENT_LINE" \
   --title="(title confirmed from conversation)" \
   [--background="(background explanation from conversation)"] \
   [--scope='["item1","item2"]'] \
@@ -191,7 +197,8 @@ Reply exactly: `No prior information available to create ticket & spec, so /make
 ### Step 3: Insert template markers
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/insert-field-template.js" "Tickets.json" "$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/insert-field-template.js" "Tickets.json" "$ARGUMENT_LINE"
 ```
 
 Markers: `[::TEMPLATE-STUB::<field-name>::]` in 11 fields.
@@ -322,17 +329,19 @@ Fill `investigation`, `boyScoutPlan`, `scope`, `invariants`, `background`, `inst
 String: replace whole string per marker line. Array: replace marker elements.
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 # string
-echo '{"invariants":"- 【Normal establishment】Input values must pass schema validation\n- 【Invariant on error】DB integrity is maintained even on error"}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENTS"
+echo '{"invariants":"- 【Normal establishment】Input values must pass schema validation\n- 【Invariant on error】DB integrity is maintained even on error"}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENT_LINE"
 
 # array
-echo '{"testUnit":["UT: [Normal] Valid input returns correct result","UT: [Error] Invalid input returns an error"]}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENTS"
+echo '{"testUnit":["UT: [Normal] Valid input returns correct result","UT: [Error] Invalid input returns an error"]}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENT_LINE"
 ```
 
 Heal-loop stubs:
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/list-remaining-stubs.js" "Tickets.json" "$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/list-remaining-stubs.js" "Tickets.json" "$ARGUMENT_LINE"
 ```
 
 - exit 1 → continue Step 6 replacements; re-run
@@ -343,7 +352,8 @@ node "$CLAUDE_DIR/scripts/tickets/list-remaining-stubs.js" "Tickets.json" "$ARGU
 Order: verify Contracts → validate STUB targets → write spec after pass → update status.
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/verify-make-contracts.js" --ticket-key="$ARGUMENTS" --tickets="Tickets.json"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/verify-make-contracts.js" --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"
 ```
 
 - 0 → Step 8.
@@ -356,8 +366,9 @@ No spec write before every gate passes.
 **Step 8a — Enumerate STUBs**
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/enumerate-ticket-targets.js" \
-  --dir=. --ticket-key="$ARGUMENTS" --tickets="Tickets.json"
+  --dir=. --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"
 ```
 
 Enumerates source-tree `[::STUB::]` markers and validates structural tracking by `targetStubs`/`targetCrimes`.
@@ -365,8 +376,9 @@ Enumerates source-tree `[::STUB::]` markers and validates structural tracking by
 **Step 8b — Validate targets**
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/validate-ticket-targets.js" \
-  --ticket-key="$ARGUMENTS" --tickets="Tickets.json"
+  --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"
 ```
 
 **Step 8c — No-excuse gate**
@@ -390,12 +402,13 @@ When the ticket carries sequence-step contracts, the spec must contain them unde
 When the ticket carries `prerequisites`, the spec must contain `## Implementation Prerequisites` with every prerequisite ticket or package and its source. A prerequisite visible only in raw JSON is a spec defect.
 When the ticket carries a sequence or ctr unit, the spec must also contain `## Distribution Obligations` and its `### Work Share` block: the own work, the shared/foreign owners, the ctr boundary contracts and every boundary a local step crosses with its clauses. An operation-only ticket carries `## Distribution Obligations` without a Work Share block. A unit or boundary contract visible only in raw JSON is a spec defect. A ticket with no distribution units writes no such section, so Case B is unchanged.
 
-Destination: exactly `specs/$ARGUMENTS.md`. Do not modify manually.
+Destination: exactly `specs/$ARGUMENT_LINE.md`. Do not modify manually.
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 mkdir -p specs && \
 node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" \
-  --ticket-key="$ARGUMENTS" --for-spec > "specs/$ARGUMENTS.md"
+  --ticket-key="$ARGUMENT_LINE" --for-spec > "specs/$ARGUMENT_LINE.md"
 ```
 
 ### Step 9.5: Distribution delivery gate (post-write, self-skipping)
@@ -406,8 +419,9 @@ it on the belief that Step 1.5 did not run; a ticket with no distribution units 
 `skipped:no-distribution`, which keeps Case B and a pre-split ticket unchanged.
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/verify-make-distribution.js" \
-  --ticket-key="$ARGUMENTS" --tickets="Tickets.json" --spec="specs/$ARGUMENTS.md"
+  --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json" --spec="specs/$ARGUMENT_LINE.md"
 ```
 
 - exit 0, or `skipped:no-distribution` → Step 10. The skip is the Case B path.
@@ -416,7 +430,8 @@ node "$CLAUDE_DIR/scripts/tickets/verify-make-distribution.js" \
 ### Step 10: Update ticket status
 
 ```bash
-echo '{"status":"made"}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+echo '{"status":"made"}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENT_LINE"
 ```
 
 **Amendment route (gate only):** amend through `design-amendment.js`; run `verify-amendment.js --report`; findings feed the repair loop.

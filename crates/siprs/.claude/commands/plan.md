@@ -4,6 +4,9 @@ description: Plan mode for designing implementation approaches. Use when a task 
 
 # /plan
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 **IMPORTANT**: WAIT for user CONFIRM before touching any code. The plan must be reviewed and approved before implementation begins. I will **NOT** write any code until you explicitly confirm.
 
 **Example output when waiting**: `WAITING FOR CONFIRMATION`

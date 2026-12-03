@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # /drill-rfc-down
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 Role: evolve canonical RFC + GRAPH / Dirs-Tree / Tickets from crystalize RESIDUE, prior user conversation, and given material.
 
 Invariants:
@@ -236,10 +239,11 @@ G0 input:
 - pass → list resolved paths in Markdown, with `README_PRESENT`, `SEQUENCES_PRESENT`,
   `MATERIAL_PATHS` and `MATERIAL_ADDED`; Step 1.
 
-`$ARGUMENTS` is deliberately unquoted: shell passes each space-separated arg as argv; script splits/drops empty tokens; no args → no materials, never cwd.
+`$ARGUMENT_LINE` is deliberately unquoted: shell passes each space-separated arg as argv; script splits/drops empty tokens; no args → no materials, never cwd.
 
 ```bash
-node "$CLAUDE_DIR/scripts/drill-rfc-down/preflight.cjs" $ARGUMENTS || exit 1
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/drill-rfc-down/preflight.cjs" $ARGUMENT_LINE || exit 1
 ```
 
 ### Step 1: grill

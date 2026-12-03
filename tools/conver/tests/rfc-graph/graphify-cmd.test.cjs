@@ -238,8 +238,10 @@ describe('graphify-rfc.md slash command integration tests', () => {
       assert.ok(unexpected < beginRun, 'UNEXPECTED_ARGUMENT must precede begin-run');
       assert.match(commandContent, /\[ ! -f "\$sourcePath" \]/,
         'the preflight must test the fixed source');
-      assert.match(commandContent, /\[ -n "\$ARGUMENTS" \]/,
-        'the preflight must reject a supplied argument');
+      assert.match(commandContent, /ARGUMENT_LINE="\$\{ARGUMENTS%%/,
+        'the preflight must extract the command-line argument');
+      assert.match(commandContent, /\[ -n "\$ARGUMENT_LINE" \]/,
+        'the preflight must reject a supplied command-line argument');
     });
 
     it('should not fall back to a legacy slug-named RFC', () => {

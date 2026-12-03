@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
 
 Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
@@ -60,7 +63,7 @@ Done: spec re-exported from current `Tickets.json`; ticket status `planned`; ful
 ## Argument Interpretation
 
 In:
-- `$ARGUMENTS`: required `P{phaseID}-{ticketID}`; e.g. `P0-1`, `PX-{id}`
+- `$ARGUMENT_LINE`: required `P{phaseID}-{ticketID}`; e.g. `P0-1`, `PX-{id}`
 - pass unchanged to `show-ticket-context.js --ticket-key`
 - missing, numeric-only, or other format → error; stop
 
@@ -102,14 +105,16 @@ Invariants:
 ### Step 0: Status gate — verify ticket is ready for planning
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/check-ticket-status.js" --ticket-key="$ARGUMENTS" --phase=plan
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/check-ticket-status.js" --ticket-key="$ARGUMENT_LINE" --phase=plan
 ```
 
 - exit 0; status `made` → the prerequisite gate below.
 - exit 1; status mismatch/error → follow output; reply exactly: `Status gate blocked: /plan-ticket cannot proceed until the ticket status is 'made'. Run /make-ticket first.`; stop
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/check-ticket-prerequisites.js" --ticket-key="$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/check-ticket-prerequisites.js" --ticket-key="$ARGUMENT_LINE"
 ```
 
 - exit 0, or `skipped:no-prerequisites` / `skipped:ticket-not-found` → Step 1.
@@ -118,7 +123,8 @@ node "$CLAUDE_DIR/scripts/tickets/check-ticket-prerequisites.js" --ticket-key="$
 ### Step 1: Existence check + retrieve ticket information
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" --ticket-key="$ARGUMENTS" --for-spec --plan
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" --ticket-key="$ARGUMENT_LINE" --for-spec --plan
 ```
 
 - output starts `# {ticketKey}: Not Found` → follow output; reply exactly: `The ticket does not exist, so /plan-ticket is interrupted.`; stop
@@ -180,7 +186,7 @@ Inspect plan-relevant `[::STUB::]`:
 
 `insert-stub.js` contract:
 - `--resolve-by-ticket`: existing `Tickets.json` ticket that will resolve stub; effective status `todo` (missing status = `todo`); never `PX-{id}`
-- `--ticket-key`: required current ticket `$ARGUMENTS`; omission forbidden; `--resolve-by-ticket` must not precede it
+- `--ticket-key`: required current ticket `$ARGUMENT_LINE`; omission forbidden; `--resolve-by-ticket` must not precede it
 - `--stub-reason`: specific, one line, no newline; not generic dependency prose
 - `--resolve-plan`: concrete resolver implementation, one line, no newline; not generic implementation prose
 - `--file`: target source path
@@ -188,12 +194,13 @@ Inspect plan-relevant `[::STUB::]`:
 - `--tickets-path`: `Tickets.json` path
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/insert-stub.js" \
   --file=src/example.rs --line=5 --resolve-by-ticket=P3-2 \
   --stub-reason="P1-3 blocked: User::role changed to enum, login(&str) signature incompatible" \
   --resolve-plan="Replace Ok(()) with INSERT INTO sessions (user_id, token) VALUES (?, ?); add integration test" \
   --tickets-path=Tickets.json \
-  --ticket-key="$ARGUMENTS"
+  --ticket-key="$ARGUMENT_LINE"
 ```
 
 Heal-loop insert-stub:
@@ -223,7 +230,8 @@ Before plan formulation, translate every Contract Precondition/Postcondition/Inv
 | Invariant | predicate checks: `assert!`, `debug_assert!`, property-based predicates |
 
 ```bash
-echo '{"planTestCode":["UT: [Normal] Input validation test\n  ```rust\n  let input = \"valid@example.com\";\n  let result = validate(&input);\n  assert!(result.is_ok());\n  ```"]}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+echo '{"planTestCode":["UT: [Normal] Input validation test\n  ```rust\n  let input = \"valid@example.com\";\n  let result = validate(&input);\n  assert!(result.is_ok());\n  ```"]}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENT_LINE"
 ```
 
 - Every Contract element: at least one `testUnit` entry containing actual code, not prose.
@@ -285,8 +293,9 @@ Green without Red, test-modified Green, or stub Green → violation and incomple
 Gate P-1: every Contract has actual, non-prose test-code patterns in dedicated `planTestCode`.
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/verify-plan-contracts.js" \
-  --ticket-key="$ARGUMENTS" --tickets="Tickets.json"
+  --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"
 ```
 
 - exit 0 → Gate P-2
@@ -295,8 +304,9 @@ node "$CLAUDE_DIR/scripts/tickets/verify-plan-contracts.js" \
 Gate P-2: every `targetStub` has complete code-level `resolutionPlan`.
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/validate-ticket-targets.js" \
-  --ticket-key="$ARGUMENTS" --tickets="Tickets.json"
+  --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"
 ```
 
 - exit 1 → Step 3.5; add concrete code-level `resolutionPlan` for each reported `targetStub`; re-run Gate P
@@ -314,21 +324,23 @@ Order:
 #### 5-1: Re-export spec file
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 mkdir -p specs && \
 node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" \
-  --ticket-key="$ARGUMENTS" --for-spec > "specs/$ARGUMENTS.md"
+  --ticket-key="$ARGUMENT_LINE" --for-spec > "specs/$ARGUMENT_LINE.md"
 ```
 
 #### 5-2: Update ticket status
 
 ```bash
-echo '{"status":"planned"}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+echo '{"status":"planned"}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENT_LINE"
 ```
 
 Reply with the full Step 4 plan in Markdown. Conclude exactly:
 
 ```
-Planning is complete. You can start the implementation by running: `/start-ticket $ARGUMENTS`
+Planning is complete. You can start the implementation by running: `/start-ticket $ARGUMENT_LINE`
 ```
 
 **Amendment route (gate only):** amend through `design-amendment.js`; run `verify-amendment.js --report`; findings feed the repair loop.

@@ -5,6 +5,9 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
 
 Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
@@ -178,18 +181,19 @@ node "$CLAUDE_DIR/scripts/tickets/malfeasance-update.js" "<id>" "status" "resolv
 gate: do not declare command complete until all crimes confirmed resolved.
 
 ### Step 9 (mandatory)
-Step 9a (enumerate) + Step 9b (validate) — run only if `$ARGUMENTS` non-empty:
+Step 9a (enumerate) + Step 9b (validate) — run only if `$ARGUMENT_LINE` non-empty:
 ```bash
-if [ -n "$ARGUMENTS" ]; then
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+if [ -n "$ARGUMENT_LINE" ]; then
   node "$CLAUDE_DIR/scripts/tickets/enumerate-ticket-targets.js" \
-    --dir=. --ticket-key="$ARGUMENTS" --tickets="Tickets.json"
+    --dir=. --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"
 fi
-if [ -n "$ARGUMENTS" ]; then
+if [ -n "$ARGUMENT_LINE" ]; then
   node "$CLAUDE_DIR/scripts/tickets/validate-ticket-targets.js" \
-    --ticket-key="$ARGUMENTS" --tickets="Tickets.json"
+    --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"
 fi
 ```
-absent `$ARGUMENTS` → skip directly to Step 9c (default-mode backward compatibility).
+absent `$ARGUMENT_LINE` → skip directly to Step 9c (default-mode backward compatibility).
 
 Step 9c (unconditional):
 ```bash
@@ -198,21 +202,22 @@ node "$CLAUDE_DIR/scripts/tickets/review/find-all-stubs.js" .
 node "$CLAUDE_DIR/scripts/tickets/validate-no-external-excuses.js" --fail-on-excuse
 ```
 
-Step 9d (no `$ARGUMENTS` required):
+Step 9d (no `$ARGUMENT_LINE` required):
 ```bash
 node "$CLAUDE_DIR/scripts/tickets/discover-changed-tickets.js" --tickets="Tickets.json"
 ```
-per key: `node "$CLAUDE_DIR/scripts/tickets/reverify-ticket.js" --ticket-key=<key> --tickets="Tickets.json"` → apply `fixes[]`; rerun until count 0 twice, same digest; `--write-certificate --run-count=2`. `$ARGUMENTS` → include even if undetected.
+per key: `node "$CLAUDE_DIR/scripts/tickets/reverify-ticket.js" --ticket-key=<key> --tickets="Tickets.json"` → apply `fixes[]`; rerun until count 0 twice, same digest; `--write-certificate --run-count=2`. `$ARGUMENT_LINE` → include even if undetected.
 
 Deferral policy: forbidden by default — resolve every blocker on the spot. permitted only as an extremely exceptional measure when continuing poses a clear, demonstrated danger (e.g. unrecoverable state corruption, pipeline-wide deadlock with no safe recovery). every deferral is later human-audited; a deferral judged as shirking (avoidable postponement) incurs penalty. when in doubt, resolve — do not defer.
 
-Escape hatch (no-excuse conditional deferral; use only when the Deferral policy's clear-danger condition is met AND `$ARGUMENTS` is set):
+Escape hatch (no-excuse conditional deferral; use only when the Deferral policy's clear-danger condition is met AND `$ARGUMENT_LINE` is set):
 1. convert the blocker into an AI-executable work item (Check B) — new ticket's scope must contain the internal implementation work (e.g. "Vendor and build PJSIP in build.rs", "Add cpal as an optional dependency"). terminal-excuse language ("blocked on external dependency", "awaiting another team") is FORBIDDEN as justification — every blocker is internal AI work.
-2. create the deferral ticket via `create-deferral-ticket.js` (routes through shared creation core `generic-ticket-creation.js`: `createDeferralTicket` → `createTickets` with a `deferral` seed; deep-clones the resolved ticket (`$ARGUMENTS`) via `createTicketFromSource`; appends a non-PX ticket in the max phase, status `todo`; sets the targetStub's `deferredTo` to the new key). `insert-stub.js` rejects `PX-*` and non-todo resolve targets — a PX or past-phase ticket can never receive the deferred STUB. seed shape: `{ type: "deferral", sourceKey: <resolved ticket>, seed: { title, scope, background }, stubId: <targetStub id> }`.
+2. create the deferral ticket via `create-deferral-ticket.js` (routes through shared creation core `generic-ticket-creation.js`: `createDeferralTicket` → `createTickets` with a `deferral` seed; deep-clones the resolved ticket (`$ARGUMENT_LINE`) via `createTicketFromSource`; appends a non-PX ticket in the max phase, status `todo`; sets the targetStub's `deferredTo` to the new key). `insert-stub.js` rejects `PX-*` and non-todo resolve targets — a PX or past-phase ticket can never receive the deferred STUB. seed shape: `{ type: "deferral", sourceKey: <resolved ticket>, seed: { title, scope, background }, stubId: <targetStub id> }`.
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 echo '{"title":"Vendor and build PJSIP in build.rs","scope":["build.rs","wrapper.h"],"background":"Blocked on FFI linkage; needs a dedicated implementation ticket"}' \
   | node "$CLAUDE_DIR/scripts/tickets/create-deferral-ticket.js" \
-      --source-key="$ARGUMENTS" --stub-id="TS-1"
+      --source-key="$ARGUMENT_LINE" --stub-id="TS-1"
 ```
    on success: stdout prints `## Created: <new key>`; STUB's `deferredTo` already set when `--stub-id` passed — verify if omitted. new ticket carries SOURCE's OLD content — rewrite via batch-write below.
    on failure: exits non-zero, writes nothing (atomic all-or-nothing, C002) — read stderr, fix argument, re-run.
@@ -225,10 +230,10 @@ Batch-write ticket (post-deferral rewrite):
 
 `condensedFrom` = provenance: clone keeps it; `originKey` = inherited ledger, not produced by the new ticket.
 3. rewrite the marker key to the new ticket.
-4. re-run Step 9a/9b (with `$ARGUMENTS` set) + Step 9c validator — Check C (active key) must pass.
+4. re-run Step 9a/9b (with `$ARGUMENT_LINE` set) + Step 9c validator — Check C (active key) must pass.
 5. record deferred STUBs + new ticket keys in the implementation summary.
 
-Convergence loop: Step 9b or 9c reports issues → resolve, re-run the Gate. loop until stub count, crime count, AND excuse count are all zero before Step 10. `$ARGUMENTS` empty → loop runs Step 9c only. never abort on failure — each round fixes (remove/rewrite plan/rewrite key) and revalidates. round with no progress = hard-stop diagnostic.
+Convergence loop: Step 9b or 9c reports issues → resolve, re-run the Gate. loop until stub count, crime count, AND excuse count are all zero before Step 10. `$ARGUMENT_LINE` empty → loop runs Step 9c only. never abort on failure — each round fixes (remove/rewrite plan/rewrite key) and revalidates. round with no progress = hard-stop diagnostic.
 
 ### Step 10
 G-final: re-run compilation + tests (Step 1 fallback rule) + no-excuse validator must exit0:
@@ -246,7 +251,7 @@ G-reverify: rerun 9d per changed ticket; refresh certificate. reviewed + digest 
 - zero unclassified/unresolved `[::STUB::]` under directory
 - zero unresolved crimes in Malfeasance.json (directory-scoped)
 - zero excuses (`validate-no-external-excuses.js` exit0)
-- if `$ARGUMENTS` set: Check C (active key) passed; any deferral tickets fully rewritten (no stale SOURCE content)
+- if `$ARGUMENT_LINE` set: Check C (active key) passed; any deferral tickets fully rewritten (no stale SOURCE content)
 - no ticket status changed by this command
 
 ## Run history finish

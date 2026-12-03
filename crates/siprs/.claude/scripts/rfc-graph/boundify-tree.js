@@ -233,7 +233,7 @@ function buildDirectoryTree(graph, lang, helpers) {
   }
 
     // Build directory tree from root hierarchy
-// [::TICKET::] PX-319, PX-339 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-319|PX-339) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-319, PX-339, PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-319|PX-339|PX-479) --for-spec --no-implementation-order`.
   function buildTreeFromRoot(root, emittedNodeIds) {
     if (!root || !root.node) return null;
 
@@ -320,10 +320,16 @@ function buildDirectoryTree(graph, lang, helpers) {
         });
       }
 
-      // An architecture node that carries a unit must have a leaf file, not only the
-      // directory the unit currently resolves to. The designated entry file is the
-      // smallest deterministic file the implementation can own.
-      if (Array.isArray(node.unitIds) && node.unitIds.length > 0) {
+      // An architecture node that carries a unit or a formula must have a leaf file,
+      // not only the directory it resolves to. A unit needs one because a directory is
+      // not an implementation file; a formula needs one because the formula coverage gate
+      // requires a leaf file whose header names it. The designated entry file is the
+      // smallest deterministic file the node can own, and without it pruning removes the
+      // childless directory and the formula loses every possible carrier.
+      // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+      const carriesUnit = Array.isArray(node.unitIds) && node.unitIds.length > 0;
+      const carriesFormula = Array.isArray(node.formulaIds) && node.formulaIds.length > 0;
+      if (carriesUnit || carriesFormula) {
         const entryName = designatedEntryFile[lang] || 'mod.rs';
         if (!dirNode.children.some((child) => child.name === entryName)) {
           dirNode.children.push({

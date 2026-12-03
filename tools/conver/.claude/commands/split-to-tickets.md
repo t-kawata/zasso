@@ -5,6 +5,9 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
 
 Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
@@ -56,9 +59,10 @@ In:
 Preflight (runs before Step 0 writes anything):
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 DOC_PATH="RFC.md"
 
-if [ -n "$ARGUMENTS" ]; then
+if [ -n "$ARGUMENT_LINE" ]; then
   echo "[ERROR] UNEXPECTED_ARGUMENT: /split-to-tickets takes no argument; the source is ./RFC.md"
   echo "Cause: a caller-supplied path would select a document other than the package's canonical RFC"
   echo "Action: run /split-to-tickets with no argument"

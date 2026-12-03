@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
 
 Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
@@ -67,12 +70,13 @@ Record the printed path as `CLAUDE_DIR`. Use that literal path below. Do not run
 ### Step 0 Preflight
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 AMEND_DIR="$CLAUDE_DIR/scripts/amend-rfc-up"
 mkdir -p "$PWD/amend"
 cat > "$PWD/amend/INSTRUCTION.md" <<'AMEND_INSTRUCTION'
 <invocation prose, verbatim>
 AMEND_INSTRUCTION
-node "$AMEND_DIR/preflight.js" --invocation="$PWD" --instruction=@"$PWD/amend/INSTRUCTION.md" $ARGUMENTS
+node "$AMEND_DIR/preflight.js" --invocation="$PWD" --instruction=@"$PWD/amend/INSTRUCTION.md" $ARGUMENT_LINE
 ```
 
 The heredoc body is the invocation prose verbatim; never paraphrase, summarize, or translate it.

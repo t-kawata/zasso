@@ -377,6 +377,63 @@ function collectDirectoryPaths(tree) {
 }
 
 /**
+ * Map every node the final tree carries to the directory that actually holds it.
+ *
+ * Pruning can flatten a single-child directory, so the pre-prune nodeToDir map may
+ * name a directory the tree no longer has (e.g. "build" merged into
+ * "implementation"). The tree is the authority on what exists: a direction naming
+ * a flattened directory is remapped to the surviving parent, which is where the
+ * node's file was written.
+ *
+ * @param {object|null} tree — Pruned tree root
+ * @returns {Map<string, string>} Node ID → full directory path
+ */
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+function collectNodeDirectoryPaths(tree) {
+  const paths = new Map();
+  if (!tree) return paths;
+
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+  function walk(node, parentPath) {
+    if (node === null || typeof node !== "object") return;
+    const fullPath = parentPath === "" ? String(node.name ?? "") : `${parentPath}/${node.name}`;
+    const directoryPath = node.type === "file" ? parentPath : fullPath;
+    for (const mapped of Array.isArray(node.mappedNodeIds) ? node.mappedNodeIds : []) {
+      const nodeId = typeof mapped === "string" ? mapped : mapped?.nodeId;
+      if (typeof nodeId === "string" && !paths.has(nodeId)) paths.set(nodeId, directoryPath);
+    }
+    for (const child of Array.isArray(node.children) ? node.children : []) {
+      walk(child, fullPath);
+    }
+  }
+
+  walk(tree, "");
+  return paths;
+}
+
+/**
+ * Point a node's directory name at a directory the pruned tree still has.
+ *
+ * A name the tree still resolves is left untouched: it is the kind-level grouping
+ * the projection was built from. Only a name pruning removed is replaced by the
+ * surviving directory that holds the node's file.
+ *
+ * @param {Record<string, string|null>} nodeToDir — Mutated in place
+ * @param {object|null} tree — Pruned tree root
+ * @param {Set<string>} dirPaths — Return value from collectDirectoryPaths
+ */
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+function alignNodeDirectoriesWithTree(nodeToDir, tree, dirPaths) {
+  const actualDirectories = collectNodeDirectoryPaths(tree);
+  for (const [nodeId, dirName] of Object.entries(nodeToDir)) {
+    if (typeof dirName !== "string" || dirName.length === 0) continue;
+    if (resolveDirNameToPath(dirPaths, dirName) === null && actualDirectories.has(nodeId)) {
+      nodeToDir[nodeId] = actualDirectories.get(nodeId);
+    }
+  }
+}
+
+/**
  * Resolve the full tree path from a directory name
  *
  * Targets only directory names to avoid matching file names.
@@ -497,7 +554,7 @@ function withPreservedRunAccounting(status, statusPath) {
  *
  * @param {string[]} [testArgs] — Test argument array
  */
-// [::TICKET::] PX-307, PX-308, PX-319, PX-334, PX-339, PX-341, PX-361 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-307|PX-308|PX-319|PX-334|PX-339|PX-341|PX-361) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-307, PX-308, PX-319, PX-334, PX-339, PX-341, PX-361, PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-307|PX-308|PX-319|PX-334|PX-339|PX-341|PX-361|PX-479) --for-spec --no-implementation-order`.
 function main(testArgs, options = {}) {
   // ---- Step 1-2: Argument parsing and graph loading ----
   const { graphPath, graphDir, basename, flags } = parseArguments(testArgs, options);
@@ -518,6 +575,13 @@ function main(testArgs, options = {}) {
     const { tree, nodeToDir, nodeIdToFilePath } = adaptBuildDirectoryTree(graph, lang);
     trees[lang] = tree;
 
+    // Pruning runs inside the tree builder, so a node whose kind-level directory
+    // was flattened must be pointed at the directory that survived before any
+    // consumer (cross-references, edge projection) reads nodeToDir.
+    // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+    const dirPaths = collectDirectoryPaths(tree);
+    alignNodeDirectoriesWithTree(nodeToDir, tree, dirPaths);
+
     // 4-a2: Cross-reference calculation (PX-30: associate prose node design info with connected files)
     if (tree && graph) {
       tree.crossReferences = treeBuilder.computeCrossReferences(graph, nodeToDir, nodeIdToFilePath);
@@ -527,7 +591,6 @@ function main(testArgs, options = {}) {
     const dirEdges = adaptProjectEdgesToDirectories(graph, nodeToDir);
 
     // Record dependency direction (resolve dir name → full path)
-    const dirPaths = collectDirectoryPaths(tree);
     allDependencyDirections[lang] = dirEdges.map(function (edge) {
       return {
         from: resolveDirNameToPath(dirPaths, edge.from) || edge.from,
@@ -710,6 +773,8 @@ module.exports = {
   createStepTwoStatus,
   withPreservedRunAccounting,
   collectDirectoryPaths,
+  collectNodeDirectoryPaths,
+  alignNodeDirectoriesWithTree,
   resolveDirNameToPath,
   LANGUAGE_EXTENSIONS,
 };

@@ -160,8 +160,19 @@ test('valid path argument returns sourcePath', () => {
   assert.strictEqual(r.sourcePath, '/path/to/doc.md');
 });
 
-test('no arguments throws error', () => {
-  assert.throws(() => parseArguments(['node', 'script.js']), /Specify the source file/);
+test('no arguments reads ./RFC.md from the working directory', () => {
+  // The CLI documents this default (--help: "With no argument it reads ./RFC.md"),
+  // so the parser resolves the working directory instead of refusing the call.
+  // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+  const os = require('os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'analyze-source-'));
+  try {
+    const rfcPath = path.join(directory, 'RFC.md');
+    fs.writeFileSync(rfcPath, '# Title\n');
+    assert.strictEqual(parseArguments(['node', 'script.js'], { cwd: directory }).sourcePath, rfcPath);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('parseArgumentsSafe with invalid input calls exitWithError', () => {

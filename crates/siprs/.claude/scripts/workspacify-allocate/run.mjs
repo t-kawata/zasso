@@ -634,6 +634,8 @@ export function runFinalize(args, cwd = process.cwd()) {
       gateResults: [{ id: 'G4', status: 'PASS' }, { id: 'G5', status: 'PASS' }],
       semanticReview: decisions.semantic_review,
       selfGrill: { record: decisions.self_grill, residual: selfGrill.residual },
+      // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+      dependencyBoundaryPolicy: decisions.dependency_boundary_policy,
     },
   });
 
@@ -877,6 +879,8 @@ export function runExtend(args, cwd = process.cwd()) {
         gateResults: [{ id: 'A1', status: 'PASS' }, { id: 'A3', status: 'PASS' }, { id: 'A5', status: 'PASS' }],
         semanticReview: decisions.semantic_review,
         selfGrill: { record: decisions.self_grill, residual: selfGrill.residual },
+        // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+        dependencyBoundaryPolicy: decisions.dependency_boundary_policy,
       },
     });
     writeFileSync(allocateManifestPath, renderAllocateManifest(allocateManifest), 'utf8');

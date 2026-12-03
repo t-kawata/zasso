@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+> **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
+> Free-form text after the first newline is input to incorporate — never a reason to reject.
+
 MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
 
 Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
@@ -79,14 +82,16 @@ Located under `.claude/scripts/tickets/`.
 Before proceeding, verify that the ticket's current status in Tickets.json is `"planned"` (i.e., `/plan-ticket` has completed). If the status is not `"planned"`, the command blocks with an error message.
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/check-ticket-status.js" --ticket-key="$ARGUMENTS" --phase=start
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/check-ticket-status.js" --ticket-key="$ARGUMENT_LINE" --phase=start
 ```
 
 - **Exit 0** (status is `"planned"`) → run the prerequisite gate below, then Step 1.
 - **Exit 1** (status mismatch or error) → follow the output message, respond with "Status gate blocked: /start-ticket cannot proceed until the ticket status is 'planned'. Run /plan-ticket first." and abort.
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/check-ticket-prerequisites.js" --ticket-key="$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/check-ticket-prerequisites.js" --ticket-key="$ARGUMENT_LINE"
 ```
 
 - exit 0, or `skipped:no-prerequisites` / `skipped:ticket-not-found` → Step 1.
@@ -101,7 +106,8 @@ If `/plan-ticket` was NOT executed immediately before in the same session, respo
 `condensedFrom` only:
 
 ```bash
-node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" --ticket-key="$ARGUMENTS" --no-implementation-order
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" --ticket-key="$ARGUMENT_LINE" --no-implementation-order
 ```
 
 `## Condensed From` = design contract; read before implementing. no `condensedFrom` → skip; Case B + numeric-phase unchanged.
@@ -111,7 +117,8 @@ node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" --ticket-key="$ARGUMEN
 Record the implementation start date in the `startedAt` field:
 
 ```bash
-echo "{\"startedAt\":\"$(date +%Y-%m-%d)\"}" | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+echo "{\"startedAt\":\"$(date +%Y-%m-%d)\"}" | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENT_LINE"
 ```
 
 ### Step 3: Emergency crime resolution (highest priority — First-Class Rule)
@@ -128,12 +135,13 @@ Read Malfeasance.json. If unresolved crimes (`open`) exist, resolve them **with 
    - If the corresponding code lacks a `[::STUB::]` marker, use `insert-stub.js` to add it (do NOT edit source files directly):
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 # insert-stub.js: Insert [::STUB::] marker with resolve-by-ticket validation
 #   --resolve-by-ticket:   Ticket key that WILL resolve this stub (e.g. P0-1).
 #                          MUST already exist in Tickets.json.
 #                          MUST have effective status 'todo' (missing status = 'todo').
 #                          MUST NOT be a PX-{id} ticket.
-#   --ticket-key:          REQUIRED current ticket key ($ARGUMENTS). Omitting it is
+#   --ticket-key:          REQUIRED current ticket key ($ARGUMENT_LINE). Omitting it is
 #                          forbidden in this command — --resolve-by-ticket must not
 #                          be earlier than it.
 #   --stub-reason:         Why this code is left as a stub — be specific.
@@ -152,7 +160,7 @@ node "$CLAUDE_DIR/scripts/tickets/insert-stub.js" \
   --stub-reason="P1-3 blocked: User::role changed to enum, login(&str) signature incompatible" \
   --resolve-plan="Replace Ok(()) with INSERT INTO sessions (user_id, token) VALUES (?, ?); add integration test" \
   --tickets-path=Tickets.json \
-  --ticket-key="$ARGUMENTS"
+  --ticket-key="$ARGUMENT_LINE"
 ```
 
 > **Retry until success**: If `insert-stub.js` exits non-zero, read the error (problem / blocking reason / redo instruction), fix the arguments, and re-run. Never abort this command because of an `insert-stub.js` failure.
@@ -274,8 +282,9 @@ After completing the implementation but before the incomplete-implementation sca
 **Phase 1 — Inject annotations:**
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/annotate-ticket-context-by-git-diff.js" \
-  --ticket-key="$ARGUMENTS" --verbose
+  --ticket-key="$ARGUMENT_LINE" --verbose
 ```
 
 If git diff shows no changes (e.g., config-only ticket), the script exits silently with no modifications.
@@ -285,9 +294,10 @@ If git diff shows no changes (e.g., config-only ticket), the script exits silent
 Some files may contain syntax patterns the annotation script cannot parse. In that case it inserts a `[::AMBIGUOUS::]` marker as a fallback. Resolve every such marker using the two-phase deterministic script:
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 # Check for unresolved AMBIGUOUS markers
 node "$CLAUDE_DIR/scripts/tickets/annotate-ticket-context-by-git-diff.js" \
-  --ticket-key="$ARGUMENTS" --check-ambiguous
+  --ticket-key="$ARGUMENT_LINE" --check-ambiguous
 ```
 
 If the `--check-ambiguous` command exits with code 1 (unresolved markers found), resolve each file as follows.
@@ -295,8 +305,9 @@ If the `--check-ambiguous` command exits with code 1 (unresolved markers found),
 **Phase 2a — AI reviews available definitions (script is read-only, mechanical):**
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/resolve-ambiguous-markers.js" \
-  --mode=list-definitions --file="<file-path>" --ticket-key="$ARGUMENTS"
+  --mode=list-definitions --file="<file-path>" --ticket-key="$ARGUMENT_LINE"
 ```
 
 This outputs JSON with every definition's line number, name, and kind, plus the `[::AMBIGUOUS::]` line content. **AI reviews the output and decides which definition line is correct.**
@@ -304,8 +315,9 @@ This outputs JSON with every definition's line number, name, and kind, plus the 
 **Phase 2b — Script injects `[::TICKET::]` annotation(s) (format guaranteed by `buildAnnotation()`):**
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/resolve-ambiguous-markers.js" \
-  --mode=inject-at --file="<file-path>" --ticket-key="$ARGUMENTS" \
+  --mode=inject-at --file="<file-path>" --ticket-key="$ARGUMENT_LINE" \
   --definition-line=<AI-chosen-line-number(s)>
 ```
 
@@ -321,8 +333,9 @@ This inserts `[::TICKET::]` annotation(s) before the specified definition(s) and
 Before proceeding to Green (implementation), verify all contract IDs have @verifies annotations in test files.
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 # Verify all contract IDs have @verifies in test files
-node "$CLAUDE_DIR/scripts/tickets/verify-red-coverage.js" --ticket-key="$ARGUMENTS"
+node "$CLAUDE_DIR/scripts/tickets/verify-red-coverage.js" --ticket-key="$ARGUMENT_LINE"
 ```
 
 If BLOCKed: return to Step 5 (Red) and add missing @verifies annotations, then re-run.
@@ -330,8 +343,9 @@ If BLOCKed: return to Step 5 (Red) and add missing @verifies annotations, then r
 **Step 5b-report (never stop):**
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/reverify-ticket.js" \
-  --ticket-key="$ARGUMENTS" --tickets="Tickets.json"
+  --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"
 ```
 
 plan = worklist. apply each `fixes[]`: `requiresAuthoredValue` → author value, then run named tool. rerun until count 0 twice, same digest; then `--write-certificate --run-count=2`. finding = repair instruction, not stop.
@@ -345,8 +359,9 @@ After all crimes and stubs are resolved in Steps 3-5, validate that targetStubs/
 **Step 5c-2 — Validate targets:**
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 node "$CLAUDE_DIR/scripts/tickets/validate-ticket-targets.js" \
-  --ticket-key="$ARGUMENTS" --tickets="Tickets.json"
+  --ticket-key="$ARGUMENT_LINE" --tickets="Tickets.json"
 ```
 
 **Convergence loop**: If Step 5c-2 exits 1, fix the reported violations (resolve remaining crimes/stubs, update contracts), then re-run the Gate. **Loop until it passes before proceeding to Step 6.**
@@ -366,7 +381,7 @@ node "$CLAUDE_DIR/scripts/tickets/validate-ticket-targets.js" \
 *When to use*: The AI MAY defer a targetCrime **only when the Deferral policy's clear-danger condition is met** — continuing poses a clear, demonstrated danger (e.g. unrecoverable state corruption or a pipeline-wide deadlock with no safe recovery). If a targetCrime genuinely cannot be resolved safely in this session without a separate AI-executable ticket, defer it by creating that ticket. This is the **exception**, not the default — resolve on the spot whenever possible.
 
 *What the flow does*: `create-crime-deferral-ticket.js` routes through the **shared creation core** (`generic-ticket-creation.js`). `createCrimeDeferralTicket` calls `createTickets` with a **`crimeDeferral` seed**, which:
-1. deep-clones the ticket being started (`$ARGUMENTS`) via `createTicketFromSource`,
+1. deep-clones the ticket being started (`$ARGUMENT_LINE`) via `createTicketFromSource`,
 2. appends a **non-PX ticket in the max phase** (status `todo`),
 3. sets the matching `targetCrime`'s `deferredTo` to the new key — satisfying `validate-ticket-targets.js` Check 9 (ORPHAN_TICKET_REF requires a valid deferredTo),
 4. commits atomically — or aborts with **zero writes** on any failure (C002).
@@ -374,10 +389,11 @@ node "$CLAUDE_DIR/scripts/tickets/validate-ticket-targets.js" \
 The seed shape the core receives is `{ type: "crimeDeferral", sourceKey: <started ticket>, seed: { title, scope, background }, crimeId: <targetCrime id> }`. Run it — the CLI builds that seed from your arguments:
 
 ```bash
-# Example (replace $ARGUMENTS with the started ticket key and TC-1 with the real crimeId):
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+# Example (replace $ARGUMENT_LINE with the started ticket key and TC-1 with the real crimeId):
 echo '{"title":"Port PJMEDIA to the conver crate","scope":["vendor/pjmedia","src/media"],"background":"Blocked by FFI linkage; needs a dedicated implementation ticket"}' \
   | node "$CLAUDE_DIR/scripts/tickets/create-crime-deferral-ticket.js" \
-      --source-key="$ARGUMENTS" --crime-id="TC-1"
+      --source-key="$ARGUMENT_LINE" --crime-id="TC-1"
 ```
 
 *On success*: stdout prints a Markdown Action-directive starting with `## Created: <new key>`. The new ticket carries the SOURCE's **OLD content** — rewrite it into the NEW work item **one field at a time (max 3 fields per `update-ticket.js` call)**, in this order: `title` → `background` → `scope` → `acceptanceCriteria` → `invariants` → `testUnit` → `testIntegration` → `testExceptions` → `contracts` → `investigation` → `boyScoutPlan` → `instrumentation` → `notes`. **PRESERVE** `nodeIds`/`relatedTicketIds`/`referenceSection`/`referenceUrls`/`sourcePaths`/`rfcDiscrepancies` — they are already correct from the clone; add to arrays, never overwrite.
@@ -483,10 +499,11 @@ node "$CLAUDE_DIR/scripts/tickets/review/run-quality-checks.js" src/file1.rs | n
 After passing compilation verification, tests, and quality checks, save a summary of the implementation content to the ticket's JSON fields via `update-ticket.js`:
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 echo '{
   "changes": [{"before":"old state","after":"new state","description":"change description"}],
   "notes": "Implementation summary:\n- Changed files: a.rs, b.rs\n- Key changes: ...\n- Test results: all xx tests passed"
-}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENTS" --append
+}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENT_LINE" --append
 ```
 
 This makes it possible to trace "how the implementation was done" when checking the ticket later.
@@ -496,9 +513,10 @@ This makes it possible to trace "how the implementation was done" when checking 
 Re-export the spec file to reflect the newly added `[::TICKET::]` annotations as implementation locations:
 
 ```bash
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
 mkdir -p specs && \
 node "$CLAUDE_DIR/scripts/tickets/show-ticket-context.js" \
-  --ticket-key="$ARGUMENTS" --for-spec > "specs/$ARGUMENTS.md"
+  --ticket-key="$ARGUMENT_LINE" --for-spec > "specs/$ARGUMENT_LINE.md"
 ```
 
 ### Step 10: Transition to done
@@ -512,7 +530,8 @@ node "$CLAUDE_DIR/scripts/tickets/validate-no-external-excuses.js" --fail-on-exc
 If it exits non-zero, fix each reported marker (remove / rewrite the plan / rewrite the key) and re-run until exit 0. Then:
 
 ```bash
-echo '{"status":"done"}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENTS"
+ARGUMENT_LINE="${ARGUMENTS%%$'\n'*}"
+echo '{"status":"done"}' | node "$CLAUDE_DIR/scripts/tickets/update-ticket.js" "Tickets.json" "$ARGUMENT_LINE"
 ```
 
 If there are quality issues, fix them before transitioning to `done`.

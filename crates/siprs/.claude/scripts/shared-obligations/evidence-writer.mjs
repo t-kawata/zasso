@@ -170,8 +170,13 @@ export function validateForKind(kind, record, item, options = {}) {
   if (kind === 'attack') {
     const judgment = judgmentFor(record, options.judgments);
     // A FALSIFY obligation has no judgment basis; its claim is the counterexample itself.
+    // A READ:ADVERSARIAL obligation is anchored by the ruling it attacks, and the decision
+    // path settles it with validRulingAttack, which reads the ruling rather than an anchor.
+    // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+    const obligationId = String(item?.obligationId ?? '');
     const requireAnchor = options.requireAnchor === true
-      && !String(item?.obligationId ?? '').startsWith('FALSIFY:');
+      && !obligationId.startsWith('FALSIFY:')
+      && !obligationId.startsWith('READ:ADVERSARIAL:');
     const result = validateAttackRecord(record, judgment, item, {
       sources: options.sources ?? options.linesByPath,
       requireAnchor,

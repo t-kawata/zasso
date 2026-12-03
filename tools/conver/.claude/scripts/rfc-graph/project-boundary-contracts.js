@@ -35,8 +35,21 @@ const NOTE_LIMIT = 240;
 const CONTRACT_ID_BASE = 900;
 /** The id range for the second edge of a boundary a package holds on both sides. */
 const REVERSE_CONTRACT_ID_BASE = 700;
-/** The number of slots the reverse range reserves before it would overflow C7xx. */
-const REVERSE_CONTRACT_ID_COUNT = 100;
+/** The rows one hundred-wide range holds before the next range is used. */
+const CONTRACT_ID_SLOTS = 100;
+/**
+ * The forward range for registry rows past the first hundred.
+ *
+ * The registry carries more than one hundred boundaries, and a four-digit id
+ * violates the graph schema's C### contract id. The second hundred lands in
+ * C800-C899, a range no other allocator uses.
+ */
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+const HIGH_CONTRACT_ID_BASE = 800;
+/** The reverse range for rows past the first hundred: C600-C699, disjoint from every other range. */
+const HIGH_REVERSE_CONTRACT_ID_BASE = 600;
+/** The rows the two hundred-wide forward and reverse spaces together can allocate. */
+const MAX_BOUNDARY_ROWS = 200;
 
 const MESSAGES = Object.freeze({
   MISSING_BOUNDARY_EDGE: 'MISSING_BOUNDARY_EDGE',
@@ -57,19 +70,33 @@ function finding(code, subject, message) {
 }
 
 // [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
-function contractIdFor(index) {
-  return `C${String(CONTRACT_ID_BASE + index).padStart(3, '0')}`;
-}
-
-/** The contract id of the second direction edge, or a named refusal when the range is full. */
-// [::TICKET::] PX-321 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-321 --for-spec --no-implementation-order`.
-function reverseContractIdFor(index) {
-  if (!Number.isInteger(index) || index < 0 || index >= REVERSE_CONTRACT_ID_COUNT) {
-    const error = new Error(`${MESSAGES.CONTRACT_ID_COLLISION}: reverse range has no slot for registry row ${index}`);
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+function assertAllocatableRow(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= MAX_BOUNDARY_ROWS) {
+    const error = new Error(`${MESSAGES.CONTRACT_ID_COLLISION}: no range has a slot for registry row ${index}`);
     error.code = MESSAGES.CONTRACT_ID_COLLISION;
     throw error;
   }
-  return `C${String(REVERSE_CONTRACT_ID_BASE + index).padStart(3, '0')}`;
+}
+
+/** The forward contract id of a registry row, kept three digits for every allocatable row. */
+// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
+function contractIdFor(index) {
+  assertAllocatableRow(index);
+  const slot = index < CONTRACT_ID_SLOTS
+    ? CONTRACT_ID_BASE + index
+    : HIGH_CONTRACT_ID_BASE + (index - CONTRACT_ID_SLOTS);
+  return `C${String(slot).padStart(3, '0')}`;
+}
+
+/** The contract id of the second direction edge, or a named refusal when the range is full. */
+// [::TICKET::] PX-321, PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-321|PX-479) --for-spec --no-implementation-order`.
+function reverseContractIdFor(index) {
+  assertAllocatableRow(index);
+  const slot = index < CONTRACT_ID_SLOTS
+    ? REVERSE_CONTRACT_ID_BASE + index
+    : HIGH_REVERSE_CONTRACT_ID_BASE + (index - CONTRACT_ID_SLOTS);
+  return `C${String(slot).padStart(3, '0')}`;
 }
 
 /** The boundaries whose ctr unit is carried by either endpoint of an edge. */
@@ -409,6 +436,7 @@ module.exports = {
   verifyBoundaryContracts,
   localRegistryRows,
   contractIdFor,
+  reverseContractIdFor,
   noteForRows,
   rowsFromBoundaryNote,
   readBoundarySidecar,
