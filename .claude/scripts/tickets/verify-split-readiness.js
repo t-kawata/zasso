@@ -18,6 +18,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const { validateAgainstSchema } = require('../rfc-graph/schema/validate.js');
+const { emitDiagnostic } = require('../lib/diagnostic');
 const { POLICY_FIELD, chainPolicyOf } = require('./lib/contract-chain.js');
 const { findAllocateManifest, findSingleSiblingPath } = require('../lib/package-artifacts');
 
@@ -279,7 +280,7 @@ function parseArgs(argv = process.argv.slice(2)) {
 }
 
 /** Print the report as JSON or a Markdown table. */
-// [::TICKET::] PX-346 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-346 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-346, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-346|PX-484) --for-spec --no-implementation-order`.
 function printReport(report, json) {
   if (json) {
     process.stdout.write(JSON.stringify(report) + '\n');
@@ -290,6 +291,15 @@ function printReport(report, json) {
   }
   for (const finding of report.findings) {
     process.stdout.write('BLOCKED\t' + finding.code + '\t' + (finding.package ?? '-') + '\t' + (finding.detail ?? '') + '\n');
+    emitDiagnostic({
+      code: finding.code,
+      problem: (finding.detail ?? '').trim(),
+      cause: 'the package is not ready for split',
+      why: 'split must not start from a stale or incomplete distribution chain',
+      remedy: 'repair the named package artifact, then rerun verify-split-readiness',
+      recheck: 'the report lists no BLOCKED finding',
+      stream: process.stderr,
+    });
   }
 }
 

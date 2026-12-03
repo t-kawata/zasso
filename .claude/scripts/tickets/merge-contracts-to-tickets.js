@@ -38,6 +38,7 @@ const {
   reportResolvedPath,
 } = require('../lib/package-artifacts');
 const { crossedBoundaryIds } = require('./lib/contract-facts');
+const { emitDiagnostic } = require('../lib/diagnostic');
 
 /**
  * Parse CLI arguments
@@ -448,22 +449,41 @@ function verifyMergedBoundaryContracts(tickets, graph, registryContracts = [], s
 }
 
 // [::TICKET::] PX-68, PX-69, PX-70, PX-71, PX-306, PX-312, PX-313, PX-314, PX-318 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-68|PX-69|PX-70|PX-71|PX-306|PX-312|PX-313|PX-314|PX-318) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-348, PX-378 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-348|PX-378) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-348, PX-378, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-348|PX-378|PX-484) --for-spec --no-implementation-order`.
 function main() {
   const { ticketsPath, graphPath, registryPath, stepSidecarPath } = parseArgs();
 
   if (!fs.existsSync(ticketsPath)) {
-    console.error('[ERROR] Tickets.json not found: ' + ticketsPath);
+    emitDiagnostic({
+      code: 'MISSING_TICKETS',
+      problem: 'Tickets.json not found: ' + ticketsPath,
+      cause: 'the split stage has not written the ticket set',
+      why: 'contracts are merged into existing tickets',
+      remedy: 'run /split-to-tickets through Step 5-2, then rerun this merge',
+      recheck: 'Tickets.json parses and the merge writes contracts',
+    });
     process.exit(1);
   }
   if (!fs.existsSync(graphPath)) {
-    console.error('[ERROR] GRAPH.json not found: ' + graphPath);
+    emitDiagnostic({
+      code: 'MISSING_GRAPH',
+      problem: 'GRAPH.json not found: ' + graphPath,
+      cause: 'the graph stage has not written the graph',
+      why: 'every merged contract comes from a graph edge',
+      remedy: 'run /graphify-rfc, then rerun this merge',
+      recheck: 'RFC-GRAPH.json parses and the merge writes contracts',
+    });
     process.exit(1);
   }
   if (registryPath !== null && !fs.existsSync(registryPath)) {
-    console.error('[ERROR] MISSING_REGISTRY: the allocate manifest was discovered but is not readable: ' + registryPath);
-    console.error('Cause: a workspacify workspace must not merge an empty registry');
-    console.error('Action: restore WORKSPACIFY-ALLOCATE-MANIFEST.json or pass --registry=<path>');
+    emitDiagnostic({
+      code: 'MISSING_REGISTRY',
+      problem: 'the allocate manifest was discovered but is not readable: ' + registryPath,
+      cause: 'the workspacify allocate manifest is absent or unreadable',
+      why: 'a workspacify workspace must not merge an empty registry',
+      remedy: 'restore WORKSPACIFY-ALLOCATE-MANIFEST.json or pass --registry=<path>',
+      recheck: 'the registry parses and the merge projects every boundary contract',
+    });
     process.exit(1);
   }
 
@@ -487,9 +507,14 @@ function main() {
   const findings = verifyMergedBoundaryContracts(allTickets, graph, registry, stepSidecar);
   if (findings.length > 0) {
     for (const finding of findings) {
-      console.error('[ERROR] ' + finding.code + ': ' + JSON.stringify(finding));
-      console.error('Cause: Boundary contract chain violation');
-      console.error('Action: Fix the graph edge or the ticket nodeIds/contracts and re-run');
+      emitDiagnostic({
+        code: finding.code,
+        problem: JSON.stringify(finding),
+        cause: 'a boundary contract chain is open between the graph and the tickets',
+        why: 'the implementing ticket owes the boundary clauses the graph declares',
+        remedy: 'repair the graph edge or the ticket nodeIds/contracts, then rerun the merge',
+        recheck: 'the merge reports no finding and Tickets.json carries the contracts',
+      });
     }
     process.exit(1);
   }

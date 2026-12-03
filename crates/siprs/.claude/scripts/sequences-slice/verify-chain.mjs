@@ -34,6 +34,7 @@ import { pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 const { findAllocateManifest, findSingleSiblingPath } = require('../lib/package-artifacts.js');
 const { ticketIdentity } = require('../tickets/lib/ticket-identity.js');
+const { emitDiagnostic } = require('../lib/diagnostic.js');
 import {
   boundaryClauseDigest,
   carryingEdgeFor,
@@ -790,6 +791,7 @@ function readJson(filePath) {
 }
 
 /** The single root `*-sequences.json`, or null when absent or ambiguous. */
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function findRootArtifact(packagePath) {
   const allocateManifest = findAllocateManifest(packagePath);
@@ -819,11 +821,25 @@ export function main(argv = process.argv.slice(2)) {
   const requireTickets = argv.includes('--require-tickets');
 
   if (inWorkspace && (artifactPath === null || artifactPath === '' || !existsSync(artifactPath))) {
-    console.error('[ERROR] MISSING_SIDECAR: the workspace has an allocate manifest, and the root *-sequences.json is missing, empty or unreadable');
+    emitDiagnostic({
+      code: 'MISSING_SIDECAR',
+      problem: 'the workspace has an allocate manifest, and the root *-sequences.json is missing, empty or unreadable',
+      cause: 'workspacify-allocate did not publish the root sequence artifact',
+      why: 'the distribution chain is proved from that artifact',
+      remedy: 'run /workspacify-allocate, then rerun this gate',
+      recheck: 'the root *-sequences.json parses and the gate reads it',
+    });
     return 1;
   }
   if (inWorkspace && (registryPath === null || registryPath === '' || !existsSync(registryPath))) {
-    console.error('[ERROR] MISSING_REGISTRY: the workspace has an allocate manifest, and the contract_registry is missing, empty or unreadable');
+    emitDiagnostic({
+      code: 'MISSING_REGISTRY',
+      problem: 'the workspace has an allocate manifest, and the contract_registry is missing, empty or unreadable',
+      cause: 'the allocate manifest carries no readable registry',
+      why: 'every boundary contract is projected from the registry',
+      remedy: 'repair the allocate manifest or rerun /workspacify-allocate',
+      recheck: 'the registry parses and the gate reads it',
+    });
     return 1;
   }
 
@@ -853,7 +869,14 @@ export function main(argv = process.argv.slice(2)) {
     const specPath = argumentFor(argv, 'spec');
     const specText = specPath !== null && existsSync(specPath) ? readFileSync(specPath, 'utf8') : null;
     if (graph === null || graphPath === null || dirsTree === null || (requireTickets && tickets === null)) {
-      console.error('[ERROR] MISSING_LAYER: graph, Dirs-Tree and the required Tickets.json are required for --formula-only');
+      emitDiagnostic({
+        code: 'MISSING_LAYER',
+        problem: 'graph, Dirs-Tree and the required Tickets.json are required for --formula-only',
+        cause: 'the formula-only gate was invoked before the layered artifacts exist',
+        why: 'formula coverage is measured against every layer',
+        remedy: 'run the missing upstream stage, then rerun the gate',
+        recheck: 'every required layer parses and the gate reads it',
+      });
       return 1;
     }
     const findings = [];
@@ -882,15 +905,36 @@ export function main(argv = process.argv.slice(2)) {
 
   const additiveEmpty = view !== null && isAdditiveEmptyDistribution(view, map);
   if (view === null || graph === null || (map === null && !additiveEmpty)) {
-    console.error('[ERROR] MISSING_LAYER: view, map and graph are required');
+    emitDiagnostic({
+      code: 'MISSING_LAYER',
+      problem: 'view, map and graph are required',
+      cause: 'the stage ran before the distribution layers were written',
+      why: 'the distribution chain is proved from these three layers',
+      remedy: 'run the missing upstream stage, then rerun the gate',
+      recheck: 'view, map and graph parse and the gate reads them',
+    });
     return 1;
   }
   if (stage !== 'graphify' && !preflight && dirsTree === null) {
-    console.error('[ERROR] MISSING_LAYER: Dirs-Tree is required for this stage');
+    emitDiagnostic({
+      code: 'MISSING_LAYER',
+      problem: 'Dirs-Tree is required for this stage',
+      cause: 'the directory-tree layer was not written',
+      why: 'the stage proves its units against the directory boundaries',
+      remedy: 'run /boundify-graph, then rerun the gate',
+      recheck: 'RFC-Dirs-Tree.json parses and the gate reads it',
+    });
     return 1;
   }
   if (stage === 'split' && requireTickets && tickets === null) {
-    console.error('[ERROR] MISSING_LAYER: Tickets.json is required after 5-2');
+    emitDiagnostic({
+      code: 'MISSING_LAYER',
+      problem: 'Tickets.json is required after 5-2',
+      cause: 'the split stage has not written the ticket set',
+      why: 'every sequence step must reach exactly one implementing ticket',
+      remedy: 'complete Step 5-2 of /split-to-tickets, then rerun the gate',
+      recheck: 'Tickets.json parses and the gate reads it',
+    });
     return 1;
   }
 

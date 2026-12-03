@@ -99,7 +99,7 @@ node "$CLAUDE_DIR/scripts/tickets/check-ticket-prerequisites.js" --ticket-key="$
 
 ### Step 1: Block unless /plan-ticket was executed immediately before in the same session
 
-If `/plan-ticket` was NOT executed immediately before in the same session, respond with "Prior execution of /plan-ticket is required. Interrupting." and abort.
+If `/plan-ticket` was NOT executed immediately before in the same session, run `/plan-ticket $ARGUMENT_LINE`, then continue.
 
 ### Step 1.5: Read the condensation ledger (conditional)
 

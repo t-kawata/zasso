@@ -15,6 +15,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { emitDiagnostic } = require('../lib/diagnostic');
 const {
   resolveGraphPath,
   resolveViewPath,
@@ -77,7 +78,7 @@ function attachNotes(graphPath, sidecar) {
 }
 
 /** Entry point. */
-// [::TICKET::] PX-318, PX-322, PX-334 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-318|PX-322|PX-334) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-318, PX-322, PX-334, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-318|PX-322|PX-334|PX-484) --for-spec --no-implementation-order`.
 function main(argv = process.argv.slice(2)) {
   const graphFlag = argumentFor(argv, 'graph');
   const viewFlag = argumentFor(argv, 'view');
@@ -94,16 +95,26 @@ function main(argv = process.argv.slice(2)) {
       : resolveViewPath({ cwd: process.cwd(), allowMissing: false });
     if (viewFlag === null) reportResolvedPath('view', viewPath);
   } catch (error) {
-    console.error('[ERROR] ' + (error.code || 'MISSING_ARTIFACT') + ': ' + error.message);
-    console.error('Cause: the step projection reads both the graph and the package view');
-    console.error('Action: ' + (error.remedy || 'pass both paths and re-run'));
+    emitDiagnostic({
+      code: error.code || 'MISSING_ARTIFACT',
+      problem: error.message,
+      cause: 'the step projection reads both the graph and the package view',
+      why: 'the projected sidecar binds every step contract to the live graph',
+      remedy: error.remedy || 'pass both paths and re-run',
+      recheck: 'the projection reads both layers and writes the sidecar',
+    });
     return EXIT_FAILURE;
   }
   const sidecarPath = argumentFor(argv, 'sidecar') ?? path.join(path.dirname(graphPath), 'RFC-STEP-CONTRACTS.json');
   if (!fs.existsSync(graphPath) || !fs.existsSync(viewPath)) {
-    console.error('[ERROR] MISSING_LAYER: the graph or the view is not readable');
-    console.error('Cause: the projection cannot run without both layers');
-    console.error('Action: repair the missing file and re-run');
+    emitDiagnostic({
+      code: 'MISSING_LAYER',
+      problem: 'the graph or the view is not readable',
+      cause: 'the projection was invoked before both layers were written',
+      why: 'a step contract is projected from the pair, never from one layer alone',
+      remedy: 'repair the missing file, then re-run /split-to-tickets or the projection',
+      recheck: 'both layers parse and the projection writes the sidecar',
+    });
     return EXIT_FAILURE;
   }
 
@@ -116,14 +127,32 @@ function main(argv = process.argv.slice(2)) {
       graph,
       sidecar: readStepContractSidecar(sidecarPath),
     });
-    for (const finding of findings) console.error(`${finding.code}: ${finding.subject ?? ''} ${finding.message}`);
+    for (const finding of findings) {
+      emitDiagnostic({
+        code: finding.code,
+        problem: `${finding.subject ?? ''} ${finding.message}`.trim(),
+        cause: 'the step contract sidecar disagrees with the live graph or view',
+        why: 'a stale projected contract would bind the wrong clauses to a step',
+        remedy: 'rerun the projection owner, then rerun this verify gate',
+        recheck: 'the verify gate reports no finding',
+      });
+    }
     process.stdout.write(`${JSON.stringify({ ok: findings.length === 0, findings })}\n`);
     return findings.length === 0 ? EXIT_OK : EXIT_FAILURE;
   }
 
   const projected = projectStepContracts({ view, graph });
   if (!projected.ok) {
-    for (const finding of projected.findings) console.error(`${finding.code}: ${finding.subject ?? ''} ${finding.message}`);
+    for (const finding of projected.findings) {
+      emitDiagnostic({
+        code: finding.code,
+        problem: `${finding.subject ?? ''} ${finding.message}`.trim(),
+        cause: 'the live graph and view cannot produce a consistent sidecar',
+        why: 'the projection must be provable before it is written',
+        remedy: 'repair the named graph or view fact, then rerun the projection',
+        recheck: 'the projection writes the sidecar without a finding',
+      });
+    }
     return EXIT_FAILURE;
   }
 
@@ -131,9 +160,14 @@ function main(argv = process.argv.slice(2)) {
   try {
     attachNotes(graphPath, projected.sidecar);
   } catch (error) {
-    console.error(`[ERROR] ${error.code ?? 'STEP_CONTRACT_PROJECTION_FAILED'}: ${error.message}`);
-    console.error('Cause: a step note could not be composed on an edge in the package graph');
-    console.error('Action: repair the graph edge note or the sidecar, then re-run');
+    emitDiagnostic({
+      code: error.code ?? 'STEP_CONTRACT_PROJECTION_FAILED',
+      problem: error.message,
+      cause: 'a step note could not be composed on an edge in the package graph',
+      why: 'the graph edge note is the durable pointer to the projected contract',
+      remedy: 'repair the graph edge note or the sidecar, then re-run the projection',
+      recheck: 'the projection writes the sidecar and the graph note',
+    });
     return EXIT_FAILURE;
   }
 

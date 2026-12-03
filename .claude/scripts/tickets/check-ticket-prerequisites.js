@@ -23,6 +23,7 @@ const { parseTicketKey } = require('../lib/validate-tickets');
 const { recordRunHistory } = require('../lib/run-history-recorder.cjs');
 const { evaluatePrerequisites, ticketKeyOf } = require('../sequences-slice/lib/implementation-order.mjs');
 const { verifyPackage } = require('../sequences-slice/verify-implementation-order.mjs');
+const { emitDiagnostic } = require('../lib/diagnostic');
 
 const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
@@ -198,11 +199,18 @@ const RUN_BY_STATUS = {
 };
 
 /** The CLI entry point. */
-// [::TICKET::] PX-323, PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-366) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-323, PX-366, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-366|PX-484) --for-spec --no-implementation-order`.
 function main(argv = process.argv.slice(2)) {
   const result = run(argv);
   for (const finding of result.findings) {
-    console.error(`${finding.code}: ${finding.subject ?? ''} ${finding.message}`);
+    emitDiagnostic({
+      code: finding.code,
+      problem: `${finding.subject ?? ''} ${finding.message}`.trim(),
+      cause: 'the implementation prerequisite is not done or not placed before this ticket',
+      why: 'the implementation order must be proved before this ticket starts',
+      remedy: 'complete or reposition the named prerequisite ticket or package, then rerun this gate',
+      recheck: 'this gate exits 0 and the prerequisite status is done or reviewed',
+    });
   }
   process.stdout.write(`${JSON.stringify(result.verdict)}\n`);
   if (require.main === module && result.code !== EXIT_OK) {

@@ -31,6 +31,7 @@ const { bulkAddTickets } = require("./bulk-add-tickets.js");
 const { buildNodeToFileMap } = require("../rfc-graph/validate-phasify.js");
 const { isUnitId, writeUnitIdsToTicket } = require("../rfc-graph/lib/unit-ids.mjs");
 const { ticketIdentity, ticketIdentityOf } = require("./lib/ticket-identity.js");
+const { emitDiagnostic } = require("../lib/diagnostic");
 const {
   WORKLOAD_CODES,
   parseWorkBudget,
@@ -743,7 +744,7 @@ async function attachPrerequisites({ ticketsDocument, graphData, view, packageDi
   }
 }
 
-// [::TICKET::] PX-323, PX-328, PX-342, PX-347, PX-356, PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-328|PX-342|PX-347|PX-356|PX-362) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-323, PX-328, PX-342, PX-347, PX-356, PX-362, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-328|PX-342|PX-347|PX-356|PX-362|PX-484) --for-spec --no-implementation-order`.
 async function main() {
   const parsed = parseCliArguments(process.argv);
   if (parsed.error) {
@@ -917,10 +918,24 @@ async function main() {
     const unitResult = verifyTicketUnits(phase, graphData);
     if (!unitResult.valid) {
       if (unitResult.missingUnitIds.length > 0) {
-        console.error("MISSING_UNIT_AT_LAYER: [" + unitResult.missingUnitIds.join(", ") + "]");
+        emitDiagnostic({
+          code: "MISSING_UNIT_AT_LAYER",
+          problem: "units reach no ticket: [" + unitResult.missingUnitIds.join(", ") + "]",
+          cause: "the ticket partition omitted graph units owned by this phase",
+          why: "every unit must reach exactly one implementing ticket",
+          remedy: "add the missing units to a ticket in this phase, then rerun add-tickets-for-phase",
+          recheck: "verifyTicketUnits reports no missing unit",
+        });
       }
       if (unitResult.inventedUnitIds.length > 0) {
-        console.error("INVENTED_UNIT: [" + unitResult.inventedUnitIds.join(", ") + "]");
+        emitDiagnostic({
+          code: "INVENTED_UNIT",
+          problem: "tickets name units the graph does not carry: [" + unitResult.inventedUnitIds.join(", ") + "]",
+          cause: "a ticket copied a unit id the graph does not own",
+          why: "an invented unit cannot be implemented or proved",
+          remedy: "remove the invented unit id or repair the graph that should own it",
+          recheck: "verifyTicketUnits reports no invented unit",
+        });
       }
       process.exit(EXIT_FAILURE);
     }

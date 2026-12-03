@@ -182,15 +182,59 @@ function emitVerdict(verdict) {
   process.stdout.write(JSON.stringify(verdict) + '\n');
 }
 
-// [::TICKET::] P25-2, P25-3, P25-4, P25-5, P25-6 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P25-2|P25-3|P25-4|P25-5|P25-6) --for-spec --no-implementation-order`.
+/** Print the human diagnostic for a failed verdict, keeping stdout JSON-only. */
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
+function emitValidationDiagnostic(input) {
+  const { emitDiagnostic } = require('./diagnostic');
+  emitDiagnostic({
+    code: input.code,
+    problem: input.problem,
+    cause: input.cause,
+    why: 'Tickets.json is schema-validated before every write',
+    remedy: input.remedy,
+    recheck: input.recheck,
+    evidence: input.evidence,
+    stream: process.stderr,
+  });
+}
+
+// [::TICKET::] P25-2, P25-3, P25-4, P25-5, P25-6, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P25-2|P25-3|P25-4|P25-5|P25-6|PX-484) --for-spec --no-implementation-order`.
 function main() {
   const ticketsPath = process.argv[2];
-  if (!ticketsPath) { emitVerdict({ success: false, error: 'Usage: ...' }); process.exit(1); }
+  if (!ticketsPath) {
+    emitValidationDiagnostic({
+      code: 'GATE_INPUT_MISSING',
+      problem: 'no Tickets.json path was supplied',
+      cause: 'the caller omitted the required argument',
+      remedy: 'pass the Tickets.json path as the first argument',
+      recheck: 'the command prints the verdict line for that path',
+    });
+    emitVerdict({ success: false, error: 'Usage: ...' }); process.exit(1);
+  }
   const resolvedPath = path.resolve(ticketsPath);
-  if (!fs.existsSync(resolvedPath)) { emitVerdict({ success: false, error: 'Not found' }); process.exit(1); }
+  if (!fs.existsSync(resolvedPath)) {
+    emitValidationDiagnostic({
+      code: 'MISSING_TICKETS',
+      problem: 'Tickets.json not found: ' + resolvedPath,
+      cause: 'the split stage has not written the ticket set',
+      remedy: 'run /split-to-tickets for this package, then rerun the gate',
+      recheck: 'the file exists and the verdict line reports success',
+    });
+    emitVerdict({ success: false, error: 'Not found' }); process.exit(1);
+  }
   const data = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
   const validation = validateTickets(data);
-  if (!validation.valid) { emitVerdict({ success: false, error: 'Validation failed', errors: validation.errors }); process.exit(1); }
+  if (!validation.valid) {
+    emitValidationDiagnostic({
+      code: 'TICKET_SCHEMA_INVALID',
+      problem: validation.errors.join('; '),
+      cause: 'a ticket record violates the schema',
+      remedy: 'repair each named field, then rerun the gate',
+      recheck: 'the verdict line reports success',
+      evidence: validation.errors.join('\n'),
+    });
+    emitVerdict({ success: false, error: 'Validation failed', errors: validation.errors }); process.exit(1);
+  }
   emitVerdict({ success: true, valid: true }); process.exit(0);
 }
 

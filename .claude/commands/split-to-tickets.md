@@ -241,11 +241,11 @@ node "$CLAUDE_DIR/scripts/rfc-graph/update-split-step-status.js" reset-to-step "
 ```bash
 node "$CLAUDE_DIR/scripts/rfc-graph/update-split-step-status.js" start-step "1"
 echo "=== I/O Boundary Reference ==="
-node "$CLAUDE_DIR/scripts/grill-me-for-rfc/extract-io-boundary.js" || echo "(No I/O boundary reference. grill/drill needed beforehand. Interrupt split.)"
+node "$CLAUDE_DIR/scripts/grill-me-for-rfc/extract-io-boundary.js" || echo "(No I/O boundary reference. Run the prior grill/drill stage, then continue split.)"
 echo "============================="
 ```
 
-I/O reference: RFC-author intent at grill/drill time; respect as far as possible; may differ from later `/graphify-rfc` divergent subdivision. Missing → prompt prior grill/drill; interrupt split.
+I/O reference: RFC-author intent at grill/drill time; respect as far as possible; may differ from later `/graphify-rfc` divergent subdivision. Missing → run the prior grill/drill stage, then continue split.
 
 ```bash
 node "$CLAUDE_DIR/scripts/rfc-graph/update-split-step-status.js" end-step "1"
@@ -265,13 +265,13 @@ node "$CLAUDE_DIR/scripts/rfc-graph/update-split-step-status.js" reset-to-step "
 node "$CLAUDE_DIR/scripts/rfc-graph/update-split-step-status.js" start-step "2"
 echo "=== Graph Structure Summary ==="
 node "$CLAUDE_DIR/scripts/rfc-graph/show-graph-summary-markdown.js" --with-cli-examples || {
-  echo "(No graph structure summary. graphify needed beforehand. Interrupt split.)"
+  echo "(No graph structure summary. Run graphify, then continue split.)"
   exit 1
 }
 echo "==============================="
 ```
 
-GRAPH: `/graphify-rfc` safe I/O-boundary nodes; finer/newer than Step 1 reference; primary ticket-decomposition material. Missing → prompt prior graphify; interrupt split.
+GRAPH: `/graphify-rfc` safe I/O-boundary nodes; finer/newer than Step 1 reference; primary ticket-decomposition material. Missing → run graphify, then continue split.
 
 ```bash
 node "$CLAUDE_DIR/scripts/rfc-graph/update-split-step-status.js" end-step "2"
@@ -291,13 +291,13 @@ node "$CLAUDE_DIR/scripts/rfc-graph/update-split-step-status.js" reset-to-step "
 node "$CLAUDE_DIR/scripts/rfc-graph/update-split-step-status.js" start-step "3"
 echo "=== boundify Directory/File Structure ==="
 node "$CLAUDE_DIR/scripts/rfc-graph/show-dirs-files-tree.js" || {
-  echo "(*-Dirs-Tree.json not found. boundify needed beforehand. Interrupt split.)"
+  echo "(*-Dirs-Tree.json not found. Run boundify, then continue split.)"
   exit 1
 }
 echo "========================================="
 ```
 
-Current dirs/files: grill/drill → `/graphify-rfc` → `/boundify-graph` result; do not modify. Allowed: add interface-exposing dir/file for other programs; ticket must state it is absent from corresponding GRAPH/Dirs-Tree. Missing → prompt prior boundify; interrupt split. `default_files` is resolved from leaf files only; a directory path is never written into a ticket. A unit whose Dirs-Tree entry has no leaf file is `UNIT_WITHOUT_FILE`, and a generated header missing the unit is `UNIT_WITHOUT_HEADER`. A non-record ticket with no `default_files` must carry a non-empty `unlistedFileReason`; a record ticket (all its graph nodes are `architecture` or `rationale`) may have none.
+Current dirs/files: grill/drill → `/graphify-rfc` → `/boundify-graph` result; do not modify. Allowed: add interface-exposing dir/file for other programs; ticket must state it is absent from corresponding GRAPH/Dirs-Tree. Missing → run boundify, then continue split. `default_files` is resolved from leaf files only; a directory path is never written into a ticket. A unit whose Dirs-Tree entry has no leaf file is `UNIT_WITHOUT_FILE`, and a generated header missing the unit is `UNIT_WITHOUT_HEADER`. A non-record ticket with no `default_files` must carry a non-empty `unlistedFileReason`; a record ticket (all its graph nodes are `architecture` or `rationale`) may have none.
 
 ```bash
 node "$CLAUDE_DIR/scripts/rfc-graph/update-split-step-status.js" end-step "3"
@@ -334,7 +334,7 @@ else
 fi
 ```
 
-Weighted topological sorting + SCC condensation; all nodes → `Tickets.json.phase[].nodeIds`. Final `✅` → pass; `⚠️` → report cause; interrupt split. In evolve mode: delta → plan; `split-evolve.js` never renumbers; `status` never written; the final condense applies dense identity.
+Weighted topological sorting + SCC condensation; all nodes → `Tickets.json.phase[].nodeIds`. Final `✅` → pass; `⚠️` → repair the named cause, re-run the gate; never interrupt. In evolve mode: delta → plan; `split-evolve.js` never renumbers; `status` never written; the final condense applies dense identity.
 
 ```bash
 node "$CLAUDE_DIR/scripts/rfc-graph/update-split-step-status.js" end-step "4-1"

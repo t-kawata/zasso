@@ -192,7 +192,7 @@ node "$CLAUDE_DIR/scripts/tickets/ensure-ticket.js" \
 
 **Case C: Ticket missing + no prior conversation**
 
-Reply exactly: `No prior information available to create ticket & spec, so /make-ticket is interrupted.` Stop.
+Derive from code, artifacts and related tickets. If the material is truly absent, print the exact input required and continue with the minimal derivable ticket. Stop only on an invalid argument.
 
 ### Step 3: Insert template markers
 

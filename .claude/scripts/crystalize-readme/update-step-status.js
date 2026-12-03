@@ -36,6 +36,7 @@ const { readGraphFile } = require('./validate-graph-arg.js');
 const { parentIdOf } = require('./validate-toc-proposal.js');
 const { validateTocStructure } = require('./validate-toc-structure.js');
 const { registerResidue, reconcileResidues } = require('./residue-registry.js');
+const { emitDiagnostic } = require('../lib/diagnostic');
 
 /** CLI flag: explicit status file path */
 const FLAG_STATUS = '--status=';
@@ -253,8 +254,27 @@ function validateStepNumber(n) {
 }
 
 /** start-step <N>: mark a step running and advance currentStep. */
-// [::TICKET::] PX-152 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-152 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-152, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-152|PX-484) --for-spec --no-implementation-order`.
+function assertStepOrder(status, n) {
+  const missing = [];
+  for (let i = MIN_STEP; i < n; i += 1) {
+    if (status.steps[String(i)] !== STATUS_DONE) missing.push(String(i));
+  }
+  if (missing.length === 0) return;
+  emitDiagnostic({
+    code: 'CRYSTALIZE_STEPS_INCOMPLETE',
+    problem: `step ${n} cannot start: ${missing.join(', ')} are not done`,
+    cause: `the earlier step transitions were not completed; currentStep=${String(status.currentStep ?? 'absent')}`,
+    why: 'the stage acceptance requires every recorded step to be done before the stage may advance',
+    remedy: `run reset-to-step ${missing[0]} and complete ${missing.join(', ')}, then rerun /crystalize-readme`,
+    recheck: 'update-step-status.js status reports every step done and the final end-step exits 0',
+  });
+  process.exit(1);
+}
+
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
 function executeStartStep(status, n) {
+  assertStepOrder(status, n);
   status.steps[String(n)] = STATUS_RUNNING;
   status.currentStep = n;
   process.stdout.write(`Step ${n} started. Status: ${STATUS_RUNNING}.\n`);
@@ -287,8 +307,9 @@ function resolvePriorRunCount(status) {
 }
 
 /** end-step <N>: mark a step done and advance currentStep to N+1. */
-// [::TICKET::] PX-152, PX-153, PX-477 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-152|PX-153|PX-477) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-152, PX-153, PX-477, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-152|PX-153|PX-477|PX-484) --for-spec --no-implementation-order`.
 function executeEndStep(status, n) {
+  assertStepOrder(status, n);
   if (!canEndStep(status, n)) {
     throw new Error('Step 1 cannot end while the TOC grill is incomplete (not every proposed heading id is confirmed).');
   }

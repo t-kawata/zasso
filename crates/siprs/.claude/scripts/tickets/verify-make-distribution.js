@@ -20,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { parseTicketKey } = require('../lib/validate-tickets');
+const { emitDiagnostic } = require('../lib/diagnostic');
 const {
   CONTRACT_AXES,
   CONTRACT_BEARING_OPERATION_FIELDS,
@@ -434,11 +435,19 @@ function run(argv = process.argv.slice(2)) {
   return { code: result.ok ? EXIT_OK : EXIT_FAILURE, verdict: result, findings: result.findings ?? [] };
 }
 
-/** The CLI entry point. */// [::TICKET::] PX-324 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-324 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-324, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-324|PX-484) --for-spec --no-implementation-order`.
 function main(argv = process.argv.slice(2)) {
   const result = run(argv);
   for (const finding of result.findings) {
-    console.error(`${finding.code}: ${finding.subject ?? ''} ${finding.message}`);
+    emitDiagnostic({
+      code: finding.code,
+      problem: `${finding.subject ?? ''} ${finding.message}`.trim(),
+      cause: 'the written spec does not deliver a distribution obligation',
+      why: 'the make gate proves every unit, step and boundary contract reaches the spec',
+      remedy: 'repair the ticket test plan or the spec, then rerun verify-make-distribution',
+      recheck: 'the gate reports no finding and the spec carries every obligation',
+      stream: process.stderr,
+    });
   }
   process.stdout.write(`${JSON.stringify(result.verdict)}\n`);
   return result.code;
