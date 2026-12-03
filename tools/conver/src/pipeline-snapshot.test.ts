@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { computeTicketSetDigest } from "./boundary-state.js";
 import type { BoundaryState } from "./boundary-state.js";
 import {
+  CRYSTAL_TOKEN_COMPLETE,
   PipelineSnapshotError,
   readPipelineSnapshot,
 } from "./pipeline-snapshot.js";
@@ -77,6 +78,7 @@ describe("readPipelineSnapshot", () => {
       readTickets: () => tickets,
       readBoundary: () => endpointState(tickets, "pkg-a"),
       readCount: (stage) => (stage === "graphify" ? 2 : 0),
+      readCrystalToken: () => "--",
     };
 
     const snapshot = readPipelineSnapshot({
@@ -99,6 +101,7 @@ describe("readPipelineSnapshot", () => {
       readTickets: () => null,
       readBoundary: () => null,
       readCount: () => null,
+      readCrystalToken: () => "--",
     };
 
     const snapshot = readPipelineSnapshot({
@@ -122,6 +125,7 @@ describe("readPipelineSnapshot", () => {
         seen.push({ stage, packagePath: target.packagePath });
         return stage === "educe" ? 2 : null;
       },
+      readCrystalToken: () => "--",
     };
 
     const snapshot = readPipelineSnapshot({
@@ -145,6 +149,7 @@ describe("readPipelineSnapshot", () => {
         if (stage === "split") received = { stage, ...target };
         return null;
       },
+      readCrystalToken: () => "--",
     };
 
     readPipelineSnapshot({
@@ -168,6 +173,7 @@ describe("readPipelineSnapshot", () => {
       readTickets: () => null,
       readBoundary: () => null,
       readCount: () => null,
+      readCrystalToken: () => "--",
     };
 
     const snapshot = readPipelineSnapshot({
@@ -185,6 +191,7 @@ describe("readPipelineSnapshot", () => {
       readTickets: () => null,
       readBoundary: () => null,
       readCount: () => null,
+      readCrystalToken: () => "--",
     };
     const snapshot = readPipelineSnapshot({
       root: "/ws",
@@ -258,6 +265,88 @@ describe("readPipelineSnapshot", () => {
         workspace: workspace([]),
       });
       assert.equal(accepted.rootCounts.get("smooth"), 23);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+// [::TICKET::] PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-483 --for-spec --no-implementation-order`.
+describe("crystal token", () => {
+  // @verifies C001
+  it("stores the shared crystal token for each package", () => {
+    const io: Partial<PipelineSnapshotIo> = {
+      readTickets: () => null,
+      readBoundary: () => null,
+      readCount: () => null,
+      readCrystalToken: () => CRYSTAL_TOKEN_COMPLETE,
+    };
+
+    const snapshot = readPipelineSnapshot({
+      root: "/ws",
+      plan: plan(["make"]),
+      workspace: workspace([packageEntry("pkg-a")]),
+      io,
+    });
+
+    assert.equal(snapshot.packages[0]?.crystalToken, CRYSTAL_TOKEN_COMPLETE);
+  });
+
+  // @verifies C001
+  it("stores every non-COMPLETE token unchanged", () => {
+    for (const token of ["--", "C?", "C1"]) {
+      const io: Partial<PipelineSnapshotIo> = {
+        readTickets: () => null,
+        readBoundary: () => null,
+        readCount: () => null,
+        readCrystalToken: () => token,
+      };
+
+      const snapshot = readPipelineSnapshot({
+        root: "/ws",
+        plan: plan(["make"]),
+        workspace: workspace([packageEntry("pkg-a")]),
+        io,
+      });
+
+      assert.equal(snapshot.packages[0]?.crystalToken, token);
+      assert.notEqual(snapshot.packages[0]?.crystalToken, CRYSTAL_TOKEN_COMPLETE);
+    }
+  });
+
+  // @verifies C001
+  it("reads the real README and status through the default reader", () => {
+    const root = mkdtempSync(join(tmpdir(), "px483-snapshot-"));
+    try {
+      const pkg: WorkspacePackage = {
+        id: "pkg-a",
+        name: "pkg-a",
+        path: ".",
+        directory: root,
+        ticketsPath: join(root, "Tickets.json"),
+      };
+      const read = (): string | undefined =>
+        readPipelineSnapshot({
+          root,
+          plan: plan(["make"]),
+          workspace: workspace([pkg]),
+        }).packages[0]?.crystalToken;
+
+      assert.equal(read(), "--");
+
+      writeFileSync(join(root, "README.md"), "# Package\n", "utf8");
+      writeFileSync(
+        join(root, "CRYSTALIZE-Status.json"),
+        JSON.stringify({ steps: { "3": "done" }, runs: 1 }),
+        "utf8",
+      );
+      assert.equal(read(), CRYSTAL_TOKEN_COMPLETE);
+
+      writeFileSync(join(root, "README.md"), "# <::TEMPLATE-README::>\n", "utf8");
+      assert.notEqual(read(), CRYSTAL_TOKEN_COMPLETE);
+
+      writeFileSync(join(root, "README.md"), "# <::README-RESIDUE::>\n", "utf8");
+      assert.equal(read(), "C1");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

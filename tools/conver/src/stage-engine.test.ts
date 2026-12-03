@@ -29,6 +29,7 @@ import type {
   StageEngineDeps,
   StageRunRecord,
 } from "./stage-engine.js";
+import { CRYSTAL_TOKEN_COMPLETE } from "./pipeline-snapshot.js";
 import type { PipelinePackageSnapshot, PipelineSnapshot } from "./pipeline-snapshot.js";
 import type { PipelineSkip } from "./pipeline-action.js";
 import { parseStagePlan } from "./stage-plan.js";
@@ -149,12 +150,13 @@ interface CommandRecord {
   isResume?: boolean;
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-483) --for-spec --no-implementation-order`.
 interface FakeState {
   readonly counts: Map<string, number>;
   readonly endpoints: Set<string>;
   readonly digests: Map<string, string>;
   readonly drillAdds: Set<string>;
+  readonly crystalComplete: Set<string>;
 }
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -162,18 +164,19 @@ function key(stage: StageName, directory: string): string {
   return `${stage}:${directory}`;
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-483) --for-spec --no-implementation-order`.
 function createFakeState(overrides: Partial<FakeState> = {}): FakeState {
   return {
     counts: new Map(),
     endpoints: new Set(["pkg-a", "pkg-b"]),
     digests: new Map(),
     drillAdds: new Set(),
+    crystalComplete: new Set(),
     ...overrides,
   };
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-483) --for-spec --no-implementation-order`.
 function snapshotOf(
   state: FakeState,
   plan: StagePlan,
@@ -188,6 +191,7 @@ function snapshotOf(
     ticketSetDigest: state.digests.get(pkg.id) ?? `sha256:${pkg.id}`,
     endpoint: state.endpoints.has(pkg.id),
     seedRequired: true,
+    crystalToken: state.crystalComplete.has(pkg.id) ? CRYSTAL_TOKEN_COMPLETE : "C?",
     counts: new Map(PACKAGE_STAGES.map((stage) => [stage, state.counts.get(key(stage, pkg.directory)) ?? 0])),
   }));
   return {
@@ -828,6 +832,78 @@ describe("runStagePlan — barriers and cycle", () => {
         "drill:pkg-a",
         "drill:pkg-b",
       ],
+    );
+  });
+
+  // @verifies C002
+  it("skips crystalize and drill for a COMPLETE package", async () => {
+    const state = createFakeState({ crystalComplete: new Set(["pkg-a"]) });
+    const fake = createFakeDeps(state);
+
+    const result = await runStagePlan({
+      plan: parseStagePlan("crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+
+    assert.deepStrictEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}`),
+      ["crystalize:pkg-b", "drill:pkg-b"],
+    );
+    assert.strictEqual(result, "workspace-complete");
+  });
+
+  // @verifies C004
+  it("records no ship or evolve command when every package is COMPLETE", async () => {
+    const state = createFakeState({ crystalComplete: new Set(["pkg-a", "pkg-b"]) });
+    const fake = createFakeDeps(state);
+
+    const result = await runStagePlan({
+      plan: parseStagePlan("crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+
+    assert.deepStrictEqual(fake.records, []);
+    assert.strictEqual(result, "workspace-complete");
+  });
+
+  // @verifies C003
+  it("skips a COMPLETE package in every shipping pass", async () => {
+    const state = createFakeState({ crystalComplete: new Set(["pkg-a"]) });
+    const fake = createFakeDeps(state);
+
+    await runStagePlan({
+      plan: parseStagePlan("crystalize:2,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+
+    assert.deepStrictEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}:${record.round}`),
+      ["crystalize:pkg-b:1", "crystalize:pkg-b:2", "drill:pkg-b:1"],
+    );
+  });
+
+  // @verifies C002
+  it("does not mention a COMPLETE package outside the -P scope", async () => {
+    const state = createFakeState({ crystalComplete: new Set(["pkg-a"]) });
+    const fake = createFakeDeps(state);
+
+    await runStagePlan({
+      plan: parseStagePlan("crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      packageScopeRequest: parsePackageScopeRequest(["pkg-b"], true),
+    });
+
+    assert.deepStrictEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}`),
+      ["crystalize:pkg-b", "drill:pkg-b"],
     );
   });
 
