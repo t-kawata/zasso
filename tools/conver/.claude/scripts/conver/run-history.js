@@ -24,7 +24,7 @@ import {
   readHistoryFile,
 } from './progress-gif/history.js';
 
-const USAGE = 'usage: run-history.js start|finish --command=<name> --stage=<stage> [--status=<status>] [--added-ticket-key=<key>] [--root=<dir>] [--package=<id>] [--role=<pipeline|maintenance|revision|evolution>] [--ticket-key=<key>] [--delta=<number>]';
+const USAGE = 'usage: run-history.js start|finish --command=<name> --stage=<stage> [--status=<status>] [--added-ticket-key=<key>] [--root=<dir>] [--package=<id>] [--target-dir=<dir>] [--role=<pipeline|maintenance|revision|evolution>] [--ticket-key=<key>] [--delta=<number>]';
 
 /** Walk up from start until the workspace tree manifest is found. */
 // [::TICKET::] PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-366 --for-spec --no-implementation-order`.
@@ -88,15 +88,30 @@ function newRunId(command) {
   return `${stamp}-${command}-${randomBytes(3).toString('hex')}`;
 }
 
-// [::TICKET::] PX-366, PX-432 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-366|PX-432) --for-spec --no-implementation-order`.
+/**
+ * The directory whose identity the record should carry.
+ *
+ * A command receives its target as an argument, so the caller can name the
+ * package directory explicitly. Falling back to the process cwd keeps old
+ * callers working, but a completion run from the workspace root would then be
+ * recorded as workspace-scoped work.
+ */
+export function resolveHistoryStartDir(options = {}) {
+  return path.resolve(options.targetDir ?? options.cwd ?? process.cwd());
+}
+
+// [::TICKET::] PX-366, PX-432, PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-366|PX-432|PX-481) --for-spec --no-implementation-order`.
 function resolveTarget(options) {
-  const cwd = options.cwd ?? process.cwd();
-  const root = options.root ?? resolveWorkspaceRoot(cwd);
+  const startDir = resolveHistoryStartDir(options);
+  const root = options.root ?? resolveWorkspaceRoot(startDir);
   if (root === null) return { ok: false, warning: '[history] no WORKSPACIFY-TREE-MANIFEST.json above the working directory' };
-  const packageId = resolvePackageId(root, cwd, options.packageId ?? null);
+  const packageId = resolvePackageId(root, startDir, options.packageId ?? null);
   const targetDir = historyTargetDir(root, packageId);
   if (targetDir === null) return { ok: false, warning: `[history] unknown package ${packageId}` };
-  return { ok: true, root, cwd, packageId, targetDir };
+  if (options.targetDir && packageId === null && path.resolve(options.targetDir) !== root) {
+    return { ok: false, warning: `[history] target dir ${options.targetDir} is not a package in ${root}` };
+  }
+  return { ok: true, root, cwd: startDir, packageId, targetDir };
 }
 
 // [::TICKET::] PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-366 --for-spec --no-implementation-order`.
@@ -126,8 +141,8 @@ function optionalRoleFields(options) {
 /** Append a start record. Never throws; a failure is returned as a warning. */
 // [::TICKET::] PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-366 --for-spec --no-implementation-order`.
 export function recordStart(options = {}) {
-  const { root, cwd, command, stage, packageId, role, ticketKey, delta } = options;
-  const target = resolveTarget({ root, cwd, packageId });
+  const { root, cwd, targetDir, command, stage, packageId, role, ticketKey, delta } = options;
+  const target = resolveTarget({ root, cwd, targetDir, packageId });
   if (!target.ok) return target;
   if (!HISTORY_STAGES.includes(stage)) return { ok: false, warning: `[history] unknown stage ${stage}` };
   const optional = optionalRoleFields({ role, ticketKey, delta });
@@ -150,14 +165,28 @@ export function recordStart(options = {}) {
 }
 
 /**
+ * Whether a finish is new evidence for the target.
+ *
+ * A finish pairs with an unmatched start. With no start it stands alone unless
+ * the previous finish already reported the same outcome: a retry that turns
+ * BLOCKED_PREREQUISITE into COMPLETE is new evidence, while a repeated COMPLETE
+ * from the same run is a duplicate.
+ */
+export function shouldAppendFinish({ unmatchedStart, latestFinish, status }) {
+  if (unmatchedStart !== undefined) return true;
+  if (latestFinish === undefined) return true;
+  return latestFinish.event !== 'finish' || latestFinish.status !== status;
+}
+
+/**
  * Append a finish record. It pairs with the latest unmatched start of the same
- * command and package; without one it stands alone. A repeated finish with no new
- * start is a no-op, so an accidental double call does not create a second run.
+ * command and package; without one it stands alone unless the previous finish
+ * reported the same outcome.
  */
 // [::TICKET::] PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-366 --for-spec --no-implementation-order`.
 export function recordFinish(options = {}) {
-  const { root, cwd, command, stage, status, addedTicketKeys = [], packageId, role, ticketKey, delta } = options;
-  const target = resolveTarget({ root, cwd, packageId });
+  const { root, cwd, targetDir, command, stage, status, addedTicketKeys = [], packageId, role, ticketKey, delta } = options;
+  const target = resolveTarget({ root, cwd, targetDir, packageId });
   if (!target.ok) return target;
   if (!HISTORY_STAGES.includes(stage)) return { ok: false, warning: `[history] unknown stage ${stage}` };
   if (!HISTORY_STATUSES.includes(status)) return { ok: false, warning: `[history] unknown status ${status}` };
@@ -176,7 +205,7 @@ export function recordFinish(options = {}) {
     const latest = [...records].reverse().find(
       (record) => record.command === command && record.packageId === target.packageId,
     );
-    if (unmatchedStart === undefined && latest?.event === 'finish') {
+    if (!shouldAppendFinish({ unmatchedStart, latestFinish: latest, status })) {
       return { ok: true, appended: false };
     }
 
@@ -227,22 +256,23 @@ export async function withRunHistory(options, work) {
 
 // [::TICKET::] PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-366 --for-spec --no-implementation-order`.
 export function parseArgs(argv) {
-  const options = { operation: null, command: null, stage: null, status: 'COMPLETE', root: null, packageId: undefined, addedTicketKeys: [], role: undefined, ticketKey: undefined, delta: undefined };
+  const options = { operation: null, command: null, stage: null, status: 'COMPLETE', root: null, packageId: undefined, targetDir: undefined, addedTicketKeys: [], role: undefined, ticketKey: undefined, delta: undefined };
   for (const argument of argv) {
     if (!argument.startsWith('--') && options.operation === null) options.operation = argument;
     else if (argument.startsWith('--command=')) options.command = argument.slice('--command='.length);
     else if (argument.startsWith('--stage=')) options.stage = argument.slice('--stage='.length);
     else if (argument.startsWith('--status=')) options.status = argument.slice('--status='.length);
     else if (argument.startsWith('--root=')) options.root = argument.slice('--root='.length);
+    else if (argument.startsWith('--target-dir=')) options.targetDir = argument.slice('--target-dir='.length);
     else if (argument.startsWith('--package=')) {
-      const value = argument.slice('--package='.length);
-      options.packageId = value === '' || value === 'null' ? null : value;
+      const packageArgument = argument.slice('--package='.length);
+      options.packageId = packageArgument === '' || packageArgument === 'null' ? null : packageArgument;
     } else if (argument.startsWith('--added-ticket-key=')) options.addedTicketKeys.push(argument.slice('--added-ticket-key='.length));
     else if (argument.startsWith('--role=')) options.role = argument.slice('--role='.length);
     else if (argument.startsWith('--ticket-key=')) options.ticketKey = argument.slice('--ticket-key='.length);
     else if (argument.startsWith('--delta=')) {
-      const value = Number(argument.slice('--delta='.length));
-      options.delta = Number.isFinite(value) ? value : argument.slice('--delta='.length);
+      const deltaArgument = Number(argument.slice('--delta='.length));
+      options.delta = Number.isFinite(deltaArgument) ? deltaArgument : argument.slice('--delta='.length);
     }
   }
   return options;

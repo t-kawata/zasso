@@ -540,11 +540,19 @@ export function main(argv = process.argv.slice(2)) {
   return EXIT_OK;
 }
 
+/** The rfc directory this invocation names, or null when the usage is incomplete. */
+export function resolveRfcDir(argv = process.argv.slice(2)) {
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
+  return argv[0] ? path.resolve(argv[0]) : null;
+}
+
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const rfcDir = resolveRfcDir();
   const exitCode = main();
   recorder.recordRunHistory('finish', {
     command: 'grill-me-for-rfc',
     stage: 'grill',
+    targetDir: rfcDir ?? process.cwd(),
     status: exitCode === EXIT_OK ? 'COMPLETE' : 'BLOCKED_PREREQUISITE',
   });
   process.exit(exitCode);

@@ -8,8 +8,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { writeWorkspace } from './fixtures.mjs';
+import { packageModel } from './models.mjs';
 import { analyzeWorkspace } from '../../.claude/scripts/conver/draw-progress-gif.js';
-import { STAGE_ORDER, buildFrames } from '../../.claude/scripts/conver/progress-gif/loop.js';
+import {
+  STAGE_ORDER,
+  buildFrames,
+  reconcileProgressToReference,
+} from '../../.claude/scripts/conver/progress-gif/loop.js';
 
 const GOLDEN = JSON.parse(fs.readFileSync(new URL('./fixtures/no-history-frames.json', import.meta.url), 'utf8'));
 const DRILL_INDEX = STAGE_ORDER.indexOf('drill');
@@ -18,6 +23,7 @@ const AMEND_INDEX = STAGE_ORDER.indexOf('amend');
 /** A finish record for the one package in the fixture. */
 // [::TICKET::] PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-366 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-401 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-401 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
 function finish(runId, at, status = 'COMPLETE', addedTicketKeys = []) {
   return {
     v: 1,
@@ -264,4 +270,44 @@ test('C004: a BLOCKED amend finish is not drawn and adds no progress', () => {
 
   assert.ok(frames.every((frame) => frame.globalStage[AMEND_INDEX] === 0));
   assert.ok(frames.every((frame) => !(frame.runs || []).some((run) => run.stage === 'amend')));
+});
+
+test('C004: a packageId-null grill run is not broadcast to packages', () => {
+  const packages = [packageModel({ id: 'pkg-1' }), packageModel({ id: 'pkg-2' })];
+  const warnings = [];
+  const events = [{
+    stage: 'grill',
+    packageId: null,
+    t: Date.parse('2026-12-01T00:00:00.000Z'),
+    prec: 'ms',
+    inc: 1,
+    evidence: 'history',
+    timeSource: 'history',
+    recordId: 'run-1',
+  }];
+
+  const result = reconcileProgressToReference(events, packages, { warnings, initialT: 0 });
+
+  assert.equal(result.events.filter((event) => event.stage === 'grill' && event.packageId !== null).length, 0);
+  assert.match(warnings.join(' '), /\[evidence\] grill: unattributed run run-1 ignored/);
+});
+
+test('C004: packageId-null workspace stages still broadcast', () => {
+  const packages = [packageModel({ id: 'pkg-1' }), packageModel({ id: 'pkg-2' })];
+  const warnings = [];
+  const events = [{
+    stage: 'educe',
+    packageId: null,
+    t: Date.parse('2026-12-01T00:00:00.000Z'),
+    prec: 'ms',
+    inc: 1,
+    evidence: 'history',
+    timeSource: 'history',
+    recordId: 'run-2',
+  }];
+
+  const result = reconcileProgressToReference(events, packages, { warnings, initialT: 0 });
+
+  assert.equal(result.events.some((event) => event.stage === 'educe'), true);
+  assert.equal(warnings.length, 0);
 });

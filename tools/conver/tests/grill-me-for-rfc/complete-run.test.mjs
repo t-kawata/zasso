@@ -7,15 +7,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { digestOfFindings } from '../../.claude/scripts/api-consistency/finding-identity.mjs';
 import { REQUIRED_GATE_NAMES } from '../../.claude/scripts/grill-me-for-rfc/complete-run.js';
+import {
+  HISTORY_FILE_NAME,
+  appendHistoryRecord,
+  readHistoryFile,
+} from '../../.claude/scripts/conver/progress-gif/history.js';
 import { defaultViews } from '../smooth-sequences/helpers/workspace-fixture.mjs';
 import {
+  COMPLETION_PACKAGE_ID,
   artifactWithoutCensus,
   materializeCompletionWorkspace,
   materializeViewlessCompletionWorkspace,
@@ -482,6 +488,63 @@ test('C004 error: evidence naming a repair outside its baseline refuses before a
     assert.notEqual(result.status, 0);
     assert.match(result.stdout, /CROSS_PACKAGE_EVIDENCE_INVALID/);
     assert.equal(readFileSync(workspace.statusPath, 'utf8'), statusBefore);
+  } finally {
+    workspace.remove();
+  }
+});
+
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
+function runCompletionFrom(directory, cwd, extraArgs = []) {
+  return spawnSync(process.execPath, [COMPLETE_RUN, directory, ...extraArgs], { cwd, encoding: 'utf8' });
+}
+
+test('C003: complete-run from the workspace root records the finish in the package history', () => {
+  const workspace = materializeCompletionWorkspace({ rfcBodies: rfcBodiesWithoutDistributionMap() });
+  try {
+    const result = runCompletionFrom(workspace.rfcDir, workspace.root);
+
+    assert.equal(result.status, 0, result.stderr);
+    const history = readHistoryFile(join(workspace.rfcDir, HISTORY_FILE_NAME)).records;
+    const finish = history.find((record) => record.event === 'finish' && record.stage === 'grill');
+    assert.equal(finish.status, 'COMPLETE');
+    assert.equal(finish.packageId, COMPLETION_PACKAGE_ID);
+    assert.equal(existsSync(join(workspace.root, HISTORY_FILE_NAME)), false);
+  } finally {
+    workspace.remove();
+  }
+});
+
+test('C001: a retry after a BLOCKED finish appends COMPLETE to the package history', () => {
+  const workspace = materializeCompletionWorkspace({ rfcBodies: rfcBodiesWithoutDistributionMap() });
+  try {
+    const at = '2026-11-30T00:00:00.000Z';
+    appendHistoryRecord(workspace.rfcDir, {
+      v: 1,
+      runId: 'prior-run',
+      event: 'start',
+      command: 'grill-me-for-rfc',
+      stage: 'grill',
+      packageId: COMPLETION_PACKAGE_ID,
+      at,
+    });
+    appendHistoryRecord(workspace.rfcDir, {
+      v: 1,
+      runId: 'prior-run',
+      event: 'finish',
+      command: 'grill-me-for-rfc',
+      stage: 'grill',
+      packageId: COMPLETION_PACKAGE_ID,
+      at,
+      status: 'BLOCKED_PREREQUISITE',
+      addedTicketKeys: [],
+    });
+
+    const result = runCompletionFrom(workspace.rfcDir, workspace.root);
+
+    assert.equal(result.status, 0, result.stderr);
+    const finishes = readHistoryFile(join(workspace.rfcDir, HISTORY_FILE_NAME))
+      .records.filter((record) => record.event === 'finish' && record.stage === 'grill');
+    assert.deepEqual(finishes.map((record) => record.status), ['BLOCKED_PREREQUISITE', 'COMPLETE']);
   } finally {
     workspace.remove();
   }

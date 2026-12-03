@@ -12,7 +12,9 @@ import {
   BACKFILL_SOURCES,
   buildBackfillRecords,
   collectBackfillEvidence,
+  collectHistoryCutoffs,
   readBackfillFile,
+  readStageHistoryCutoffs,
   writeBackfillFile,
 } from '../../.claude/scripts/conver/progress-gif/backfill.js';
 import { mergeHistoryRecords } from '../../.claude/scripts/conver/progress-gif/history.js';
@@ -21,6 +23,7 @@ import { analyzeWorkspace } from '../../.claude/scripts/conver/draw-progress-gif
 import { writeWorkspace } from './fixtures.mjs';
 
 // [::TICKET::] PX-433 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-433 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
 function gitWorkspace() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'px433-git-'));
   execFileSync('git', ['init'], { cwd: root });
@@ -174,4 +177,95 @@ test('C001: apply writes a ledger that the history-only renderer consumes', () =
   assert.ok(model.backfillCount > 0);
   assert.equal(explain.t, Date.parse('2026-11-02T00:00:00.000Z'));
   assert.equal(grill.t, Date.parse('2026-11-06T05:07:13.480Z'));
+});
+
+const T0 = '2026-11-10T00:00:00.000Z';
+
+test('C005: only a DONE Status supplies grill backfill evidence', () => {
+  const root = writeWorkspace({
+    packages: [{ id: 'pkg-1', path: 'pkg-1' }, { id: 'pkg-2', path: 'pkg-2' }],
+    files: {
+      'pkg-1/.keep': '',
+      'pkg-2/.keep': '',
+      'pkg-1/Status.json': { state: 'DONE', completedAt: '2026-11-06T05:07:13.480Z', updatedAt: '2026-11-06T05:07:13.480Z' },
+      'pkg-2/Status.json': { state: 'GRILLING', updatedAt: '2026-11-06T05:07:13.480Z' },
+    },
+  });
+  const packages = [{ id: 'pkg-1', path: 'pkg-1' }, { id: 'pkg-2', path: 'pkg-2' }];
+
+  const evidence = collectBackfillEvidence({ root, packages, historyRecords: [] });
+  const grill = evidence.status.filter((entry) => entry.stage === 'grill');
+
+  assert.deepEqual(grill.map((entry) => entry.packageId), ['pkg-1']);
+  assert.equal(grill[0].at, '2026-11-06T05:07:13.480Z');
+  assert.equal(grill[0].confidence, 'exact');
+});
+
+test('C005: a stage with no COMPLETE run is not cut off by another stage', () => {
+  const evidence = {
+    history: [],
+    status: [{
+      stage: 'grill',
+      packageId: 'pkg-1',
+      at: '2026-11-11T00:00:00.000Z',
+      evidenceKey: 'pkg-1/Status.json#completedAt',
+      confidence: 'exact',
+    }],
+    tickets: [],
+    git: [],
+  };
+  const cutoffs = {
+    root: T0,
+    packages: { 'pkg-1': T0 },
+    stageCutoffs: { root: {}, packages: { 'pkg-1': { explain: T0 } } },
+  };
+
+  const records = buildBackfillRecords(evidence, { cutoffs });
+
+  assert.equal(records.length, 1);
+  assert.equal(records[0].stage, 'grill');
+});
+
+test('C005: a stage with its own COMPLETE run is cut off at that run', () => {
+  const evidence = {
+    history: [],
+    status: [{
+      stage: 'grill',
+      packageId: 'pkg-1',
+      at: '2026-11-11T00:00:00.000Z',
+      evidenceKey: 'pkg-1/Status.json#completedAt',
+      confidence: 'exact',
+    }],
+    tickets: [],
+    git: [],
+  };
+  const cutoffs = {
+    root: T0,
+    packages: { 'pkg-1': T0 },
+    stageCutoffs: { root: {}, packages: { 'pkg-1': { grill: Date.parse('2026-11-10T00:00:00.000Z') } } },
+  };
+
+  const records = buildBackfillRecords(evidence, { cutoffs });
+
+  assert.equal(records.length, 0);
+});
+
+test('C005: collectHistoryCutoffs records the earliest COMPLETE per stage', () => {
+  const root = writeWorkspace({
+    packages: [{ id: 'pkg-1', path: 'pkg-1' }],
+    files: {
+      'pkg-1/.keep': '',
+      'pkg-1/.conver-history.jsonl': [
+        '{"v":1,"runId":"a","event":"finish","command":"explain-seed","stage":"explain","packageId":"pkg-1","at":"2026-11-01T00:00:00.000Z","status":"COMPLETE","addedTicketKeys":[]}',
+        '{"v":1,"runId":"b","event":"finish","command":"grill-me-for-rfc","stage":"grill","packageId":"pkg-1","at":"2026-11-02T00:00:00.000Z","status":"BLOCKED_PREREQUISITE","addedTicketKeys":[]}',
+      ].join('\n') + '\n',
+    },
+  });
+  const packages = [{ id: 'pkg-1', path: 'pkg-1' }];
+
+  const cutoffs = collectHistoryCutoffs(root, packages);
+
+  assert.equal(cutoffs.stageCutoffs.packages['pkg-1'].explain, Date.parse('2026-11-01T00:00:00.000Z'));
+  assert.equal(cutoffs.stageCutoffs.packages['pkg-1'].grill, undefined);
+  assert.equal(readStageHistoryCutoffs(path.join(root, 'pkg-1')).grill, undefined);
 });

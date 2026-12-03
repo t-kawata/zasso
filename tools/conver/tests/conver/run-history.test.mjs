@@ -12,11 +12,13 @@ import {
   HISTORY_STAGES,
   appendHistoryRecord,
   readHistoryFile,
+  validateHistoryRecord,
 } from '../../.claude/scripts/conver/progress-gif/history.js';
 import { STAGE_ORDER } from '../../.claude/scripts/conver/progress-gif/loop.js';
 import {
   resolveWorkspaceRoot,
   resolvePackageId,
+  parseArgs,
   recordStart,
   recordFinish,
   withRunHistory,
@@ -27,6 +29,7 @@ const AT_FINISH = '2026-11-04T12:01:00.000Z';
 
 /** One package whose directory exists, so the history path can be written. */
 // [::TICKET::] PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-366 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
 function createRoot() {
   return writeWorkspace({
     packages: [{ id: 'pkg-1', path: 'pkg-1' }],
@@ -269,4 +272,85 @@ test('an unknown explicit package id is refused and writes no root history', () 
   assert.equal(result.ok, false);
   assert.match(result.warning, /unknown package/);
   assert.equal(fs.existsSync(path.join(root, HISTORY_FILE_NAME)), false);
+});
+
+test('C001: a successful retry after a BLOCKED finish appends COMPLETE', () => {
+  const root = createRoot();
+  const cwd = path.join(root, 'pkg-1');
+
+  recordStart({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill' });
+  recordFinish({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill', status: 'BLOCKED_PREREQUISITE' });
+  const result = recordFinish({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill', status: 'COMPLETE' });
+
+  const { records } = readHistoryFile(path.join(cwd, HISTORY_FILE_NAME));
+  const finishes = records.filter((record) => record.event === 'finish');
+
+  assert.equal(result.appended, true);
+  assert.deepEqual(finishes.map((record) => record.status), ['BLOCKED_PREREQUISITE', 'COMPLETE']);
+  assert.notEqual(finishes[0].runId, finishes[1].runId);
+  assert.equal(finishes[0].at.length, 24);
+});
+
+test('C002: a repeated finish with the same status is a no-op', () => {
+  const root = createRoot();
+  const cwd = path.join(root, 'pkg-1');
+
+  recordStart({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill' });
+  recordFinish({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill', status: 'COMPLETE' });
+  const historyPath = path.join(cwd, HISTORY_FILE_NAME);
+  const before = fs.readFileSync(historyPath);
+
+  const result = recordFinish({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill', status: 'COMPLETE' });
+
+  assert.equal(result.appended, false);
+  assert.equal(fs.readFileSync(historyPath).equals(before), true);
+});
+
+test('C003: targetDir attributes a finish to the package while cwd is the root', () => {
+  const root = writeWorkspace({
+    packages: [{ id: 'pkg-1', path: 'pkg-1' }, { id: 'pkg-2', path: 'pkg-2' }],
+    files: { 'pkg-1/.keep': '', 'pkg-2/.keep': '' },
+  });
+  const targetDir = path.join(root, 'pkg-1');
+
+  const result = recordFinish({
+    root,
+    cwd: root,
+    targetDir,
+    command: 'grill-me-for-rfc',
+    stage: 'grill',
+    status: 'COMPLETE',
+  });
+
+  const records = readHistoryFile(path.join(targetDir, HISTORY_FILE_NAME)).records;
+
+  assert.equal(result.appended, true);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].packageId, 'pkg-1');
+  assert.equal(fs.existsSync(path.join(root, HISTORY_FILE_NAME)), false);
+});
+
+test('C003: parseArgs accepts --target-dir', () => {
+  const options = parseArgs(['finish', '--command=x', '--stage=grill', '--target-dir=/tmp/pkg']);
+  assert.equal(options.targetDir, '/tmp/pkg');
+});
+
+test('C001 schema: artifact source and derivedFrom are accepted on a v1 record', () => {
+  const record = {
+    v: 1,
+    runId: 'repair-run',
+    event: 'finish',
+    command: 'repair:status',
+    stage: 'grill',
+    packageId: 'pkg-1',
+    at: '2026-12-01T00:00:00.000Z',
+    status: 'COMPLETE',
+    addedTicketKeys: [],
+    source: 'artifact',
+    confidence: 'approx',
+    derivedFrom: 'DesignTree.json#maxResolvedAt',
+  };
+
+  assert.equal(validateHistoryRecord(record), null);
+  assert.match(validateHistoryRecord({ ...record, derivedFrom: '' }), /derivedFrom/);
 });

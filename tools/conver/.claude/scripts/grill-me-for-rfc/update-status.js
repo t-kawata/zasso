@@ -86,14 +86,28 @@ if (!fs.existsSync(statusPath)) {
 
 const status = JSON.parse(fs.readFileSync(statusPath, "utf-8"));
 
+/**
+ * Write a validated Status document atomically.
+ *
+ * Validation runs on the proposed object before any byte reaches disk, so a
+ * refused transition leaves the previous file intact.
+ */
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
+function writeStatusAtomically(file, contents) {
+  const staged = `${file}.partial.${process.pid}`;
+  fs.writeFileSync(staged, contents);
+  fs.renameSync(staged, file);
+}
+
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
 function saveAndValidate() {
   status.updatedAt = new Date().toISOString();
-  fs.writeFileSync(statusPath, JSON.stringify(status, null, 2), "utf-8");
-  const errors = validateAll(path.resolve(rfcDir));
+  const errors = validateAll(path.resolve(rfcDir), { status });
   if (errors.length > 0) {
     console.error(JSON.stringify({ ok: false, phase: "schema-validation", errors }, null, 2));
     process.exit(1);
   }
+  writeStatusAtomically(statusPath, JSON.stringify(status, null, 2));
 }
 
 /**
@@ -178,7 +192,7 @@ switch (operation) {
   case "begin-run": {
     openRunGeneration();
     saveAndValidate();
-    recorder.recordRunHistory("start", RUN_HISTORY);
+    recorder.recordRunHistory("start", { ...RUN_HISTORY, targetDir: path.resolve(rfcDir) });
     process.stdout.write(JSON.stringify({ ok: true, grillGeneration: status[GRILL_GENERATION_FIELD] }) + "\n");
     break;
   }

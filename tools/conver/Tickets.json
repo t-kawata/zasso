@@ -76584,6 +76584,253 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-03",
           "reviewed_at": "2026-12-03T02:14:27.688Z"
+        },
+        {
+          "id": 481,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Repair grill completion evidence: target attribution, retry recording, reconstruction, and rendering",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-481.md",
+          "background": "### Goal\nMake every successful grill completion produce durable, correctly attributed history evidence; repair already-lost evidence from Status.json completedAt and DesignTree timestamps with explicit provenance; stop unattributed runs from crediting every package; make the DONE transition atomic so a refused write cannot persist.\n\n### Purpose\nThe rtx progress GIF showed 15 packages with grill gaps while 45 packages were DONE and all passed the 11 required grill gates. Investigation proved the gaps are lost execution evidence, not skipped grill work. The harness must be able to either prove a completion or mark the evidence as repaired, and it must never present an unattributed run as every package's work.\n\n### Motivation\nrtx carries 19 grill finishes with BLOCKED_PREREQUISITE, 10 start-only packages and 1 package with no grill record. A successful retry after a BLOCKED finish is silently dropped by run-history.js recordFinish because no new start exists. Completion commands run from the workspace root are attributed to packageId null and loop.js broadcasts that run to every package. backfill.js discards every status timestamp after the first live finish of any stage, so it emits zero grill repairs for rtx. Re-running grill on 28 packages would be wasteful and would lose evidence again without these fixes.\n\n### Constraints\nStrict TDD Red-Green-Refactor; no new dependency; preserve .conver-history schema v1 compatibility; the repair writes only .conver-history.backfill.jsonl and never modifies Status.json, RFC.md or DesignTree.json; rtx-schema (pkg-0002) and rtx-expr (pkg-0003) are being grilled on another machine and must be skipped; do not change stage order, stage weights or snapshot schema; no network access; every new public function is deterministic and unit-testable.",
+          "scope": [
+            "Modify .claude/scripts/conver/run-history.js: recordFinish must append a finish when the latest finish has a different status even if no unmatched start exists. The suppression condition becomes unmatchedStart === undefined && latest?.event === 'finish' && latest.status === status. The prior BLOCKED finish and the start are never edited.",
+            "Modify .claude/scripts/conver/run-history.js: resolveTarget accepts options.targetDir, resolves the workspace root from targetDir, and calls resolvePackageId(root, targetDir, explicit). Add resolveHistoryStartDir(options) so the starting directory is one named decision. Add --target-dir=<path> to parseArgs and pass it through main.",
+            "Modify .claude/scripts/lib/run-history-recorder.cjs: destructure targetDir from options, append --target-dir=<absolute path> to the run-history.js argv, and keep the spawnSync try/catch returning {ok:false} without changing the caller's exit code.",
+            "Modify .claude/scripts/grill-me-for-rfc/complete-run.js: the finish recorder call at the CLI boundary passes targetDir: rfcDir so a completion run from the workspace root writes to the package history with the package id. No change to the exit-code mapping: EXIT_OK -> COMPLETE, otherwise BLOCKED_PREREQUISITE.",
+            "Modify .claude/scripts/grill-me-for-rfc/update-status.js: RUN_HISTORY gains targetDir: path.resolve(rfcDir) for begin-run. saveAndValidate validates the proposed Status object before writing and uses writeAtomically from render-distribution.mjs (or an equivalent temp-file rename) instead of writeFileSync.",
+            "Modify .claude/scripts/grill-me-for-rfc/check-all-schema.js: extract export function validateStatusObject(status, errors) from validateStatus(rfcDir); validateStatus reads the file and delegates. validateAll(rfcDir, overrides = {}) uses overrides.status when provided so update-status can validate an unwritten object.",
+            "Modify .claude/scripts/conver/progress-gif/history.js: add 'artifact' to HISTORY_SOURCES; accept an optional derivedFrom non-empty string in validateHistoryRecord; keep HISTORY_SCHEMA_VERSION at 1 because the new fields are optional.",
+            "Modify .claude/scripts/conver/progress-gif/loop.js: attributeUnattributedStageEvents(events, packages, warnings) keeps WORKSPACE_STAGES (educe, smooth) and PX-450 attribution for implementation stages; a packageId-null grill event is dropped with one [evidence] grill: unattributed run <id> ignored warning. Dropping implementation stages would reintroduce FINAL_STATE_MISMATCH, so only grill is non-broadcast.",
+            "Modify .claude/scripts/conver/progress-gif/backfill.js: collectBackfillEvidence adds grill status evidence only when Status.state === 'DONE' and Date.parse(Status.completedAt) is finite. Add readStageHistoryCutoffs(targetDir) returning the earliest COMPLETE finish per stage. collectHistoryCutoffs returns {root, packages, stageCutoffs: {root, packages}} additively. cutoffFor uses stageCutoffs when present and falls back to the existing target cutoff so existing tests and callers keep their behavior.",
+            "Add .claude/scripts/conver/progress-gif/repair.js: export selectRepairEvidence, buildRepairRecord, collectRepairEvidence, buildRepairRecords, and stableRepairId. Evidence ladder: (1) existing COMPLETE live/backfill -> no repair; (2) DONE + completedAt -> status/exact; (3) packageId-null COMPLETE within tolerance of completedAt -> history/exact or approx; (4) max answered DesignTree resolvedAt -> artifact/approx; (5) Status.updatedAt -> status/approx; (6) RFC.md/DesignTree.json/CheckList.md mtime -> artifact/approx; (7) git first commit -> git/approx. For grill, cap at earliest COMPLETE downstream (graphify, boundify, split) minus 1ms with confidence approx. Skip state not DONE with a named reason.",
+            "Add .claude/scripts/conver/repair-history.js: CLI --root=<ws> (default cwd), --stage=grill (repeatable/comma list), --dry-run (default), --apply, --tolerance-ms=60000, --quiet. It discovers packages via readManifests/discoverPackages, reads Status/DesignTree/history/backfill, builds records, re-reads Status.json before each write and skips when state or completedAt changed, writes grouped records through writeBackfillFile(targetDir, records), and prints a Markdown report with counts and a capped per-package table (…and N more).",
+            "Add tests/conver/repair-history.test.mjs and extend tests/conver/run-history.test.mjs, tests/conver/backfill-history.test.mjs, tests/conver/timeline-backfill-cutoff.test.mjs, tests/conver/progress-gif-history.test.mjs, tests/grill-me-for-rfc/complete-run.test.mjs and tests/grill-me-for-rfc/completion-receipt.test.mjs. Use tests/conver/fixtures.mjs writeWorkspace and packageModel helpers; no new fixture dependency.",
+            "Non-change: repair does not modify Status.json, RFC.md or DesignTree.json and does not rewrite live .conver-history.jsonl; no change to STAGE_ORDER, STAGE_WEIGHT, snapshot fields, or existing CLI arguments beyond the new repair options. Justification: the animation and the existing evidence readers depend on those shapes, and the rtx active packages must not be touched.",
+            "Impact: 28 rtx packages gain one exact grill COMPLETE backfill record; pkg-0002 and pkg-0003 are skipped while active; the GIF reports zero UNCOVERED_ARTIFACT_STAGE grill warnings after repair; future completion retries are recorded instead of dropped; root-level grill runs can no longer credit every package."
+          ],
+          "testUnit": [
+            "UT: [C001 retry appends COMPLETE] tests/conver/run-history.test.mjs: create a workspace with pkg-1; append a start and a BLOCKED_PREREQUISITE finish; call recordFinish again with COMPLETE and no new start; assert two finish records, the last status COMPLETE, a new runId, and the first start and BLOCKED finish unchanged.",
+            "UT: [C002 same-status duplicate] tests/conver/run-history.test.mjs: after a COMPLETE finish with no unmatched start, call recordFinish with COMPLETE again; assert result.appended === false and the history file bytes are identical before and after.",
+            "UT: [C003 targetDir wins over cwd] tests/conver/run-history.test.mjs: cwd is the workspace root, targetDir is pkg-1; recordFinish writes pkg-1/.conver-history.jsonl with packageId pkg-1, creates no root .conver-history.jsonl, and another package's history is unchanged. Also assert parseArgs accepts --target-dir.",
+            "UT: [C004 unattributed grill ignored, workspace stages broadcast] tests/conver/progress-gif-history.test.mjs: a packageId-null grill COMPLETE event adds no grill progress to any package and adds one [evidence] warning; packageId-null educe and smooth events still fill every package.",
+            "UT: [C005 exact repair from completedAt] tests/conver/repair-history.test.mjs: a fixture workspace has pkg-1/Status.json state DONE completedAt 2026-12-01T10:58:12.886Z, no live or backfill COMPLETE grill; collectRepairEvidence returns at that instant with source status and confidence exact; buildRepairRecord has event finish, stage grill, status COMPLETE, packageId pkg-1, and a stable backfillId.",
+            "UT: [C006 in-progress skip] tests/conver/repair-history.test.mjs: pkg-1 Status state GRILLING and pkg-2 REVIEWING; neither yields a record; the report lists both as skipped with their states and their backfill ledgers are byte-identical.",
+            "UT: [C007 fallback ladder] tests/conver/repair-history.test.mjs: DONE without completedAt and DesignTree questions resolved at 2026-11-30T21:37:15.931Z selects that maximum resolvedAt with source artifact and confidence approx; with no answered questions it selects Status.updatedAt with source status and confidence approx; the derivedFrom and evidenceKey name the chosen field.",
+            "UT: [C008 downstream cap] tests/conver/repair-history.test.mjs: completedAt 2026-12-01T18:00:00.000Z and an earliest COMPLETE graphify at 2026-12-01T17:00:00.000Z produce at 2026-12-01T16:59:59.999Z with confidence approx and derivedFrom downstream-order-cap.",
+            "UT: [C009 validate before write] tests/grill-me-for-rfc/update-status-invalid.test.mjs (or completion-receipt.test.mjs): copy a valid Status.json, write a valid .conver-completion.json, corrupt a required field in the proposed update, run set-state DONE, assert exit 1 and the Status.json bytes equal the pre-call bytes with no DONE and no completedAt.",
+            "UT: [C010 missing receipt] tests/grill-me-for-rfc/completion-receipt.test.mjs: set-state DONE with no .conver-completion.json exits 1 with COMPLETION_RECEIPT_MISSING and leaves Status.json unchanged.",
+            "UT: [C011 provenance and idempotence] tests/conver/repair-history.test.mjs: run --apply twice; the second run appends zero records; every record has source, confidence, derivedFrom, evidenceKey, backfillId, v 1, event finish, status COMPLETE; readBackfillFile accepts the records.",
+            "UT: [C012 concurrent guard] tests/conver/repair-history.test.mjs: a status reader returns DONE+completedAt first and GRILLING on the pre-write re-read; the package is skipped with a warning and neither live history nor Status.json is written.",
+            "UT: [history schema] tests/conver/run-history.test.mjs: validateHistoryRecord accepts source artifact and derivedFrom on a v1 record, and rejects a non-string or empty derivedFrom.",
+            "UT: C001 postcondition — A later COMPLETE finish is appended with a new runId even when no new start exists; assert the second finish carries a new runId.",
+            "UT: C002 postcondition — No record is appended and the result reports appended false; assert result.appended === false and the history bytes are unchanged.",
+            "UT: C004 invariant — educe and smooth records with packageId null still broadcast to every package; assert the educe event survives reconcile.",
+            "UT: C007 invariant — The selected timestamp is not earlier than the last resolvedAt and the record carries confidence approx; assert at >= max resolvedAt.",
+            "UT: C008 postcondition — The repaired timestamp is capped to earliestDownstream minus 1ms with confidence approx; assert 2026-12-01T16:59:59.999Z.",
+            "UT: C009 invariant — A refused transition never persists state or completedAt; assert Status.json bytes and state are unchanged.",
+            "UT: C010 invariant — DONE without a valid receipt is impossible; assert exit 1 with COMPLETION_RECEIPT_MISSING and unchanged Status.json.",
+            "UT: C010 precondition — set-state DONE is called with no completion receipt; assert the command exits 1.",
+            "UT: C011 invariant — Every repaired record carries source, confidence, derivedFrom, evidenceKey and a stable backfillId; assert all five fields."
+          ],
+          "testIntegration": [
+            "IT: [C001/C003 complete-run retry round trip] tests/grill-me-for-rfc/complete-run.test.mjs: a fixture workspace has a start and a BLOCKED finish for pkg-1; run the complete-run CLI boundary from the workspace root with targetDir at pkg-1 and all gates passing; assert pkg-1/.conver-history.jsonl gains a COMPLETE finish with packageId pkg-1 and the root history has no grill finish.",
+            "IT: [C005/C008 repair then render] tests/conver/repair-history.test.mjs plus draw-progress-gif analyzeWorkspace: a fixture workspace with one DONE package and a reference snapshot whose grill is 0; repair-history --apply then draw-progress-gif --dry-run reports zero UNCOVERED_ARTIFACT_STAGE grill warnings and history-backed stage events increase by one.",
+            "IT: [C009/C010 complete-run refusal] tests/grill-me-for-rfc/complete-run.test.mjs: a failing gate makes complete-run exit nonzero and record BLOCKED_PREREQUISITE while Status.json stays byte-identical; a valid receipt with an invalid DesignTree leaves Status.json unchanged after the refused DONE transition.",
+            "IT: [C004 model attribution] tests/conver/progress-gif-history.test.mjs: replayHistoryProgress plus reconcileProgressToReference with a packageId-null grill COMPLETE record leaves every package grill at 0; adding a package-level record raises only that package.",
+            "IT: [rtx dry-run shape] The migration acceptance command is repair-history --root=. --stage=grill --dry-run expected to report exact 28, approximate 0, skipped 2 (pkg-0002 rtx-schema GRILLING, pkg-0003 rtx-expr REVIEWING), followed by draw-progress-gif -t . --dry-run --no-source-scan with zero UNCOVERED_ARTIFACT_STAGE grill warnings."
+          ],
+          "testExceptions": [
+            "The live ~/shyme/rtx migration cannot test deterministically from this repository because the workspace is mutable and is being written by another machine; this is an external integration boundary, not a design defect. Alternative verification: repair-history --stage=grill --dry-run, draw-progress-gif --dry-run, and git status showing only .conver-history.backfill.jsonl changes.",
+            "The browser canvas/GIF render depends on fonts and requestAnimationFrame and cannot test as a deterministic unit; this is not an architectural defect. Alternative verification: the model-level ITs above plus a manual render check whose only acceptance is zero grill uncovered warnings and unchanged stage order."
+          ],
+          "default_files": [
+            ".claude/scripts/conver/run-history.js",
+            ".claude/scripts/lib/run-history-recorder.cjs",
+            ".claude/scripts/grill-me-for-rfc/complete-run.js",
+            ".claude/scripts/grill-me-for-rfc/update-status.js",
+            ".claude/scripts/grill-me-for-rfc/check-all-schema.js",
+            ".claude/scripts/conver/progress-gif/loop.js",
+            ".claude/scripts/conver/progress-gif/backfill.js",
+            ".claude/scripts/conver/progress-gif/history.js",
+            ".claude/scripts/conver/progress-gif/repair.js",
+            ".claude/scripts/conver/repair-history.js"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: repair-history --stage=grill --dry-run on a workspace with a DONE Status.json but no COMPLETE grill finish reports one exact repair at completedAt; --apply appends exactly one finish COMPLETE record with source status and confidence exact.",
+            "Error case: repair-history on a GRILLING package reports it as skipped, writes nothing for it, and a concurrent Status state or completedAt change causes the write for that package to be skipped.",
+            "Edge case: a successful retry after a BLOCKED finish run from the workspace root produces a package-level COMPLETE record with the correct packageId; a DONE transition with an invalid proposed Status or a missing receipt leaves Status.json byte-identical.",
+            "Integration: after the rtx repair, draw-progress-gif --dry-run reports zero UNCOVERED_ARTIFACT_STAGE grill warnings; the 17 packages that already had COMPLETE records are unchanged and the 28 repaired packages each gain one record.",
+            "Boundary: two repair runs in a row append zero records on the second run; no Status.json, RFC.md or DesignTree.json file changes; packageId-null grill events produce no package credit.",
+            "Non-regression: existing run-history, backfill-history, timeline-backfill-cutoff and progress-gif-history tests pass unchanged except where the new per-stage cutoff is asserted explicitly."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "grill completion retry after a BLOCKED finish",
+              "precondition": "A package history contains a start and a BLOCKED_PREREQUISITE finish for the same command and package.",
+              "postcondition": "A later COMPLETE finish is appended with a new runId even when no new start exists.",
+              "invariant": "The prior start and BLOCKED finish remain unchanged."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "duplicate finish suppression for the same outcome",
+              "precondition": "The latest finish for the command and package has the same status as the new finish and no unmatched start exists.",
+              "postcondition": "No record is appended and the result reports appended false.",
+              "invariant": "The history file is byte-identical after the call."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "completion run from the workspace root targeting a package",
+              "precondition": "recordFinish is called with targetDir at crates/rtx-delegation while cwd is the workspace root.",
+              "postcondition": "The finish is written to crates/rtx-delegation/.conver-history.jsonl with packageId pkg-0008 and no root record is created.",
+              "invariant": "Existing records in other package histories are unchanged."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "unattributed per-package run in the progress model",
+              "precondition": "A history record has stage grill and packageId null and the artifact model carries grill progress.",
+              "postcondition": "No package grill event is generated from the unattributed record and an [evidence] warning names the ignored run.",
+              "invariant": "educe and smooth records with packageId null still broadcast to every package."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "repair a DONE package with no COMPLETE grill record",
+              "precondition": "Status.json has state DONE and completedAt parses and no COMPLETE grill finish exists in live or backfill history.",
+              "postcondition": "One finish COMPLETE record is produced at completedAt with source status and confidence exact.",
+              "invariant": "No Status.json, RFC.md or DesignTree.json byte changes and a second run produces no duplicate."
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "repair must not fabricate an in-progress completion",
+              "precondition": "Status.json state is GRILLING or REVIEWING.",
+              "postcondition": "No grill record is produced and the report lists the package as skipped with its state.",
+              "invariant": "The backfill ledger for that package is byte-identical."
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "approximate repair when completedAt is absent",
+              "precondition": "A DONE Status.json lacks completedAt.",
+              "postcondition": "The repair selects the maximum answered DesignTree resolvedAt (artifact/approx) before updatedAt (status/approx) and records the chosen evidence key.",
+              "invariant": "The selected timestamp is not earlier than the last resolvedAt and the record carries confidence approx."
+            },
+            {
+              "id": "C008",
+              "sourceEdge": "repaired timestamp must not follow a downstream stage",
+              "precondition": "completedAt is later than the earliest COMPLETE downstream stage among graphify, boundify and split.",
+              "postcondition": "The repaired timestamp is capped to earliestDownstream minus 1ms with confidence approx.",
+              "invariant": "No repaired grill timestamp is later than a downstream COMPLETE for the same package."
+            },
+            {
+              "id": "C009",
+              "sourceEdge": "DONE transition with invalid proposed Status",
+              "precondition": "set-state DONE is called with a valid receipt but the proposed Status fails schema validation.",
+              "postcondition": "The command exits 1 and Status.json is left byte-identical to its pre-call bytes.",
+              "invariant": "A refused transition never persists state or completedAt."
+            },
+            {
+              "id": "C010",
+              "sourceEdge": "DONE transition without evidence",
+              "precondition": "set-state DONE is called with no completion receipt.",
+              "postcondition": "The command exits 1 with COMPLETION_RECEIPT_MISSING and Status.json is unchanged.",
+              "invariant": "DONE without a valid receipt is impossible."
+            },
+            {
+              "id": "C011",
+              "sourceEdge": "repair provenance and idempotence",
+              "precondition": "The same repair run is applied twice to a DONE package without a COMPLETE finish.",
+              "postcondition": "The second run appends zero records.",
+              "invariant": "Every repaired record carries source, confidence, derivedFrom, evidenceKey and a stable backfillId."
+            },
+            {
+              "id": "C012",
+              "sourceEdge": "repair concurrent with an active grill on another machine",
+              "precondition": "A package is being grilled on another machine and its Status.json is written concurrently.",
+              "postcondition": "The repair re-reads Status before writing and skips any package whose state or completedAt changed.",
+              "invariant": "The repair never writes to live .conver-history.jsonl or Status.json."
+            }
+          ],
+          "notes": "- [Implementation steps] 1) Add the failing tests for C001-C012 under tests/conver and tests/grill-me-for-rfc. 2) Fix run-history.js suppression and targetDir. 3) Thread targetDir through the recorder, complete-run and update-status. 4) Refactor check-all-schema and update-status for validate-before-write. 5) Restrict loop.js broadcast to WORKSPACE_STAGES. 6) Add per-stage COMPLETE cutoffs and DONE-only grill evidence to backfill.js. 7) Add repair.js and repair-history.js. 8) Run the targeted test files with node --test. 9) Run the rtx migration dry-run.\n- [Risks] A live COMPLETE that appears after a repair creates a second record; replay clamps the stage and the live record is authoritative for later stages. The repair is idempotent by backfillId. A historical BLOCKED finish followed by a COMPLETE is exactly the case C001 covers.\n- [Caveats] completedAt is the DONE transition time, not the first grill answer; for re-entered packages it may be later than the initial completion. The downstream cap guards ordering, not the claim that the first grill finished at that exact millisecond. packageId null remains valid for genuinely workspace-level stages (educe, smooth).\n- [Open items] The rtx migration is an AI-executable step after the code fix. pkg-0002 and pkg-0003 are excluded while another machine is grilling them; after the workspace is synced, run repair-history again for those two.\n- [Future improvements] Add exact/approx badges to the HTML report; extend --stage to other stage families without changing the evidence ladder; add a --report-only mode that lists repairable packages without building records.\n- [Law] Law: not applicable — target paths are .claude/scripts/** JavaScript; rust-interface-law applies returned exit 3 (no crates/** interface unit matched).\n- [Amendment] During implementation the existing PX-450 tests showed that dropping every packageId-null non-workspace event would reintroduce FINAL_STATE_MISMATCH for implementation stages. C004 remains grill-specific; only grill is non-broadcast, and the scope item now says so.\nImplementation summary:\n- Changed files: .claude/scripts/conver/run-history.js, .claude/scripts/lib/run-history-recorder.cjs, .claude/scripts/grill-me-for-rfc/complete-run.js, .claude/scripts/grill-me-for-rfc/update-status.js, .claude/scripts/grill-me-for-rfc/check-all-schema.js, .claude/scripts/conver/progress-gif/history.js, .claude/scripts/conver/progress-gif/loop.js, .claude/scripts/conver/progress-gif/backfill.js, .claude/scripts/conver/draw-progress-gif.js, new .claude/scripts/conver/progress-gif/repair.js, new .claude/scripts/conver/repair-history.js.\n- Tests: new tests/conver/repair-history.test.mjs, new tests/grill-me-for-rfc/update-status-invalid.test.mjs, extensions to run-history, backfill-history, progress-gif-history, complete-run, completion-receipt. 181 tests pass across the impact set; quality checks report 0 issues.\n- Amendment: C004 remains grill-specific; implementation stages keep the PX-450 broadcast because dropping them would reintroduce FINAL_STATE_MISMATCH.\n- rtx migration expectation: repair-history --stage=grill --dry-run reports exact 28, approximate 0, skipped 2 (pkg-0002 GRILLING, pkg-0003 REVIEWING); after --apply, draw-progress-gif reports zero grill uncovered warnings.\n- No Status.json, RFC.md or DesignTree.json was modified by the repair; the live history stays append-only.\n- [Migration] rtx repair applied: 28 exact backfill records written; pkg-0002 (GRILLING) and pkg-0003 (REVIEWING) skipped. draw-progress-gif --dry-run reports 0 UNCOVERED_ARTIFACT_STAGE grill warnings and one expected [evidence] grill: unattributed run ignored warning. No Status.json/RFC.md/DesignTree.json changes; 28 untracked .conver-history.backfill.jsonl files.\nReview report:\n- Static quality check: passed (0 issues)\n- Translatability: no issues; renamed generic value locals in the new code and extracted REPAIR_ID_LENGTH; kept the ticket-specified stableRepairId export\n- Dependencies: consistency verified; no new dependency\n- Annotation: all 17 changed source files annotated; 0 AMBIGUOUS\n- Issues found and fixed: (1) missing [::TICKET::] annotations on two loop.js functions; (2) repeated --stage flags were not accumulated; (3) translatability renames and constant extraction\n- Build/tests: 183 passed, 0 failed\n- rtx repair: 28 exact, 2 skipped, 0 grill uncovered",
+          "invariants": "- [Normal establishment] recordFinish pairs a finish with the latest unmatched start of the same command and package; when none exists it appends a standalone finish with a new runId unless the latest finish has the same status.\n- [Error invariant] A failed history write returns a warning and never changes the caller's exit code; a refused Status transition leaves Status.json byte-identical and never persists state or completedAt.\n- [Internal state invariant] The live .conver-history.jsonl is append-only; repair writes only .conver-history.backfill.jsonl; no record is written for a package whose Status state is not DONE.\n- [Boundary invariant] packageId is resolved from targetDir when provided; a repaired grill timestamp is not earlier than the last answered DesignTree question and not later than the earliest COMPLETE downstream stage (graphify, boundify, split) minus 1ms.",
+          "instrumentation": "- [Logging] repair-history prints a Markdown summary with exact, approximate and skipped counts and one line per package (capped with …and N more); history warnings keep the [history] prefix; loop attribution warnings keep the [evidence] prefix.\n- [Metrics] repair counts (exact, approx, skipped, wrote), appendHistoryRecord results, and the draw-progress-gif report lines for history-backed stage events and uncovered artifacts.\n- [Error tracking] COMPLETION_RECEIPT_MISSING, COMPLETION_RECEIPT_INVALID, COMPLETION_GATE_FAILED and schema-validation errors stay machine-readable JSON; an unreadable Status.json is a named [repair] warning and the package is skipped.\n- [Health check] draw-progress-gif --dry-run must report zero UNCOVERED_ARTIFACT_STAGE grill warnings after repair; git status must show no Status/RFC/DesignTree changes.\nStatic quality check: passed (0 issues)\nTranslatability: no issues; Boy Scout refactors applied\nTests: 183 tests passed in the impact set",
+          "investigation": "Evidence collected from ~/shyme/rtx on 2026-12-03. Package census: 47 packages, 45 DONE, pkg-0002 rtx-schema GRILLING and pkg-0003 rtx-expr REVIEWING. Grill finish evidence: 17 packages have a local COMPLETE finish, 19 have only BLOCKED_PREREQUISITE, 10 have start only, 1 has no grill record. All 45 DONE packages pass the 11 required grill gates when re-evaluated read-only. DONE is guarded by completion-receipt.js (PX-371), so a DONE record implies a valid receipt written after every gate passed. The draw-progress-gif dry run reports 15 UNCOVERED_ARTIFACT_STAGE grill warnings (pkg-0008, 0009, 0010, 0012, 0016, 0017, 0019, 0021, 0024, 0025, 0029, 0030, 0032, 0039, 0047). run-history.js:158-198 recordFinish returns appended false when there is no unmatched start and the latest record is a finish; a reproduction with start, finish BLOCKED and finish COMPLETE leaves only the BLOCKED record. run-history.js:92-100 resolveTarget derives packageId from cwd; complete-run.js:545 records the finish without targetDir. The root rtx history contains a grill COMPLETE at 2026-12-01T01:37:49.349Z with packageId null, and pkg-0033 Status.completedAt is 2026-12-01T01:37:49.310Z, 39ms earlier. loop.js:758-772 expands every packageId-null non-workspace event to every package; the reference snapshot shows grill 1 for pkg-0004 although pkg-0004 has only a start. backfill.js:166-170 adds grill evidence from statusTime for every Status; backfill.js:259-291 uses the earliest finish of any stage as the per-target cutoff, so buildBackfillRecords emits zero grill records for rtx. update-status.js:89-97 writes Status.json before validateAll; an empirical run with a valid receipt and a missing DesignTree exited 1 but persisted state DONE. A simulation that injects the 17 local COMPLETE events plus 28 exact repairs into reconcileProgressToReference yields zero grill uncovered warnings. All 28 repaired packages have Status DONE with completedAt and none has completedAt after its earliest downstream graphify/boundify/split COMPLETE, so the downstream cap is inactive for rtx. The 28 repair targets are pkg-0001, 0004, 0005, 0006, 0007, 0008, 0009, 0010, 0012, 0013, 0014, 0016, 0017, 0018, 0019, 0020, 0021, 0023, 0024, 0025, 0026, 0028, 0029, 0030, 0032, 0033, 0039, 0047.",
+          "boyScoutPlan": "- Extract shouldAppendFinish(unmatchedStart, latestFinish, status) in run-history.js with a documented truth table instead of an inline condition; the function name states the decision and the tests enumerate every row.\n- Extract resolveHistoryStartDir(options) and resolveTargetFromDir(root, startDir, explicitPackageId) so cwd and targetDir are one named choice rather than a branch inside resolveTarget.\n- Extract the repair evidence ladder into one function per source (selectCompletedAtEvidence, selectDesignTreeEvidence, selectUpdatedAtEvidence, selectMtimeEvidence, selectGitEvidence, capToDownstream) so each function is a sentence and the order is the caller's sequence.\n- Replace magic values 60000, 1000 and 1 with named constants REPAIR_TOLERANCE_MS, EXACT_MATCH_MS and ORDER_CAP_MS in repair.js; document why each exists.\n- Rename generic locals (item, value, data) in touched code to completedAt, evidence, statusRecord, repairRecord and packageId.\n- Move the attribution warning text into ATTRIBUTION_WARNING(stage, recordId) so the [evidence] prefix is one constant, not a repeated literal.\n- Keep validateStatusObject pure and side-effect free so update-status can validate before writing; name the writer writeValidatedStatus to say the order.\n- Add comments that carry why: a failed run does not own the successful period; DONE is receipt-backed; repair never fabricates an in-progress completion.",
+          "created_at": "2026-12-03",
+          "updated_at": "2026-12-03",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-03T02:54:26.989Z",
+          "planTestCode": [
+            "UT: C001 retry after BLOCKED appends COMPLETE — tests/conver/run-history.test.mjs\n```js\ntest('C001 retry after BLOCKED appends COMPLETE', () => {\n  const root = createRoot();\n  const cwd = path.join(root, 'pkg-1');\n  recordStart({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill' });\n  recordFinish({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill', status: 'BLOCKED_PREREQUISITE' });\n  const result = recordFinish({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill', status: 'COMPLETE' });\n  const { records } = readHistoryFile(path.join(cwd, HISTORY_FILE_NAME));\n  const finishes = records.filter((record) => record.event === 'finish');\n  assert.equal(result.appended, true);\n  assert.deepEqual(finishes.map((record) => record.status), ['BLOCKED_PREREQUISITE', 'COMPLETE']);\n  assert.notEqual(finishes[0].runId, finishes[1].runId);\n});\n```",
+            "UT: C002 same-status duplicate is a no-op — tests/conver/run-history.test.mjs\n```js\ntest('C002 same-status duplicate is a no-op', () => {\n  const root = createRoot();\n  const cwd = path.join(root, 'pkg-1');\n  recordStart({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill' });\n  recordFinish({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill', status: 'COMPLETE' });\n  const historyPath = path.join(cwd, HISTORY_FILE_NAME);\n  const before = fs.readFileSync(historyPath);\n  const result = recordFinish({ root, cwd, command: 'grill-me-for-rfc', stage: 'grill', status: 'COMPLETE' });\n  const after = fs.readFileSync(historyPath);\n  assert.equal(result.appended, false);\n  assert.equal(after.equals(before), true);\n});\n```",
+            "UT: C003 targetDir attributes the finish to the package — tests/conver/run-history.test.mjs\n```js\ntest('C003 targetDir attributes the finish to the package', () => {\n  const root = writeWorkspace({ packages: [{ id: 'pkg-1', path: 'pkg-1' }, { id: 'pkg-2', path: 'pkg-2' }], files: { 'pkg-1/.keep': '', 'pkg-2/.keep': '' } });\n  const targetDir = path.join(root, 'pkg-1');\n  const result = recordFinish({ root, cwd: root, targetDir, command: 'grill-me-for-rfc', stage: 'grill', status: 'COMPLETE' });\n  const records = readHistoryFile(path.join(targetDir, HISTORY_FILE_NAME)).records;\n  assert.equal(result.appended, true);\n  assert.equal(records[0].packageId, 'pkg-1');\n  assert.equal(fs.existsSync(path.join(root, HISTORY_FILE_NAME)), false);\n  assert.equal(parseArgs(['finish', '--command=x', '--stage=grill', `--target-dir=${targetDir}`]).targetDir, targetDir);\n});\n```",
+            "UT: C004 packageId-null grill is not broadcast — tests/conver/progress-gif-history.test.mjs\n```js\ntest('C004 packageId-null grill is not broadcast', () => {\n  const packages = [packageModel({ id: 'pkg-1' }), packageModel({ id: 'pkg-2' })];\n  const warnings = [];\n  const events = [{ stage: 'grill', packageId: null, t: 1, inc: 1, evidence: 'history', timeSource: 'history', recordId: 'run-1' }];\n  const result = reconcileProgressToReference(events, packages, { warnings, initialT: 0 });\n  assert.equal(result.events.filter((event) => event.stage === 'grill' && event.packageId !== null).length, 0);\n  assert.match(warnings.join(' '), /\\[evidence\\] grill: unattributed run ignored/);\n});\n```",
+            "UT: C005 exact repair from completedAt — tests/conver/repair-history.test.mjs\n```js\ntest('C005 exact repair from completedAt', () => {\n  const root = writeWorkspace({ packages: [{ id: 'pkg-1', path: 'pkg-1' }], files: {\n    'pkg-1/Status.json': { state: 'DONE', completedAt: '2026-12-01T10:58:12.886Z', updatedAt: '2026-12-01T10:58:12.886Z', createdAt: '2026-12-01T10:43:55.264Z', researchPath: 'x', rfcPath: 'x', rfcDir: 'x', reviewLoopCount: 0 },\n    'pkg-1/DesignTree.json': { nodes: [] }\n  } });\n  const { records, skipped } = collectRepairEvidence({ root, stage: 'grill' });\n  assert.equal(skipped.length, 0);\n  assert.equal(records.length, 1);\n  assert.equal(records[0].at, '2026-12-01T10:58:12.886Z');\n  assert.equal(records[0].source, 'status');\n  assert.equal(records[0].confidence, 'exact');\n  assert.equal(records[0].stage, 'grill');\n});\n```",
+            "UT: C006 in-progress is skipped — tests/conver/repair-history.test.mjs\n```js\ntest('C006 in-progress is skipped', () => {\n  const root = writeWorkspace({ packages: [{ id: 'pkg-1', path: 'pkg-1' }, { id: 'pkg-2', path: 'pkg-2' }], files: {\n    'pkg-1/Status.json': { state: 'GRILLING', updatedAt: '2026-12-01T00:00:00.000Z' },\n    'pkg-2/Status.json': { state: 'REVIEWING', updatedAt: '2026-12-01T00:00:00.000Z' }\n  } });\n  const { records, skipped } = collectRepairEvidence({ root, stage: 'grill' });\n  assert.equal(records.length, 0);\n  assert.deepEqual(skipped.map((entry) => entry.packageId).sort(), ['pkg-1', 'pkg-2']);\n  assert.equal(fs.existsSync(path.join(root, 'pkg-1', '.conver-history.backfill.jsonl')), false);\n});\n```",
+            "UT: C007 fallback ladder prefers resolvedAt then updatedAt — tests/conver/repair-history.test.mjs\n```js\ntest('C007 fallback ladder prefers resolvedAt then updatedAt', () => {\n  const record = buildRepairRecord({ packageId: 'pkg-1', stage: 'grill', status: {\n    state: 'DONE', updatedAt: '2026-12-01T00:00:00.000Z'\n  }, designTree: { nodes: [{ questions: [{ resolvedAt: '2026-11-30T21:37:15.931Z', answer: 'a' }] }] } });\n  assert.equal(record.at, '2026-11-30T21:37:15.931Z');\n  assert.equal(record.source, 'artifact');\n  assert.equal(record.confidence, 'approx');\n  assert.equal(record.derivedFrom, 'DesignTree.json#maxResolvedAt');\n  const fallback = buildRepairRecord({ packageId: 'pkg-2', stage: 'grill', status: { state: 'DONE', updatedAt: '2026-12-01T00:00:00.000Z' }, designTree: { nodes: [] } });\n  assert.equal(fallback.source, 'status');\n  assert.equal(fallback.derivedFrom, 'Status.json#updatedAt');\n});\n```",
+            "UT: C008 downstream cap limits the repaired timestamp — tests/conver/repair-history.test.mjs\n```js\ntest('C008 downstream cap limits the repaired timestamp', () => {\n  const evidence = selectRepairEvidence({ packageId: 'pkg-1', status: { state: 'DONE', completedAt: '2026-12-01T18:00:00.000Z' }, designTree: { nodes: [] }, downstreamCompletes: ['2026-12-01T17:00:00.000Z'] });\n  assert.equal(evidence.at, '2026-12-01T16:59:59.999Z');\n  assert.equal(evidence.confidence, 'approx');\n  assert.equal(evidence.derivedFrom, 'downstream-order-cap');\n});\n```",
+            "UT: C009 invalid proposed status leaves bytes unchanged — tests/grill-me-for-rfc/update-status-invalid.test.mjs\n```js\ntest('C009 invalid proposed status leaves bytes unchanged', () => {\n  const directory = makeGrillDir({ state: 'REVIEWING', reviewLoopCount: -1 });\n  writeCompletionReceipt(directory, REQUIRED_GATE_NAMES.map((name) => ({ name, exitCode: 0 })));\n  const statusPath = path.join(directory, 'Status.json');\n  const before = fs.readFileSync(statusPath);\n  const result = spawnSync(process.execPath, [UPDATE_STATUS, directory, 'set-state', 'DONE'], { encoding: 'utf8' });\n  assert.equal(result.status, 1);\n  assert.equal(fs.readFileSync(statusPath).equals(before), true);\n  assert.equal(JSON.parse(before).state, 'REVIEWING');\n});\n```",
+            "UT: C010 missing receipt refuses DONE — tests/grill-me-for-rfc/completion-receipt.test.mjs\n```js\ntest('C010 missing receipt refuses DONE', () => {\n  const directory = makeGrillDir({ state: 'REVIEWING', reviewLoopCount: 0 });\n  const statusPath = path.join(directory, 'Status.json');\n  const before = fs.readFileSync(statusPath);\n  const result = spawnSync(process.execPath, [UPDATE_STATUS, directory, 'set-state', 'DONE'], { encoding: 'utf8' });\n  assert.equal(result.status, 1);\n  assert.match(result.stderr, /COMPLETION_RECEIPT_MISSING/);\n  assert.equal(fs.readFileSync(statusPath).equals(before), true);\n});\n```",
+            "UT: C011 repair is idempotent and provenance-labelled — tests/conver/repair-history.test.mjs\n```js\ntest('C011 repair is idempotent and provenance-labelled', () => {\n  const first = applyRepairRecords({ root, packages, records });\n  const ledger = path.join(root, 'pkg-1', '.conver-history.backfill.jsonl');\n  const afterFirst = fs.readFileSync(ledger);\n  const second = applyRepairRecords({ root, packages, records });\n  assert.equal(first.written, 1);\n  assert.equal(second.written, 0);\n  assert.equal(fs.readFileSync(ledger).equals(afterFirst), true);\n  const record = readBackfillFile(ledger).records[0];\n  assert.equal(record.source, 'status');\n  assert.equal(record.confidence, 'exact');\n  assert.match(record.backfillId, /^[0-9a-f]{20}$/);\n});\n```",
+            "UT: C012 concurrent state change skips the write — tests/conver/repair-history.test.mjs\n```js\ntest('C012 concurrent state change skips the write', () => {\n  const reads = [ { state: 'DONE', completedAt: '2026-12-01T10:58:12.886Z' }, { state: 'GRILLING' } ];\n  const readStatus = () => reads.shift();\n  const result = applyRepairRecords({ root, packages, records, readStatus });\n  assert.equal(result.written, 0);\n  assert.equal(result.skipped.length, 1);\n  assert.match(result.warnings.join(' '), /state changed/);\n  assert.equal(fs.existsSync(path.join(root, 'pkg-1', '.conver-history.backfill.jsonl')), false);\n});\n```"
+          ],
+          "planned_at": "2026-12-03T02:56:55.072Z",
+          "startedAt": "2026-12-03",
+          "changes": [
+            {
+              "before": "recordFinish returned appended:false whenever no unmatched start existed and the latest record was a finish",
+              "after": "shouldAppendFinish appends a COMPLETE finish after a BLOCKED finish and suppresses only the same outcome; targetDir resolves the package identity before cwd",
+              "description": "run-history.js now records successful retries and attributes a root-level completion to the named package."
+            },
+            {
+              "before": "recordRunHistory spawned run-history.js without a target directory",
+              "after": "recordRunHistory forwards targetDir as --target-dir",
+              "description": "run-history-recorder.cjs carries the target from the command to the writer."
+            },
+            {
+              "before": "complete-run.js recorded its finish with the process cwd",
+              "after": "complete-run.js resolves the rfc-dir argument and passes it as targetDir",
+              "description": "A completion run from the workspace root lands in the package history with the package id."
+            },
+            {
+              "before": "update-status.js wrote Status.json and validated afterwards; begin-run recorded from cwd",
+              "after": "validateStatusObject validates the proposed document first, then writeStatusAtomically writes it; begin-run passes targetDir",
+              "description": "A refused transition leaves Status.json byte-identical and the run's start is attributed to the package."
+            },
+            {
+              "before": "validateStatus read the file and inline-validated the object",
+              "after": "validateStatusObject is pure and validateAll accepts an in-memory Status override",
+              "description": "check-all-schema.js supports validate-before-write without duplicating the schema."
+            },
+            {
+              "before": "HISTORY_SOURCES had history/status/ticket/git and no derivedFrom",
+              "after": "HISTORY_SOURCES adds artifact and validateHistoryRecord accepts a non-empty derivedFrom",
+              "description": "history.js carries the repair provenance vocabulary."
+            },
+            {
+              "before": "attributeUnattributedStageEvents broadcast every packageId-null non-workspace event to every package",
+              "after": "a packageId-null grill run is ignored with an [evidence] warning; implementation stages keep the PX-450 attribution and workspace stages still broadcast",
+              "description": "loop.js stops false grill credit without reintroducing the final-frame mismatch for implementation stages."
+            },
+            {
+              "before": "backfill added grill evidence from any Status timestamp and used the earliest finish of any stage as the target cutoff",
+              "after": "grill evidence comes only from DONE completedAt; readStageHistoryCutoffs records the earliest COMPLETE per stage and cutoffFor prefers it with a legacy fallback",
+              "description": "backfill.js can reconstruct a post-first-finish grill completion."
+            },
+            {
+              "before": "no repair module",
+              "after": "repair.js selects exact/approx evidence, caps at downstream COMPLETE, is idempotent by backfillId and re-reads Status before writing",
+              "description": "A missing grill completion is reconstructed without touching Status/RFC/DesignTree."
+            },
+            {
+              "before": "no repair CLI",
+              "after": "repair-history.js supports --root, --stage, --dry-run/--apply, --tolerance-ms and prints a Markdown exact/approx/skipped report",
+              "description": "The repair is runnable and observable."
+            }
+          ],
+          "done_at": "2026-12-03T03:07:21.514Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-03",
+          "reviewed_at": "2026-12-03T03:12:41.026Z"
         }
       ]
     },
