@@ -13,15 +13,19 @@ import {
 } from "./stage-plan.js";
 import type { StageName, StagePlan, StageSelection } from "./stage-plan.js";
 import { isKnownTicketStatus, ticketKeyOf } from "./ticket-status.js";
+import type { SelectionBlockInfo } from "./runner.js";
 
 /** The workspace-wide loops in execution order. */
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 export type PipelinePhase = "upstream" | "implement" | "ship" | "evolve" | "complete";
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
-export type PipelineStopReason = "budget-exhausted" | "implementation-stopped";
+// [::TICKET::] PX-455, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-478) --for-spec --no-implementation-order`.
+export type PipelineStopReason =
+  | "budget-exhausted"
+  | "implementation-stopped"
+  | "selection-blocked";
 
-// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-478) --for-spec --no-implementation-order`.
 export type PipelineCompletionReason =
   | "workspace-complete"
   | "no-selected-work"
@@ -162,9 +166,22 @@ export function createInitialPipelineState(
  */
 export function advanceAfterImplementation(
   state: PipelineRunState,
-  outcome: { readonly processed: number; readonly allSelectedComplete: boolean },
+  outcome: {
+    readonly processed: number;
+    readonly allSelectedComplete: boolean;
+    readonly blocked?: readonly SelectionBlockInfo[];
+  },
 ): PipelineRunState {
   const remaining = state.remainingBudget - Math.max(0, outcome.processed);
+  if ((outcome.blocked?.length ?? 0) > 0) {
+    return {
+      ...state,
+      remainingBudget: remaining,
+      implementationRan: true,
+      implementationSettled: false,
+      stopReason: "selection-blocked",
+    };
+  }
   if (outcome.allSelectedComplete) {
     return { ...state, remainingBudget: remaining, implementationRan: true, implementationSettled: true };
   }
@@ -366,7 +383,7 @@ function stepThroughShip(
   };
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-478) --for-spec --no-implementation-order`.
 function stepThroughEvolve(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
@@ -384,7 +401,14 @@ function stepThroughEvolve(
   if (!digestChanged(snapshot, state.baseline)) {
     return complete("workspace-complete", state);
   }
-  if (!hasImplementation) {
+  // A slice that starts after make can still run the boundary stages when every
+  // package is already at its endpoint. It cannot re-enter the ticket loop to
+  // create work it did not select.
+  // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
+  const hasEntry = snapshot.plan.selections.some((selection) => selection.name === "make");
+  const canImplement = hasImplementation
+    && (hasEntry || snapshot.packages.every((pkg) => pkg.endpoint));
+  if (!canImplement) {
     return complete("implementation-not-selected", state);
   }
   return {

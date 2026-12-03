@@ -143,7 +143,7 @@ export interface UnfinishedFindReport {
 }
 
 /** Mechanical evidence seam; the default reads the installed detector script. */
-// [::TICKET::] P27-2, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P27-2|P28-1) --for-spec --no-implementation-order`.
+// [::TICKET::] P27-2, P28-1, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P27-2|P28-1|PX-478) --for-spec --no-implementation-order`.
 export type DetectUnfinishedFind = (
   pkg: WorkspacePackage,
 ) => Promise<UnfinishedFindReport>;
@@ -190,11 +190,43 @@ function waitForWindowOf(deps: PackageLoopDeps): typeof waitForWindow {
   return deps.waitForWindow ?? waitForWindow;
 }
 
+/** One package whose next ticket action is outside the selected -T stages. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+export interface SelectionBlockInfo {
+  readonly packageName: string;
+  readonly packageId: string;
+  readonly ticketKey: string | null;
+  readonly phaseId: number | null;
+  readonly status: string | null;
+  readonly requiredStage: StageName;
+  readonly command: string | null;
+  readonly reason: string;
+}
+
+/** A package-local block; the workspace loop records it and continues. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+export class SelectionBlockedError extends Error {
+  constructor(
+    readonly context: StopContext,
+    readonly block: SelectionBlockInfo,
+    /** Tickets this package completed before it reached the blocked action. */
+    readonly processed = 0,
+  ) {
+    super(
+      `stage ${block.requiredStage} is not selected by -T for ${block.packageName}`,
+    );
+    this.name = "SelectionBlockedError";
+  }
+}
+
 /** What one workspace tick did, and whether every selected package is at its endpoint. */
-// [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-478) --for-spec --no-implementation-order`.
 export interface WorkspaceLoopResult {
   processed: number;
   allSelectedComplete: boolean;
+  /** Packages whose next ticket action was outside the selected stages. */
+  // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
+  blocked: readonly SelectionBlockInfo[];
 }
 
 /** The real seams. Kept outside the signatures so the parameter list stays readable. */
@@ -643,7 +675,7 @@ async function notifyPhaseIfComplete(input: PhaseNotificationInput): Promise<voi
   await deps.sendSlackPhaseComplete(options.slackWebhookUrl, context);
 }
 
-// [::TICKET::] PX-403, PX-404, PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-413, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413|PX-478) --for-spec --no-implementation-order`.
 interface StopContextInput {
   options: WorkspaceLoopOptions;
   pkg: WorkspacePackage;
@@ -651,18 +683,45 @@ interface StopContextInput {
   reason: string;
   ticketKey?: string;
   command?: string;
+  stage?: StageName | null;
+  round?: number | null;
+  code?: string | null;
+  remedy?: string | null;
 }
 
-// [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
+/** The ticket a non-command action belongs to, when it has one. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+function actionTicketKey(action: NextAction | null): string | null {
+  if (action === null) return null;
+  if (action.kind === "command" || action.kind === "resolve") return action.ticketKey;
+  return null;
+}
+
+/** The command a derived action would run, including the boundary actions. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+function actionCommand(action: NextAction | null): string | null {
+  if (action === null) return null;
+  if (action.kind === "command") return action.command;
+  if (action.kind === "resolve") return "/resolve-ticket";
+  if (action.kind === "consolidate") return "/consolidate-stubs";
+  if (action.kind === "find") return "/find-omissions";
+  return null;
+}
+
+// [::TICKET::] PX-413, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-478) --for-spec --no-implementation-order`.
 function stopContextFor(input: StopContextInput): StopContext {
-  const { options, pkg, action, reason, ticketKey, command } = input;
+  const { options, pkg, action, reason, ticketKey, command, stage, round, code, remedy } = input;
   return {
     workspace: options.workspace.name,
     packageName: pkg.name,
     phaseId: action?.kind === "command" ? action.phaseId : null,
-    ticketKey: ticketKey ?? (action?.kind === "command" ? action.ticketKey : null),
-    command: command ?? (action?.kind === "command" ? action.command : null),
+    ticketKey: ticketKey ?? actionTicketKey(action),
+    command: command ?? actionCommand(action),
     reason,
+    stage: stage ?? (action === null ? null : stageForNextAction(action)),
+    round: round ?? null,
+    code: code ?? null,
+    remedy: remedy ?? null,
   };
 }
 
@@ -1261,16 +1320,34 @@ export async function runPackageLoop(
         options.selectedImplementationStages !== undefined &&
         !options.selectedImplementationStages.has(selectedStage)
       ) {
-        return await stopAndThrow(
-          options,
-          pkg,
-          deps,
+        // A valid slice may start after make. The package is blocked, not
+        // broken: record it and let the workspace loop try the other packages.
+        // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
+        const reason = `stage ${selectedStage} is not selected by -T`;
+        const block: SelectionBlockInfo = {
+          packageName: pkg.name,
+          packageId: pkg.id,
+          ticketKey: actionTicketKey(action),
+          phaseId: action.kind === "command" ? action.phaseId : null,
+          status: action.kind === "command" ? action.status : null,
+          requiredStage: selectedStage,
+          command: actionCommand(action),
+          reason,
+        };
+        throw new SelectionBlockedError(
           stopContextFor({
             options,
             pkg,
             action,
-            reason: `stage ${selectedStage} is not selected by -T`,
+            reason,
+            stage: selectedStage,
+            code: "SELECTION_BLOCKED",
+            remedy:
+              `add stage ${selectedStage} to -T (and the later implementation stages the ticket needs) ` +
+              `or exclude package ${pkg.name} with -P`,
           }),
+          block,
+          processed,
         );
       }
 
@@ -1371,6 +1448,10 @@ export async function runPackageLoop(
     return processed;
   } catch (error) {
     if (error instanceof LoopStoppedError) throw error;
+    // A selection block is a package-local result, not a stop reason; the
+    // workspace loop must see the typed error to aggregate it.
+    // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
+    if (error instanceof SelectionBlockedError) throw error;
     if (error instanceof StopRequestedError) {
       return await stopAndThrow(
         options,
@@ -1403,10 +1484,37 @@ export async function runPackageLoop(
   }
 }
 
+/** One workspace-level context that names every package a selection blocked. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+function selectionBlockedContext(
+  workspace: string,
+  blocked: readonly SelectionBlockInfo[],
+): StopContext {
+  const first = blocked[0]!;
+  const locations = blocked
+    .map((block) =>
+      `package ${block.packageName} ticket ${block.ticketKey ?? "-"} ` +
+      `status ${block.status ?? "-"} requires ${block.requiredStage} (${block.command ?? "-"})`,
+    )
+    .join("; ");
+  const stages = [...new Set(blocked.map((block) => block.requiredStage))].join(", ");
+  return {
+    workspace,
+    packageName: first.packageName,
+    phaseId: first.phaseId,
+    ticketKey: first.ticketKey,
+    command: first.command,
+    reason: `selection blocked: ${locations}`,
+    stage: first.requiredStage,
+    round: null,
+    code: "SELECTION_BLOCKED",
+    remedy: `add ${stages} to -T or exclude the blocked packages with -P`,
+  };
+}
+
 /**
- * Run the selected packages in implementation order. A stop inside a package
- * is not recovered: the error propagates so main() can exit non-zero after
- * the terminal is restored.
+ * Run the selected packages in implementation order. A selection block is
+ * recorded and the remaining packages still run; a fatal stop still propagates.
  */
 export async function runWorkspaceLoop(
   options: WorkspaceLoopOptions,
@@ -1427,7 +1535,7 @@ export async function runWorkspaceLoop(
     process.stdout.write(
       `\n✅ ワークスペース ${options.workspace.name} の処理が完了しました。\n`,
     );
-    return { processed: 0, allSelectedComplete: true };
+    return { processed: 0, allSelectedComplete: true, blocked: [] };
   }
 
   const selected = resolvePackageSelection({
@@ -1438,18 +1546,33 @@ export async function runWorkspaceLoop(
 
   let budget = options.maxCount;
   let processed = 0;
+  const blocked: SelectionBlockInfo[] = [];
   for (const pkg of selected) {
     if (budget <= 0) break;
-    const packageProcessed = await runPackageLoop(pkg, options, deps, budget);
-    processed += packageProcessed;
-    budget -= packageProcessed;
+    try {
+      const packageProcessed = await runPackageLoop(pkg, options, deps, budget);
+      processed += packageProcessed;
+      budget -= packageProcessed;
+    } catch (error) {
+      if (!(error instanceof SelectionBlockedError)) throw error;
+      processed += error.processed;
+      budget -= error.processed;
+      blocked.push(error.block);
+    }
   }
 
-  process.stdout.write(
-    `\n✅ ワークスペース ${options.workspace.name} の処理が完了しました。\n`,
-  );
+  if (blocked.length > 0) {
+    const context = selectionBlockedContext(options.workspace.name, blocked);
+    await deps.sendSlackStop(options.slackWebhookUrl, context);
+    if (processed === 0) throw new LoopStoppedError(context);
+  } else {
+    process.stdout.write(
+      `\n✅ ワークスペース ${options.workspace.name} の処理が完了しました。\n`,
+    );
+  }
   return {
     processed,
     allSelectedComplete: allPackagesAreEndpoint(selected, boundaryIo),
+    blocked,
   };
 }

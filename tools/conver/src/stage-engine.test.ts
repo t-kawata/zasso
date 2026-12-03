@@ -11,10 +11,12 @@ import { join } from "node:path";
 
 import {
   StageEngineError,
+  assertStageEvidenceAdvanced,
   createRoundTracker,
   defaultAssertAcceptance,
   defaultAssertArtifact,
   defaultAssertPrecondition,
+  digestStageEvidence,
   isFatalStageEngineErrorCode,
   runStagePlan,
 } from "./stage-engine.js";
@@ -205,7 +207,7 @@ interface FakeDeps {
   loopPackages(): readonly string[] | undefined;
 }
 
-// [::TICKET::] PX-455, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-475) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-475, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-475|PX-478) --for-spec --no-implementation-order`.
 function createFakeDeps(
   state: FakeState,
   overrides: Partial<StageEngineDeps> = {},
@@ -232,7 +234,7 @@ function createFakeDeps(
         : [...options.selectedImplementationStages];
       packagesSeen = options.packages;
       for (const pkg of options.workspace.packages) state.endpoints.add(pkg.id);
-      return { processed: 1, allSelectedComplete: true };
+      return { processed: 1, allSelectedComplete: true, blocked: [] };
     },
     readWorkspace: (_plan, orderStartStage) => {
       calls.push(orderStartStage);
@@ -242,6 +244,7 @@ function createFakeDeps(
     assertPrecondition: () => {},
     assertArtifact: () => {},
     assertAcceptance: () => {},
+    checkEvidence: false,
     ...overrides,
   };
 
@@ -518,7 +521,7 @@ describe("runStagePlan — command contract", () => {
           : { ...workspace(), packages: [...workspace().packages].reverse() },
       runImplementationLoop: async (options) => {
         loopPackages = options.workspace.packages.map((pkg) => pkg.id);
-        return { processed: 1, allSelectedComplete: true };
+        return { processed: 1, allSelectedComplete: true, blocked: [] };
       },
     });
 
@@ -880,7 +883,7 @@ describe("runStagePlan — barriers and cycle", () => {
     const fake = createFakeDeps(state, {
       runImplementationLoop: async () => {
         fake.calls.push("loop");
-        return { processed: 1, allSelectedComplete: false };
+        return { processed: 1, allSelectedComplete: false, blocked: [] };
       },
     });
 
@@ -911,7 +914,7 @@ describe("runStagePlan — pickup at the implementation boundary", () => {
       },
       runImplementationLoop: async () => {
         order.push("loop");
-        return { processed: 1, allSelectedComplete: true };
+        return { processed: 1, allSelectedComplete: true, blocked: [] };
       },
     });
 
@@ -1767,5 +1770,133 @@ describe("runStagePlan — acceptance gate", () => {
       assert.equal(isFatalStageEngineErrorCode(code), true);
     }
     assert.equal(isFatalStageEngineErrorCode("UNRELATED" as never), false);
+  });
+});
+
+describe("stage command refusal and evidence freshness", () => {
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+  function refusalFixture(): { root: string; pkg: WorkspacePackage } {
+    const root = mkdtempSync(join(tmpdir(), "px478-refusal-"));
+    const directory = join(root, "pkg-a");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "Tickets.json"), JSON.stringify({ phases: [] }));
+    writeFileSync(join(directory, "RFC.md"), "# rfc\n");
+    writeFileSync(join(directory, "RFC-GRAPH.json"), "{}");
+    writeFileSync(join(directory, "RFC-Dirs-Tree.json"), "{}");
+    return {
+      root,
+      pkg: {
+        ...packageEntry("pkg-a", "a"),
+        directory,
+        ticketsPath: join(directory, "Tickets.json"),
+      },
+    };
+  }
+
+  it("C004: a refused split with a pre-existing Tickets.json fails with the response text", () => {
+    const { root, pkg } = refusalFixture();
+    try {
+      const input: StageCheckInput = {
+        stage: "split",
+        cwd: pkg.directory,
+        pkg,
+        workspace: { root, name: "ws", packages: [pkg] },
+        lastCommandResponse:
+          "[ERROR] UNEXPECTED_ARGUMENT: /split-to-tickets takes no argument",
+      };
+      assert.throws(
+        () => defaultAssertArtifact(input),
+        (error: unknown) => {
+          assert.ok(error instanceof StageEngineError);
+          assert.equal(error.code, "STAGE_COMMAND_REFUSED");
+          assert.match(error.message, /UNEXPECTED_ARGUMENT/);
+          assert.match(error.message, /last command response/);
+          assert.match(error.message, /split/);
+          return true;
+        },
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("C004: a refusal still fails after the evidence digest changed", () => {
+    const { root, pkg } = refusalFixture();
+    try {
+      const before = digestStageEvidence("split", pkg.directory, pkg);
+      writeFileSync(
+        join(pkg.directory, "Tickets.json"),
+        JSON.stringify({ phases: [{ id: 0, tickets: [] }] }),
+      );
+      const after = digestStageEvidence("split", pkg.directory, pkg);
+      assert.notEqual(after, before);
+      // Freshness alone sees progress; the refusal gate still fails the stage.
+      assert.doesNotThrow(() =>
+        assertStageEvidenceAdvanced(
+          "split",
+          pkg.directory,
+          pkg,
+          before,
+          "[ERROR] UNEXPECTED_ARGUMENT",
+        ),
+      );
+      assert.throws(
+        () =>
+          defaultAssertArtifact({
+            stage: "split",
+            cwd: pkg.directory,
+            pkg,
+            workspace: { root, name: "ws", packages: [pkg] },
+            lastCommandResponse: "[ERROR] UNEXPECTED_ARGUMENT",
+          }),
+        (error: unknown) =>
+          error instanceof StageEngineError &&
+          error.code === "STAGE_COMMAND_REFUSED",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reports an unchanged evidence digest as STAGE_NOT_ADVANCING", () => {
+    const { root, pkg } = refusalFixture();
+    try {
+      const before = digestStageEvidence("split", pkg.directory, pkg);
+      assert.throws(
+        () => assertStageEvidenceAdvanced("split", pkg.directory, pkg, before, ""),
+        (error: unknown) =>
+          error instanceof StageEngineError &&
+          error.code === "STAGE_NOT_ADVANCING" &&
+          error.message.includes(before ?? ""),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("annotates a stage failure with stage, package, round and cwd", async () => {
+    const fake = createFakeDeps(createFakeState());
+    await assert.rejects(
+      () =>
+        runStagePlan({
+          plan: parseStagePlan("split"),
+          workspace: workspace(),
+          options: loopOptions(),
+          deps: {
+            ...fake.deps,
+            assertArtifact: () => {
+              throw new StageEngineError("MISSING_STAGE_ARTIFACT", "missing");
+            },
+          },
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof StageEngineError);
+        assert.equal(error.code, "MISSING_STAGE_ARTIFACT");
+        assert.equal(error.detail?.stage, "split");
+        assert.equal(error.detail?.round, 1);
+        assert.equal(error.detail?.cwd, "/ws/a");
+        return true;
+      },
+    );
   });
 });

@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import type { PipelinePhase, RelativeStageProgress } from "./pipeline-action.js";
+import type { StopDetail } from "./notifier.js";
 import type { PackageScopeRequest } from "./package-scope.js";
 import { stageHookEnabled } from "./stage-plan.js";
 import type {
@@ -27,8 +28,8 @@ export const SESSION_DIR = ".conver/sessions";
 /** Half-width alphanumeric ids with - and _, starting with an alphanumeric. */
 export const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
-// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
-export type SessionStatus = "in_progress" | "complete";
+// [::TICKET::] PX-474, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-474|PX-478) --for-spec --no-implementation-order`.
+export type SessionStatus = "in_progress" | "complete" | "exited";
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
 export type SessionEventStatus = "pending" | "sent" | "pushed" | "failed";
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
@@ -80,7 +81,7 @@ export interface SessionEvent {
 }
 
 /** The complete durable session document. */
-// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-474|PX-478) --for-spec --no-implementation-order`.
 export interface SessionRecord {
   version: 1;
   sessionId: string;
@@ -96,6 +97,9 @@ export interface SessionRecord {
   events: Record<string, SessionEvent>;
   lastAction: { stage: StageName; packageId: string | null; round: number } | null;
   lastExitReason: string | null;
+  /** The code, stage, package, ticket and remedy of the last stop. */
+  // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
+  lastExitDetail?: StopDetail;
   createdAt: string;
   updatedAt: string;
 }
@@ -432,13 +436,21 @@ export function markSessionComplete(record: SessionRecord, at: string): SessionR
   return { ...record, status: "complete", updatedAt: at };
 }
 
-/** Record why the process stopped while keeping the session resumable. */
+/** Record why the process stopped and close the record as exited. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
 export function markSessionExit(
   record: SessionRecord,
   reason: string,
   at: string,
+  detail?: StopDetail,
 ): SessionRecord {
-  return { ...record, lastExitReason: reason, updatedAt: at };
+  return {
+    ...record,
+    status: "exited",
+    lastExitReason: reason,
+    ...(detail === undefined ? {} : { lastExitDetail: detail }),
+    updatedAt: at,
+  };
 }
 
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
@@ -469,6 +481,19 @@ function isEventMap(value: unknown): boolean {
   );
 }
 
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+function isStopDetail(value: unknown): boolean {
+  return isRecord(value)
+    && typeof value.code === "string"
+    && typeof value.reason === "string"
+    && (value.stage === null || typeof value.stage === "string")
+    && (value.packageName === null || typeof value.packageName === "string")
+    && (value.ticketKey === null || typeof value.ticketKey === "string")
+    && (value.command === null || typeof value.command === "string")
+    && (value.round === null || typeof value.round === "number");
+}
+
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
 function isSessionRecord(value: unknown): value is SessionRecord {
   if (!isRecord(value)) return false;
   return (
@@ -477,7 +502,7 @@ function isSessionRecord(value: unknown): value is SessionRecord {
     && typeof value.workspaceRoot === "string"
     && typeof value.workspaceName === "string"
     && typeof value.batchKey === "string"
-    && (value.status === "in_progress" || value.status === "complete")
+    && (value.status === "in_progress" || value.status === "complete" || value.status === "exited")
     && Array.isArray(value.plan)
     && isRecord(value.packageScope)
     && typeof value.allowWorkspaceScope === "boolean"
@@ -486,6 +511,7 @@ function isSessionRecord(value: unknown): value is SessionRecord {
     && isEventMap(value.events)
     && (value.lastAction === null || isRecord(value.lastAction))
     && (value.lastExitReason === null || typeof value.lastExitReason === "string")
+    && (value.lastExitDetail === undefined || isStopDetail(value.lastExitDetail))
     && typeof value.createdAt === "string"
     && typeof value.updatedAt === "string"
   );

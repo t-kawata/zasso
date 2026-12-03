@@ -14,6 +14,7 @@ import {
   deriveNextPipelineStep,
 } from "./pipeline-action.js";
 import type { PipelineRunState } from "./pipeline-action.js";
+import type { SelectionBlockInfo } from "./runner.js";
 import type { PipelinePackageSnapshot, PipelineSnapshot } from "./pipeline-snapshot.js";
 import { parseStagePlan } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
@@ -52,6 +53,7 @@ function createSnapshot(
 }
 
 // [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
 function state(overrides: Partial<PipelineRunState> = {}): PipelineRunState {
   return {
     phase: "upstream",
@@ -598,5 +600,85 @@ describe("stage targets and skip rounds", () => {
       ["explain" as StageName, { targets: ["pkg-a"], attempt: 2, targetIndex: 0 }],
     ]);
     assert.deepEqual(createInitialPipelineState(plan(["explain", 1]), 7, initial).relativeProgress, initial);
+  });
+});
+
+describe("selection-blocked slice", () => {
+  const blockedEntry: SelectionBlockInfo = {
+    packageName: "a",
+    packageId: "pkg-a",
+    ticketKey: "P0-1",
+    phaseId: 0,
+    status: "todo",
+    requiredStage: "make",
+    command: "/make-ticket",
+    reason: "stage make is not selected by -T",
+  };
+
+  it("C002: an evolve digest change without make completes implementation-not-selected", () => {
+    const selected = plan(
+      ["consolidate", 1],
+      ["find", 1],
+      ["crystalize", 1],
+      ["drill", 1],
+    );
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a", { endpoint: false, ticketSetDigest: "sha256:changed" })],
+      selected,
+    );
+    const evolve = state({
+      phase: "evolve",
+      evolveIndex: 1,
+      baseline: new Map([["pkg-a", "sha256:original"]]),
+    });
+    const step = deriveNextPipelineStep(snapshot, evolve);
+    assert.equal(step.action.kind, "complete");
+    if (step.action.kind === "complete") {
+      assert.equal(step.action.reason, "implementation-not-selected");
+    }
+  });
+
+  it("C002: the same digest change with make selected still re-enters implementation", () => {
+    const selected = plan(
+      ["make", 1],
+      ["plan", 1],
+      ["start", 1],
+      ["review", 1],
+      ["consolidate", 1],
+      ["find", 1],
+      ["crystalize", 1],
+      ["drill", 1],
+    );
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a", { endpoint: false, ticketSetDigest: "sha256:changed" })],
+      selected,
+    );
+    const evolve = state({
+      phase: "evolve",
+      evolveIndex: 1,
+      baseline: new Map([["pkg-a", "sha256:original"]]),
+    });
+    assert.equal(deriveNextPipelineStep(snapshot, evolve).action.kind, "implement");
+  });
+
+  it("sets selection-blocked when the implementation loop reports a blocked package", () => {
+    const next = advanceAfterImplementation(
+      state({ remainingBudget: 5 }),
+      { processed: 0, allSelectedComplete: false, blocked: [blockedEntry] },
+    );
+    assert.equal(next.stopReason, "selection-blocked");
+    assert.equal(next.implementationSettled, false);
+    assert.equal(deriveNextPipelineStep(
+      createSnapshot([], plan(["make", 1])),
+      next,
+    ).action.kind, "complete");
+  });
+
+  it("keeps the existing budget and progress rules when nothing is blocked", () => {
+    const next = advanceAfterImplementation(
+      state({ remainingBudget: 5 }),
+      { processed: 0, allSelectedComplete: false, blocked: [] },
+    );
+    assert.equal(next.stopReason, "implementation-stopped");
   });
 });

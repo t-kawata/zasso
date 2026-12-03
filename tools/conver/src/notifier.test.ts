@@ -14,6 +14,7 @@ import {
   buildBoundaryMessage,
   buildFindUnfinishedMessage,
   formatClockTime,
+  formatStopContext,
   ErrorContext,
   PhaseCompleteContext,
   StopContext,
@@ -272,6 +273,7 @@ describe("sendSlackPhaseComplete and sendSlackStop", () => {
 // @verifies C004 — one boundary message with both finish times
 describe("sendSlackBoundaryComplete and boundary formatting", () => {
 // [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
   async function capturePayload(
     send: (url: string) => Promise<void>,
   ): Promise<string> {
@@ -360,5 +362,44 @@ describe("buildFindUnfinishedMessage", () => {
     });
     assert.ok(text.includes("pkg-a"));
     assert.ok(!text.includes("(P"));
+  });
+});
+
+describe("formatStopContext", () => {
+  it("C003: renders every location field and the remedy without undefined", () => {
+    const printed = formatStopContext({
+      workspace: "ws",
+      packageName: "pkg-b",
+      phaseId: 0,
+      ticketKey: "P0-2",
+      command: "/split-to-tickets",
+      stage: "split",
+      round: 1,
+      code: "STAGE_COMMAND_REFUSED",
+      reason: "UNEXPECTED_ARGUMENT",
+      remedy: "remove the argument",
+    });
+    assert.match(printed, /ws/);
+    assert.match(printed, /pkg-b/);
+    assert.match(printed, /P0/);
+    assert.match(printed, /P0-2/);
+    assert.match(printed, /split-to-tickets/);
+    assert.match(printed, /stage=split/);
+    assert.match(printed, /round=1/);
+    assert.match(printed, /STAGE_COMMAND_REFUSED/);
+    assert.match(printed, /remedy: remove the argument/);
+    assert.doesNotMatch(printed, /undefined/);
+  });
+
+  it("renders a context without optional fields without a dangling separator", () => {
+    const printed = formatStopContext({
+      workspace: "ws",
+      packageName: "pkg-a",
+      phaseId: null,
+      ticketKey: null,
+      command: null,
+      reason: "plain stop",
+    });
+    assert.equal(printed, "[ws] stopped: plain stop (pkg-a)");
   });
 });

@@ -11,6 +11,7 @@ import http from "node:http";
 import https from "node:https";
 import { execSync } from "node:child_process";
 import { realpathSync } from "node:fs";
+import type { StageName } from "./stage-plan.js";
 
 /** エラー通知に必要なコンテキスト情報 */
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
@@ -209,8 +210,23 @@ export interface PhaseCompleteContext {
   packageComplete: boolean;
 }
 
+/** The durable detail of one stop, shared by the console, ledger and Slack. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+export interface StopDetail {
+  code: string;
+  stage: StageName | null;
+  packageId: string | null;
+  packageName: string | null;
+  ticketKey: string | null;
+  command: string | null;
+  round: number | null;
+  reason: string;
+  remedy: string | null;
+  lastCommandResponse?: string;
+}
+
 /** Fail-stop notification context, including the reason conver stopped. */
-// [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-478) --for-spec --no-implementation-order`.
 export interface StopContext {
   workspace: string;
   packageName: string;
@@ -218,6 +234,36 @@ export interface StopContext {
   ticketKey: string | null;
   command: string | null;
   reason: string;
+  /** The stage that was running, when the stop happened at a stage boundary. */
+  // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
+  stage?: StageName | null;
+  round?: number | null;
+  code?: string | null;
+  remedy?: string | null;
+}
+
+/** The location fields every stop surface renders, in one order. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
+export function formatStopContext(context: StopContext): string {
+  const location = [
+    context.packageName,
+    context.phaseId === null ? null : context.phaseId === -1 ? "PX" : `P${context.phaseId}`,
+    context.ticketKey,
+    context.command,
+    context.stage === undefined || context.stage === null ? null : `stage=${context.stage}`,
+    context.round === undefined || context.round === null ? null : `round=${context.round}`,
+  ].filter((part): part is string => part !== null && part !== "");
+  const code = context.code === undefined || context.code === null || context.code === ""
+    ? ""
+    : ` [${context.code}]`;
+  const remedy = context.remedy === undefined || context.remedy === null || context.remedy === ""
+    ? ""
+    : `; remedy: ${context.remedy}`;
+  return (
+    `[${context.workspace}] stopped${code}: ${context.reason}` +
+    (location.length === 0 ? "" : ` (${location.join(" ")})`) +
+    remedy
+  );
 }
 
 /**
@@ -329,19 +375,10 @@ export async function sendSlackStop(
   webhookUrl: string,
   context: StopContext,
 ): Promise<void> {
-  const location = [
-    context.packageName,
-    context.phaseId === null ? null : context.phaseId === -1 ? "PX" : `P${context.phaseId}`,
-    context.ticketKey,
-    context.command,
-  ].filter((part): part is string => part !== null && part !== "");
-  const text =
-    `[${context.workspace}] stopped: ${context.reason}` +
-    (location.length === 0 ? "" : ` (${location.join(" ")})`);
   await sendSlackWithRetry(webhookUrl, {
     username: "conver",
     icon_emoji: ":octagonal_sign:",
-    text,
+    text: formatStopContext(context),
   });
 }
 

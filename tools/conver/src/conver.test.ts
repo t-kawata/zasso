@@ -76,7 +76,7 @@ const state: {
   callback: (() => void) | null;
   exitCalls: number[];
   runtimeCheck: { blocked: boolean; message: string };
-  runResult: { processed: number; allSelectedComplete: boolean };
+  runResult: { processed: number; allSelectedComplete: boolean; blocked: never[] };
   allPackagesEndpoint: boolean;
   readWorkspaceCalls: number;
   readInitialWorkspaceCalls: number;
@@ -164,7 +164,7 @@ const state: {
   callback: null,
   exitCalls: [],
   runtimeCheck: { blocked: false, message: "" },
-  runResult: { processed: 0, allSelectedComplete: false },
+  runResult: { processed: 0, allSelectedComplete: false, blocked: [] },
   allPackagesEndpoint: false,
   readWorkspaceCalls: 0,
   readInitialWorkspaceCalls: 0,
@@ -601,6 +601,7 @@ function mockExit(): void {
   });
 }
 
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
 function captureStream(stream: NodeJS.WriteStream): { chunks: string[]; restore: () => void } {
   const chunks: string[] = [];
   const originalWrite = stream.write.bind(stream);
@@ -640,7 +641,7 @@ beforeEach(() => {
   delete state.cli.packageSelectionRaw;
   delete state.cli.allowWorkspaceScope;
   state.runtimeCheck = { blocked: false, message: "" };
-  state.runResult = { processed: 0, allSelectedComplete: false };
+  state.runResult = { processed: 0, allSelectedComplete: false, blocked: [] };
   state.allPackagesEndpoint = false;
   state.readWorkspaceCalls = 0;
   state.readInitialWorkspaceCalls = 0;
@@ -1002,7 +1003,7 @@ describe("main", () => {
   it("exits 0 when a watcher tick reaches the endpoint", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
-    state.runResult = { processed: 0, allSelectedComplete: true };
+    state.runResult = { processed: 0, allSelectedComplete: true, blocked: [] };
 
     const running = main();
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -1380,6 +1381,46 @@ describe("watcher runMode", () => {
     assert.deepStrictEqual(state.exitCalls, [1]);
   });
 
+  it("C003: a LoopStoppedError closes the session and prints the full context", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "make,plan,start,review,resolve,consolidate,find";
+    state.watcherRunMode = "recurring";
+    const { LoopStoppedError: MockLoopStoppedError } = await import("./runner.js");
+    state.runError = new MockLoopStoppedError({
+      workspace: "ws",
+      packageName: "pkg-a",
+      phaseId: 0,
+      ticketKey: "P0-1",
+      command: "/make-ticket",
+      reason: "selection blocked",
+      stage: "make",
+      round: 1,
+      code: "SELECTION_BLOCKED",
+      remedy: "add make to -T",
+    });
+
+    const stderr = captureStream(process.stderr);
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await running;
+    } finally {
+      stderr.restore();
+    }
+
+    assert.equal(state.sessionExitReason, "stopped");
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    const text = stderr.chunks.join("");
+    assert.match(text, /pkg-a/);
+    assert.match(text, /P0-1/);
+    assert.match(text, /selection blocked/);
+    assert.match(text, /remedy: add make to -T/);
+  });
+
   it("stops a recurring watcher when the run introduces .claude drift", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
@@ -1406,7 +1447,7 @@ describe("watcher runMode", () => {
     state.cli.watcherConfig = "/tmp/watcher.json";
     state.cli.tasks = "make,plan,start,review,resolve,consolidate,find";
     state.watcherRunMode = "once";
-    state.runResult = { processed: 1, allSelectedComplete: true };
+    state.runResult = { processed: 1, allSelectedComplete: true, blocked: [] };
     const running = main();
     await new Promise<void>((resolve) => setImmediate(resolve));
     if (state.schedulerStarted) {
@@ -1722,7 +1763,7 @@ describe("watcher session", () => {
     state.cli.tasks = "make,plan,start,review,resolve,consolidate,find";
     state.watcherRunMode = "once";
     state.stageOutcome = "workspace-complete";
-    state.runResult = { processed: 1, allSelectedComplete: true };
+    state.runResult = { processed: 1, allSelectedComplete: true, blocked: [] };
     await main();
     assert.deepStrictEqual(state.exitCalls, [0]);
     assert.equal(state.sessionStatus, "complete");

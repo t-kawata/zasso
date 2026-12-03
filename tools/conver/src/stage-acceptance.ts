@@ -244,10 +244,52 @@ export function artifactMessage(stage: StageName, file: string): string {
 
 /** Keep the useful tail of a stage response and drop terminal control bytes. */
 // [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
 function boundedResponse(response: string): string {
   return response
     .slice(-MAX_LAST_COMMAND_RESPONSE_CHARS)
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+}
+
+/** A command contract refusal marker in the agent's final response. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
+const REFUSAL_LINE_PATTERN = /^\[ERROR\]/m;
+const REFUSAL_TOKEN = "UNEXPECTED_ARGUMENT";
+
+/** True when the response carries a command contract refusal. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
+export function isCommandRefusal(response?: string): boolean {
+  if (response === undefined || response === "") return false;
+  return REFUSAL_LINE_PATTERN.test(response) || response.includes(REFUSAL_TOKEN);
+}
+
+/** The refusal message, with the bounded agent output. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
+export function formatStageCommandRefusal(
+  stage: StageName,
+  cwd: string,
+  response: string | undefined,
+): string {
+  return (
+    `stage ${stage} command refused in ${cwd}` +
+    (response === undefined || response === ""
+      ? ""
+      : `\nlast command response:\n${boundedResponse(response)}`)
+  );
+}
+
+/** The missing-artifact message, with the bounded agent output when present. */
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
+export function formatStageArtifactError(
+  stage: StageName,
+  cwd: string,
+  problem: string,
+  response?: string,
+): string {
+  const suffix = response === undefined || response === ""
+    ? ""
+    : `\nlast command response:\n${boundedResponse(response)}`;
+  return `${problem} in ${cwd}${suffix}`;
 }
 
 /** The stage error message, including the stage's own gate reason. */

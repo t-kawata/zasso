@@ -23,6 +23,7 @@ import type {
 } from "./session-ledger.js";
 import { parseStagePlan } from "./stage-plan.js";
 import type { StageSelection } from "./stage-plan.js";
+import type { StopDetail } from "./notifier.js";
 
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
 interface MemoryIo extends SessionLedgerIo {
@@ -74,6 +75,7 @@ function selection(name: "explain" | "grill"): StageSelection {
 }
 
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
 function baseRecord(overrides: Partial<SessionRecord> = {}): SessionRecord {
   return createSessionRecord({
     sessionId: "s-0001",
@@ -302,7 +304,7 @@ describe("markSessionComplete/markSessionExit", () => {
     assert.equal(complete.status, "complete");
     assert.equal(complete.updatedAt, "2026-12-02T04:00:00.000Z");
     const exited = markSessionExit(record, "SIGINT", "2026-12-02T05:00:00.000Z");
-    assert.equal(exited.status, "in_progress");
+    assert.equal(exited.status, "exited");
     assert.equal(exited.lastExitReason, "SIGINT");
   });
 });
@@ -319,5 +321,36 @@ describe("event payload", () => {
     };
     assert.equal(event.kind, "push");
     assert.equal(event.round, 2);
+  });
+});
+
+describe("markSessionExit", () => {
+  it("C003: closes the record as exited and persists the stop detail", () => {
+    const detail: StopDetail = {
+      code: "SPLIT_REFUSED",
+      stage: "split",
+      packageId: "pkg-b",
+      packageName: "b",
+      ticketKey: "P0-2",
+      command: "/split-to-tickets",
+      round: 1,
+      reason: "UNEXPECTED_ARGUMENT",
+      remedy: "remove the same-line argument",
+    };
+    const exited = markSessionExit(
+      baseRecord(),
+      "stopped",
+      "2026-12-03T00:00:00.000Z",
+      detail,
+    );
+    assert.equal(exited.status, "exited");
+    assert.equal(exited.lastExitReason, "stopped");
+    assert.deepEqual(exited.lastExitDetail, detail);
+  });
+
+  it("keeps a legacy record readable without an exit detail", () => {
+    const exited = markSessionExit(baseRecord(), "terminated", "2026-12-03T00:00:00.000Z");
+    assert.equal(exited.status, "exited");
+    assert.equal(exited.lastExitDetail, undefined);
   });
 });

@@ -10,7 +10,9 @@ import {
   MAX_FIND_ROUNDS,
   FIND_RESUME_DIRECTIVE,
   MissingTicketsError,
+  SelectionBlockedError,
   buildFindCommand,
+  readTicketStatus,
   runPackageLoop,
   runWorkspaceLoop,
 } from "./runner.js";
@@ -237,6 +239,7 @@ function deps(
 }
 
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
 function advanceStatus(command: string, fixture: Fixture): void {
   const data = JSON.parse(readFileSync(fixture.ticketsPath, "utf-8")) as TicketsJson;
   const match = /^\/(make|plan|start|review)-ticket (P(?:X|\d+)-(\d+))$/.exec(command);
@@ -294,7 +297,7 @@ describe("runPackageLoop — strict order and cwd", () => {
     assert.strictEqual(recorded.stops.length, 0);
   });
 
-  it("C007 stops at the first action whose stage -T did not select", async () => {
+  it("C007 blocks the package at the first action whose stage -T did not select", async () => {
     const fixture = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]));
     const recorded = emptyRecorded();
     await assert.rejects(
@@ -306,7 +309,13 @@ describe("runPackageLoop — strict order and cwd", () => {
           }),
           deps(fixture, recorded, advanceStatus),
         ),
-      (error: unknown) => error instanceof LoopStoppedError,
+      (error: unknown) => {
+        assert.ok(error instanceof SelectionBlockedError);
+        assert.equal(error.block.requiredStage, "resolve");
+        assert.equal(error.block.command, "/resolve-ticket");
+        assert.equal(error.block.ticketKey, "P0-1");
+        return true;
+      },
     );
     assert.deepStrictEqual(recorded.commands.map((entry) => entry.command), [
       "/make-ticket P0-1",
@@ -314,7 +323,75 @@ describe("runPackageLoop — strict order and cwd", () => {
       "/start-ticket P0-1",
       "/review-ticket P0-1",
     ]);
-    assert.match(recorded.stops[0]?.reason ?? "", /resolve/);
+    assert.strictEqual(recorded.stops.length, 0);
+  });
+
+  it("C001 blocks a make-stage package without issuing a command or changing the ticket", async () => {
+    const fixture = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]));
+    const recorded = emptyRecorded();
+    await assert.rejects(
+      () =>
+        runPackageLoop(
+          fixture.packageEntry,
+          options({
+            selectedImplementationStages: new Set(["consolidate", "find"]),
+          }),
+          deps(fixture, recorded, advanceStatus),
+        ),
+      (error: unknown) => {
+        assert.ok(error instanceof SelectionBlockedError);
+        assert.equal(error.block.packageName, "fixture");
+        assert.equal(error.block.ticketKey, "P0-1");
+        assert.equal(error.block.status, "todo");
+        assert.equal(error.block.requiredStage, "make");
+        assert.equal(error.block.command, "/make-ticket");
+        return true;
+      },
+    );
+    assert.deepStrictEqual(recorded.commands, []);
+    assert.equal(readTicketStatus(fixture.ticketsPath, "P0-1"), "todo");
+  });
+
+  it("C001 runs a terminal package and aggregates the blocked package", async () => {
+    const blocked = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]));
+    const terminal = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "reviewed" }] }]));
+    const terminalEntry = {
+      ...terminal.packageEntry,
+      id: "pkg-terminal",
+      name: "terminal",
+    };
+    writeBoundaryState(terminal.directory, {
+      ...createBoundaryState("pkg-terminal"),
+      lastReviewedTicketKey: "P0-1",
+      lastReviewedAt: "1970-01-01T00:00:00.000Z",
+    });
+    const recorded = emptyRecorded();
+    const workspace = {
+      root: "/ws",
+      name: "ws",
+      packages: [blocked.packageEntry, terminalEntry],
+    };
+    await assert.rejects(
+      () =>
+        runWorkspaceLoop(
+          options({
+            workspace,
+            selectedImplementationStages: new Set(["consolidate", "find"]),
+          }),
+          deps(blocked, recorded, advanceStatus),
+        ),
+      (error: unknown) => {
+        assert.ok(error instanceof LoopStoppedError);
+        assert.match(error.context.reason, /selection blocked/);
+        assert.match(error.context.reason, /fixture/);
+        assert.match(error.context.reason, /make/);
+        return true;
+      },
+    );
+    const commands = recorded.commands.map((entry) => entry.command);
+    assert.ok(commands.includes("/consolidate-stubs"), `commands: ${commands}`);
+    assert.ok(commands.includes("/find-omissions"), `commands: ${commands}`);
+    assert.strictEqual(readTicketStatus(blocked.ticketsPath, "P0-1"), "todo");
   });
 
   it("C007 is a no-op when every implementation stage is selected", async () => {
