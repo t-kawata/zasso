@@ -39,6 +39,8 @@ import {
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_MAX_BYTES = 300 * 1024 * 1024;
 const DEFAULT_FPS = 10;
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+const CRYSTAL_ASSET_NAME = 'crystal.png';
 // A local `git rev-parse` answers immediately; the timeout only bounds a hung
 // git on a broken mount so a render never stalls on the version lookup.
 const GIT_TOPLEVEL_TIMEOUT_MS = 5000;
@@ -126,6 +128,24 @@ export function readVersionSuffix(directory = process.cwd()) {
   const document = readJson(path.join(toplevel, 'VERSION.json'));
   if (!document || typeof document.version !== 'string' || document.version === '') return '';
   return ` v${document.version}`;
+}
+
+/**
+ * The crystal badge as a data URI. A missing or unreadable asset disables the
+ * badge with a warning instead of aborting the render.
+ */
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+export function readCrystalImageSource(file = path.join(MODULE_DIR, 'progress-gif', CRYSTAL_ASSET_NAME)) {
+  try {
+    const bytes = fs.readFileSync(file);
+    return { dataUrl: `data:image/png;base64,${bytes.toString('base64')}`, warnings: [] };
+  } catch (error) {
+    const reason = error && error.code === 'ENOENT' ? 'missing' : `unreadable: ${error.message}`;
+    return {
+      dataUrl: '',
+      warnings: [`[asset] ${CRYSTAL_ASSET_NAME} ${reason}; crystal badges disabled`],
+    };
+  }
 }
 
 // [::TICKET::] PX-349 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-349 --for-spec --no-implementation-order`.
@@ -302,6 +322,8 @@ export function analyzeWorkspace(root, options = {}) {
     warnings, initialT: timelineInitialT, previousProgress: null,
     timelineMode: historyMode ? 'history' : 'estimated',
   });
+  // [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+  model.crystalizedCount = packages.filter((pkg) => Number.isFinite(pkg.crystalizedAt)).length;
   model.historyRecordCount = mergedRecords.length;
   model.backfillCount = backfillRecords.length;
   model.referenceSnapshot = referenceSnapshot;
@@ -417,8 +439,8 @@ export function formatTimelineSection(violations = []) {
   return lines;
 }
 
-// [::TICKET::] PX-450 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-450 --for-spec --no-implementation-order`.
-function formatMarkdownReport(model, report) {
+// [::TICKET::] PX-450, PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-450|PX-480) --for-spec --no-implementation-order`.
+export function formatMarkdownReport(model, report) {
   const { options, output, layout, frames, violations = [] } = report;
   const firstDensity = frames.length > 0 ? frames[0].density : 0;
   const finalDensity = frames.length > 0 ? frames[frames.length - 1].density : 0;
@@ -437,6 +459,7 @@ function formatMarkdownReport(model, report) {
     `- obligations: ${model.totals.obligations}`,
     `- covered: ${model.totals.covered}`,
     `- reviewed: ${model.totals.reviewed}`,
+    `- crystal badges: ${model.crystalizedCount || 0}`,
     `- canvas: ${layout.width}x${layout.height}`,
     `- density: ${firstDensity.toFixed(3)} -> ${finalDensity.toFixed(3)}`,
     `- overall progress: ${formatPercent(finalProgress)}`,
@@ -565,11 +588,15 @@ export async function run(root, options) {
   const usedText = collectUsedText(model, { title });
   const font = loadFontBundle(path.join(MODULE_DIR, 'progress-gif', 'fonts'), usedText);
   model.warnings.push(...font.warnings);
+  // [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+  const crystalImage = readCrystalImageSource();
+  model.warnings.push(...crystalImage.warnings);
   const html = renderHtml({
     model,
     options: { ...options, title, frames: options.frames, fps: options.fps, stamp },
     ...sources(),
     fontCss: font.css,
+    crystalImageDataUrl: crystalImage.dataUrl,
   });
   const htmlPath = `${base}.html`;
   writeHtmlFile(htmlPath, html);

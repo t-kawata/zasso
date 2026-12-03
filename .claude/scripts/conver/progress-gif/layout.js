@@ -165,6 +165,9 @@ export const DOT_TARGET = 110;
 export const MIN_RADIUS_RATIO = 0.26;
 export const MAX_RADIUS_RATIO = 0.40;
 export const MAX_CELL_RADIUS = MAX_CELL * MAX_RADIUS_RATIO;
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+export const CRYSTAL_BADGE_WIDTH_RATIO = 3 / 5;
+export const CRYSTAL_BADGE_ASPECT_RATIO = 3 / 4;
 
 const WEIGHT_SUM = STAGE_WEIGHT.reduce((sum, weight) => sum + weight, 0);
 
@@ -188,6 +191,23 @@ export function radiusForArea(total, minTotal, maxTotal, minRadius, maxRadius) {
   if (maxTotal <= minTotal) return maxRadius;
   const normalized = Math.sqrt(Math.max(0, Math.min(1, (total - minTotal) / (maxTotal - minTotal))));
   return minRadius + normalized * (maxRadius - minRadius);
+}
+
+/**
+ * The crystal badge rectangle inside the cell square. Width is three fifths of
+ * the square, height preserves the image aspect ratio, and the rectangle is
+ * anchored to the square's right and bottom edges.
+ */
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+export function crystalBadgeBox(cell, aspectRatio = CRYSTAL_BADGE_ASPECT_RATIO) {
+  const width = cell.cellWidth * CRYSTAL_BADGE_WIDTH_RATIO;
+  const height = width * aspectRatio;
+  return {
+    x: cell.left + cell.cellWidth - width,
+    y: cell.top + cell.cellWidth - height,
+    width,
+    height,
+  };
 }
 
 /**

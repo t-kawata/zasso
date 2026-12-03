@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { computeLayout, formatDate, formatPercent, groupColor, STAGE_CAPTIONS, stageCaption, MIN_DESCRIPTION_SIZE, IMPLEMENTATION_PROGRESS_COLOUR } from '../../.claude/scripts/conver/progress-gif/layout.js';
+import { computeLayout, crystalBadgeBox, formatDate, formatPercent, groupColor, STAGE_CAPTIONS, stageCaption, MIN_DESCRIPTION_SIZE, IMPLEMENTATION_PROGRESS_COLOUR } from '../../.claude/scripts/conver/progress-gif/layout.js';
 import { buildFrames, STAGE_ORDER } from '../../.claude/scripts/conver/progress-gif/loop.js';
 import { drawFrame, makePalette, LADDER_LABEL_SIZE, HEADER_STAGE_SIZE, HEADER_NAME_SIZE, HEADER_DESCRIPTION_SIZE, HEADER_DATE_COLOUR } from '../../.claude/scripts/conver/progress-gif/engine.js';
 import { INITIAL_TIME, eventsForEveryStage, makeModel, packageModel, stageEvent, withPackageCount } from './models.mjs';
@@ -33,6 +33,8 @@ function createRecordingContext(measure = (text) => String(text).length * 6) {
     },
 // [::TICKET::] PX-350, PX-411 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-350|PX-411) --for-spec --no-implementation-order`.
     fillRect(...args) { calls.push(['fillRect', ...args, ctx.fillStyle]); },
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+    drawImage(...args) { calls.push(['drawImage', ...args]); },
 // [::TICKET::] PX-350 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-350 --for-spec --no-implementation-order`.
     beginPath() { calls.push(['beginPath']); },
 // [::TICKET::] PX-350 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-350 --for-spec --no-implementation-order`.
@@ -51,7 +53,7 @@ function createRecordingContext(measure = (text) => String(text).length * 6) {
     measureText(text) { return { width: measure(text, ctx.font) }; },
 // [::TICKET::] PX-350 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-350 --for-spec --no-implementation-order`.
     setLineDash(values) { calls.push(['dash', ...values]); },
-// [::TICKET::] PX-350, PX-380, PX-401, PX-411 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-350|PX-380|PX-401|PX-411) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-350, PX-380, PX-401, PX-411, PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-350|PX-380|PX-401|PX-411|PX-480) --for-spec --no-implementation-order`.
     save() { calls.push(['save']); },
 // [::TICKET::] PX-350, PX-351, PX-354, PX-380, PX-381 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-350|PX-351|PX-354|PX-380|PX-381) --for-spec --no-implementation-order`.
     restore() { calls.push(['restore']); },
@@ -402,4 +404,40 @@ test('C007: a package without Tickets.json draws an empty track', () => {
     && call[1] === cell.barX && call[2] === cell.barY);
   assert.equal(bars.length, 1);
   assert.equal(bars[0][3], cell.barWidth);
+});
+
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+test('C004: crystal badges draw after every cell and run marker', () => {
+  const { ctx, calls } = createRecordingContext();
+  const { model, layout, frame } = prepared({ packages: withPackageCount(2).packages });
+  const image = { naturalWidth: 80, naturalHeight: 60 };
+  const crystallizedFrame = {
+    ...frame,
+    packages: [{ ...frame.packages[0], crystalized: true }, frame.packages[1]],
+  };
+
+  drawFrame(ctx, layout, crystallizedFrame, model, { title: 'PROGRESS: demo', crystalImage: image });
+
+  const drawCalls = calls.filter((call) => call[0] === 'drawImage');
+  assert.equal(drawCalls.length, 1);
+  assert.equal(calls.at(-1)[0], 'drawImage');
+  const box = crystalBadgeBox(layout.cells[0], image.naturalHeight / image.naturalWidth);
+  assert.deepEqual(drawCalls[0].slice(1), [image, box.x, box.y, box.width, box.height]);
+});
+
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+test('C004: crystal badges do not draw without an image or a crystallized flag', () => {
+  const { ctx, calls } = createRecordingContext();
+  const { model, layout, frame } = prepared({ packages: withPackageCount(2).packages });
+  const image = { naturalWidth: 80, naturalHeight: 60 };
+
+  drawFrame(ctx, layout, frame, model, { title: 'PROGRESS: demo', crystalImage: image });
+  assert.equal(calls.filter((call) => call[0] === 'drawImage').length, 0);
+
+  const crystallizedFrame = {
+    ...frame,
+    packages: [{ ...frame.packages[0], crystalized: true }, frame.packages[1]],
+  };
+  assert.doesNotThrow(() => drawFrame(ctx, layout, crystallizedFrame, model, { title: 'PROGRESS: demo' }));
+  assert.equal(calls.filter((call) => call[0] === 'drawImage').length, 0);
 });

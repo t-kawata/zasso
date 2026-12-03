@@ -4,6 +4,7 @@ import {
   formatDate,
   formatPercent,
   radiusForArea,
+  crystalBadgeBox,
   stageCaption,
   fitDescriptionSize,
   ellipsizeDescription,
@@ -785,6 +786,22 @@ function drawRunMarkers(ctx, layout, frame) {
   }
 }
 
+/**
+ * Draw the crystal badge on every crystallized cell. The pass runs after every
+ * other canvas layer so the badge stays frontmost.
+ */
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+export function drawCrystalBadges(ctx, layout, frame, image) {
+  if (!image || !(image.naturalWidth > 0) || !(image.naturalHeight > 0)) return;
+  const aspect = image.naturalHeight / image.naturalWidth;
+  for (const cell of layout.cells) {
+    const view = frame.packages && frame.packages[cell.packageIndex];
+    if (!view || view.crystalized !== true) continue;
+    const box = crystalBadgeBox(cell, aspect);
+    ctx.drawImage(image, box.x, box.y, box.width, box.height);
+  }
+}
+
 // [::TICKET::] PX-350, PX-351 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-350|PX-351) --for-spec --no-implementation-order`.
 function drawLadder(ctx, layout, frame) {
   const scale = layout.scale;
@@ -834,6 +851,7 @@ export function drawFrame(ctx, layout, frame, model, options = {}) {
   drawLadder(ctx, layout, frame);
   drawGrowthPulses(ctx, layout, frame);
   drawRunMarkers(ctx, layout, frame);
+  drawCrystalBadges(ctx, layout, frame, options.crystalImage);
 }
 
 /** The browser engine bundle. It exposes only functions that do not use Node built-ins. */

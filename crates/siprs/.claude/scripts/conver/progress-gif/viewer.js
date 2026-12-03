@@ -57,6 +57,21 @@ export function advancePlayback(index, frameCount, loop) {
   return { index: count - 1, ended: true };
 }
 
+/**
+ * Load the crystal badge from its data URI. A missing source or a failed decode
+ * resolves null so the animation keeps running without the badge.
+ */
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+export function loadCrystalImage(source, ImageCtor = (typeof Image === 'function' ? Image : null)) {
+  if (!source || !ImageCtor) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const image = new ImageCtor();
+    image.onload = () => resolve(image.naturalWidth > 0 ? image : null);
+    image.onerror = () => resolve(null);
+    image.src = source;
+  });
+}
+
 export function startViewer({ model, options, buildFrames, computeLayout, makeEngine }) {
   const canvas = document.getElementById('board');
   const ctx = canvas.getContext('2d');
@@ -80,6 +95,8 @@ export function startViewer({ model, options, buildFrames, computeLayout, makeEn
   let columns = clampColumns(options.columns);
   let loop = DEFAULT_LOOP;
   let language = DEFAULT_CAPTION_LANGUAGE;
+  let crystalImage = null;
+  const crystalImageSrc = typeof options.crystalImageSrc === 'string' ? options.crystalImageSrc : '';
 
 // [::TICKET::] PX-349 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-349 --for-spec --no-implementation-order`.
   function showError(error) {
@@ -87,10 +104,10 @@ export function startViewer({ model, options, buildFrames, computeLayout, makeEn
     errorBox.hidden = false;
   }
 
-  /** Draw options plus the caption language currently selected in the controls. */
-// [::TICKET::] PX-380 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-380 --for-spec --no-implementation-order`.
+  /** Draw options plus the caption language and the loaded crystal badge. */
+// [::TICKET::] PX-380, PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-380|PX-480) --for-spec --no-implementation-order`.
   function renderOptions() {
-    return { ...options, language };
+    return { ...options, language, crystalImage: crystalImage };
   }
 
 // [::TICKET::] PX-349, PX-380 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-349|PX-380) --for-spec --no-implementation-order`.
@@ -205,7 +222,10 @@ export function startViewer({ model, options, buildFrames, computeLayout, makeEn
 
   try {
     const fontReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-    fontReady.then(function () {
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+    Promise.all([fontReady, loadCrystalImage(crystalImageSrc)]).then(function ([, loadedImage]) {
+      crystalImage = loadedImage;
+      if (crystalImageSrc && !crystalImage) status.textContent = 'crystal image unavailable';
       frames = buildFrames(model, { ...options, frames: frameCount });
       index = 0;
       seekInput.max = String(Math.max(0, frames.length - 1));

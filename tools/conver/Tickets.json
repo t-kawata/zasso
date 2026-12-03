@@ -76413,6 +76413,177 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-03",
           "reviewed_at": "2026-12-03T01:35:10.413Z"
+        },
+        {
+          "id": 480,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Crystal badge overlay for residue-free packages in the progress animation",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-480.md",
+          "background": "### Goal\nDraw the bundled crystal.png badge at the bottom-right of every package cell whose current CRYSTALIZE-Status.json declares zero residues. The badge starts at the package's displayed crystalize completion instant and stays visible for the rest of the animation.\n\n### Purpose\nA residue-free package is the terminal state of the crystalize stage. The progress animation currently shows stage bars and dots only, so a fully crystallized package is not distinguishable from one whose ratio merely looks high. The badge makes the achieved state legible at a glance.\n\n### Motivation\nThe user approved a preview rendered from ~/shyme/crystal: 17 of 25 packages are residue-free. The diamond at 3/5 cell width, right-bottom aligned, frontmost and overlapping the circle reads as intended. Preview artifacts: /tmp/crystal-preview/crystal-progress-preview.gif and /tmp/crystal-preview/crystal-final-frame.png. This ticket turns that preview into the production path without a second drawing model.\n\n### Constraints\nStrict TDD: Red, Green, Refactor. No new dependency. The viewer stays a self-contained HTML document with no network request. The PNG is embedded as a data URI so canvas readback for GIF encoding is not tainted. Legacy frames and snapshots keep their exact key shape when no package is crystallized. The badge is the last canvas operation in drawFrame. Missing asset or image load failure degrades to no badge and a warning, never a crash. Circle radius, dot field, stage weights and snapshot schema are unchanged.",
+          "scope": [
+            ".claude/scripts/conver/progress-gif/loop.js: add residueFreeCrystalize(status) returning {t, prec} only when grill.residues is an empty array and completed_at or updated_at parses; attach crystalizedAt to the package model only when present.",
+            ".claude/scripts/conver/progress-gif/loop.js: in frameFromState, add crystalized: true to a package frame only when state.lastT >= crystalizedAt; omit the key otherwise so legacy frame shape is unchanged.",
+            ".claude/scripts/conver/progress-gif/layout.js: add CRYSTAL_BADGE_WIDTH_RATIO = 3/5, CRYSTAL_BADGE_ASPECT_RATIO = 3/4, and pure crystalBadgeBox(cell, aspectRatio) returning the right-bottom rectangle inside the cell square.",
+            ".claude/scripts/conver/progress-gif/engine.js: add drawCrystalBadges(ctx, layout, frame, image) and call it after drawRunMarkers in drawFrame, so the badge is the frontmost canvas layer.",
+            ".claude/scripts/conver/progress-gif/viewer.js: add loadCrystalImage(source) and await it with document.fonts.ready; pass the loaded image to drawFrame through render options. A failed load resolves to null and disables only the badge.",
+            ".claude/scripts/conver/progress-gif/html.js: accept crystalImageDataUrl, serialize it into the inline script as CRYSTAL_IMAGE_SRC, and pass crystalImageSrc to startViewer.",
+            ".claude/scripts/conver/draw-progress-gif.js: read progress-gif/crystal.png, convert it to a data URI, warn [asset] crystal.png missing; crystal badges disabled when absent, and pass the URI to renderHtml. Add model.crystalizedCount and a - crystal badges: N report line.",
+            ".claude/scripts/conver/progress-gif/crystal.png: keep the approved 80x60 transparent asset unchanged.",
+            "Tests: new tests/conver/crystal-badge.test.mjs plus extensions to tests/conver/render.test.mjs, layout.test.mjs, viewer.test.mjs, html.test.mjs and loop.test.mjs.",
+            "Non-change: do not change circle radius, Fermat dot placement, stage weights, event ordering, snapshot fields, or public CLI arguments. Justification: they are outside the badge layer and changing them would invalidate the approved preview.",
+            "Impact: the generated HTML grows by roughly 11 KiB for the embedded PNG, and late GIF frames gain detail; no response is needed beyond the intended embed."
+          ],
+          "testUnit": [
+            "UT: [C001 Normal] A CRYSTALIZE-Status.json with grill.residues empty and completed_at present makes derivePackageState attach crystalizedAt equal to the parsed completion instant.",
+            "UT: [C001 Error] A status with a non-empty residues array, a missing status file, or an unparseable completed_at and updated_at attaches no crystalizedAt and raises no error.",
+            "UT: [C001 Invariant] When present, crystalizedAt is finite and package obligations and stage progress are identical to the same ticket without a status.",
+            "UT: [C002 Normal] buildFrames marks packages[i].crystalized true exactly on the first frame whose frame.t is at or after crystalizedAt, and on every later frame.",
+            "UT: [C002 Boundary] Before the completion instant the crystalized key is absent, not false; legacy frames without any crystallized package keep every existing key.",
+            "UT: [C002 Error] A package without crystalizedAt never gains the crystalized key.",
+            "UT: [C003 Normal] crystalBadgeBox returns width cellWidth times 3/5, right edge left plus cellWidth, bottom edge top plus cellWidth, and height width times aspectRatio for aspect 3/4.",
+            "UT: [C003 Invariant] The returned rectangle intersects the circle for both minRadius and maxRadius, so the badge always overlaps the drawn circle.",
+            "UT: [C004 Normal] drawFrame issues one drawImage per crystallized cell with the C003 rectangle, and the call is the last drawing operation in the frame.",
+            "UT: [C004 Error] With no image, an image whose naturalWidth is zero, or a frame without crystalized, drawFrame issues no drawImage and throws no error.",
+            "UT: [C004 Embed] renderHtml embeds the PNG as a data URI, passes crystalImageSrc to startViewer, and the script contains no network URL for the asset.",
+            "UT: [C004 Report] formatMarkdownReport prints - crystal badges: N and model.crystalizedCount equals the number of packages with crystalizedAt.",
+            "UT: [C004 Missing asset] readCrystalImageSource returns an empty data URI and the warning [asset] crystal.png missing; crystal badges disabled for a missing file.",
+            "UT: [C001 precondition] A CRYSTALIZE-Status.json exists whose grill.residues is an array of length zero and whose completed_at or updated_at parses to a finite instant.",
+            "UT: [C001 postcondition] The package model carries crystalizedAt equal to the parsed instant; a residue-bearing, absent or time-less status carries no crystalizedAt.",
+            "UT: [C001 invariant] crystalizedAt is finite when present and never changes obligations, stages or warnings.",
+            "UT: [C002 precondition] A frame is built at displayed time state.lastT from a package model with a finite crystalizedAt.",
+            "UT: [C002 postcondition] The frame package entry carries crystalized true exactly when state.lastT is at or after crystalizedAt; before that instant the key is absent.",
+            "UT: [C002 invariant] Packages without crystalizedAt keep their exact legacy key set and the flag is monotone true once set.",
+            "UT: [C003 precondition] A cell has finite left, top and cellWidth and the image aspect ratio is positive and at most 5/3.",
+            "UT: [C003 postcondition] crystalBadgeBox returns width cellWidth times 3/5, right edge at left plus cellWidth, bottom edge at top plus cellWidth, and height equal to width times aspectRatio.",
+            "UT: [C003 invariant] The rectangle remains inside the cell square and intersects the circle for every radius from minRadius through maxRadius.",
+            "UT: [C004 precondition] A frame marks a package crystalized and a loaded PNG image is supplied to drawFrame; renderHtml receives the PNG as a data URI.",
+            "UT: [C004 postcondition] drawFrame calls drawImage once per crystallized cell with the C003 rectangle after every other drawing call; the viewer awaits image load before drawing or encoding and the HTML embeds the data URI.",
+            "UT: [C004 invariant] With no image or a zero-width image drawFrame issues no drawImage and throws no error, and canvas readback remains untainted.",
+            "UT: [C004 Acceptance 0] Happy path: in the rendered animation, a residue-free package shows the diamond at the bottom-right of its cell square starting at its displayed completion instant, with width 3/5 of the square, height preserving the 4:3 asset, frontmost over the circle and rings.",
+            "UT: [C004 Acceptance 1] Error case: a package with a non-empty residues array, no status file, or an unparseable completion time shows no badge; a missing or undecodable crystal.png yields no badge and a warning without crashing.",
+            "UT: [C004 Acceptance 2] Edge case: a legacy workspace with no crystalize status produces identical frame keys and no drawImage call; a package whose completion instant is later than the last event still shows the badge by the final frame."
+          ],
+          "testIntegration": [
+            "IT: [C004 html+viewer+engine] A synthetic model with one residue-free package and a 1x1 transparent PNG data URI renders a self-contained HTML document; the inline viewer loads the image, passes it into render options, and the engine draws the badge after every other call. Prerequisite: no browser is required; the script and a recording context are asserted in Node.",
+            "IT: [C001+C002 pipeline] analyzeWorkspace on a fixture workspace followed by buildFrames produces the crystalized flag at the expected frame and leaves a second residue-bearing package unflagged. Related tickets: none; this pipeline has no shared contract with PX-478."
+          ],
+          "testExceptions": [],
+          "default_files": [
+            ".claude/scripts/conver/progress-gif/loop.js",
+            ".claude/scripts/conver/progress-gif/layout.js",
+            ".claude/scripts/conver/progress-gif/engine.js",
+            ".claude/scripts/conver/progress-gif/viewer.js",
+            ".claude/scripts/conver/progress-gif/html.js",
+            ".claude/scripts/conver/draw-progress-gif.js",
+            ".claude/scripts/conver/progress-gif/crystal.png",
+            "tests/conver/crystal-badge.test.mjs",
+            "tests/conver/render.test.mjs",
+            "tests/conver/layout.test.mjs",
+            "tests/conver/viewer.test.mjs",
+            "tests/conver/html.test.mjs",
+            "tests/conver/loop.test.mjs",
+            "tests/conver/models.mjs"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: in the rendered animation, a residue-free package shows the diamond at the bottom-right of its cell square starting at its displayed completion instant, with width 3/5 of the square, height preserving the 4:3 asset, frontmost over the circle and rings.",
+            "Error case: a package with a non-empty residues array, no status file, or an unparseable completion time shows no badge; a missing or undecodable crystal.png yields no badge and a warning without crashing.",
+            "Edge case: a legacy workspace with no crystalize status produces identical frame keys and no drawImage call; a package whose completion instant is later than the last event still shows the badge by the final frame."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "CRYSTALIZE-Status.json -> package model",
+              "precondition": "A CRYSTALIZE-Status.json exists whose grill.residues is an array of length zero and whose completed_at or updated_at parses to a finite instant.",
+              "postcondition": "The package model carries crystalizedAt equal to the parsed instant; a residue-bearing, absent or time-less status carries no crystalizedAt.",
+              "invariant": "crystalizedAt is finite when present and never changes obligations, stages or warnings."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "package model -> animation frame",
+              "precondition": "A frame is built at displayed time state.lastT from a package model with a finite crystalizedAt.",
+              "postcondition": "The frame package entry carries crystalized true exactly when state.lastT is at or after crystalizedAt; before that instant the key is absent.",
+              "invariant": "Packages without crystalizedAt keep their exact legacy key set and the flag is monotone true once set."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "cell square -> badge rectangle",
+              "precondition": "A cell has finite left, top and cellWidth and the image aspect ratio is positive and at most 5/3.",
+              "postcondition": "crystalBadgeBox returns width cellWidth times 3/5, right edge at left plus cellWidth, bottom edge at top plus cellWidth, and height equal to width times aspectRatio.",
+              "invariant": "The rectangle remains inside the cell square and intersects the circle for every radius from minRadius through maxRadius."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "engine, viewer and html -> rendered GIF",
+              "precondition": "A frame marks a package crystalized and a loaded PNG image is supplied to drawFrame; renderHtml receives the PNG as a data URI.",
+              "postcondition": "drawFrame calls drawImage once per crystallized cell with the C003 rectangle after every other drawing call; the viewer awaits image load before drawing or encoding and the HTML embeds the data URI.",
+              "invariant": "With no image or a zero-width image drawFrame issues no drawImage and throws no error, and canvas readback remains untainted."
+            }
+          ],
+          "notes": "- Implementation steps: 1. Red: add crystal-badge tests plus recording-context drawImage support. 2. Green: add residueFreeCrystalize and crystalizedAt; add crystalized to frame; add crystalBadgeBox; drawCrystalBadges; loadCrystalImage and html embed; CLI asset read. 3. Refactor: extract constants and keep geometry pure.\n- Risks: the fixed 256-color GIF palette approximates the PNG; the approved preview shows the gem remains legible. completed_at can precede the last history finish (for example pkg-crystal-rest), so the badge follows the status completion instant approved in the preview rather than the last run.\n- Caveats: the dev harness at tools/conver/.claude is the implementation target. The installed copy at zasso/.claude must be resynced after review; the asset must travel with it.\n- Open items: none.\n- Future improvements: a per-frame delay or a larger crystalize-stage weight could spread the last-stage badge appearance; palette extension could preserve more gem colors.\n- Law: not applicable (target paths are .claude/scripts, not crates/**).\nImplementation summary:\n- Changed files: loop.js, layout.js, engine.js, viewer.js, html.js, draw-progress-gif.js, tests/conver/crystal-badge.test.mjs, tests/conver/render.test.mjs, tests/conver/viewer.test.mjs, tests/conver/html.test.mjs.\n- Behaviour: residue-free CRYSTALIZE-Status.json attaches crystalizedAt; frames expose crystalized only at or after that instant; the badge is 3/5 of the cell square, right-bottom aligned, frontmost, and overlaps the circle.\n- Asset: crystal.png is embedded as a data URI; a missing or undecodable asset warns and disables only the badge.\n- Verification: 160 impact-set tests pass; run-quality-checks reports 0 issues; production-path smoke rendered 25 packages with 17 badges at /tmp/px480-prod/px480-prod.gif.\n- Mirrors: tools/conver, zasso/.claude and crates/siprs/.claude are byte-identical for the six progress-gif sources and the asset.\n- Law: not applicable (target paths are .claude/scripts, not crates/**).\nReview report:\n- Static quality check: passed; run-quality-checks reported 0 issues.\n- Translatability: new names are domain concepts; crystalBadgeBox follows the existing radiusForArea geometry style and residueFreeCrystalize follows the existing predicate style; no new debug output or magic badge ratio.\n- Annotation: every changed source and test definition line carries PX-480 provenance; --check-ambiguous exits 0.\n- Completeness: the final-frame edge case (completion later than the last event) now has an executable test; the plan-test-code C001 invariant was corrected to compare a residue-free status with a residue-bearing status.\n- Mirrors: tools/conver, zasso/.claude and crates/siprs/.claude are byte-identical for the six progress-gif sources and carry crystal.png.\n- Verification: 161 impact-set tests pass; no-excuse gate 0; crimes 0; stubs 0; final contract and target gates to be re-run after this record.\n- Residual risks: the fixed 256-color GIF palette approximates the gem; the badge uses the status completed_at rather than the last history finish; the tooltip hit area remains circle-only.",
+          "invariants": "- [Normal condition] crystalizedAt is attached only when crystalize.grill.residues is an empty array and completed_at or updated_at parses to a finite instant.\n- [Error invariant] A missing status, residue-bearing status, missing asset or image decode failure never throws and never removes the package circle.\n- [Internal state invariant] The crystalized key is absent before the completion instant and true on every later frame; it is never false.\n- [Boundary invariant] The badge rectangle stays inside the cell square, its right and bottom edges equal the square edges, and it intersects the circle at both configured radius extremes.",
+          "instrumentation": "- [Logging] No runtime log; the CLI emits [asset] crystal.png missing; crystal badges disabled through the existing warning array when the asset is absent.\n- [Metrics] model.crystalizedCount is printed as - crystal badges: N in the existing Markdown report.\n- [Error tracking] loadCrystalImage resolves null on decode failure and the viewer writes crystal image unavailable to the status line; the animation continues.\n- [Health check] The generated HTML embeds the data URI and the viewer waits for both fonts and the image before enabling download.\nStatic quality check: passed (0 issues)\nTranslatability: no new generic variables, debug output, or hardcoded badge ratios\nTests: 161 impact-set tests passed",
+          "investigation": "- layout.js:363-392 builds one cell per package with left, top, cellWidth = cell * scale, cellHeight = cell + LABEL_HEIGHT, and centerX/centerY at the square center. The circle square is cellWidth x cellWidth; the 40px label region is below it.\n- layout.js:126-167 holds the board constants; MAX_RADIUS_RATIO = 0.40 and MIN_RADIUS_RATIO = 0.26 bound the circle radius.\n- engine.js:830-837 draws background, header, cells, ladder, growth pulses and run markers in that order. An in-cell badge would be under the last two, so the badge pass must follow run markers.\n- engine.js:684-756 draws the ring, glow, Fermat dots, progress bar and labels; the progress bar and label are outside the circle square.\n- engine.js:49-66 fixes the 256-color palette to stage colors plus grays; the approved preview shows the cyan gem remains legible after quantization.\n- viewer.js:166-186 captures each frame with getImageData and encodes the GIF; the image must be loaded before this path and a data URI does not taint the canvas.\n- viewer.js:206-217 already awaits document.fonts.ready before building frames; the image load joins that gate.\n- html.js:39-57 serializes the model, options and sources into one inline script; a data URI constant keeps the document self-contained.\n- fonts.js:46-48 already embeds assets as data: URIs, which is the precedent for crystal.png.\n- parse.js:317-318 already reads CRYSTALIZE-Status.json; loop.js:974-985 defines the residue and completion semantics.\n- The live fixture ~/shyme/crystal has 25 packages, 17 with grill.residues.length === 0; statuses carry completed_at. An approved preview rendered 796x496, 120 frames, 17 badges, 4.95 MB GIF at /tmp/crystal-preview/crystal-progress-preview.gif.\n- The preview placed badges at the bottom-right of the cell square with width cellWidth * 3/5 and height width * 3/4, and drew them after every other canvas call. The final frame and the partial-badge frame are at /tmp/crystal-preview/crystal-final-frame.png and /tmp/crystal-preview/gif-frame-101.png.",
+          "boyScoutPlan": "- Extract residueFreeCrystalize(status) so the residue predicate and completion parse are one named verb phrase.\n- Extract crystalBadgeBox(cell, aspectRatio) so 3/5 width and right-bottom alignment are a pure, tested geometry function instead of magic numbers in the engine.\n- Name CRYSTAL_BADGE_WIDTH_RATIO and CRYSTAL_BADGE_ASPECT_RATIO; no literal 0.6 or 0.75 in drawing code.\n- Keep one responsibility per function: detection, frame gating, geometry, drawing and image loading are separate.\n- Do not swallow errors: image decode failure resolves null and the viewer reports it; a missing asset emits the existing warning channel.\n- Improve touched code: replace any new inline constant with the named constants and keep comments at intent level.",
+          "created_at": "2026-12-03",
+          "updated_at": "2026-12-03",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-03T02:00:39.105Z",
+          "planTestCode": [
+            "UT: [C001 Precondition] A residue-free status with a completion time yields the parsed instant.\n```js\nconst status = { grill: { residues: [] }, completed_at: '2026-12-02T17:01:39.726Z' };\nconst instant = residueFreeCrystalize(status);\nassert.deepEqual(instant, { t: Date.parse(status.completed_at), prec: 'ms' });\n```",
+            "UT: [C001 Postcondition] Residue-bearing, absent, or time-less statuses yield null.\n```js\nassert.equal(residueFreeCrystalize({ grill: { residues: [{ id: 'H1' }] }, completed_at: '2026-12-02T17:01:39.726Z' }), null);\nassert.equal(residueFreeCrystalize({ grill: { residues: [] } }), null);\nassert.equal(residueFreeCrystalize(null), null);\n```",
+            "UT: [C001 Invariant] crystalizedAt is finite without changing obligations or stage progress.\n```js\nconst free = derivePackageState(pkg, { ...artifacts, crystalize: statusWithResidues([]) }, workspace, [], []);\nconst bearing = derivePackageState(pkg, { ...artifacts, crystalize: statusWithResidues([{ id: 'H1' }]) }, workspace, [], []);\nassert.ok(Number.isFinite(free.packageModel.crystalizedAt));\nassert.equal(bearing.packageModel.crystalizedAt, undefined);\nassert.deepEqual(free.packageModel.obligations, bearing.packageModel.obligations);\nassert.deepEqual(free.packageModel.stages, bearing.packageModel.stages);\n```",
+            "UT: [C002 Precondition] A frame before the completion instant has no crystalized key.\n```js\nconst model = makeModel({ packages: [{ ...packageModel({ id: 'pkg-1' }), crystalizedAt: INITIAL_TIME + 1000 }] });\nconst state = createFrameState(model, buildTimeline(model));\nstate.lastT = INITIAL_TIME + 500;\nconst before = frameFromState(state, model, 0);\nassert.equal('crystalized' in before.packages[0], false);\n```",
+            "UT: [C002 Postcondition] A frame at or after the instant carries crystalized true and stays true.\n```js\nstate.lastT = INITIAL_TIME + 1000;\nconst at = frameFromState(state, model, 1);\nassert.equal(at.packages[0].crystalized, true);\nstate.lastT = INITIAL_TIME + 5000;\nconst later = frameFromState(state, model, 2);\nassert.equal(later.packages[0].crystalized, true);\n```",
+            "UT: [C002 Invariant] Legacy package keys are unchanged.\n```js\nconst legacy = makeModel({ packages: [packageModel({ id: 'pkg-1' })] });\nconst legacyFrame = frameFromState(createFrameState(legacy, buildTimeline(legacy)), legacy, 0);\nassert.deepEqual(Object.keys(legacyFrame.packages[0]).sort(), ['density', 'id', 'name', 'path', 'reviewedRatio', 'total']);\n```",
+            "UT: [C003 Precondition] The badge rectangle has the 3/5 width and right-bottom alignment.\n```js\nconst cell = { left: 12, top: 72, cellWidth: 72 };\nconst box = crystalBadgeBox(cell, 3 / 4);\nconst width = 72 * (3 / 5);\nassert.equal(box.width, width);\nassert.equal(box.height, width * (3 / 4));\nassert.equal(box.x + box.width, cell.left + cell.cellWidth);\nassert.equal(box.y + box.height, cell.top + cell.cellWidth);\n```",
+            "UT: [C003 Invariant] The rectangle intersects the circle at min and max radius.\n```js\nfor (const radius of [72 * 0.26, 72 * 0.40]) {\n  const centerX = cell.left + cell.cellWidth / 2;\n  const centerY = cell.top + cell.cellWidth / 2;\n  const nearestX = Math.max(box.x, Math.min(centerX, box.x + box.width));\n  const nearestY = Math.max(box.y, Math.min(centerY, box.y + box.height));\n  assert.ok(Math.hypot(nearestX - centerX, nearestY - centerY) < radius);\n}\n```",
+            "UT: [C004 Precondition] A recording context receives one drawImage for a crystallized cell.\n```js\nconst calls = [];\nconst ctx = createRecordingContext(calls);\nconst image = { naturalWidth: 80, naturalHeight: 60 };\nconst frame = { ...baseFrame, packages: [{ ...baseFrame.packages[0], crystalized: true }] };\ndrawFrame(ctx, layout, frame, model, { crystalImage: image });\nconst drawCalls = calls.filter((call) => call[0] === 'drawImage');\nassert.equal(drawCalls.length, 1);\n```",
+            "UT: [C004 Postcondition] drawImage is the last call and uses the C003 rectangle.\n```js\nassert.equal(calls.at(-1)[0], 'drawImage');\nassert.deepEqual(drawCalls[0].slice(1), [image, box.x, box.y, box.width, box.height]);\n```",
+            "UT: [C004 Invariant] No image or no crystalized flag issues no drawImage and no error.\n```js\nconst plainFrame = { ...baseFrame, packages: [{ ...baseFrame.packages[0] }] };\nassert.doesNotThrow(() => drawFrame(ctx, layout, plainFrame, model, { crystalImage: image }));\nassert.equal(calls.filter((call) => call[0] === 'drawImage').length, 0);\nassert.doesNotThrow(() => drawFrame(ctx, layout, frame, model, { crystalImage: null }));\n```",
+            "UT: [C004 Embed] The HTML embeds the data URI and passes it to the viewer.\n```js\nconst html = renderHtml({\n  model,\n  options: { frames: 20, title: 'PROGRESS', stamp: 'test' },\n  loopSource, layoutSource, engineSource, viewerSource,\n  crystalImageDataUrl: 'data:image/png;base64,AAAA',\n});\nassert.match(html, /const CRYSTAL_IMAGE_SRC = \"data:image\\/png;base64,AAAA\"/);\nassert.match(html, /crystalImageSrc: CRYSTAL_IMAGE_SRC/);\nassert.doesNotMatch(html, /https?:\\/\\/[^\"' ]*crystal/);\nassert.match(viewerSource, /function loadCrystalImage/);\nassert.match(viewerSource, /Promise\\.all\\(\\[fontReady, loadCrystalImage/);\n```",
+            "UT: [C004 Report and missing asset] The report line counts badges and a missing file warns.\n```js\nconst report = formatMarkdownReport(\n  { ...model, crystalizedCount: 1 },\n  { options: { frames: 20 }, output: null, layout, frames: [baseFrame], violations: [] },\n);\nassert.match(report, /- crystal badges: 1/);\nconst missing = readCrystalImageSource('/tmp/px480-missing-crystal.png');\nassert.equal(missing.dataUrl, '');\nassert.ok(missing.warnings.some((warning) => warning.includes('[asset] crystal.png missing')));\n```",
+            "UT: [C004 Viewer load] loadCrystalImage resolves the image with an injected constructor and null on error.\n```js\nclass FakeImage {\n  set src(value) { this._src = value; this.naturalWidth = 80; this.naturalHeight = 60; this.onload(); }\n}\nconst loaded = await loadCrystalImage('data:image/png;base64,AAAA', FakeImage);\nassert.equal(loaded.naturalWidth, 80);\nclass BrokenImage { set src(value) { this.onerror(); } }\nassert.equal(await loadCrystalImage('data:image/png;base64,AAAA', BrokenImage), null);\n```"
+          ],
+          "planned_at": "2026-12-03T02:02:56.318Z",
+          "startedAt": "2026-12-03",
+          "changes": [
+            {
+              "before": "CRYSTALIZE-Status.json was read only for stage progress",
+              "after": "A residue-free status yields crystalizedAt on the package model",
+              "description": "loop.js: add residueFreeCrystalize and attach crystalizedAt in derivePackageState"
+            },
+            {
+              "before": "Frames carried id, name, path, total, reviewedRatio and density only",
+              "after": "A frame carries crystalized true after the completion instant and keeps the legacy key set before it",
+              "description": "loop.js: gate the crystalized flag in frameFromState"
+            },
+            {
+              "before": "The cell had no badge geometry",
+              "after": "crystalBadgeBox returns a 3/5-width rectangle anchored to the square right and bottom edges",
+              "description": "layout.js: add CRYSTAL_BADGE_WIDTH_RATIO, CRYSTAL_BADGE_ASPECT_RATIO and crystalBadgeBox"
+            },
+            {
+              "before": "drawFrame ended at run markers",
+              "after": "drawCrystalBadges runs after every other canvas layer and calls drawImage per crystallized cell",
+              "description": "engine.js: add the frontmost crystal badge pass"
+            },
+            {
+              "before": "The self-contained HTML had no badge asset",
+              "after": "The PNG is embedded as a data URI, the viewer awaits its load, and the CLI warns and disables the badge when missing",
+              "description": "viewer.js, html.js and draw-progress-gif.js: data URI embed, injectable image loader, crystalizedCount report line"
+            },
+            {
+              "before": "The root and siprs script mirrors lacked the implemented sources and asset",
+              "after": "All three progress-gif source trees are byte-identical and carry crystal.png",
+              "description": "mirror sync to zasso/.claude and crates/siprs/.claude"
+            }
+          ],
+          "done_at": "2026-12-03T02:11:19.737Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-03",
+          "reviewed_at": "2026-12-03T02:14:27.688Z"
         }
       ]
     },

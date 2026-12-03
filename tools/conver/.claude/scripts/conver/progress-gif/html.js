@@ -39,7 +39,7 @@ export function extractInlineScript(html) {
 export function renderHtml(input) {
 // [::TICKET::] PX-351 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-351 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-350 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-350 --for-spec --no-implementation-order`.
-  const { model, options, engineSource, layoutSource, loopSource, viewerSource, fontCss = '' } = input;
+  const { model, options, engineSource, layoutSource, loopSource, viewerSource, fontCss = '', crystalImageDataUrl = '' } = input;
   const title = options.title || 'PROGRESS';
   const frames = clampFrames(options.frames);
   const stamp = options.stamp || 'progress';
@@ -49,6 +49,9 @@ export function renderHtml(input) {
   const script = `
 const MODEL = ${serializeForScript(model)};
 const OPTIONS = ${serializeForScript({ frames, title, stamp, scale, columns, speedMs })};
+// [::TICKET::] PX-480 changes. Details: \`node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order\`.
+const CRYSTAL_IMAGE_SRC = ${serializeForScript(crystalImageDataUrl)};
+OPTIONS.crystalImageSrc = CRYSTAL_IMAGE_SRC;
 ${stripExports(loopSource)}
 ${stripExports(layoutSource)}
 ${stripExports(engineSource)}

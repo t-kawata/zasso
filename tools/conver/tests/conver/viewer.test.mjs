@@ -174,3 +174,16 @@ test('the viewer passes the selected language to the playback and GIF draws', ()
   assert.match(source, /drawFrame\(ctx, layout, frames\[position % frames\.length\], model, renderOptions\(\)\)/);
   assert.match(source, /engine\.drawFrame\(ctx, layout, frame, model, renderOptions\(\)\)/);
 });
+
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+test('the viewer loads the crystal badge before drawing and passes it to the engine', () => {
+  const source = fs.readFileSync(
+    new URL('../../.claude/scripts/conver/progress-gif/viewer.js', import.meta.url),
+    'utf8',
+  );
+  assert.match(source, /export function loadCrystalImage\(/);
+  assert.match(source, /options\.crystalImageSrc/);
+  assert.match(source, /Promise\.all\(\[fontReady, loadCrystalImage\(crystalImageSrc\)\]\)/);
+  assert.match(source, /crystalImage: crystalImage/);
+  assert.match(source, /drawFrame\(ctx, layout, frames\[position % frames\.length\], model, renderOptions\(\)\)/);
+});

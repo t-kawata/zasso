@@ -332,6 +332,22 @@ function parseInstant(value) {
   return parsed && parsed.prec !== DAY_PRECISION ? parsed : null;
 }
 
+/**
+ * The completion instant of a crystalize status that declares no residue.
+ * A residue-bearing, absent, or time-less status has no achievement instant.
+ */
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+export function residueFreeCrystalize(status) {
+  const residues = status && status.grill && Array.isArray(status.grill.residues)
+    ? status.grill.residues
+    : null;
+  if (!Array.isArray(residues) || residues.length !== 0) return null;
+  return parseInstant(status.completed_at)
+    ?? parseInstant(status.updated_at)
+    ?? parseInstant(status.completedAt)
+    ?? parseInstant(status.updatedAt);
+}
+
 /** The stage's explicit completion instant, or null when the field is absent. */
 // [::TICKET::] PX-401 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-401 --for-spec --no-implementation-order`.
 function readTicketStageInstant(ticket, stage) {
@@ -1922,14 +1938,21 @@ export function applyEvent(state, event) {
 // [::TICKET::] PX-374, PX-381, PX-411 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-374|PX-381|PX-411) --for-spec --no-implementation-order`.
 export function frameFromState(state, model, index) {
   const displayProgress = state.packageModels.map((pkg) => gateImplementationProgress(pkg.progress));
-  const packageFrames = state.packageModels.map((pkg) => ({
-    id: pkg.id,
-    name: pkg.name,
-    path: pkg.path,
-    total: pkg.total,
-    reviewedRatio: packageReviewedRatioAt((model.packages || [])[pkg.index], state.lastT),
-    density: computeDensity(displayProgress[pkg.index]),
-  }));
+  // [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+  const packageFrames = state.packageModels.map((pkg) => {
+    const sourcePackage = (model.packages || [])[pkg.index] || {};
+    const isCrystallized = Number.isFinite(sourcePackage.crystalizedAt)
+      && state.lastT >= sourcePackage.crystalizedAt;
+    return {
+      id: pkg.id,
+      name: pkg.name,
+      path: pkg.path,
+      total: pkg.total,
+      reviewedRatio: packageReviewedRatioAt(sourcePackage, state.lastT),
+      density: computeDensity(displayProgress[pkg.index]),
+      ...(isCrystallized ? { crystalized: true } : {}),
+    };
+  });
   const globalStage = STAGE_ORDER.map((stage, stageIndex) => {
     const weight = state.packageModels.reduce((sum, pkg) => sum + pkg.weight, 0);
     if (weight <= 0) return 0;
@@ -2105,6 +2128,7 @@ export function derivePackageState(pkg, artifacts, workspaceArtifacts, registry,
     reviewedAt: parseInstant(ticket.reviewed_at)?.t ?? null,
     contractIds: [...countTicketContracts([ticket])],
   }));
+  const crystalizedAt = residueFreeCrystalize(artifacts.crystalize);
   return {
     packageModel: {
       id: pkg.id,
@@ -2114,6 +2138,7 @@ export function derivePackageState(pkg, artifacts, workspaceArtifacts, registry,
       tickets: computed.tickets,
       stages,
       contractLog,
+      ...(crystalizedAt ? { crystalizedAt: crystalizedAt.t } : {}),
     },
     events,
     artifacts,

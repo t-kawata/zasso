@@ -42,7 +42,7 @@ test('renderHtml is self-contained and exposes a download button', () => {
     engineSource: 'export function makeEngine(){ return { draw(){} }; }',
     layoutSource: 'export function computeLayout(){ return {}; }',
     loopSource: 'export function buildFrames(){ return []; }',
-    viewerSource: 'export function startViewer(){}',
+    viewerSource: 'export function startViewer(){ return undefined; }',
     fontCss: "@font-face{font-family:'ConverNoto';src:url(data:font/woff2;base64,AAAA) format('woff2')}",
   });
   assert.match(html, /data:font\/woff2;base64,/);
@@ -167,4 +167,22 @@ test('selectSubsets picks only the subsets whose ranges cover used code points',
   };
   const selected = selectSubsets('PROGRESS: あ', manifest);
   assert.deepEqual(selected.map((entry) => entry.file).sort(), ['kana.woff2', 'latin.woff2']);
+});
+
+// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
+test('renderHtml embeds the crystal badge data URI and passes it to the viewer', () => {
+  const html = renderHtml({
+    model,
+    options: { fps: 10, scale: 1, title: 'PROGRESS: one' },
+    engineSource: '',
+    layoutSource: '',
+    loopSource: '',
+    viewerSource: '',
+    fontCss: '',
+    crystalImageDataUrl: 'data:image/png;base64,AAAA',
+  });
+
+  assert.match(html, /const CRYSTAL_IMAGE_SRC = "data:image\/png;base64,AAAA"/);
+  assert.match(html, /OPTIONS\.crystalImageSrc = CRYSTAL_IMAGE_SRC/);
+  assert.doesNotMatch(html, /https?:\/\//);
 });
