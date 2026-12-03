@@ -179,6 +179,7 @@ function loadPair(workspace) {
 }
 
 // [::TICKET::] PX-282 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-282 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
 test('C005 postcondition: markColumn is one column after the longest rendered path', (t) => {
   const workspace = materializeOrderWorkspace({
     packages: ['pkg-0001', 'pkg-0002', 'pkg-0003'],
@@ -198,13 +199,14 @@ test('C005 postcondition: markColumn is one column after the longest rendered pa
   // The prefix is four columns, so the longest line ends at 47 and the mark starts at 48.
   // A tab-stop calculation would round 29 up to 32 for a 24-column path; the exact gap
   // is one column, which keeps the view compact and independent of the viewer's tab width.
-  assert.equal(model.markColumn, 48);
-  assert.equal(markColumnFor(43), 48);
-  assert.equal(markColumnFor(29), 34);
-  assert.equal(markColumnFor(24), 29);
+  assert.equal(model.markColumn, 51);
+  assert.equal(markColumnFor(43, 2), 51);
+  assert.equal(markColumnFor(29, 2), 37);
+  assert.equal(markColumnFor(24, 2), 32);
 });
 
 // [::TICKET::] PX-282 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-282 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
 test('C005 postcondition: a full-width path is measured in terminal columns, not code units', (t) => {
   const workspace = materializeOrderWorkspace({
     packages: ['pkg-0001', 'pkg-0002'],
@@ -220,8 +222,8 @@ test('C005 postcondition: a full-width path is measured in terminal columns, not
   const model = buildModel({ root: workspace.root, ...loadPair(workspace) });
 
   assert.equal(model.pathWidth, 28);
-  assert.equal(model.markColumn, 33);
-  assert.equal(markColumnFor(28), 33);
+  assert.equal(model.markColumn, 36);
+  assert.equal(markColumnFor(28, 2), 36);
 });
 
 test('C005 invariant: displayWidth counts wide, zero-width and emoji clusters', () => {

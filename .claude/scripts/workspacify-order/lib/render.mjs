@@ -10,6 +10,7 @@
  * the provider first, so an arrow in the critical chain reads "is finished before".
  */
 import { displayWidth } from './display-width.mjs';
+import { CRYSTAL_TOKEN_UNKNOWN } from './crystal-token.mjs';
 import {
   EMOJI_COLUMNS,
   FIELD_COLUMNS,
@@ -183,20 +184,34 @@ function renderTicketRow(model, id, layout) {
 }
 
 /**
- * One package line: the prefix, the path, the padding to the common column, then the fields.
+ * The prefix before a package path: indent, crystal token, optional critical marker.
  *
- * A line with no fields ends at its path and carries no padding, which keeps a workspace
- * with no counters byte-identical to the output before this field existed.
+ * The token is padded to the workspace maximum so a C10 and a gem keep the marker and the
+ * path at the same starting column. A non-critical line omits the marker space entirely,
+ * which is why the path itself is not a common column.
+ *
+ * @param {string} token — one of --, C?, 💎 or C{n}
+ * @param {number} tokenWidth — the widest token in the workspace, in terminal columns
+ * @param {boolean} isCritical — whether the package is on the critical chain
+ * @returns {string}
  */
-// [::TICKET::] PX-223, PX-228, PX-282 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-223|PX-228|PX-282) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
+function renderPackagePrefix(token, tokenWidth, isCritical) {
+  const paddedToken = padToDisplayWidth(token, tokenWidth);
+  const criticalPart = isCritical ? ` ${CRITICAL_MARKER} ` : ' ';
+  return `${ITEM_INDENT}${paddedToken}${criticalPart}`;
+}
+
 /**
  * One package block: the path line carries row 1, then row 2 and the ticket row start at
  * the common field column. A package with no fields and no ledger is the path line alone.
  */
 // [::TICKET::] PX-393 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-393 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
 function renderPackageBlock(model, id, layout) {
-  const marker = model.criticalChain.includes(id) ? CRITICAL_MARKER : ' ';
-  const linePrefix = `${ITEM_INDENT}${marker} ${model.pathOf.get(id)}`;
+  const crystalToken = model.crystalTokens?.get(id) ?? CRYSTAL_TOKEN_UNKNOWN;
+  const crystalTokenWidth = model.crystalTokenWidth ?? displayWidth(crystalToken);
+  const linePrefix = `${renderPackagePrefix(crystalToken, crystalTokenWidth, model.criticalChain.includes(id))}${model.pathOf.get(id)}`;
   const row1 = renderFieldRow(model, id, layout, 0);
   const row2 = renderFieldRow(model, id, layout, 1);
   const ticketRow = renderTicketRow(model, id, layout);

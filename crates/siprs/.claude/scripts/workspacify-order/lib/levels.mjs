@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { displayWidth } from './display-width.mjs';
 import { readPipelineStageMarks } from './pipeline-cells.mjs';
+import { readCrystalToken } from './crystal-token.mjs';
 
 import {
   findRootArtifact,
@@ -51,15 +52,36 @@ export { displayWidth };
 export const PREFIX_WIDTH = displayWidth('  * ');
 
 /**
+ * The width of the prefix when every line carries a crystal token.
+ *
+ * The token column sits between the indent and the marker column: the token, one space,
+ * the critical marker and one space. A three-column token such as C10 widens every line,
+ * never only its own.
+ *
+ * @param {number} crystalTokenWidth — the widest token in the workspace
+ * @returns {number}
+ */
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
+export function prefixWidthFor(crystalTokenWidth) {
+  return PREFIX_WIDTH + crystalTokenWidth + 1;
+}
+
+/**
  * The column one gap after the longest rendered path.
  *
  * The column is exact, not a tab stop: a tab stop is a viewer setting, so rounding to one
  * would only align readers whose terminals agree with the renderer. One space after the
  * longest prefix is the smallest common column every line can reach.
+ *
+ * @param {number} maxPathWidth
+ * @param {number} crystalTokenWidth — zero when no package carries a token
+ * @returns {number}
  */
 // [::TICKET::] PX-282 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-282 --for-spec --no-implementation-order`.
-export function markColumnFor(maxPathWidth) {
-  return PREFIX_WIDTH + maxPathWidth + MINIMUM_GAP;
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
+export function markColumnFor(maxPathWidth, crystalTokenWidth = 0) {
+  const prefixWidth = crystalTokenWidth === 0 ? PREFIX_WIDTH : prefixWidthFor(crystalTokenWidth);
+  return prefixWidth + maxPathWidth + MINIMUM_GAP;
 }
 
 /** Provider-first levels: the rule computeImplementationOrder in stage one applies. */
@@ -641,6 +663,14 @@ export function buildModel({ root, treeManifest, allocateManifest }) {
   );
   const pathWidth = Math.max(...packages.map((pkg) => displayWidth(pkg.path)));
 
+  // The crystalize token is read once per package, beside the other per-directory
+  // documents. The widest token reserves the column for every line, so a three-column
+  // C10 never moves only its own package's fields.
+  const crystalTokens = new Map(
+    packages.map((pkg) => [pkg.id, readCrystalToken(join(root, pkg.path))]),
+  );
+  const crystalTokenWidth = Math.max(0, ...[...crystalTokens.values()].map((token) => displayWidth(token)));
+
   return {
     workspaceName: basename(resolve(root)),
     packages,
@@ -660,8 +690,10 @@ export function buildModel({ root, treeManifest, allocateManifest }) {
     criticalChain: findCriticalChain({ levels: buildLevels, edges }),
     pathOf: new Map(packages.map((pkg) => [pkg.id, pkg.path])),
     nameOf: new Map(packages.map((pkg) => [pkg.id, pkg.name])),
+    crystalTokens,
+    crystalTokenWidth,
     pathWidth,
-    markColumn: markColumnFor(pathWidth),
+    markColumn: markColumnFor(pathWidth, crystalTokenWidth),
     edgeCount: edges.length,
   };
 }

@@ -76831,6 +76831,110 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-03",
           "reviewed_at": "2026-12-03T03:12:41.026Z"
+        },
+        {
+          "id": 482,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Show the conver crystalize token in the workspacify-order plan",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-482.md",
+          "background": "### Goal\nEvery workspacify-order package line starts with the same crystalize token conver's terminal header computes: `--`, `C?`, `💎`, or `C{n}`. The critical-chain `*` stays between the token and the path.\n\n### Purpose\nThe implementation-order view answers \"what do I build next\" but not \"is this package README crystallized\". The conver header already answers the second question; the plan must use the same vocabulary and the same conditions, not a lookalike.\n\n### Motivation\nPX-480 put the crystal state on the GIF. The terminal plan is the other surface a developer reads while working. Two surfaces with independently written conditions will drift, and a drift is a false statement about the workspace.\n\n### Constraints\nOne implementation lives in workspacify-order/lib/crystal-token.mjs. src/progress/stage-progress.ts re-exports it and keeps no condition of its own. The fixed-width grid must not move: the token column is padded to the workspace maximum token width, and markColumn grows by exactly that width.",
+          "scope": [
+            "Add `.claude/scripts/workspacify-order/lib/crystal-token.mjs` — move `formatCrystalToken`, `readCrystalToken`, the four token constants, the README marker constants, `isCompletedCrystalStatus`, `resolveCrystalRunCount` and `containsAnyMarker` from `src/progress/stage-progress.ts`. Behavior is unchanged: `--` without README, `C?` without completion proof or with template markers, `💎` without residue markers, `C{runs}` with residue and a provable run count, `C?` for an unprovable count, `C1` for a legacy status without `runs`.",
+            "Modify `.claude/scripts/workspacify-order/lib/levels.mjs` — call `readCrystalToken(join(root, pkg.path))` once per package, return `crystalTokens` and `crystalTokenWidth` on the model, and compute `markColumn` from the widest token plus the longest path plus one gap.",
+            "Modify `.claude/scripts/workspacify-order/lib/render.mjs` — prefix every package line with `  ${paddedToken} ${marker}${marker === STAR ? \" \" : \"\"}` so `💎 * path` and `💎 path` match the requested picture; keep the existing `markColumn` padding for row 1, row 2 and TICKETS.",
+            "Modify `.claude/scripts/workspacify-order/lib/levels.mjs` — generalize `PREFIX_WIDTH`/`markColumnFor` so the token width is an input, not a constant that silently assumes two columns.",
+            "Modify `src/progress/stage-progress.ts` — import and re-export the shared symbols; delete the local condition. The header and the plan then read one formatter and one reader.",
+            "Add `tests/workspacify-order/unit/crystal-token.test.mjs`, `tests/workspacify-order/unit/render-crystal-token.test.mjs` and `tests/workspacify-order/integration/crystal-token-parity.test.mjs`.",
+            "Update the existing column expectations in `tests/workspacify-order/unit/levels.test.mjs` and `tests/workspacify-order/unit/render-grid.test.mjs`.",
+            "Mirror the changed workspacify-order sources to `zasso/.claude` and `crates/siprs/.claude`, then rebuild `.claude/scripts/conver/conver.js`."
+          ],
+          "testUnit": [
+            "UT: [C002] `formatCrystalToken` returns `--` without a README; `C?` when the status is null, step 3 is not done and `completed_at` is empty, or the README carries `<::TEMPLATE-README::>`/`<::TEMPLATE-EXAMPLES::>`; `💎` when the README carries neither residue marker; `C1` for a legacy completed status with residue and no `runs`; `C10` when `runs` is 10.",
+            "UT: [C002] `readCrystalToken` returns `C?` when README.md exists but cannot be read, when CRYSTALIZE-Status.json is malformed JSON, and `--` when README.md is absent.",
+            "UT: [C001] `stage-progress.ts` exports the same `formatCrystalToken` and `readCrystalToken` bindings as `crystal-token.mjs`; the TypeScript module contains no README-marker condition of its own.",
+            "UT: [C003] a rendered line for a critical package starts `  💎 * path` and for a non-critical package `  💎 path`; the token is padded to `model.crystalTokenWidth`.",
+            "UT: [C003] with one package at `C10`, one at `💎` and one at `--`, every first pipeline glyph starts at `model.markColumn`, and row 2 and TICKETS start at the same column.",
+            "UT: [C003] `markColumnFor(pathWidth, tokenWidth)` returns `2 + tokenWidth + 1 + 1 + 1 + pathWidth + 1` and keeps the one-column gap after the longest path.",
+            "UT: [C004] the critical marker is printed after the token and never before it; a non-critical package prints no `*`.",
+            "UT: [C001] Precondition: the same package directory is read through conver readStageTokens and the workspacify-order model. Postcondition: both surfaces return the identical crystal token string. Invariant: exactly one formatCrystalToken and readCrystalToken implementation exists in crystal-token.mjs. The parity test materializes one workspace, calls readStageTokens and buildModel, and asserts equality for every package.",
+            "UT: [C002] Precondition: a package directory with any combination of README, status completion, template markers, residue markers and runs. Postcondition: the token is exactly --, C?, the gem or C followed by a positive integer. Invariant: the check order is README absence, completion proof, template markers, residue markers, runs. The crystal-token test exercises every branch of that order.",
+            "UT: [C003] Precondition: a workspace whose package tokens have different display widths. Postcondition: every package line prints two spaces, the token padded to the maximum token width, an optional critical marker and a space before the path. Invariant: row 1, row 2 and the TICKETS row start their fields at model.markColumn. The render test uses a C10 token and asserts every first glyph column.",
+            "UT: [C004] Precondition: a package on the critical chain and a package outside it. Postcondition: the critical package prints a star after the token; the non-critical package prints no star. Invariant: the critical marker never precedes the crystal token. The marker test renders both packages and asserts the star position.",
+            "UT: [acceptance-error] Error case: a missing README prints --; an unreadable README or malformed status prints C?. The crystal-token test writes no README, a directory named README.md, and malformed status JSON.",
+            "UT: [acceptance-edge] Edge case: a package with runs: 10 prints C10 and every pipeline field keeps its display column. The render test asserts the C10 token widens model.crystalTokenWidth to 3 and every first pipeline glyph starts at model.markColumn."
+          ],
+          "testIntegration": [
+            "IT: [C001] one materialized workspace is read through conver `readStageTokens` and through workspacify-order `buildModel`/`render`; for every package the plan token equals the 11th header token.",
+            "IT: [C003] a workspace with mixed token widths (💎, C10, --) renders every pipeline glyph at one display column in both rows.",
+            "IT: `run.mjs` prints the token on every package line for `~/shyme/crystal`, and each printed token equals `readCrystalToken` for that directory."
+          ],
+          "default_files": [
+            ".claude/scripts/workspacify-order/lib/crystal-token.mjs",
+            ".claude/scripts/workspacify-order/lib/levels.mjs",
+            ".claude/scripts/workspacify-order/lib/render.mjs",
+            "src/progress/stage-progress.ts",
+            "tests/workspacify-order/unit/crystal-token.test.mjs",
+            "tests/workspacify-order/unit/render-crystal-token.test.mjs",
+            "tests/workspacify-order/integration/crystal-token-parity.test.mjs"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: a completed package with a residue-free README prints `💎`; a completed package with residue and `runs: 3` prints `C3`.",
+            "Error case: a missing README prints `--`; an unreadable README or malformed status prints `C?`.",
+            "Edge case: a package with `runs: 10` prints `C10` and every pipeline field keeps its display column.",
+            "Parity: every plan-line token equals conver's `readCrystalToken` result for the same directory."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "conver header stage token -> workspacify-order plan token",
+              "precondition": "the same package directory is read through conver readStageTokens and the workspacify-order model",
+              "postcondition": "both surfaces return the identical crystal token string",
+              "invariant": "exactly one formatCrystalToken and readCrystalToken implementation exists in crystal-token.mjs"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "README.md and CRYSTALIZE-Status.json -> crystal token",
+              "precondition": "a package directory with any combination of README, status completion, template markers, residue markers and runs",
+              "postcondition": "the token is exactly --, C?, the gem or C followed by a positive integer",
+              "invariant": "the check order is README absence, completion proof, template markers, residue markers, runs"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "crystal token width -> markColumn",
+              "precondition": "a workspace whose package tokens have different display widths",
+              "postcondition": "every package line prints two spaces, the token padded to the maximum token width, an optional critical marker and a space before the path",
+              "invariant": "row 1, row 2 and the TICKETS row start their fields at model.markColumn"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "critical chain membership -> marker placement",
+              "precondition": "a package on the critical chain and a package outside it",
+              "postcondition": "the critical package prints a star after the token; the non-critical package prints no star",
+              "invariant": "the critical marker never precedes the crystal token"
+            }
+          ],
+          "notes": "Law: not applicable (changed paths are .claude/scripts/workspacify-order and src/progress, not crates/** interface units).\n\n- Implementation steps: extract the shared module; re-export from the TypeScript header; read tokens in `buildModel`; render the prefix; update `PREFIX_WIDTH`/`markColumn`; update tests; mirror the three trees; rebuild the bundle.\n- Risks: a token wider than two columns must widen the column for every package; the star space is omitted for non-critical lines, so only the field column, not the path column, is aligned.\n- Caveats: the GIF badge condition (`grill.residues`) is not the header condition (README markers plus status plus runs); this ticket matches the header.\n- Open items: none.\n- Future improvements: none.\nImplementation summary:\n- Added `.claude/scripts/workspacify-order/lib/crystal-token.mjs` as the single formatter/reader; `src/progress/stage-progress.ts` now re-exports it and keeps only the types.\n- `buildModel` reads one token per package and records `crystalTokenWidth`; `markColumn` includes the token column.\n- `renderPackageBlock` prints `  <padded token> <marker> <path>`, omitting the marker space when the package is not critical.\n- The real `~/shyme/crystal` workspace prints `💎 * crystal-protocol-types`, `💎 crystal-adapter-clock`, `C3 crystal-adapter-effect`, `C3 crystal-adapter-repository`; all 25 header tokens equal the plan tokens.\n- 211 impact tests pass; typecheck passes; quality checks 0; stubs 0; excuses 0; crimes 0; annotations verify with 0 ambiguous; bundle freshness passes; the three script trees are byte-identical.\nReview report:\n- Static quality check: passed; run-quality-checks reported 0 issues.\n- Translatability: crystal-token.mjs names its step index and legacy run count; renderPackagePrefix and prefixWidthFor are verb phrases; no debug output or single-letter locals were added.\n- Annotation: all 20 changed source files carry PX-482 provenance; verify reports missing 0 and ambiguous 0. The generated conver.js bundle carries no annotation because its one-line diff has no definition; the bundle is rebuilt from the annotated source and passes freshness.\n- Completeness: contracts C001-C004 are covered by the shared-identity test, the precedence tests, the mixed-width alignment test, and the marker-placement test. The real ~/shyme/crystal workspace shows 25/25 header tokens equal to the plan tokens; the four requested lines read 💎 *, 💎, C3 and C3.\n- Alignment: the token column is the workspace maximum; C10 widens every line; row 1, row 2 and TICKETS start at model.markColumn; non-critical lines omit the star and are padded to the field column.\n- Mirrors: tools/conver, zasso/.claude and crates/siprs/.claude are byte-identical for the workspacify-order lib and conver.js.\n- Residual risks: the plan token follows the header's README-marker condition, not the GIF's grill.residues condition; a future token wider than the workspace record must be re-read by buildModel; the path column itself is not common because the star is omitted for non-critical lines.",
+          "invariants": "- [Normal condition] For every package, the plan-line token equals `readCrystalToken(join(root, package.path))`; the formatter and reader are the shared module.\n- [Error invariant] An unreadable README or a malformed status never throws and never prints a partial plan; it yields `C?`.\n- [Internal state invariant] `model.markColumn` is the widest prefix (token included) plus the longest path plus one; row 1, row 2 and the TICKETS row all start their fields there.\n- [Boundary invariant] A three-column token such as `C10` widens the token column for the whole workspace; it never shifts only its own package fields.\n- [Shared implementation invariant] `stage-progress.ts` imports the formatter and reader from `crystal-token.mjs`; it defines no token condition and no marker list.",
+          "testExceptions": [],
+          "instrumentation": "- [Logging] None. The token is display state; `readCrystalToken` already turns an unreadable document into `C?`.\n- [Metrics] None. The display is a one-shot terminal view.\n- [Error tracking] A failed build still fails through `WorkspacifyOrderError`; a failed per-package read is the `C?` token, not a thrown error.\n- [Health check] `node .claude/scripts/workspacify-order/run.mjs` from `~/shyme/crystal` renders 25 packages with the expected tokens.\nStatic quality check: passed (0 issues)\nTranslatability: no new generic variables, debug output, or hardcoded step/run literals\nTests: 211 impact-set tests passed; typecheck passed; bundle freshness passed",
+          "investigation": "- `src/progress/stage-progress.ts:71-80` defines `CRYSTAL_TOKEN_ABSENT = \"--\"`, `CRYSTAL_TOKEN_COMPLETE = \"💎\"`, `CRYSTAL_TOKEN_UNKNOWN = \"C?\"`, the two README residue markers and the two template markers.\n- `src/progress/stage-progress.ts:100-103` `isCompletedCrystalStatus` is true when `steps[\"3\"] === \"done\"` or `completed_at` is a non-empty string. `:107-116` resolves `runs`; an absent `runs` means one legacy run, an invalid value means unknown. `:119-121` is the substring test. `:129-138` `formatCrystalToken` fixes the precedence: no README, no completion proof, template marker, residue-free, residue with/without a count. `:146-165` `readCrystalToken` maps unreadable README and malformed status to `C?` and an absent README to `--`.\n- `src/progress/stage-progress.ts:175-218` `readStageTokens` appends `readCrystalToken` as the 11th token after the ten shared pipeline cells. `src/progress/model.ts:166` attaches the tokens to each package; `src/progress/layout.ts:188-190` renders them as `[W,W,E12,...,💎]`.\n- `workspacify-order/lib/render.mjs:197-212` `renderPackageBlock` builds `  ${marker} ${path}` and pads to `model.markColumn`; row 2 and TICKETS are indented by `model.markColumn` spaces (`:209-210`). `workspacify-order/lib/levels.mjs:51` fixes `PREFIX_WIDTH = displayWidth(\"  * \") = 4`; `:61-62` `markColumnFor(maxPathWidth) = 4 + maxPathWidth + 1`; `:642` computes `pathWidth`; `:664` stores `markColumn`.\n- `workspacify-order/lib/display-width.mjs` measures `💎` (U+1F48E) as 2 columns; `C3`, `C?`, `--` are also 2. `C10` is 3, which is why the token column must be the workspace maximum.\n- Actual data: `crates/crystal-protocol-types` and `crates/adapters/crystal-adapter-clock` have `residues: 0`, so their READMEs produce `💎`; `crystal-adapter-effect` and `crystal-adapter-repository` have one residue and `runs: 3`, so they produce `C3`. All four statuses report `currentStep: 4`, so `C3` is the run count, not a step index.\n- Existing tests: `src/progress/stage-progress.test.ts:130-190` covers the crystal token precedence; `tests/workspacify-order/unit/render-grid.test.mjs:100-104` asserts that both rows start at `markColumn`; `tests/workspacify-order/unit/levels.test.mjs:201-204` fixes `markColumn` numbers 48/34/29.\n- The three workspacify-order script trees are byte-identical today (`cmp` on `render.mjs` passes for `tools/conver/.claude`, `zasso/.claude`, `crates/siprs/.claude`).\n- Bundle: `package.json` `build` writes `dist/conver.js`; the Makefile copies it to `.claude/scripts/conver/conver.js`; `tests/check-bundle-fresh.mjs` compares a fresh build with the committed artifact.",
+          "boyScoutPlan": "- Extract the token logic instead of copying it: `crystal-token.mjs` owns the constants and the two functions; `stage-progress.ts` becomes a re-export bridge, matching the existing `pipeline-cells.mjs` bridge style.\n- Replace the constant `PREFIX_WIDTH` with `prefixWidthFor(tokenWidth)`, a verb-phrase function that states the prefix layout once; `markColumnFor(maxPathWidth, tokenWidth)` names both inputs.\n- Split the package-line prefix into `renderPackagePrefix(token, tokenWidth, isCritical)`, so the marker geometry is testable without rendering fields.\n- Name the model fields `crystalTokens` and `crystalTokenWidth`; no generic `token` or `width` local escapes.",
+          "created_at": "2026-12-03",
+          "updated_at": "2026-12-03",
+          "made_at": "2026-12-03T03:42:30.622Z",
+          "planTestCode": [
+            "UT: [C001] the conver header token and the plan token are one shared function.\n```js\nconst planToken = readCrystalToken(packageDirectory);\nconst headerTokens = readStageTokens({ root, packages: [{ path: packagePath }] }).get(packagePath);\nassert.equal(headerTokens.at(-1), planToken);\nassert.equal(formatCrystalToken, sharedFormatCrystalToken);\nassert.equal(readCrystalToken, sharedReadCrystalToken);\n```",
+            "UT: [C002] the token vocabulary follows the fixed precedence.\n```js\nassert.equal(formatCrystalToken({ hasReadme: false, readmeText: '', status: null }), '--');\nassert.equal(formatCrystalToken({ hasReadme: true, readmeText: '# P', status: null }), 'C?');\nassert.equal(formatCrystalToken({\n  hasReadme: true,\n  readmeText: '<::TEMPLATE-README::>',\n  status: { steps: { '3': 'done' }, completed_at: '2026-12-02T00:00:00.000Z', runs: 1 },\n}), 'C?');\nassert.equal(formatCrystalToken({\n  hasReadme: true,\n  readmeText: '# P',\n  status: { steps: { '3': 'done' }, completed_at: '2026-12-02T00:00:00.000Z', runs: 2 },\n}), '💎');\nassert.equal(formatCrystalToken({\n  hasReadme: true,\n  readmeText: '<::README-RESIDUE::>',\n  status: { steps: { '3': 'done' }, completed_at: '2026-12-02T00:00:00.000Z', runs: 10 },\n}), 'C10');\n```",
+            "UT: [C003] the token column is the workspace maximum and every field row starts at markColumn.\n```js\nconst model = buildModel({ root: workspace.root, treeManifest, allocateManifest });\nconst lines = renderPlan(model).split('\\n');\nassert.equal(model.crystalTokenWidth, 3);\nfor (const line of lines.filter((entry) => entry.includes('WTR'))) {\n  assert.equal(columnOf(line, '🔳'), model.markColumn);\n}\nconst ticketLine = lines.find((entry) => entry.includes('TICKETS:'));\nassert.equal(columnOf(ticketLine, '⚪️'), model.markColumn);\nassert.equal(markColumnFor(43, 2), 51);\n```",
+            "UT: [C004] the critical marker follows the token and never precedes it.\n```js\nconst lines = renderPlan(model).split('\\n');\nconst criticalLine = lines.find((entry) => entry.includes('crates/protocol/package-1'));\nconst plainLine = lines.find((entry) => entry.includes('crates/protocol/package-2'));\nassert.match(criticalLine, /^ {2}-- \\* crates\\/protocol\\/package-1/m);\nassert.match(plainLine, /^ {2}-- crates\\/protocol\\/package-2/m);\nassert.doesNotMatch(plainLine, /\\* crates\\/protocol\\/package-2/);\n```"
+          ],
+          "planned_at": "2026-12-03T03:43:21.495Z",
+          "startedAt": "2026-12-03",
+          "done_at": "2026-12-03T03:48:41.400Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-03",
+          "reviewed_at": "2026-12-03T03:53:44.110Z"
         }
       ]
     },

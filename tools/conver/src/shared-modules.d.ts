@@ -41,7 +41,7 @@ declare module "*workspacify-order/lib/levels.mjs" {
     path: string;
   }
 
-// [::TICKET::] PX-460 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-460 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-460, PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-460|PX-482) --for-spec --no-implementation-order`.
   export interface WorkspacifyOrderModel {
     packages: WorkspacifyOrderModelPackage[];
     explainedIds: Set<string>;
@@ -57,6 +57,8 @@ declare module "*workspacify-order/lib/levels.mjs" {
     graphGenerations: Map<string, number | null>;
     boundifyGenerations: Map<string, number | null>;
     splitGenerations: Map<string, number | null>;
+    crystalTokens: Map<string, string>;
+    crystalTokenWidth: number;
   }
 
   export function buildModel(input: {
@@ -64,6 +66,32 @@ declare module "*workspacify-order/lib/levels.mjs" {
     treeManifest: unknown;
     allocateManifest: unknown;
   }): WorkspacifyOrderModel;
+}
+
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
+declare module "*workspacify-order/lib/crystal-token.mjs" {
+  export const CRYSTALIZE_STATUS_FILE_NAME: string;
+  export const README_FILE_NAME: string;
+  export const CRYSTAL_TOKEN_ABSENT: string;
+  export const CRYSTAL_TOKEN_COMPLETE: string;
+  export const CRYSTAL_TOKEN_UNKNOWN: string;
+
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
+  export interface CrystalStatusDocument {
+    readonly steps?: Readonly<Record<string, unknown>>;
+    readonly completed_at?: unknown;
+    readonly runs?: unknown;
+  }
+
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
+  export interface CrystalTokenInput {
+    readonly hasReadme: boolean;
+    readonly readmeText: string;
+    readonly status: CrystalStatusDocument | null;
+  }
+
+  export function formatCrystalToken(input: CrystalTokenInput): string;
+  export function readCrystalToken(packageDirectory: string): string;
 }
 
 declare module "*workspacify-order/lib/pipeline-cells.mjs" {

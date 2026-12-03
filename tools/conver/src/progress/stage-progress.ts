@@ -5,8 +5,18 @@
 // the workspacify-order model with the same loaders its command uses, reads each package's
 // cells through the shared `readPipelineCells`, and compacts them for one header row. A
 // workspace that cannot be read yields no tokens, never a wrong bracket.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+
+import {
+  CRYSTALIZE_STATUS_FILE_NAME as SHARED_CRYSTALIZE_STATUS_FILE_NAME,
+  README_FILE_NAME as SHARED_README_FILE_NAME,
+  CRYSTAL_TOKEN_ABSENT as SHARED_CRYSTAL_TOKEN_ABSENT,
+  CRYSTAL_TOKEN_COMPLETE as SHARED_CRYSTAL_TOKEN_COMPLETE,
+  CRYSTAL_TOKEN_UNKNOWN as SHARED_CRYSTAL_TOKEN_UNKNOWN,
+  formatCrystalToken as formatSharedCrystalToken,
+  readCrystalToken as readSharedCrystalToken,
+} from "../../.claude/scripts/workspacify-order/lib/crystal-token.mjs";
 
 import {
   readManifestPackages,
@@ -68,16 +78,12 @@ export function createOnceReporter(
 }
 
 /** The package artifacts the crystalize token reads. */
-export const CRYSTALIZE_STATUS_FILE_NAME = "CRYSTALIZE-Status.json";
-export const README_FILE_NAME = "README.md";
-export const CRYSTAL_TOKEN_ABSENT = "--";
-export const CRYSTAL_TOKEN_COMPLETE = "💎";
-export const CRYSTAL_TOKEN_UNKNOWN = "C?";
-
-/** Residue markers the crystalize loop writes into README.md. */
-const README_RESIDUE_MARKERS = ["<::README-RESIDUE::>", "<::EXAMPLES-RESIDUE::>"] as const;
-/** Work-unit markers that prove the README is not finished yet. */
-const README_TEMPLATE_MARKERS = ["<::TEMPLATE-README::>", "<::TEMPLATE-EXAMPLES::>"] as const;
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
+export const CRYSTALIZE_STATUS_FILE_NAME = SHARED_CRYSTALIZE_STATUS_FILE_NAME;
+export const README_FILE_NAME = SHARED_README_FILE_NAME;
+export const CRYSTAL_TOKEN_ABSENT = SHARED_CRYSTAL_TOKEN_ABSENT;
+export const CRYSTAL_TOKEN_COMPLETE = SHARED_CRYSTAL_TOKEN_COMPLETE;
+export const CRYSTAL_TOKEN_UNKNOWN = SHARED_CRYSTAL_TOKEN_UNKNOWN;
 
 /** The CRYSTALIZE-Status.json fields the token reads. */
 // [::TICKET::] PX-477 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-477 --for-spec --no-implementation-order`.
@@ -95,74 +101,24 @@ export interface CrystalTokenInput {
   readonly status: CrystalStatusDocument | null;
 }
 
-/** True when the status records a completed crystalize run. */
-// [::TICKET::] PX-477 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-477 --for-spec --no-implementation-order`.
-function isCompletedCrystalStatus(status: CrystalStatusDocument): boolean {
-  if (status.steps?.["3"] === "done") return true;
-  return typeof status.completed_at === "string" && status.completed_at.length > 0;
-}
-
-/** The completed runs the token may print, or null when the count is not provable. */
-// [::TICKET::] PX-477 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-477 --for-spec --no-implementation-order`.
-function resolveCrystalRunCount(status: CrystalStatusDocument): number | null {
-  if (status.runs === undefined || status.runs === null) {
-    // Legacy completed status: one completed run before the field existed.
-    return 1;
-  }
-  const recordedRuns = status.runs;
-  return Number.isInteger(recordedRuns) && (recordedRuns as number) >= 1
-    ? (recordedRuns as number)
-    : null;
-}
-
-// [::TICKET::] PX-477 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-477 --for-spec --no-implementation-order`.
-function containsAnyMarker(text: string, markers: readonly string[]): boolean {
-  return markers.some((marker) => text.includes(marker));
-}
-
 /**
- * Render the conver-local crystalize token.
+ * Render the crystalize token.
  *
- * The precedence reads as prose: no README, no completion proof, unfinished
- * template, clean README, residue without a provable count, residue with a count.
+ * The formatter lives in workspacify-order/lib/crystal-token.mjs because the plan and
+ * this header must answer with one function. Re-exporting the binding keeps every
+ * existing caller and test on that implementation.
  */
-export function formatCrystalToken(input: CrystalTokenInput): string {
-  if (!input.hasReadme) return CRYSTAL_TOKEN_ABSENT;
-  if (input.status === null || !isCompletedCrystalStatus(input.status)) {
-    return CRYSTAL_TOKEN_UNKNOWN;
-  }
-  if (containsAnyMarker(input.readmeText, README_TEMPLATE_MARKERS)) return CRYSTAL_TOKEN_UNKNOWN;
-  if (!containsAnyMarker(input.readmeText, README_RESIDUE_MARKERS)) return CRYSTAL_TOKEN_COMPLETE;
-  const runs = resolveCrystalRunCount(input.status);
-  return runs === null ? CRYSTAL_TOKEN_UNKNOWN : `C${runs}`;
-}
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
+export const formatCrystalToken = formatSharedCrystalToken;
 
 /**
  * Read the crystalize token for one package directory.
  *
- * README.md decides whether the run produced a visible document; the status file
- * proves completion and carries the run count. Absence is a fact, not an error.
+ * README.md decides whether the run produced a visible document; the status file proves
+ * completion and carries the run count. The reader is the one the plan uses.
  */
-export function readCrystalToken(packageDirectory: string): string {
-  const readmePath = join(packageDirectory, README_FILE_NAME);
-  if (!existsSync(readmePath)) return CRYSTAL_TOKEN_ABSENT;
-  let readmeText: string;
-  try {
-    readmeText = readFileSync(readmePath, "utf8");
-  } catch {
-    return CRYSTAL_TOKEN_UNKNOWN;
-  }
-  const statusPath = join(packageDirectory, CRYSTALIZE_STATUS_FILE_NAME);
-  let status: CrystalStatusDocument | null = null;
-  if (existsSync(statusPath)) {
-    try {
-      status = JSON.parse(readFileSync(statusPath, "utf8")) as CrystalStatusDocument;
-    } catch {
-      status = null;
-    }
-  }
-  return formatCrystalToken({ hasReadme: true, readmeText, status });
-}
+// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
+export const readCrystalToken = readSharedCrystalToken;
 
 /**
  * Read the ten shared compact stage tokens plus the conver-local crystal token
