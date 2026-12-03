@@ -269,6 +269,7 @@ function initialTimeOf(root, tree, alloc, treePath) {
 // [::TICKET::] PX-364 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-364 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-381 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-381 --for-spec --no-implementation-order`.
 export function analyzeWorkspace(root, options = {}) {
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
   const { tree, alloc, warnings, treePath } = readManifests(root);
   const discovered = discoverPackages(root, tree, alloc);
   warnings.push(...discovered.warnings);
@@ -309,7 +310,7 @@ export function analyzeWorkspace(root, options = {}) {
   const referenceSnapshot = historyMode ? readReferenceSnapshot(root, options, warnings) : null;
   const cutoffs = historyMode ? collectHistoryCutoffs(root, discovered.packages) : {};
   const reconciled = historyMode
-    ? reconcileProgressToReference(replay.events, packages, { referenceSnapshot, cutoffs, initialT, receiptEvents })
+    ? reconcileProgressToReference(replay.events, packages, { referenceSnapshot, cutoffs, initialT, receiptEvents, warnings })
     : { events: artifactEvents, checkpointEvents: [], uncovered: [] };
   const events = historyMode ? reconciled.events : artifactEvents;
   const runs = historyMode ? replay.runs : artifactRuns;

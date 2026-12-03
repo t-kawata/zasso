@@ -755,31 +755,58 @@ function distributeSegment(events, target, ticketStage) {
  * A stage the reference marks complete but no run explains receives one
  * boundary checkpoint event, not a fabricated command time.
  */
-function attributeUnattributedStageEvents(events, packages) {
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
+/**
+ * Stages whose artifact cannot prove which package a run belonged to.
+ *
+ * A package can carry grill progress from an earlier completion while a
+ * root-level grill run belongs to exactly one other package; broadcasting that
+ * run would credit every package whose artifact happens to say grill is done.
+ * Implementation stages keep the PX-450 attribution: dropping them would make
+ * the final frame disagree with the artifact model and block the render.
+ */
+const NON_BROADCAST_STAGES = new Set(['grill']);
+
+const ATTRIBUTION_LABEL = '[evidence]';
+
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
+function buildUnattributedRunWarning(stage, recordId) {
+  return `${ATTRIBUTION_LABEL} ${stage}: unattributed run ${recordId ?? ''} ignored`;
+}
+
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
+function attributeUnattributedStageEvents(events, packages, warnings = []) {
   const packageIds = packages.map((pkg) => pkg.id);
   const attributed = [];
   for (const event of events) {
     const unattributed = event.packageId === null || event.packageId === undefined;
-    if (!unattributed || WORKSPACE_STAGES.has(event.stage)) {
+    if (!unattributed) {
       attributed.push(event);
       continue;
     }
-    // A root-level command records no package id. The per-package distribution
-    // below zeroes a target the artifact model leaves empty, so expanding first
-    // keeps the credit only where the artifact attests the stage.
+    if (WORKSPACE_STAGES.has(event.stage)) {
+      attributed.push(event);
+      continue;
+    }
+    if (NON_BROADCAST_STAGES.has(event.stage)) {
+      warnings.push(buildUnattributedRunWarning(event.stage, event.recordId));
+      continue;
+    }
+    // A root-level implementation run names no package. Expanding it here keeps
+    // the credit only where the artifact model attests the stage.
     for (const packageId of packageIds) attributed.push({ ...event, packageId });
   }
   return attributed;
 }
 
 export function reconcileProgressToReference(events = [], packages = [], options = {}) {
-  const { referenceSnapshot = null, cutoffs = {}, initialT = 0, receiptEvents = [] } = options;
+  const { referenceSnapshot = null, cutoffs = {}, initialT = 0, receiptEvents = [], warnings = [] } = options;
   const hasReference = Boolean(referenceSnapshot && Array.isArray(referenceSnapshot.packages));
   const referenceT = hasReference && Number.isFinite(Date.parse(referenceSnapshot.generatedAt))
     ? Date.parse(referenceSnapshot.generatedAt)
     : Number.POSITIVE_INFINITY;
   const targets = checkpointTargets(packages, referenceSnapshot);
-  const attributedEvents = attributeUnattributedStageEvents(events, packages);
+  const attributedEvents = attributeUnattributedStageEvents(events, packages, warnings);
   const grouped = new Map();
   for (const event of attributedEvents) {
     const key = `${event.stage}\u0000${event.packageId ?? ''}`;

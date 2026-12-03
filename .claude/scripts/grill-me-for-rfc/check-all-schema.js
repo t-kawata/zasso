@@ -53,22 +53,16 @@ function validateMaterialPaths(status, errors) {
   }
 }
 
-export function validateStatus(rfcDir) {
+/**
+ * Validate one Status document without reading or writing the filesystem.
+ *
+ * update-status.js calls this on the object it is about to write, so a refused
+ * transition never reaches disk and a caller can no longer persist DONE by
+ * writing first and validating second.
+ */
+export function validateStatusObject(status) {
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
   const errors = [];
-  const statusPath = path.join(rfcDir, "Status.json");
-
-  if (!fs.existsSync(statusPath)) {
-    errors.push("Status.json: file does not exist");
-    return errors;
-  }
-
-  let status;
-  try {
-    status = JSON.parse(fs.readFileSync(statusPath, "utf-8"));
-  } catch (e) {
-    errors.push("Status.json: JSON parse failed — " + e.message);
-    return errors;
-  }
 
   const requiredFields = ["state", "researchPath", "rfcPath", "rfcDir", "reviewLoopCount", "createdAt", "updatedAt"];
   for (const field of requiredFields) {
@@ -101,6 +95,23 @@ export function validateStatus(rfcDir) {
   validateOptionalRederive(status, errors);
 
   return errors;
+}
+
+export function validateStatus(rfcDir) {
+  const statusPath = path.join(rfcDir, "Status.json");
+
+  if (!fs.existsSync(statusPath)) {
+    return ["Status.json: file does not exist"];
+  }
+
+  let status;
+  try {
+    status = JSON.parse(fs.readFileSync(statusPath, "utf-8"));
+  } catch (e) {
+    return ["Status.json: JSON parse failed — " + e.message];
+  }
+
+  return validateStatusObject(status);
 }
 
 /**
@@ -367,9 +378,9 @@ export function validateChecklist(rfcDir) {
  * Validates the schema of all 3 files and returns an array of error messages.
  * Returns an empty array if there are no errors.
  */
-export function validateAll(rfcDir) {
+export function validateAll(rfcDir, overrides = {}) {
   const errors = [];
-  errors.push(...validateStatus(rfcDir));
+  errors.push(...(overrides.status ? validateStatusObject(overrides.status) : validateStatus(rfcDir)));
   errors.push(...validateDesignTree(rfcDir));
   errors.push(...validateChecklist(rfcDir));
   return errors;

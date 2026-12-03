@@ -164,9 +164,17 @@ export function collectBackfillEvidence({ root, packages = [], historyRecords = 
     }
 
     const grill = readJson(path.join(dir, 'Status.json'), evidence.warnings, `${pkg.id}/Status.json`);
-    const grillAt = statusTime(grill);
+    // Only a DONE transition is a grill completion. updatedAt/createdAt on an
+    // in-progress record describe a session, not a finished run.
+    const grillAt = grill && grill.state === 'DONE' ? isoAt(grill.completedAt) : null;
     if (grillAt !== null) {
-      add(evidence.status, { stage: 'grill', packageId: pkg.id, at: grillAt, evidenceKey: `${pkg.id}/Status.json`, confidence: 'exact' });
+      add(evidence.status, {
+        stage: 'grill',
+        packageId: pkg.id,
+        at: grillAt,
+        evidenceKey: `${pkg.id}/Status.json#completedAt`,
+        confidence: 'exact',
+      });
     }
 
     const drill = readJson(path.join(dir, 'drills', 'Status.json'), evidence.warnings, `${pkg.id}/drills/Status.json`);
@@ -272,17 +280,63 @@ export function readHistoryCutoff(targetDir) {
   return earliest;
 }
 
-/** Read every target boundary once, keyed by package id. */
-export function collectHistoryCutoffs(root, packages = []) {
-  const cutoffs = { root: readHistoryCutoff(root), packages: {} };
-  for (const pkg of packages) {
-    cutoffs.packages[pkg.id] = readHistoryCutoff(path.join(root, pkg.path || ''));
+/**
+ * The earliest COMPLETE finish per stage in one target directory.
+ *
+ * A failed or start-only run does not own the stage's period: only a COMPLETE
+ * run proves the live log already holds that stage's evidence.
+ */
+export function readStageHistoryCutoffs(targetDir) {
+  const cutoffs = {};
+  const file = path.join(targetDir, '.conver-history.jsonl');
+  if (!fs.existsSync(file)) return cutoffs;
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const record = JSON.parse(line);
+      if (record.event !== 'finish' || record.status !== 'COMPLETE') continue;
+      const at = Date.parse(record.at);
+      if (!Number.isFinite(at)) continue;
+      cutoffs[record.stage] = Math.min(cutoffs[record.stage] ?? Number.POSITIVE_INFINITY, at);
+    } catch { /* a malformed line is surfaced by the history reader */ }
   }
   return cutoffs;
 }
 
-// [::TICKET::] PX-434 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-434 --for-spec --no-implementation-order`.
+/** Read every target boundary once, keyed by package id. */
+export function collectHistoryCutoffs(root, packages = []) {
+  const cutoffs = {
+    root: readHistoryCutoff(root),
+    packages: {},
+    stageCutoffs: { root: readStageHistoryCutoffs(root), packages: {} },
+  };
+  for (const pkg of packages) {
+    const dir = path.join(root, pkg.path || '');
+    cutoffs.packages[pkg.id] = readHistoryCutoff(dir);
+    cutoffs.stageCutoffs.packages[pkg.id] = readStageHistoryCutoffs(dir);
+  }
+  return cutoffs;
+}
+
+/**
+ * The live-log boundary for one evidence entry.
+ *
+ * A per-stage COMPLETE boundary is the precise owner of a stage's period: a
+ * BLOCKED grill finish must not prevent a later status completion from being
+ * reconstructed. The target-wide boundary remains the fallback so callers that
+ * still pass the older {root, packages} shape keep their behavior.
+ */
+// [::TICKET::] PX-434, PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-434|PX-481) --for-spec --no-implementation-order`.
 function cutoffFor(entry, cutoffs) {
+  const stageCutoffs = cutoffs.stageCutoffs;
+  if (stageCutoffs) {
+    const map = entry.stage === 'educe' || entry.stage === 'smooth'
+      ? stageCutoffs.root
+      : stageCutoffs.packages?.[entry.packageId];
+    const stageAt = map?.[entry.stage];
+    if (Number.isFinite(stageAt)) return stageAt;
+    if (map !== undefined) return Number.POSITIVE_INFINITY;
+  }
   const raw = entry.stage === 'educe' || entry.stage === 'smooth'
     ? cutoffs.root
     : cutoffs.packages?.[entry.packageId];

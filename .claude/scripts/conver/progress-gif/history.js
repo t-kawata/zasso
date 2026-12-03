@@ -17,7 +17,8 @@ export const HISTORY_FILE_NAME = '.conver-history.jsonl';
 export const BACKFILL_FILE_NAME = '.conver-history.backfill.jsonl';
 
 /** The provenance fields a backfill record may carry. */
-export const HISTORY_SOURCES = Object.freeze(['history', 'status', 'ticket', 'git']);
+// [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
+export const HISTORY_SOURCES = Object.freeze(['history', 'status', 'ticket', 'git', 'artifact']);
 export const HISTORY_CONFIDENCE = Object.freeze(['exact', 'approx', 'unknown']);
 export const HISTORY_ROLES = Object.freeze(['pipeline', 'maintenance', 'revision', 'evolution']);
 
@@ -77,6 +78,7 @@ export function validateHistoryRecord(record) {
   if (record.confidence !== undefined && !HISTORY_CONFIDENCE.includes(record.confidence)) return 'has an unknown confidence';
   if (record.role !== undefined && !HISTORY_ROLES.includes(record.role)) return 'has an unknown role';
   if (record.backfillId !== undefined && (typeof record.backfillId !== 'string' || record.backfillId.length === 0)) return 'has an invalid backfillId';
+  if (record.derivedFrom !== undefined && (typeof record.derivedFrom !== 'string' || record.derivedFrom.length === 0)) return 'has an invalid derivedFrom';
   if (record.ticketKey !== undefined && typeof record.ticketKey !== 'string') return 'has an invalid ticketKey';
   if (record.delta !== undefined && (!Number.isFinite(record.delta) || record.delta < 0)) return 'has an invalid delta';
   return null;
