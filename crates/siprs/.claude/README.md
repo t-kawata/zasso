@@ -164,7 +164,7 @@ conver の最高法規は「red 無き green は違反」と定めますが、**
 
 ## /crystalize-readme — 出荷ループの入口
 
-**役割**: パッケージとワークスペースの **README.md 群を境界契約文書**として生成・更新します。引数はありません。グラフはパッケージ直下の `RFC-GRAPH.json`（無ければ唯一の `*-GRAPH.json`）からコマンド内部で導出します。判定基準は**「ユーザーにとっての使い方がユーザーにとって素敵か」**であり、各 README セクションについて**「そのセクションに書かれた使い方が完全に動作する実装が現在存在するか」**を判定します。書けるセクションは完全な記述として確定し、書けないセクションは RESIDUE 記述として README 内に証拠と実装補強設計を残します。
+**役割**: パッケージとワークスペースの **README.md 群を境界契約文書**として生成・更新します。同じ行の引数はありません。改行後の自由記述は取り込みます。グラフはパッケージ直下の `RFC-GRAPH.json`（無ければ唯一の `*-GRAPH.json`）からコマンド内部で導出します。判定基準は**「ユーザーにとっての使い方がユーザーにとって素敵か」**であり、各 README セクションについて**「そのセクションに書かれた使い方が完全に動作する実装が現在存在するか」**を判定します。書けるセクションは完全な記述として確定し、書けないセクションは RESIDUE 記述として README 内に証拠と実装補強設計を残します。
 
 **生成 README の言語は英語のみ**です。見出し・本文・RESIDUE・例に日本語（ひらがな・カタカナ・CJK 漢字）を混入させません。旧版の日本語例は撤回されました。`validate-readme-language.js` が書き込み前に拒否します。
 
@@ -370,7 +370,7 @@ material（0個以上のファイル/ディレクトリ）をもとに、RFC 設
 
 長大な Markdown 設計文書を **I/O 境界単位の細粒度ノード** に分割し、属性付きエッジで結んだグラフ構造（`RFC-GRAPH.json`）として永続化します。
 
-- **入力は固定**: 引数は取りません。カレントディレクトリの `./RFC.md` を唯一の入力とし、`./RFC.md` が無い場合は `MISSING_RFC` で停止します（レガシー名へのフォールバックはしません）
+- **入力は固定**: 同じ行の引数だけを拒否します（改行後の自由記述は取り込みます）。カレントディレクトリの `./RFC.md` を唯一の入力とし、`./RFC.md` が無い場合は `MISSING_RFC` で停止します（レガシー名へのフォールバックはしません）
 
 - **Step 0〜5 進行制御**: 見出し重複排除（Step 0）→ ノード分割（Step 1、4軸: セクション階層 / 単一 kind / 外部依存の有無 / 言語割当）→ エッジ付与（Step 2、12種 + 契約 annotation）→ 機械検証（Step 3、未カバー行・孤立ノード）→ 自己検証と 5% 抜き打ち品質検査（Step 4、headingRefs 解決性）→ 最終品質検証（Step 5、全グラフ要約）
 - **Step 0 の受理ゲート**: `verify-smooth-verdict.mjs` が `smooth-sequences/status.json`・closure certificate・凍結した設計スナップショットを検証し、ワークスペース直下に `SMOOTH-VERDICT.json` を書きます。`MISSING_SMOOTH_VERDICT` / `SMOOTH_VERDICT_NOT_PASS` / `SMOOTH_FORMULA_INCOMPLETE` / `STALE_SMOOTH_VERDICT` / `SMOOTH_CERTIFICATE_INCOMPLETE` / `SMOOTH_ARTIFACT_MISMATCH` は停止です。receipt は viewDigests・mapDigests・formulaDigests・worklistDigest・formulaCompleteness を束縛します。ワークスペース外では `skipped:outside-workspace` になります
@@ -383,7 +383,7 @@ material（0個以上のファイル/ディレクトリ）をもとに、RFC 設
 
 `/graphify-rfc` が生成したグラフ JSON を入力に、検証・自己修復ループを経て**安全な境界を持つ実装ディレクトリツリー**（`RFC-Dirs-Tree.json`）とテンプレートファイルを生成します。graphify（論理グラフ）→ boundify（物理ディレクトリ）の直列パイプラインを構成します。
 
-引数はありません。カレントディレクトリの `./RFC-GRAPH.json` を唯一の入力とし、`./RFC-Dirs-Tree.json` と `./RFC-BOUNDIFY-Status.json` を導出します。引数を渡した場合は `UNEXPECTED_ARGUMENT`、グラフが無い場合は `MISSING_GRAPH`、`sourceFile` が読めない場合は `MISSING_SOURCE` で停止します。スクリプト群は同じ固定名を既定値とし、非標準レイアウトでは `--graph=` / `--dirs-tree=` / `--status=` を上書きとして受け付けます。
+同じ行の引数はありません。改行後の自由記述は取り込みます。カレントディレクトリの `./RFC-GRAPH.json` を唯一の入力とし、`./RFC-Dirs-Tree.json` と `./RFC-BOUNDIFY-Status.json` を導出します。同じ行に引数を渡した場合は `UNEXPECTED_ARGUMENT`、グラフが無い場合は `MISSING_GRAPH`、`sourceFile` が読めない場合は `MISSING_SOURCE` で停止します。スクリプト群は同じ固定名を既定値とし、非標準レイアウトでは `--graph=` / `--dirs-tree=` / `--status=` を上書きとして受け付けます。
 
 - **自己修復ループ**: 5軸検証（ノードID/エッジ/headingRefs/孤立ノード/ソース網羅）で graphify→boundify 接合部の整合を確認し、問題があればスクリプトの指示に従って修正・再実行。`/graphify-rfc` へ戻る必要なし
 - **受理証明の再確認**: `verify-chain` はワークスペース直下の `SMOOTH-VERDICT.json` を要求します。無い場合は `MISSING_SMOOTH_RECEIPT`、smooth またはルート成果物が動いた後は `STALE_SMOOTH_VERDICT` で停止し、graphify → boundify の再実行を求めます
@@ -396,7 +396,7 @@ material（0個以上のファイル/ディレクトリ）をもとに、RFC 設
 
 #### `/split-to-tickets`
 
-設計文書を依存関係に基づく**フェーズとチケットに分解**し、`Tickets.json` を生成します。引数はありません。呼び出し側が与える入力はカレントディレクトリの `./RFC.md` だけで、GRAPH・Dirs-Tree・Tickets.json・SPLIT status・`SEQUENCES.json` はスクリプトが同じディレクトリから導出します。引数を渡した場合は `UNEXPECTED_ARGUMENT`、RFC が無い場合は `MISSING_RFC`、GRAPH が無い場合は `MISSING_GRAPH`、Dirs-Tree が無い場合は `MISSING_DIRS_TREE` で停止します。非標準レイアウトでは `--tickets=` / `--status=` などを上書きとして受け付けます。`/make-ticket` 以降の全コマンドはこの `Tickets.json` を参照・更新します。
+設計文書を依存関係に基づく**フェーズとチケットに分解**し、`Tickets.json` を生成します。同じ行の引数はありません。改行後の自由記述は取り込みます。呼び出し側が与える入力はカレントディレクトリの `./RFC.md` だけで、GRAPH・Dirs-Tree・Tickets.json・SPLIT status・`SEQUENCES.json` はスクリプトが同じディレクトリから導出します。同じ行に引数を渡した場合は `UNEXPECTED_ARGUMENT`、RFC が無い場合は `MISSING_RFC`、GRAPH が無い場合は `MISSING_GRAPH`、Dirs-Tree が無い場合は `MISSING_DIRS_TREE` で停止します。非標準レイアウトでは `--tickets=` / `--status=` などを上書きとして受け付けます。`/make-ticket` 以降の全コマンドはこの `Tickets.json` を参照・更新します。
 
 - **fail-closed 前処理**: Step 0 が `verify-chain` と `SMOOTH-VERDICT.json` を要求します。`STALE_DISTRIBUTION_MAP` / `UNIT_SET_MISMATCH` / `SEQUENCE_STEPS_UNDISTRIBUTED` / `MISSING_BOUNDARY_CONTRACT` / `MISSING_SMOOTH_RECEIPT` / `STALE_SMOOTH_VERDICT` は停止で、チケットを1枚も作りません
 - **機械的フェーズ設計**: `phasify-graph-and-dirs-files-tree.js` が GRAPH と Dirs-Tree を入力に、重み付きトポロジカルソート + SCC 縮約で全ノードを実装フェーズへグループ化
