@@ -20,6 +20,7 @@ const { checkUnitCoverage } = require("../sequences-slice/lib/unit-provenance.mj
 const { collectLedgerResidualUnitIds, collectLedgerUnitIds, collectViewUnitIds } = require("../rfc-graph/lib/unit-ids.mjs");
 const { findSingleSiblingPath, findAllocateManifest, resolveTicketsPath, reportResolvedPath } = require("../lib/package-artifacts");
 const { writeLine } = require("../lib/cli-output");
+const { emitDiagnostic } = require("../lib/diagnostic");
 
 /** The single root `*-sequences.json` the split's step gate reads, or null. */
 // [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
@@ -465,7 +466,7 @@ function formatReport(report) {
 // Main Entry Point
 // ============================================================
 
-// [::TICKET::] PX-306, PX-308, PX-314, PX-334, PX-356 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-306|PX-308|PX-314|PX-334|PX-356) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-306, PX-308, PX-314, PX-334, PX-356, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-306|PX-308|PX-314|PX-334|PX-356|PX-484) --for-spec --no-implementation-order`.
 function main(argv = process.argv.slice(2)) {
   const explicitTicketsPath = firstPositional(argv);
   let ticketsJsonPath = explicitTicketsPath;
@@ -488,9 +489,14 @@ function main(argv = process.argv.slice(2)) {
   const material = readUnitMaterial(resolveInvocation(argv, ticketsJsonPath).materialArgv);
   const workspaceManifest = findAllocateManifest(path.dirname(path.resolve(ticketsJsonPath)));
   if (workspaceManifest !== null && material.artifact === undefined) {
-    console.error('[ERROR] MISSING_SIDECAR: the workspace has an allocate manifest, and the root *-sequences.json is missing or unreadable');
-    console.error('Cause: the step-vs-artifact check cannot run without the root artifact');
-    console.error('Action: restore the root *-sequences.json or pass --artifact=<path>');
+    emitDiagnostic({
+      code: 'MISSING_SIDECAR',
+      problem: 'the workspace has an allocate manifest, and the root *-sequences.json is missing or unreadable',
+      cause: 'workspacify-allocate did not publish the root sequence artifact',
+      why: 'the step-vs-artifact coverage check reads that artifact',
+      remedy: 'restore the root *-sequences.json or pass --artifact=<path>',
+      recheck: 'the artifact parses and the coverage report reaches every unit',
+    });
     process.exit(EXIT_FAILURE);
   }
   const report = verifyAllTicketCoverage(ticketsData, material);

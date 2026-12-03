@@ -129,12 +129,13 @@ function verifyMakeContracts(ticket) {
  * @param {{ticket: number, detail: string}} err — testException error object
  * @returns {string[]} — [errorLine, causeLine, actionLine]
  */
-// [::TICKET::] PX-69, PX-84, PX-123, PX-124, PX-127 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-69|PX-84|PX-123|PX-124|PX-127) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-69, PX-84, PX-123, PX-124, PX-127, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-69|PX-84|PX-123|PX-124|PX-127|PX-484) --for-spec --no-implementation-order`.
 function buildTestExceptionErrorLines(err) {
   return [
     '[ERROR] Ticket ' + err.ticket + ': ' + err.detail,
     'Cause: The supreme law treats a deterministic yet fundamentally untestable item as a design defect to redesign, not a testing gap to exempt. This check rejects testExceptions that do not prove the item is untestable for a non-defect reason (external dependency, non-determinism, E2E/manual).',
-    'Action: Rewrite the testException to state (1) why the item cannot be tested and (2) that it is not a design defect ("not a design defect" / "not an architectural defect"). Using a testException to exempt a design defect is prohibited — redesign the item to be testable.'
+    'Action: Rewrite the testException to state (1) why the item cannot be tested and (2) that it is not a design defect ("not a design defect" / "not an architectural defect"). Using a testException to exempt a design defect is prohibited — redesign the item to be testable.',
+    'Recheck: rerun verify-make-contracts; the testException justification passes and the contract remains covered.'
   ];
 }
 
@@ -205,7 +206,7 @@ function findMakeContractElementGaps(ticket, ticketKey, ticketsPath) {
   });
 }
 
-// [::TICKET::] PX-69, PX-70, PX-71, PX-84, PX-85, PX-86, PX-87, PX-89, PX-123, PX-124, PX-127, PX-398 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-69|PX-70|PX-71|PX-84|PX-85|PX-86|PX-87|PX-89|PX-123|PX-124|PX-127|PX-398) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-69, PX-70, PX-71, PX-84, PX-85, PX-86, PX-87, PX-89, PX-123, PX-124, PX-127, PX-398, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-69|PX-70|PX-71|PX-84|PX-85|PX-86|PX-87|PX-89|PX-123|PX-124|PX-127|PX-398|PX-484) --for-spec --no-implementation-order`.
 function main() {
   const { ticketKey, ticketsPath } = parseArgs();
 
@@ -269,7 +270,9 @@ function main() {
       if (isEmptyContract) {
         console.error('[ERROR] Ticket ' + err.ticket + ': ' + err.detail);
         console.error('Cause: No contracts defined for this ticket');
+        console.error('Why: the make stage requires a testable contract before implementation starts.');
         console.error('Action: Define at least one contract with pre/post/invariant before proceeding');
+        console.error('Recheck: rerun verify-make-contracts; the ticket carries at least one contract and every clause is covered.');
       } else if (isTestException) {
         for (const line of buildTestExceptionErrorLines(err)) {
           console.error(line);
@@ -281,6 +284,7 @@ function main() {
         const terms = Array.isArray(err.terms) ? err.terms : [];
         console.error('Action: Add a testUnit entry that mentions: ' + (terms.length > 0 ? terms.join(', ') : 'the contract\'s ' + elem + ' text'));
         console.error('Why: Gate M proves that every contract clause was translated into executable test code before implementation starts.');
+        console.error('Recheck: rerun verify-make-contracts; the named clause is found in testUnit or testIntegration.');
       }
     }
     process.exit(1);

@@ -31,6 +31,7 @@ const {
   reportResolvedPath,
 } = require('../lib/package-artifacts');
 const { ticketIdentity } = require('./lib/ticket-identity.js');
+const { emitDiagnostic } = require('../lib/diagnostic');
 const {
   POLICY_TRANSITION,
   chainEdges,
@@ -44,7 +45,7 @@ const { readStepContractSidecar } = require('../rfc-graph/lib/step-contracts.mjs
 /**
  * Parse CLI arguments
  */
-// [::TICKET::] PX-68, PX-69, PX-70, PX-71, PX-306, PX-314, PX-318, PX-334 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-68|PX-69|PX-70|PX-71|PX-306|PX-314|PX-318|PX-334) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-68, PX-69, PX-70, PX-71, PX-306, PX-314, PX-318, PX-334, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-68|PX-69|PX-70|PX-71|PX-306|PX-314|PX-318|PX-334|PX-484) --for-spec --no-implementation-order`.
 function parseArgs(argv = process.argv.slice(2), options = {}) {
   const cwd = options.cwd || process.cwd();
   let ticketsPath, graphPath, registryPath = null, viewPath = null, stepSidecarPath = null;
@@ -67,8 +68,14 @@ function parseArgs(argv = process.argv.slice(2), options = {}) {
   }
   if (!graphPath) graphPath = deriveGraphPathFromTickets(ticketsPath);
   if (!graphPath) {
-    console.error('[ERROR] Cannot derive GRAPH.json beside ' + ticketsPath);
-    console.error('Action: pass --graph=<path> or keep exactly one *-GRAPH.json beside Tickets.json');
+    emitDiagnostic({
+      code: 'MISSING_GRAPH',
+      problem: 'cannot derive GRAPH.json beside ' + ticketsPath,
+      cause: 'the ticket directory holds no single *-GRAPH.json',
+      why: 'contract closure reads the graph edge annotations',
+      remedy: 'pass --graph=<path> or keep exactly one *-GRAPH.json beside Tickets.json',
+      recheck: 'the same command resolves the graph and runs the closure proof',
+    });
     process.exit(1);
   }
   if (registryPath === null) registryPath = findAllocateManifest(path.dirname(ticketsPath));
@@ -328,20 +335,41 @@ function verifyClosure(tickets, graph, options = {}) {
   return { valid: errors.length === 0, errors };
 }
 
-// [::TICKET::] PX-68, PX-69, PX-70, PX-71, PX-306, PX-312, PX-313, PX-314, PX-318, PX-322 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-68|PX-69|PX-70|PX-71|PX-306|PX-312|PX-313|PX-314|PX-318|PX-322) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-68, PX-69, PX-70, PX-71, PX-306, PX-312, PX-313, PX-314, PX-318, PX-322, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-68|PX-69|PX-70|PX-71|PX-306|PX-312|PX-313|PX-314|PX-318|PX-322|PX-484) --for-spec --no-implementation-order`.
 function main() {
   const { ticketsPath, graphPath, registryPath, viewPath, stepSidecarPath } = parseArgs();
 
   if (!fs.existsSync(ticketsPath)) {
-    console.error('[ERROR] Tickets.json not found: ' + ticketsPath);
+    emitDiagnostic({
+      code: 'MISSING_TICKETS',
+      problem: 'Tickets.json not found: ' + ticketsPath,
+      cause: 'the split stage has not written the ticket set',
+      why: 'contract closure proves the chain over the ticket set',
+      remedy: 'run /split-to-tickets for this package, then rerun the gate',
+      recheck: 'Tickets.json exists and the gate reads it',
+    });
     process.exit(1);
   }
   if (!fs.existsSync(graphPath)) {
-    console.error('[ERROR] GRAPH.json not found: ' + graphPath);
+    emitDiagnostic({
+      code: 'MISSING_GRAPH',
+      problem: 'GRAPH.json not found: ' + graphPath,
+      cause: 'the graph stage has not written the graph',
+      why: 'contract closure reads the graph edge annotations',
+      remedy: 'run /graphify-rfc for this package, then rerun the gate',
+      recheck: 'RFC-GRAPH.json exists and the gate reads it',
+    });
     process.exit(1);
   }
   if (viewPath !== null && !fs.existsSync(viewPath)) {
-    console.error('[ERROR] MISSING_VIEW: --view was supplied but the package view is not readable: ' + viewPath);
+    emitDiagnostic({
+      code: 'MISSING_VIEW',
+      problem: 'the supplied package view is not readable: ' + viewPath,
+      cause: 'the --view path names a missing or unreadable SEQUENCES.json',
+      why: 'the gate scopes registry rows to this package through the view',
+      remedy: 'repair the --view path or run the stage that writes SEQUENCES.json',
+      recheck: 'the view parses and the gate scopes its rows',
+    });
     process.exit(1);
   }
 
@@ -374,9 +402,14 @@ function main() {
 
   if (!result.valid) {
     for (const err of result.errors) {
-      console.error('[ERROR] Ticket ' + err.ticket + ': ' + err.detail);
-      console.error('Cause: Contract closure violation');
-      console.error('Action: Fix the contract chain in the specified ticket and re-run graphify');
+      emitDiagnostic({
+        code: err.code || 'CONTRACT_CHAIN_OPEN',
+        problem: 'ticket ' + err.ticket + ': ' + err.detail,
+        cause: 'a postcondition in the ticket chain reaches no matching precondition',
+        why: 'the contract chain must close before the ticket may be implemented',
+        remedy: 'repair the named edge or ticket contract, then rerun graphify and this gate',
+        recheck: 'the gate exits 0 with every ticket chain closed',
+      });
     }
     process.exit(1);
   }

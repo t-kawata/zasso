@@ -10,8 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  MAX_STAGE_REPAIRS,
   StageEngineError,
   assertStageEvidenceAdvanced,
+  classifyFailure,
   createRoundTracker,
   defaultAssertAcceptance,
   defaultAssertArtifact,
@@ -20,6 +22,7 @@ import {
   isFatalStageEngineErrorCode,
   runStagePlan,
 } from "./stage-engine.js";
+import { buildDiagnostic } from "./error.js";
 import { artifactMessage, preconditionMessage } from "./stage-acceptance.js";
 import type {
   ActionCommitRecord,
@@ -138,7 +141,7 @@ function loopOptions(model: WorkspaceModel = workspace()): WorkspaceLoopOptions 
   };
 }
 
-// [::TICKET::] PX-455, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-466, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466|PX-484) --for-spec --no-implementation-order`.
 interface CommandRecord {
   command: string;
   cwd: string;
@@ -147,6 +150,7 @@ interface CommandRecord {
   packageId: string | null;
   promptOverride?: string;
   packageReference?: string;
+  repairDirective?: string;
   isResume?: boolean;
 }
 
@@ -1118,16 +1122,13 @@ describe("default stage gates", () => {
         assertPrecondition: undefined,
         readSnapshot: ({ plan, workspace: snapModel }) => snapshotOf(state, plan, snapModel, root),
       });
-      await assert.rejects(
-        () =>
-          runStagePlan({
-            plan: parseStagePlan("workspacify"),
-            workspace: model,
-            options: loopOptions(model),
-            deps: fake.deps,
-          }),
-        (error: unknown) => error instanceof StageEngineError && error.code === "MISSING_STAGE_INPUT",
-      );
+      const reason = await runStagePlan({
+        plan: parseStagePlan("workspacify"),
+        workspace: model,
+        options: loopOptions(model),
+        deps: fake.deps,
+      });
+      assert.equal(reason, "repair-required");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -1836,16 +1837,88 @@ describe("runStagePlan — acceptance gate", () => {
     assert.match(artifactMessage("graphify", "/ws/RFC-GRAPH.json"), /ran but did not produce/);
   });
 
-  it("classifies deterministic stage errors as fatal", () => {
+  it("classifies post-start stage errors as repairable", () => {
     for (const code of [
       "MISSING_STAGE_INPUT",
       "MISSING_STAGE_ARTIFACT",
       "STAGE_NOT_ACCEPTED",
       "STAGE_NOT_ADVANCING",
+      "STAGE_COMMAND_REFUSED",
+      "HARNESS_DRIFT",
     ] as const) {
-      assert.equal(isFatalStageEngineErrorCode(code), true);
+      assert.equal(isFatalStageEngineErrorCode(code), false);
+      assert.equal(
+        classifyFailure(new StageEngineError(code, "x"), { kind: "stage" }),
+        "REPAIRABLE",
+      );
     }
-    assert.equal(isFatalStageEngineErrorCode("UNRELATED" as never), false);
+    assert.equal(classifyFailure(new Error("bad argument"), { kind: "cli" }), "INVOCATION_CONTRACT");
+    assert.equal(classifyFailure(new Error("unknown"), { kind: "stage" }), "REPAIRABLE");
+  });
+});
+
+describe("REPAIRABLE stage failures", () => {
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
+  function repairableDiagnostic(): ReturnType<typeof buildDiagnostic> {
+    return buildDiagnostic({
+      code: "MISSING_STAGE_ARTIFACT",
+      problem: "stage graphify ran but did not produce RFC-GRAPH.json",
+      cause: "the command returned without writing its output",
+      why: "the next stage consumes the graph",
+      remedy: "rerun /graphify-rfc after repairing the command",
+      recheck: "RFC-GRAPH.json exists and parses",
+    });
+  }
+
+  it("re-invokes the command with the repair directive and completes", async () => {
+    let attempts = 0;
+    const fake = createFakeDeps(createFakeState(), {
+      assertArtifact: () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new StageEngineError(
+            "MISSING_STAGE_ARTIFACT",
+            "artifact absent",
+            undefined,
+            repairableDiagnostic(),
+            "REPAIRABLE",
+          );
+        }
+      },
+    });
+    const reason = await runStagePlan({
+      plan: parseStagePlan("graphify"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      packageScopeRequest: parsePackageScopeRequest(["pkg-a"], true),
+    });
+    assert.equal(reason, "no-selected-work");
+    assert.equal(fake.records.length, 2);
+    assert.match(fake.records[1]?.repairDirective ?? "", /Remedy: rerun \/graphify-rfc/);
+  });
+
+  it("returns repair-required instead of throwing after the repair budget", async () => {
+    const fake = createFakeDeps(createFakeState(), {
+      assertArtifact: () => {
+        throw new StageEngineError(
+          "MISSING_STAGE_ARTIFACT",
+          "artifact absent",
+          undefined,
+          repairableDiagnostic(),
+          "REPAIRABLE",
+        );
+      },
+    });
+    const reason = await runStagePlan({
+      plan: parseStagePlan("graphify"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      packageScopeRequest: parsePackageScopeRequest(["pkg-a"], true),
+    });
+    assert.equal(reason, "repair-required");
+    assert.equal(fake.records.length, MAX_STAGE_REPAIRS + 1);
   });
 });
 
@@ -1878,7 +1951,8 @@ describe("stage command refusal and evidence freshness", () => {
         pkg,
         workspace: { root, name: "ws", packages: [pkg] },
         lastCommandResponse:
-          "[ERROR] UNEXPECTED_ARGUMENT: /split-to-tickets takes no argument",
+          "[ERROR] intermediate narration\n" +
+          'CONVER_REFUSAL {"code":"UNEXPECTED_ARGUMENT","cause":"the command takes no argument","remedy":"rerun with no argument"}',
       };
       assert.throws(
         () => defaultAssertArtifact(input),
@@ -1923,7 +1997,8 @@ describe("stage command refusal and evidence freshness", () => {
             cwd: pkg.directory,
             pkg,
             workspace: { root, name: "ws", packages: [pkg] },
-            lastCommandResponse: "[ERROR] UNEXPECTED_ARGUMENT",
+            lastCommandResponse:
+              'CONVER_REFUSAL {"code":"UNEXPECTED_ARGUMENT","remedy":"rerun with no argument"}',
           }),
         (error: unknown) =>
           error instanceof StageEngineError &&

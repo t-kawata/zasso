@@ -122,7 +122,7 @@ export interface CommandExecution {
 }
 
 /** Raised when a repeated command exhausts its escalations. */
-// [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-484) --for-spec --no-implementation-order`.
 export class StopRequestedError extends Error {
   constructor(
     readonly reason: "escalation-exhausted" | "find-round-limit",
@@ -131,6 +131,16 @@ export class StopRequestedError extends Error {
   ) {
     super(`conver must stop: ${reason} (${ticketKey} ${command})`);
     this.name = "StopRequestedError";
+  }
+
+  /** The alternative repair when a command repeats without advancing. */
+  get remedy(): string {
+    return `inspect ${this.ticketKey} and run a different repair from the last diagnostic instead of repeating ${this.command}`;
+  }
+
+  /** The proof that the repair worked. */
+  get recheck(): string {
+    return `the status of ${this.ticketKey} changes after the repaired command`;
   }
 }
 

@@ -26,11 +26,12 @@ export type PipelineStopReason =
   | "implementation-stopped"
   | "selection-blocked";
 
-// [::TICKET::] PX-455, PX-469, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-478|PX-484) --for-spec --no-implementation-order`.
 export type PipelineCompletionReason =
   | "workspace-complete"
   | "no-selected-work"
   | "implementation-not-selected"
+  | "repair-required"
   | PipelineStopReason;
 
 /**

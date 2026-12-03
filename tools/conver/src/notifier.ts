@@ -11,6 +11,8 @@ import http from "node:http";
 import https from "node:https";
 import { execSync } from "node:child_process";
 import { realpathSync } from "node:fs";
+import { formatDiagnostic } from "./error.js";
+import type { Diagnostic } from "./error.js";
 import type { StageName } from "./stage-plan.js";
 
 /** エラー通知に必要なコンテキスト情報 */
@@ -226,7 +228,7 @@ export interface StopDetail {
 }
 
 /** Fail-stop notification context, including the reason conver stopped. */
-// [::TICKET::] PX-403, PX-404, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-478|PX-484) --for-spec --no-implementation-order`.
 export interface StopContext {
   workspace: string;
   packageName: string;
@@ -240,6 +242,8 @@ export interface StopContext {
   round?: number | null;
   code?: string | null;
   remedy?: string | null;
+  /** The full diagnostic when the stop is not a bare invocation error. */
+  diagnostic?: Diagnostic;
 }
 
 /** The location fields every stop surface renders, in one order. */
@@ -259,10 +263,14 @@ export function formatStopContext(context: StopContext): string {
   const remedy = context.remedy === undefined || context.remedy === null || context.remedy === ""
     ? ""
     : `; remedy: ${context.remedy}`;
+  const diagnostic = context.diagnostic === undefined
+    ? ""
+    : `\n${formatDiagnostic(context.diagnostic)}`;
   return (
     `[${context.workspace}] stopped${code}: ${context.reason}` +
     (location.length === 0 ? "" : ` (${location.join(" ")})`) +
-    remedy
+    remedy +
+    diagnostic
   );
 }
 

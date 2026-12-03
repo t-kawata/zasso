@@ -34,6 +34,7 @@ const {
   outputDigest,
 } = require('./lib/status-generation');
 const { recordStageReceipt, collectStageGateVerdicts } = require('./lib/stage-receipt');
+const { emitDiagnostic } = require('../lib/diagnostic');
 
 // ============================================================
 // Constants
@@ -263,8 +264,27 @@ function validateStepNumber(n) {
  * @param {StatusData} status — Status data to update
  * @param {number} n — Step number to start
  */
-// [::TICKET::] PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-366 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-366, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-366|PX-484) --for-spec --no-implementation-order`.
+function assertStepOrder(status, n) {
+  const missing = [];
+  for (let i = MIN_STEP; i < n; i += 1) {
+    if (status.steps[String(i)] !== STATUS_DONE) missing.push(String(i));
+  }
+  if (missing.length === 0) return;
+  emitDiagnostic({
+    code: 'BOUNDIFY_STEPS_INCOMPLETE',
+    problem: `step ${n} cannot start: ${missing.join(', ')} are not done`,
+    cause: `the earlier step transitions were not completed; currentStep=${String(status.currentStep ?? 'absent')}`,
+    why: 'the stage acceptance requires every recorded step to be done before the stage may advance',
+    remedy: `run reset-to-step ${missing[0]} and complete ${missing.join(', ')}, then rerun /boundify-graph`,
+    recheck: 'update-boundify-step-status.js status reports every step done and the final end-step exits 0',
+  });
+  process.exit(1);
+}
+
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
 function executeStartStep(status, n) {
+  assertStepOrder(status, n);
   status.steps[String(n)] = STATUS_RUNNING;
   status.currentStep = n;
   logLine(`Step ${n} started. Status: ${STATUS_RUNNING}.`);
@@ -287,8 +307,9 @@ function executeBeginRun(status, runId) {
   logLine(JSON.stringify({ runs: status.runs, runId: status.runId }));
 }
 
-// [::TICKET::] PX-313, PX-366, PX-377 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-313|PX-366|PX-377) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-313, PX-366, PX-377, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-313|PX-366|PX-377|PX-484) --for-spec --no-implementation-order`.
 function executeEndStep(status, n, { audit = false } = {}) {
+  assertStepOrder(status, n);
   status.steps[String(n)] = STATUS_DONE;
   status.currentStep = n + 1;
   if (n >= MAX_STEP && status.runId !== null && status.runId !== undefined) {

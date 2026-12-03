@@ -51,7 +51,7 @@ export interface PackageProgress {
 }
 
 /** A ticket status that the strict mapping does not know how to advance. */
-// [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-484) --for-spec --no-implementation-order`.
 export class InvalidTicketStatusError extends Error {
   constructor(
     readonly ticketKey: string,
@@ -60,10 +60,20 @@ export class InvalidTicketStatusError extends Error {
     super(`Ticket ${ticketKey} has status "${status}", which has no next command`);
     this.name = "InvalidTicketStatusError";
   }
+
+  /** The repair that returns the ticket to the command table. */
+  get remedy(): string {
+    return `repair ${this.ticketKey} to a command-table status, or run /find-omissions to classify "${this.status}"`;
+  }
+
+  /** The proof that the repair worked. */
+  get recheck(): string {
+    return `the next derivation for ${this.ticketKey} returns a command`;
+  }
 }
 
 /** The find loop exceeded its bounded number of rounds. */
-// [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-484) --for-spec --no-implementation-order`.
 export class FindRoundLimitError extends Error {
   constructor(
     readonly findRounds: number,
@@ -73,6 +83,16 @@ export class FindRoundLimitError extends Error {
       `find ran ${findRounds} times, reaching the limit of ${maxFindRounds} rounds`,
     );
     this.name = "FindRoundLimitError";
+  }
+
+  /** The repair that gives find a changed input. */
+  get remedy(): string {
+    return "repair the find input or classify the remaining omissions, then rerun /find-omissions";
+  }
+
+  /** The proof that the repair worked. */
+  get recheck(): string {
+    return "a new find round changes the ticket set";
   }
 }
 

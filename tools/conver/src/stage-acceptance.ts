@@ -7,6 +7,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
+import { buildDiagnostic, formatDiagnostic } from "./error.js";
+import type { Diagnostic } from "./error.js";
 import type { StageName } from "./stage-plan.js";
 
 /** The directory set an acceptance reader needs for one stage. */
@@ -18,10 +20,15 @@ export interface StageAcceptanceTarget {
 }
 
 /** The terminal result of one stage: accepted, or the reason it is not. */
-// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-475, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475|PX-484) --for-spec --no-implementation-order`.
 export type StageAcceptance =
   | { readonly accepted: true }
-  | { readonly accepted: false; readonly code: string; readonly reason: string };
+  | {
+      readonly accepted: false;
+      readonly code: string;
+      readonly reason: string;
+      readonly diagnostic?: Diagnostic;
+    };
 
 const ACCEPTED: StageAcceptance = { accepted: true };
 
@@ -120,8 +127,11 @@ function smoothCertificate(root: string): Record<string, unknown> | null {
   return readJson(path.join(root, SMOOTH_DIRECTORY, SMOOTH_CERTIFICATE_FILE));
 }
 
-// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
-function reject(code: string, reason: string): StageAcceptance {
+// [::TICKET::] PX-475, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475|PX-484) --for-spec --no-implementation-order`.
+type RejectedAcceptance = Extract<StageAcceptance, { accepted: false }>;
+
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
+function reject(code: string, reason: string): RejectedAcceptance {
   return { accepted: false, code, reason };
 }
 
@@ -195,7 +205,7 @@ function smoothAcceptance(target: StageAcceptanceTarget): StageAcceptance {
   );
 }
 
-// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-475, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475|PX-484) --for-spec --no-implementation-order`.
 function stepStatusAcceptance(stage: StageName, target: StageAcceptanceTarget): StageAcceptance {
   const file = STEP_STATUS_FILE[stage];
   if (file === undefined) return ACCEPTED;
@@ -210,16 +220,34 @@ function stepStatusAcceptance(stage: StageName, target: StageAcceptanceTarget): 
   const { done, pending } = allStepsDone(status.steps);
   if (!done) {
     const pendingText = pending.length === 0 ? "no steps recorded" : pending.join(", ");
-    return reject(
+    const rejection = reject(
       `${code}_STEPS_INCOMPLETE`,
       `currentStep=${String(status.currentStep ?? "absent")}; pending steps: ${pendingText}`,
     );
+    return {
+      ...rejection,
+      diagnostic: acceptanceDiagnostic(stage, rejection.code, rejection.reason, pending),
+    };
   }
   return ACCEPTED;
 }
 
 /** Read the terminal acceptance of one stage. Read-only. */
 export function readStageAcceptance(
+  stage: StageName,
+  target: StageAcceptanceTarget,
+): StageAcceptance {
+  const result = readStageAcceptanceRaw(stage, target);
+  if (result.accepted || result.diagnostic !== undefined) return result;
+  return {
+    ...result,
+    diagnostic: acceptanceDiagnostic(stage, result.code, result.reason),
+  };
+}
+
+/** Read acceptance without attaching the default diagnostic. */
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
+function readStageAcceptanceRaw(
   stage: StageName,
   target: StageAcceptanceTarget,
 ): StageAcceptance {
@@ -242,6 +270,90 @@ export function artifactMessage(stage: StageName, file: string): string {
   return `stage ${stage} ran but did not produce ${file}`;
 }
 
+/** The command that re-runs one stage after a repair. */
+export function commandForStage(stage: StageName): string {
+  if (stage === "graphify") return "/graphify-rfc";
+  if (stage === "boundify") return "/boundify-graph";
+  if (stage === "split") return "/split-to-tickets";
+  if (stage === "smooth") return "/smooth-sequences";
+  if (stage === "educe") return "/educe-sequences";
+  if (stage === "workspacify") return "/workspacify-tree and /workspacify-allocate";
+  return stage;
+}
+
+/** The status script that owns one stage's step record. */
+export function statusScriptFor(stage: StageName): string {
+  if (stage === "graphify") return "update-step-status.js";
+  if (stage === "boundify") return "update-boundify-step-status.js";
+  if (stage === "split") return "update-split-step-status.js";
+  return "";
+}
+
+/** A diagnostic for a stage whose terminal state was not reached. */
+export function acceptanceDiagnostic(
+  stage: StageName,
+  code: string,
+  reason: string,
+  pending: readonly string[] = [],
+): Diagnostic {
+  const firstPending = pending[0];
+  const statusScript = statusScriptFor(stage);
+  const resetRemedy = firstPending === undefined || statusScript === ""
+    ? `rerun ${commandForStage(stage)}`
+    : `run node .claude/scripts/rfc-graph/${statusScript} reset-to-step ${firstPending}, complete the named steps, then rerun ${commandForStage(stage)}`;
+  return buildDiagnostic({
+    code,
+    problem: `stage ${stage} ended without reaching its terminal state: ${reason}`,
+    cause: pending.length === 0
+      ? "the stage status records no completed step"
+      : `steps ${pending.join(", ")} are not done`,
+    why: "the stage acceptance requires every recorded step to be done before the stage may advance",
+    remedy: resetRemedy,
+    recheck: `the stage status reports every step done and ${commandForStage(stage)} finishes with that status`,
+  });
+}
+
+/** A diagnostic for a missing stage precondition. */
+export function preconditionDiagnostic(stage: StageName, file: string): Diagnostic {
+  return buildDiagnostic({
+    code: "MISSING_STAGE_INPUT",
+    problem: `stage ${stage} cannot start: ${file} is absent`,
+    cause: `the stage that writes ${file} has not completed`,
+    why: "the pipeline fixes each stage input so the stage cannot invent a missing artifact",
+    remedy: `run ${commandForStage(stage)} after the upstream stage writes ${file}`,
+    recheck: `${file} exists and ${commandForStage(stage)} starts`,
+  });
+}
+
+/** A diagnostic for a stage that wrote no artifact. */
+export function artifactDiagnostic(
+  stage: StageName,
+  file: string,
+  response?: string,
+): Diagnostic {
+  return buildDiagnostic({
+    code: "MISSING_STAGE_ARTIFACT",
+    problem: `stage ${stage} ran but did not produce ${file}`,
+    cause: "the stage command returned without writing its declared output",
+    why: "the next stage and the acceptance reader consume this artifact",
+    remedy: `rerun ${commandForStage(stage)}; if it refused, read the refusal and repair the invocation`,
+    recheck: `${file} exists and parses after the command`,
+    evidence: response,
+  });
+}
+
+/** A diagnostic for a stage whose evidence digest did not change. */
+export function evidenceDiagnostic(stage: StageName, digest: string): Diagnostic {
+  return buildDiagnostic({
+    code: "STAGE_NOT_ADVANCING",
+    problem: `stage ${stage} produced no evidence change (${digest})`,
+    cause: "the command ran but every evidence file kept its prior digest",
+    why: "a stage that changes no evidence cannot prove it advanced",
+    remedy: `supply the changed input the stage needs or record the stage as already complete, then rerun ${commandForStage(stage)}`,
+    recheck: "the evidence digest changes after the command",
+  });
+}
+
 /** Keep the useful tail of a stage response and drop terminal control bytes. */
 // [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
 // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
@@ -251,16 +363,66 @@ function boundedResponse(response: string): string {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
 }
 
-/** A command contract refusal marker in the agent's final response. */
-// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
-const REFUSAL_LINE_PATTERN = /^\[ERROR\]/m;
-const REFUSAL_TOKEN = "UNEXPECTED_ARGUMENT";
+/** The explicit refusal token a command writes on its final line. */
+const REFUSAL_TOKEN_PATTERN = /^CONVER_REFUSAL\s+(\{.*\})$/;
+
+/** The final assistant response, separated from earlier narration. */
+export function finalAssistantResponse(response: string): string {
+  const trimmed = response.trimEnd();
+  const lastBlank = trimmed.lastIndexOf("\n\n");
+  return lastBlank === -1 ? trimmed : trimmed.slice(lastBlank + 2);
+}
+
+/** True when the final non-empty line carries the explicit refusal token. */
+export function hasExplicitRefusalToken(response: string): boolean {
+  const lines = response.trimEnd().split(/\r?\n/).filter((line) => line.trim() !== "");
+  const last = lines.length === 0 ? "" : lines[lines.length - 1]!.trim();
+  return REFUSAL_TOKEN_PATTERN.test(last);
+}
 
 /** True when the response carries a command contract refusal. */
-// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
 export function isCommandRefusal(response?: string): boolean {
   if (response === undefined || response === "") return false;
-  return REFUSAL_LINE_PATTERN.test(response) || response.includes(REFUSAL_TOKEN);
+  return hasExplicitRefusalToken(finalAssistantResponse(response));
+}
+
+/** The parsed refusal token, or null. */
+export function parseRefusalToken(
+  response: string,
+): { readonly code?: string; readonly cause?: string; readonly remedy?: string; readonly recheck?: string } | null {
+  const lines = response.trimEnd().split(/\r?\n/).filter((line) => line.trim() !== "");
+  const last = lines.length === 0 ? "" : lines[lines.length - 1]!.trim();
+  const match = REFUSAL_TOKEN_PATTERN.exec(last);
+  if (match === null) return null;
+  try {
+    const parsed = JSON.parse(match[1]!) as Record<string, unknown>;
+    return {
+      ...(typeof parsed.code === "string" ? { code: parsed.code } : {}),
+      ...(typeof parsed.cause === "string" ? { cause: parsed.cause } : {}),
+      ...(typeof parsed.remedy === "string" ? { remedy: parsed.remedy } : {}),
+      ...(typeof parsed.recheck === "string" ? { recheck: parsed.recheck } : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
+/** A diagnostic for a command contract refusal. */
+export function refusalDiagnostic(
+  stage: StageName,
+  cwd: string,
+  response: string | undefined,
+): Diagnostic {
+  const token = response === undefined ? null : parseRefusalToken(response);
+  return buildDiagnostic({
+    code: token?.code ?? "STAGE_COMMAND_REFUSED",
+    problem: `stage ${stage} command refused in ${cwd}`,
+    cause: token?.cause ?? "the command contract rejected the invocation",
+    why: "a refused command cannot reach the stage terminal state",
+    remedy: token?.remedy ?? "read the refusal, correct the invocation, then rerun the stage",
+    recheck: token?.recheck ?? "the command exits without a CONVER_REFUSAL line and the stage acceptance passes",
+    evidence: response,
+  });
 }
 
 /** The refusal message, with the bounded agent output. */
@@ -302,5 +464,8 @@ export function formatStageAcceptanceError(
   const response = lastCommandResponse === undefined || lastCommandResponse === ""
     ? ""
     : `\nlast command response:\n${boundedResponse(lastCommandResponse)}`;
+  if (acceptance.diagnostic !== undefined) {
+    return `${formatDiagnostic(acceptance.diagnostic)}\nStage: ${stage}; Cwd: ${cwd}${response}`;
+  }
   return `stage ${stage} ended without reaching its terminal state in ${cwd}: ${acceptance.code}: ${acceptance.reason}${response}`;
 }

@@ -430,6 +430,7 @@ mock.module("./stage-engine.js", {
   exports: {
     StageEngineError: class extends Error {
       readonly code: string;
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
       constructor(code: string, message: string) {
         super(message);
@@ -437,14 +438,11 @@ mock.module("./stage-engine.js", {
         this.code = code;
       }
     },
-    isFatalStageEngineErrorCode: (code: string) =>
-      new Set([
-        "MISSING_STAGE_INPUT",
-        "MISSING_STAGE_ARTIFACT",
-        "STAGE_NOT_ACCEPTED",
-        "STAGE_NOT_ADVANCING",
-        "HARNESS_DRIFT",
-      ]).has(code),
+    classifyFailure: (error: unknown, context: { kind: string }) => {
+      if (context.kind === "cli") return "INVOCATION_CONTRACT";
+      const classified = (error as { classification?: string } | null)?.classification;
+      return classified ?? "REPAIRABLE";
+    },
     runStagePlan: async (input: {
       plan: { selections: Array<{ name: string; count: number }> };
       options?: { watcherConfig?: unknown };
@@ -1359,15 +1357,17 @@ describe("watcher runMode", () => {
 
   // @verifies C004
   // @verifies C006
-  it("stops a recurring watcher on a deterministic StageEngineError", async () => {
+  it("stops a recurring watcher only for an invocation-contract StageEngineError", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
     state.cli.tasks = "grill";
     const { StageEngineError: MockStageEngineError } = await import("./stage-engine.js");
-    state.stageError = new MockStageEngineError(
+    const invocation = new MockStageEngineError(
       "STAGE_NOT_ACCEPTED",
       "smooth certificate incomplete",
     );
+    (invocation as { classification?: string }).classification = "INVOCATION_CONTRACT";
+    state.stageError = invocation;
 
     const running = main();
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -1379,6 +1379,34 @@ describe("watcher runMode", () => {
 
     assert.strictEqual(state.schedulerStopped, true);
     assert.deepStrictEqual(state.exitCalls, [1]);
+  });
+
+  it("continues a recurring watcher after a REPAIRABLE StageEngineError", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "grill";
+    const { StageEngineError: MockStageEngineError } = await import("./stage-engine.js");
+    state.stageError = new MockStageEngineError(
+      "STAGE_NOT_ACCEPTED",
+      "smooth certificate incomplete",
+    );
+
+    const running = main();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    state.callback?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.strictEqual(state.schedulerStopped, false, "a repairable failure must not stop the scheduler");
+    assert.deepStrictEqual(state.exitCalls, []);
+
+    state.stageError = null;
+    state.stageOutcome = "workspace-complete";
+    state.callback?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await running;
+
+    assert.strictEqual(state.schedulerStopped, true);
   });
 
   it("C003: a LoopStoppedError closes the session and prints the full context", async () => {
@@ -1421,7 +1449,7 @@ describe("watcher runMode", () => {
     assert.match(text, /remedy: add make to -T/);
   });
 
-  it("stops a recurring watcher when the run introduces .claude drift", async () => {
+  it("continues a recurring watcher after the run introduces .claude drift", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
     state.cli.tasks = "grill";
@@ -1436,10 +1464,14 @@ describe("watcher runMode", () => {
     state.callback?.();
     await new Promise<void>((resolve) => setImmediate(resolve));
     await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.strictEqual(state.schedulerStopped, false, "drift is repairable and must not stop the scheduler");
+
+    state.callback?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setImmediate(resolve));
     await running;
 
     assert.strictEqual(state.schedulerStopped, true);
-    assert.deepStrictEqual(state.exitCalls, [1]);
   });
 
   it("C004: an absolute implementation-group plan with once runs once", async () => {

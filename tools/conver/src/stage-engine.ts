@@ -10,14 +10,19 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 import { SPLIT_STATUS_SUFFIX } from "../.claude/scripts/workspacify-order/lib/counters.mjs";
+import { formatDiagnostic } from "./error.js";
+import type { Diagnostic, FailureClass } from "./error.js";
 import {
-  artifactMessage,
+  acceptanceDiagnostic,
+  artifactDiagnostic,
+  evidenceDiagnostic,
   formatStageAcceptanceError,
   formatStageArtifactError,
   formatStageCommandRefusal,
   isCommandRefusal,
-  preconditionMessage,
+  preconditionDiagnostic,
   readStageAcceptance,
+  refusalDiagnostic,
 } from "./stage-acceptance.js";
 import {
   DRILL_OVERRIDE,
@@ -62,7 +67,7 @@ import type { WorkspaceModel, WorkspacePackage } from "./workspace.js";
 
 const IMPLEMENTATION_STAGE_SET = new Set<StageName>(IMPLEMENTATION_STAGES);
 
-// [::TICKET::] PX-455, PX-456, PX-469, PX-472, PX-475, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-456|PX-469|PX-472|PX-475|PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-456, PX-469, PX-472, PX-475, PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-456|PX-469|PX-472|PX-475|PX-478|PX-484) --for-spec --no-implementation-order`.
 export type StageEngineErrorCode =
   | "MISSING_STAGE_INPUT"
   | "MISSING_STAGE_ARTIFACT"
@@ -71,18 +76,25 @@ export type StageEngineErrorCode =
   | "STAGE_COMMAND_REFUSED"
   | "HARNESS_DRIFT";
 
-const FATAL_STAGE_ERROR_CODES = new Set<StageEngineErrorCode>([
-  "MISSING_STAGE_INPUT",
-  "MISSING_STAGE_ARTIFACT",
-  "STAGE_NOT_ACCEPTED",
-  "STAGE_NOT_ADVANCING",
-  "STAGE_COMMAND_REFUSED",
-  "HARNESS_DRIFT",
-]);
-
-/** True for stage failures that cannot be repaired by running the same tick again. */
+/**
+ * True only for a stage failure the loop cannot repair.
+ *
+ * Every post-start failure repairs in the loop; the invocation and external
+ * classes stop with their corrective diagnostic.
+ */
 export function isFatalStageEngineErrorCode(code: StageEngineErrorCode): boolean {
-  return FATAL_STAGE_ERROR_CODES.has(code);
+  void code;
+  return false;
+}
+
+/** Classify one failure for the watcher: stop only when it cannot repair. */
+export function classifyFailure(
+  error: unknown,
+  context: { readonly kind: "cli" | "stage" | "session" },
+): FailureClass {
+  if (context.kind === "cli") return "INVOCATION_CONTRACT";
+  if (error instanceof StageEngineError) return error.classification;
+  return "REPAIRABLE";
 }
 
 /** The stage action a failure belonged to, for the stop surface. */
@@ -94,12 +106,14 @@ export interface StageErrorContext {
   cwd: string;
 }
 
-// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478|PX-484) --for-spec --no-implementation-order`.
 export class StageEngineError extends Error {
   constructor(
     readonly code: StageEngineErrorCode,
     message: string,
     readonly detail?: StageErrorContext,
+    readonly diagnostic?: Diagnostic,
+    readonly classification: FailureClass = "REPAIRABLE",
   ) {
     super(message);
     this.name = "StageEngineError";
@@ -113,7 +127,7 @@ export interface StageRunRecord {
   packageId: string | null;
 }
 
-// [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-466, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-466|PX-484) --for-spec --no-implementation-order`.
 export interface StageCommandInput {
   cwd: string;
   command: string;
@@ -122,6 +136,8 @@ export interface StageCommandInput {
   packageId: string | null;
   promptOverride?: string;
   packageReference?: string;
+  /** The repair instruction appended after a REPAIRABLE failure. */
+  repairDirective?: string;
   /** True for the second and later rounds of a stage. */
   isResume?: boolean;
 }
@@ -387,14 +403,15 @@ function owesSeed(pkg: WorkspacePackage): boolean {
   return pkg.seedRequired !== false;
 }
 
-// [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-475, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475|PX-484) --for-spec --no-implementation-order`.
 function requirePreconditionFile(file: string, stage: StageName): void {
   if (!existsSync(file)) {
-    throw new StageEngineError("MISSING_STAGE_INPUT", preconditionMessage(stage, file));
+    const diagnostic = preconditionDiagnostic(stage, file);
+    throw new StageEngineError("MISSING_STAGE_INPUT", diagnostic.problem, undefined, diagnostic, "REPAIRABLE");
   }
 }
 
-// [::TICKET::] PX-475, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475|PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-475, PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-475|PX-478|PX-484) --for-spec --no-implementation-order`.
 function requireArtifactFile(
   file: string,
   stage: StageName,
@@ -402,9 +419,13 @@ function requireArtifactFile(
   lastCommandResponse?: string,
 ): void {
   if (!existsSync(file)) {
+    const diagnostic = artifactDiagnostic(stage, file, lastCommandResponse);
     throw new StageEngineError(
       "MISSING_STAGE_ARTIFACT",
-      formatStageArtifactError(stage, cwd, artifactMessage(stage, file), lastCommandResponse),
+      formatStageArtifactError(stage, cwd, diagnostic.problem, lastCommandResponse),
+      undefined,
+      diagnostic,
+      "REPAIRABLE",
     );
   }
 }
@@ -472,9 +493,13 @@ export function defaultAssertArtifact({
   // earlier run. The refusal is the cause; report it instead of the existence.
   // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
   if (isCommandRefusal(lastCommandResponse)) {
+    const diagnostic = refusalDiagnostic(stage, cwd, lastCommandResponse);
     throw new StageEngineError(
       "STAGE_COMMAND_REFUSED",
       formatStageCommandRefusal(stage, cwd, lastCommandResponse),
+      undefined,
+      diagnostic,
+      "REPAIRABLE",
     );
   }
   if (stage === "workspacify") {
@@ -485,14 +510,13 @@ export function defaultAssertArtifact({
   if (stage === "educe") {
     const artifact = readdirSync(cwd).find((name) => name.endsWith("-sequences.json"));
     if (artifact === undefined) {
+      const diagnostic = artifactDiagnostic(stage, `root *-sequences.json in ${cwd}`, lastCommandResponse);
       throw new StageEngineError(
         "MISSING_STAGE_ARTIFACT",
-        formatStageArtifactError(
-          stage,
-          cwd,
-          `stage educe ran but did not produce a root *-sequences.json in ${cwd}`,
-          lastCommandResponse,
-        ),
+        formatStageArtifactError(stage, cwd, diagnostic.problem, lastCommandResponse),
+        undefined,
+        diagnostic,
+        "REPAIRABLE",
       );
     }
     return;
@@ -520,14 +544,17 @@ export function defaultAssertArtifact({
   }
   if (stage === "split") {
     if (findSplitEvidence(pkg.directory) === null) {
+      const diagnostic = artifactDiagnostic(
+        stage,
+        `*-SPLIT-Status.json record or Tickets.json in ${pkg.directory}`,
+        lastCommandResponse,
+      );
       throw new StageEngineError(
         "MISSING_STAGE_ARTIFACT",
-        formatStageArtifactError(
-          stage,
-          cwd,
-          `stage split ran but did not produce a *-SPLIT-Status.json record or Tickets.json in ${pkg.directory}`,
-          lastCommandResponse,
-        ),
+        formatStageArtifactError(stage, cwd, diagnostic.problem, lastCommandResponse),
+        undefined,
+        diagnostic,
+        "REPAIRABLE",
       );
     }
     return;
@@ -555,9 +582,13 @@ export function defaultAssertAcceptance(input: StageCheckInput): void {
     ...(pkg === null ? {} : { packagePath: pkg.path, directory: pkg.directory }),
   });
   if (acceptance.accepted) return;
+  const diagnostic = acceptance.diagnostic ?? acceptanceDiagnostic(stage, acceptance.code, acceptance.reason);
   throw new StageEngineError(
     "STAGE_NOT_ACCEPTED",
     formatStageAcceptanceError(stage, cwd, acceptance, lastCommandResponse),
+    undefined,
+    diagnostic,
+    "REPAIRABLE",
   );
 }
 
@@ -644,15 +675,23 @@ export function assertStageEvidenceAdvanced(
   const after = digestStageEvidence(stage, cwd, pkg);
   if (after !== before) return;
   if (isCommandRefusal(lastCommandResponse)) {
+    const diagnostic = refusalDiagnostic(stage, cwd, lastCommandResponse);
     throw new StageEngineError(
       "STAGE_COMMAND_REFUSED",
       `${formatStageCommandRefusal(stage, cwd, lastCommandResponse)}\n` +
         `evidence digest unchanged: ${after}`,
+      undefined,
+      diagnostic,
+      "REPAIRABLE",
     );
   }
+  const diagnostic = evidenceDiagnostic(stage, after);
   throw new StageEngineError(
     "STAGE_NOT_ADVANCING",
-    `stage ${stage} produced no evidence change in ${cwd}: ${after}`,
+    diagnostic.problem,
+    undefined,
+    diagnostic,
+    "REPAIRABLE",
   );
 }
 
@@ -693,25 +732,61 @@ interface StageActionInput {
 }
 
 /** Attach the stage action to a StageEngineError exactly once. */
-// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478|PX-484) --for-spec --no-implementation-order`.
 function annotateStageError(
   error: unknown,
   action: Extract<PipelineAction, { kind: "stage" }>,
   cwd: string,
 ): unknown {
   if (error instanceof StageEngineError && error.detail === undefined) {
-    return new StageEngineError(error.code, error.message, {
-      stage: action.stage,
-      packageId: action.packageId,
-      round: action.round,
-      cwd,
-    });
+    return new StageEngineError(
+      error.code,
+      error.message,
+      {
+        stage: action.stage,
+        packageId: action.packageId,
+        round: action.round,
+        cwd,
+      },
+      error.diagnostic,
+      error.classification,
+    );
   }
   return error;
 }
 
-// [::TICKET::] PX-455, PX-466, PX-469, PX-475, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466|PX-469|PX-475|PX-478) --for-spec --no-implementation-order`.
-async function runStageAction(input: StageActionInput): Promise<void> {
+/** How many repair re-invocations one stage action may spend. */
+export const MAX_STAGE_REPAIRS = 2;
+
+/** The result of one stage action: done, or repair required. */
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
+export type StageActionOutcome =
+  | { readonly outcome: "completed" }
+  | { readonly outcome: "repair-required"; readonly diagnostic: Diagnostic };
+
+/** True for a failure the loop can repair. */
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
+function isRepairableFailure(error: unknown): error is StageEngineError & { diagnostic: Diagnostic } {
+  return error instanceof StageEngineError
+    && error.classification === "REPAIRABLE"
+    && error.diagnostic !== undefined;
+}
+
+/** The repair instruction appended to the re-invocation. */
+export function buildRepairDirective(stage: StageName, diagnostic: Diagnostic): string {
+  return [
+    `# Stage repair — ${stage}`,
+    `Problem: ${diagnostic.problem}`,
+    `Cause: ${diagnostic.cause}`,
+    `Why: ${diagnostic.why}`,
+    `Remedy: ${diagnostic.remedy}`,
+    `Recheck: ${diagnostic.recheck}`,
+    "Apply the remedy now, then run the recheck before you report completion.",
+  ].join("\n");
+}
+
+// [::TICKET::] PX-455, PX-466, PX-469, PX-475, PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466|PX-469|PX-475|PX-478|PX-484) --for-spec --no-implementation-order`.
+async function runStageAction(input: StageActionInput): Promise<StageActionOutcome> {
   const { action } = input;
   const definition = stageDefinition(action.stage);
   const pkg = action.packageId === null
@@ -752,9 +827,16 @@ async function runStageAction(input: StageActionInput): Promise<void> {
   try {
     input.checkPrecondition({ stage: action.stage, cwd, pkg, workspace: input.workspace });
   } catch (error) {
-    throw annotateStageError(error, action, cwd);
+    const annotated = annotateStageError(error, action, cwd);
+    if (isRepairableFailure(annotated)) {
+      process.stdout.write(`${formatDiagnostic(annotated.diagnostic)}\n`);
+      return { outcome: "repair-required", diagnostic: annotated.diagnostic };
+    }
+    throw annotated;
   }
   const evidenceBefore = digestStageEvidence(action.stage, cwd, pkg);
+  let repairDirective: string | undefined;
+  for (let repairAttempt = 0; repairAttempt <= MAX_STAGE_REPAIRS; repairAttempt += 1) {
   let lastCommandResponse = "";
   for (const command of definition.commands) {
     const packageReference = renderPackageReference({
@@ -776,6 +858,7 @@ async function runStageAction(input: StageActionInput): Promise<void> {
         round: action.round,
         packageId: action.packageId,
         promptOverride: promptOverrideFor(action.stage),
+        ...(repairDirective === undefined ? {} : { repairDirective }),
         isResume: action.round > 1,
         ...(packageReference === undefined ? {} : { packageReference }),
       });
@@ -809,7 +892,14 @@ async function runStageAction(input: StageActionInput): Promise<void> {
       lastCommandResponse,
     });
   } catch (error) {
-    throw annotateStageError(error, action, cwd);
+    const annotated = annotateStageError(error, action, cwd);
+    if (!isRepairableFailure(annotated)) throw annotated;
+    process.stdout.write(`${formatDiagnostic(annotated.diagnostic)}\n`);
+    if (repairAttempt === MAX_STAGE_REPAIRS) {
+      return { outcome: "repair-required", diagnostic: annotated.diagnostic };
+    }
+    repairDirective = buildRepairDirective(action.stage, annotated.diagnostic);
+    continue;
   }
   input.onStageEnd?.(record);
 
@@ -822,6 +912,9 @@ async function runStageAction(input: StageActionInput): Promise<void> {
       changed: progressBefore !== progressAfter,
     });
   }
+  return { outcome: "completed" };
+  }
+  return { outcome: "repair-required", diagnostic: evidenceDiagnostic(action.stage, "repair loop exhausted") };
 }
 
 /**
@@ -1034,7 +1127,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         ...(step.relative === undefined ? {} : { relative: step.relative }),
       });
 
-      await runStageAction({
+      const actionOutcome = await runStageAction({
         action: step.action,
         workspace: model,
         checkPrecondition,
@@ -1050,6 +1143,9 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         readProgress,
         onRelativeProgress: input.onRelativeProgress,
       });
+      if (actionOutcome.outcome === "repair-required") {
+        return "repair-required";
+      }
 
       committedProgress = state.relativeProgress;
       await commitAction(

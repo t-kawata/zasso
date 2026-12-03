@@ -77080,6 +77080,292 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-03",
           "reviewed_at": "2026-12-03T04:32:22.127Z"
+        },
+        {
+          "id": 484,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Autonomous repair loop: post-start failures emit diagnostics and continue",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-484.md",
+          "default_files": [
+            "src/stage-engine.ts",
+            "src/conver.ts",
+            "src/stage-acceptance.ts",
+            "src/runner.ts",
+            "src/notifier.ts",
+            "src/session.ts",
+            "src/next-action.ts",
+            "src/command-history.ts",
+            "src/error.ts",
+            "src/pipeline-action.ts",
+            "src/stage-engine.test.ts",
+            "src/conver.test.ts",
+            "src/stage-acceptance.test.ts",
+            "src/runner.test.ts",
+            "src/next-action.test.ts",
+            "src/command-history.test.ts",
+            "src/pipeline-action.test.ts",
+            ".claude/scripts/rfc-graph/update-split-step-status.js",
+            ".claude/scripts/rfc-graph/update-step-status.js",
+            ".claude/scripts/rfc-graph/update-boundify-step-status.js",
+            ".claude/scripts/crystalize-readme/update-step-status.js",
+            ".claude/scripts/lib/diagnostic.js",
+            ".claude/scripts/tickets/check-ticket-prerequisites.js",
+            ".claude/scripts/lib/validate-tickets.js",
+            ".claude/scripts/tickets/verify-ticket-closure.js",
+            ".claude/scripts/tickets/verify-all-ticket-coverage.js",
+            ".claude/scripts/tickets/verify-make-contracts.js",
+            ".claude/scripts/tickets/verify-make-distribution.js",
+            ".claude/scripts/tickets/verify-split-readiness.js",
+            ".claude/scripts/tickets/merge-contracts-to-tickets.js",
+            ".claude/scripts/tickets/merge-formulas-to-tickets.js",
+            ".claude/scripts/tickets/condense-tickets.js",
+            ".claude/scripts/tickets/add-tickets-for-phase.js",
+            ".claude/scripts/rfc-graph/project-step-contracts.js",
+            ".claude/scripts/sequences-slice/verify-chain.mjs",
+            ".claude/commands/make-ticket.md",
+            ".claude/commands/plan-ticket.md",
+            ".claude/commands/review-ticket.md",
+            ".claude/commands/start-ticket.md",
+            ".claude/commands/split-to-tickets.md",
+            "tests/conver/repair-diagnostics.test.mjs",
+            "tests/conver/split-status-terminal.test.mjs"
+          ],
+          "invariants": "- 【Normal establishment】Every failure raised by a conver action or a command check is classified before any exit decision. INVOCATION_CONTRACT covers a malformed invocation only (missing or ill-formed argument, unknown flag, illegal flag combination, an argument supplied to a no-argument command). REPAIRABLE covers every failure after a valid invocation (missing upstream artifact, absent output, failed gate, unmet acceptance, unchanged evidence, harness drift, transient transport).\n- 【Invariant on error】An INVOCATION_CONTRACT failure may terminate and must print the correct invocation. A REPAIRABLE failure never terminates the watcher; it is returned to the loop as a repair directive and the loop continues.\n- 【Internal state invariant】Every non-pass verdict emits exactly one diagnostic block carrying code, problem, cause, why, remedy, recheck and bounded evidence. No pipeline check emits a code-only message.\n- 【Internal state invariant】The repair loop increments the stage round and carries the diagnostic. The same stage signature cannot repeat without a round increment; a spent repair budget selects an alternative repair action instead of exiting.\n- 【Boundary invariant】STAGE_COMMAND_REFUSED is raised only by the explicit refusal token a command writes. An [ERROR] line quoted in an intermediate or recovered response never changes the acceptance outcome.\n- 【Boundary invariant】A failure scoped to one package records a block and the remaining packages continue. The watcher exits only when no selected action can be repaired or continued.\n- 【Boundary invariant】RFC-SPLIT-Status.json cannot reach a completion write while any recorded step is not done. end-step 6 refuses with the missing-step diagnostic and the exact reset-and-rerun repair.\n- 【Boundary invariant】Command markdown keeps invocation-contract stops and telegraphic style. Every state-condition stop is replaced by an automatic repair instruction, never by deletion of the procedure.",
+          "background": "### Goal\nconver and every command it invokes run to completion without a stop for any post-start failure. A failing check prints problem, cause, why, remedy and recheck; the loop applies the remedy, re-checks, and the watcher continues. Only an impossible invocation (for example an argument deficiency) may stop, and that stop must print the correct invocation.\n\n### Purpose\nOn 2026-12-02 a split run stopped with STAGE_NOT_ACCEPTED: RFC-SPLIT-Status.json carried currentStep=6 while steps 5-1, 5-2 and 5-3 were not done. The message named the symptom only, with no cause, remedy or recheck. The agent had run the Step 5 gates but skipped the three end-step calls; the stage engine had no repair path, so a bookkeeping omission became a permanent watcher stop. The operator directive: a start-impossible condition may stop; every state, artifact or content failure must self-repair in the loop with actionable stdout.\n\n### Motivation\nThe watcher is the product's autonomous engine. A stop needs a human restart and destroys convergence; a terse diagnostic forces the operator to reverse-engineer the cause. The repository already contains the compliant pattern: find-omissions converts a preflight or internal script error into a repair item and never stops the loop; resolve-ticket never aborts on failure and loops validate, fix, revalidate. This ticket generalizes that pattern to the stage engine, the implementation runner, the gate scripts and the conver-invoked command set.\n\n### Constraints\nCommand markdown additions are minimal; deletions for efficiency are welcome; never destructive (no step, procedure or invariant may be lost). Preserve the surrounding high-compression telegraphic style. Start-impossible stops remain. grill-me-for-rfc, drill-rfc-down and explain-seed already receive NON_INTERACTIVE_OVERRIDE from conver and are out of scope for doc edits. Existing tests are not weakened. Generated dist and copied harness files are rebuilt or resynced, never hand-edited.",
+          "scope": [
+            "Modify src/stage-engine.ts: replace FATAL_STAGE_ERROR_CODES and isFatalStageEngineErrorCode with classifyFailure(error, context) returning INVOCATION_CONTRACT, REPAIRABLE or EXTERNAL_BLOCKER. Extend StageEngineError with an optional Diagnostic and classification while keeping the existing code union. Convert the precondition, artifact, evidence and acceptance gates to throw REPAIRABLE failures carrying a Diagnostic. Make runStageAction retry a REPAIRABLE failure with a repair directive up to a bounded budget and return a repair-required outcome instead of propagating to the watcher exit. Before: six fatal codes stop the watcher. After: post-start codes repair in-loop; only invocation and external failures may stop.",
+            "Modify src/stage-acceptance.ts: add the Diagnostic record (code, problem, cause, why, remedy, recheck, evidence) and builders for precondition, artifact, evidence, acceptance and refusal failures. Step acceptance names the semantic role of each pending step and the exact reset-to-step repair. Replace isCommandRefusal's whole-transcript /^\\[ERROR\\]/m and UNEXPECTED_ARGUMENT substring test with an explicit CONVER_REFUSAL token on the final non-empty line. Before: any quoted [ERROR] can raise STAGE_COMMAND_REFUSED. After: only the explicit token does.",
+            "Modify src/conver.ts and src/pipeline-action.ts: add the repair-required completion reason and classify the watcher catch. REPAIRABLE records the diagnostic, emits it, and continues the scheduler. HARNESS_DRIFT and CHECKPOINT_PUSH_FAILED become REPAIRABLE with retry. A selection block continues unaffected packages. Keep CLI argument parse exits as INVOCATION_CONTRACT with correct-usage text. Before: any fatal code stops the watcher. After: only invocation and external failures stop.",
+            "Modify src/runner.ts: replace the generic catch-to-stopAndThrow path with a REPAIRABLE failure carrying remedy and recheck, keep a bounded repair budget, and continue remaining packages when one is blocked. Keep the no-progress guard as a repair trigger, not a stop. Before: TicketReadError and every unclassified package error stop the watcher. After: each is a repair input.",
+            "Modify src/next-action.ts, src/command-history.ts and src/error.ts: InvalidTicketStatusError, FindRoundLimitError and StopRequestedError carry a remedy and a recheck, and the runner maps them to REPAIRABLE. Add ExternalBlockerError as the explicit EXTERNAL_BLOCKER type. InvalidTicketStatusError names the status and the command table; FindRoundLimitError names the find repair; StopRequestedError names the exhausted escalation and the alternative repair. Before: each ends in stopAndThrow with the message only. After: each is a repair directive or a named external stop.",
+            "Modify src/notifier.ts: format the seven-field diagnostic block for stdout and Slack with bounded evidence; keep the one-line surface for true stops and include the correct invocation or remedy.",
+            "Modify src/session.ts: expose a finalAssistantResponse(response) helper and return the final assistant response separately from the streaming transcript, so refusal detection never reads intermediate narration.",
+            "Modify the three step-status updaters: .claude/scripts/rfc-graph/update-split-step-status.js, update-step-status.js (graphify) and update-boundify-step-status.js, plus .claude/scripts/crystalize-readme/update-step-status.js. start-step, end-step and the final end-step validate order; the final end-step refuses when any prior STEP_ORDER or numeric step is not done, prints the missing steps, their meaning, the reset-to-step repair and the recheck command, and writes no generation or receipt. Before: the final step is allowed out of order and completes regardless. After: it refuses with a repair diagnostic.",
+            "Add .claude/scripts/lib/diagnostic.js (CommonJS) and use it in every pipeline gate script that can exit non-zero: check-ticket-prerequisites.js, validate-tickets.js, verify-ticket-closure.js, verify-all-ticket-coverage.js, verify-make-contracts.js, verify-make-distribution.js, verify-split-readiness.js, merge-contracts-to-tickets.js, merge-formulas-to-tickets.js, condense-tickets.js, add-tickets-for-phase.js, rfc-graph/project-step-contracts.js and sequences-slice/verify-chain.mjs. Every non-pass prints [ERROR] code followed by Cause, Why, Action, Recheck and bounded evidence; machine tokens stay on the first line. Before: bare [ERROR] CODE: text or an unprefixed code. After: the five-field diagnostic.",
+            "Modify command markdown minimally: make-ticket.md Case C, plan-ticket.md and review-ticket.md Not Found, start-ticket.md prerequisite and session-affinity, split-to-tickets.md upstream-missing and warning branches. Replace a state-condition stop with an automatic repair instruction (run the missing stage, reset-to-step, re-run). Keep argument-contract stops and their correct-invocation text. Deletions for efficiency are allowed; preserve step order and telegraphic style. Before: state failure stops. After: state failure repairs.",
+            "Add tests/conver/repair-diagnostics.test.mjs and tests/conver/split-status-terminal.test.mjs, and extend the seven existing unit test files with C001 to C007 cases. Rebuild dist/conver.js, copy it to .claude/scripts/conver/conver.js through the existing build procedure, and resync the harness copies through the existing install procedure. Do not hand-edit generated or copied files.",
+            "Out of scope: grill-me-for-rfc.md, drill-rfc-down.md and explain-seed.md (NON_INTERACTIVE_OVERRIDE already governs conver runs); human-invoked argument errors remain stops; no RFC, graph or data schema change.",
+            "Affected area: the conver watcher, stage engine, implementation runner, gate scripts, step-status updaters and conver-invoked command documents. Nature: control-flow and diagnostic-surface change with no data-schema change. Response: sources, tests and command documents change; dist and harness copies are regenerated."
+          ],
+          "testUnit": [
+            "UT: [C001][Normal] classifyFailure returns INVOCATION_CONTRACT for a missing or ill-formed CLI argument, an unknown flag, an illegal flag combination, or an argument supplied to a no-argument command; it returns REPAIRABLE for MISSING_STAGE_INPUT, MISSING_STAGE_ARTIFACT, STAGE_NOT_ACCEPTED, STAGE_NOT_ADVANCING, STAGE_COMMAND_REFUSED, HARNESS_DRIFT and CHECKPOINT_PUSH_FAILED.",
+            "UT: [C001][Error] An unknown or unclassified error classifies as REPAIRABLE, so the loop receives it and never exits by default. An explicit EXTERNAL_BLOCKER classifies as a stop and carries a remedy that names the external dependency.",
+            "UT: [C001][Boundary] A missing upstream artifact at split classifies as REPAIRABLE with the repair run the upstream stage; a malformed argument to the same command classifies as INVOCATION_CONTRACT and stops with the correct invocation. The two classes never share an exit path.",
+            "UT: [C001][Invariant] For every REPAIRABLE failure the returned record carries a non-empty remedy and recheck and the watcher outcome is continue or repair; no REPAIRABLE failure produces the stopped outcome.",
+            "UT: [C001][Normal] InvalidTicketStatusError names the invalid status and the allowed command table; FindRoundLimitError names the find repair; StopRequestedError names the exhausted escalation and the alternative repair. Each is classified REPAIRABLE by the runner.",
+            "UT: [C002][Normal] The diagnostic builder emits code, problem, cause, why, remedy, recheck and evidence; evidence is bounded to 2000 characters and contains no control bytes.",
+            "UT: [C002][Error] Precondition, artifact, evidence, acceptance and refusal failures each produce a non-empty cause, why, remedy and recheck; the acceptance diagnostic names the pending steps and their semantic role.",
+            "UT: [C002][Boundary] An external failure with no automatic repair still emits cause and why and a remedy that names what the operator must supply; no true stop has an empty remedy.",
+            "UT: [C002][Invariant] A source scan over the check modules finds no failure path that emits a code without the diagnostic block.",
+            "UT: [C003][Normal] runStageAction with a fake runner that fails once REPAIRABLE then succeeds calls runStageCommand twice; the second prompt contains the diagnostic and the repair directive; the action completes and the watcher continues.",
+            "UT: [C003][Error] A stage that fails every attempt exhausts the repair budget, then selects an alternative repair action with a diagnostic; it never calls scheduler.stop for a REPAIRABLE failure.",
+            "UT: [C003][Boundary] The same stage signature cannot be derived twice without a round increment; the guard produces a repair action rather than a stop.",
+            "UT: [C003][Invariant] The repair count is bounded per action and every spent budget emits an escalation diagnostic plus an alternative repair; no REPAIRABLE path exits.",
+            "UT: [C003][Normal] Three repeated identical tickets exhaust the escalation counter; StopRequestedError is mapped to a repair directive that names the ticket, the command and the alternative repair, and the watcher continues.",
+            "UT: [C004][Normal] A response that contains an intermediate [ERROR] line and later succeeds raises no STAGE_COMMAND_REFUSED and the acceptance is evaluated on the artifacts.",
+            "UT: [C004][Error] The explicit CONVER_REFUSAL token line raises STAGE_COMMAND_REFUSED with the diagnostic. The token is matched only as its own line, never inside prose or a code fence.",
+            "UT: [C004][Boundary] A quoted UNEXPECTED_ARGUMENT string in narration raises no refusal; the same token as the command-contract refusal line does.",
+            "UT: [C004][Invariant] Refusal detection reads only the final assistant response and the explicit token, never the streaming transcript.",
+            "UT: [C005][Normal] end-step 6 with every STEP_ORDER entry done writes the generation and receipt and exits 0.",
+            "UT: [C005][Error] end-step 6 with 5-1, 5-2 or 5-3 not done exits non-zero, prints the missing steps, their meaning, reset-to-step 5-1, and the recheck command, and writes no generation or receipt.",
+            "UT: [C005][Boundary] start-step 6 when a prior step is not done refuses with the same diagnostic. A status write can never produce currentStep=6 with a non-done step.",
+            "UT: [C005][Invariant] The split acceptance diagnostic for the incident fixture contains problem, cause, why, remedy and recheck, and the remedy names reset-to-step 5-1 followed by the split command.",
+            "UT: [C005][Normal] The graphify, boundify and crystalize status updaters apply the same final-step order gate: a final end-step with a non-done prior step refuses with the missing-step diagnostic and writes nothing.",
+            "UT: [C006][Normal] A markdown scan of the conver-invoked command set finds the entry-gate stops for a missing target ticket and an unmet stage status prerequisite, the argument-contract stop, and no post-start state-condition stop.",
+            "UT: [C006][Error] The plan and review Not Found branches and the review/start prerequisite branches remain stops; make-ticket Case C, start-ticket session-affinity, and split-to-tickets upstream and warning branches are repair instructions.",
+            "UT: [C006][Boundary] Each edited document stays within a small added-line budget, keeps its procedural order, and introduces no prose expansion; the telegraphic density is unchanged.",
+            "UT: [C006][Invariant] The tools/conver harness copy and each resynced harness copy are byte-identical for every edited command document and script.",
+            "UT: [C007][Normal] verify-chain, verify-ticket-closure and verify-make-contracts failure fixtures emit [ERROR] code, Cause, Why, Action, Recheck and bounded evidence.",
+            "UT: [C007][Error] A bare code-only non-zero exit is rejected by the diagnostic scan; the machine token remains the first line for existing callers.",
+            "UT: [C007][Boundary] Each pipeline gate has a diagnostic for every non-zero exit path, including a missing artifact and a malformed input.",
+            "UT: [C007][Invariant] Every gate script's non-zero exit carries the five fields and the same code it prints today.",
+            "UT: [C001][precondition] C001 precondition: A conver action or command check fails after a valid invocation, or an invocation itself is malformed.",
+            "UT: [C001][postcondition] C001 postcondition: Every failure is classified as INVOCATION_CONTRACT, REPAIRABLE or EXTERNAL_BLOCKER. INVOCATION_CONTRACT may terminate with the correct invocation; REPAIRABLE returns to the loop with a repair directive; EXTERNAL_BLOCKER terminates with a named dependency and remedy.",
+            "UT: [C001][invariant] C001 invariant: No REPAIRABLE failure produces the stopped outcome, and no INVOCATION_CONTRACT failure is silently retried.",
+            "UT: [C002][precondition] C002 precondition: Any pipeline check produces a non-pass verdict.",
+            "UT: [C002][postcondition] C002 postcondition: stdout contains one diagnostic block with code, problem, cause, why, remedy, recheck and bounded evidence.",
+            "UT: [C002][invariant] C002 invariant: Every failure path emits the diagnostic before returning or throwing, and no check emits a code-only message.",
+            "UT: [C003][precondition] C003 precondition: A stage action returns a REPAIRABLE failure.",
+            "UT: [C003][postcondition] C003 postcondition: The watcher re-invokes the same stage command with the diagnostic and repair directive, increments the stage round, and continues. A spent repair budget selects an alternative repair action with an escalation diagnostic.",
+            "UT: [C003][invariant] C003 invariant: The watcher never exits for a REPAIRABLE failure, and the same stage signature cannot repeat without a round increment.",
+            "UT: [C004][precondition] C004 precondition: A stage command returns a final assistant response and a streaming transcript.",
+            "UT: [C004][postcondition] C004 postcondition: STAGE_COMMAND_REFUSED is raised only by the explicit CONVER_REFUSAL token line; a quoted or recovered [ERROR] or UNEXPECTED_ARGUMENT in the transcript raises no refusal.",
+            "UT: [C004][invariant] C004 invariant: A recovered error never changes the acceptance outcome, and refusal detection never reads the streaming transcript.",
+            "UT: [C005][precondition] C005 precondition: start-step 6, end-step 6 or the split acceptance reads RFC-SPLIT-Status.json.",
+            "UT: [C005][postcondition] C005 postcondition: Completion requires every STEP_ORDER entry to be done. Otherwise the status script refuses with the missing steps, their meaning, the reset-to-step repair and the recheck command, and writes no generation or receipt.",
+            "UT: [C005][invariant] C005 invariant: No status write can produce currentStep=6 with a non-done step, and the acceptance diagnostic contains problem, cause, why, remedy and recheck.",
+            "UT: [C006][precondition] C006 precondition: A conver-invoked command document is read during a run.",
+            "UT: [C007][precondition] C007 precondition: A pipeline gate or validator detects a finding.",
+            "UT: [C007][postcondition] C007 postcondition: The script prints [ERROR] code followed by Cause, Why, Action, Recheck and bounded evidence while keeping the machine token on the first line.",
+            "UT: [C007][invariant] C007 invariant: No pipeline gate exits non-zero with a code-only or remedy-less message.",
+            "UT: [Acceptance 0] **[Happy path]** A stage that fails REPAIRABLE once and then succeeds runs to completion: the command is re-invoked with the diagnostic, the watcher does not exit, and the plan reaches its endpoint.",
+            "UT: [Acceptance 1] **[Error case]** A malformed CLI invocation still stops and prints the correct invocation; a REPAIRABLE state failure never stops and never reaches the stopped outcome.",
+            "UT: [Acceptance 2] **[Error case]** A recovered [ERROR] in the agent transcript raises no STAGE_COMMAND_REFUSED; only the explicit CONVER_REFUSAL token does.",
+            "UT: [Acceptance 3] **[Edge case]** end-step 6 with an incomplete step prints the missing steps, reset-to-step 5-1 and the recheck command, writes nothing, and the prescribed repair then completes the stage.",
+            "UT: [Acceptance 4] **[Edge case]** Command documents retain argument-contract stops only, the two harness copies are byte-identical, and dist/conver.js is rebuilt.",
+            "UT: [C006][postcondition] C006 postcondition: Entry-gate stops remain: a target ticket named by the argument that does not exist, and an unmet ticket-status prerequisite for the stage. Post-start state conditions are repaired; argument-contract stops remain and name the correct invocation; procedural order and telegraphic style are preserved.",
+            "UT: [C006][invariant] C006 invariant: A command document stops on a missing target ticket or an unmet stage status prerequisite, and no post-start state condition stops; the harness copies stay byte-identical."
+          ],
+          "testIntegration": [
+            "IT: [C003] runStagePlan with a fake stage that fails SPLIT_STEPS_INCOMPLETE once then succeeds: the stage command is invoked twice, the second prompt contains the diagnostic and repair directive, the watcher does not exit, and the plan reaches workspace-complete.",
+            "IT: [C004] A stage command whose transcript contains a recovered [ERROR] completes; the acceptance gate accepts the artifacts and no STAGE_COMMAND_REFUSED is raised.",
+            "IT: [C005] A temporary package with RFC-SPLIT-Status.json: end-step 6 exits 1 with the missing-step diagnostic; reset-to-step 5-1, end 5-1, 5-2 and 5-3, then end 6 exits 0 and writes the generation.",
+            "IT: [C005] A graphify and a boundify status fixture each refuse a final end-step with a non-done prior step and write nothing.",
+            "IT: [C001] A two-package workspace where one package is selection-blocked: the other package is processed, the block is recorded, and the watcher does not exit while progress remains.",
+            "IT: [C003] A simulated HARNESS_DRIFT during a stage produces a diagnostic and a repair or retry; the watcher does not stop.",
+            "IT: [C003] A simulated checkpoint push failure retries with the diagnostic and continues; no SessionFatalError stop is surfaced.",
+            "IT: [C007] Gate fixtures for verify-chain, verify-ticket-closure and verify-make-contracts emit the seven-field diagnostic and retain the machine code.",
+            "IT: [C006] A command markdown scan across the tools/conver harness and the resynced copies reports identical bytes and no state-condition stop.",
+            "IT: [C002] A failing stage acceptance produces one stdout diagnostic with all fields and bounded evidence before the repair path runs."
+          ],
+          "testExceptions": [],
+          "instrumentation": "- [Logging] Every non-pass prints the seven-field diagnostic to stdout; a true stop prints one line with the code, the correct invocation or remedy, and the recheck command.\n- [Metrics] Record repairRounds, repairsApplied and stopsByClass (INVOCATION_CONTRACT, EXTERNAL_BLOCKER); no REPAIRABLE class may increment a stop metric.\n- [Error tracking] No new error type; Diagnostic carries the failure class and is the single source for stdout, Slack and tests.\n- [Health check] A repair loop that exceeds its budget escalates to an alternative repair action and emits an escalation diagnostic; it never converts to a watcher stop.\nReview report:\n- Static quality check: passed (0 issues)\n- Translatability: no issues\n- Tests: 210 impacted unit/script tests passed; full conver suite 42/42 passed\n- Build: tsc --noEmit passed; bundle freshness passed\n- Contract gates: verify-final-contracts 100%, validate-ticket-targets verified_empty, reverify 0 findings with certificate written\n- Formula dry-run: skipped:absent (no RFC-FORMULAS.json)",
+          "notes": "- [Implementation steps] 1) add Diagnostic and classifyFailure; 2) convert stage gates to REPAIRABLE and return diagnostics from runStageAction; 3) add the repair re-invocation with a bounded budget; 4) replace the refusal heuristic with the explicit token and separate the final response from the transcript; 5) convert the conver watcher catch and the runner catch; 6) add remedies to next-action and command-history errors; 7) add the final-step order gate to the split, graphify, boundify and crystalize status updaters; 8) add the five-field diagnostics to every enumerated gate script; 9) minimally rewrite the state-stop branches in the five command documents; 10) add C001 to C007 tests; 11) rebuild dist/conver.js and resync the harness copies.\n- [Risks] An unbounded repair loop can hide a genuine defect; bound the budget and escalate to an alternative repair. Diagnostic verbosity can bloat stdout; bound the evidence and keep one diagnostic per failure. A repair directive must preserve the original command contract so the agent does not repeat an invalid invocation.\n- [Caveats] Argument-contract stops remain by design. grill-me-for-rfc, drill-rfc-down and explain-seed are governed by NON_INTERACTIVE_OVERRIDE and their documents are not edited. The dist bundle and the harness copies are generated; a hand edit is a defect.\n- [Open items] None. The failure classification is the single decision point for stop versus repair.\n- [Future improvements] Emit a machine-readable diagnostic sidecar per stage for the operator dashboard, and record repair effectiveness per failure class.\n- [Law] Law: not applicable. rust-interface-law applies returned exit 3: no crates/** interface unit matches the target paths.\n- [Incident] 2026-12-02 split stop: STAGE_NOT_ACCEPTED with currentStep=6 and pending 5-1, 5-2, 5-3; the diagnostic named the symptom only. This ticket makes that class REPAIRABLE and names the repair.\nImplementation summary:\n- Changed files: src/error.ts, src/stage-acceptance.ts, src/stage-engine.ts, src/conver.ts, src/runner.ts, src/notifier.ts, src/next-action.ts, src/command-history.ts, src/pipeline-action.ts; .claude/scripts/lib/diagnostic.js, .claude/scripts/lib/validate-tickets.js; four step-status updaters; thirteen gate scripts; five command documents; two new tests/conver suites; dist/conver.js and .claude/scripts/conver/conver.js.\n- Key changes: one Diagnostic envelope; classifyFailure with INVOCATION_CONTRACT/REPAIRABLE/EXTERNAL_BLOCKER; a bounded repair re-invocation with a repair directive; repair-required continues the watcher; explicit CONVER_REFUSAL token; final-step order gates with the exact reset-to-step remedy; five-field gate diagnostics; minimal command-document state-stop replacement.\n- Test results: 203 impacted unit tests passed (0 fail); full conver suite 42/42 passed; 7 script tests passed; npx tsc --noEmit passed; run-quality-checks 0 issues; bundle freshness pass; reverify 0 findings with certificate written; no-external-excuse gate 0.\n- Incident path: end-step 6 on the failing fixture prints [ERROR] SPLIT_STEPS_INCOMPLETE, Problem/Cause/Why/Remedy/Recheck, names reset-to-step 5-1, and writes nothing; the reset-and-close path then exits 0.\n- Law: not applicable. rust-interface-law applies returned exit 3: no crates/** interface unit matches the target paths.\n- Distribution: v0.0.178 built from src and copied to .claude/scripts/conver/conver.js; harness copies follow the existing install procedure and are not hand-edited.\nReview finding and fix applied:\n- Finding: the implementation removed the entry-gate stops for a missing target ticket and for an unmet stage status prerequisite.\n- Fix: plan-ticket and review-ticket Not Found branches stop again; review-ticket and start-ticket prerequisite branches stop again. The same-session /plan-ticket guard, split upstream/warning branches, and post-start state conditions remain repair instructions.\n- Contract C006 amended to the corrected boundary; planTestCode and testUnit C006 entries updated; tests/conver/repair-diagnostics.test.mjs asserts the entry-gate stops.\n- Revalidation: verify-make-contracts, verify-plan-contracts, verify-final-contracts, validate-ticket-targets, reverify certificate, 210 tests, tsc, quality checks and bundle freshness all pass.",
+          "acceptanceCriteria": [
+            "**[Happy path]** A stage that fails REPAIRABLE once and then succeeds runs to completion: the command is re-invoked with the diagnostic, the watcher does not exit, and the plan reaches its endpoint.",
+            "**[Error case]** A malformed CLI invocation still stops and prints the correct invocation; a REPAIRABLE state failure never stops and never reaches the stopped outcome.",
+            "**[Error case]** A recovered [ERROR] in the agent transcript raises no STAGE_COMMAND_REFUSED; only the explicit CONVER_REFUSAL token does.",
+            "**[Edge case]** end-step 6 with an incomplete step prints the missing steps, reset-to-step 5-1 and the recheck command, writes nothing, and the prescribed repair then completes the stage.",
+            "**[Edge case]** Command documents retain argument-contract stops only, the two harness copies are byte-identical, and dist/conver.js is rebuilt."
+          ],
+          "investigation": "- src/stage-engine.ts:74-86 declares six FATAL_STAGE_ERROR_CODES; :393 and :475 raise MISSING_STAGE_INPUT, :405 and :488 raise MISSING_STAGE_ARTIFACT, :653 and :1009 raise STAGE_NOT_ADVANCING, :474-478 and :646-651 raise STAGE_COMMAND_REFUSED, :558 is the acceptance path; all propagate to the watcher catch.\n- src/conver.ts:1080-1088 stops the scheduler for every fatal StageEngineError; :1087-1099 stops for SessionFatalError CHECKPOINT_PUSH_FAILED; :1010-1016 stops on any selection block; :241 and :443-455 raise HARNESS_DRIFT with no remedy.\n- src/conver.ts:541-553 stopDetailFromStageError fixes remedy to null, so every stage stop loses the repair field.\n- src/stage-acceptance.ts:96-105 allStepsDone accepts only when every recorded value equals done; :199-218 stepStatusAcceptance prints currentStep and the pending keys and no remedy; :236-242 precondition and artifact messages are symptom-only; :296-307 formatStageAcceptanceError appends the bounded response and no repair.\n- src/stage-acceptance.ts:256-264 isCommandRefusal tests /^\\[ERROR\\]/m and the UNEXPECTED_ARGUMENT substring over the whole response; src/session.ts:438-439 accumulates every agent_message_chunk into responseText, so an intermediate or recovered error can be classified as a refusal.\n- src/runner.ts:1468-1482 converts every unclassified package error into stopAndThrow with no remedy; :1567 stops when processed is zero; :1246 and :1249 stop on invalid status and find limit; :1456 stops after three escalations. src/next-action.ts:139 throws InvalidTicketStatusError and :158 throws FindRoundLimitError; src/command-history.ts raises StopRequestedError after the third escalation.\n- .claude/scripts/rfc-graph/update-split-step-status.js:314 start-step sets currentStep and running without an order check; :338 end-step marks done and advances; :402 reset-to-step resets successors; no final-step gate exists. update-step-status.js:261 and :296, update-boundify-step-status.js:268 and :292 and crystalize-readme/update-step-status.js:258 and :298 follow the same pattern.\n- .claude/commands make-ticket.md:195, plan-ticket.md:130, review-ticket.md:98 and :102, start-ticket.md:54-56, :98 and :102, split-to-tickets.md:248, :274, :300 and :337 prescribe state-condition stops or an interrupt; the argument stops are legitimate.\n- .claude/scripts/tickets/verify-ticket-closure.js:336-344, .claude/scripts/sequences-slice/verify-chain.mjs:822-893, .claude/scripts/tickets/add-tickets-for-phase.js:920 and .claude/scripts/tickets/condense-tickets.js emit bare codes or no remedy text. The same pattern appears in validate-tickets.js, verify-split-readiness.js, merge-formulas-to-tickets.js and rfc-graph/project-step-contracts.js.\n- The compliant pattern already exists: .claude/commands/find-omissions.md:144-148 converts a preflight or internal error into a repair item and never stops; .claude/commands/resolve-ticket.md:23, :120, :153 and :236 loop validate, fix, revalidate and never abort on failure.",
+          "boyScoutPlan": "- Name the decision classifyFailure(error) and its three outcomes, so the watcher reads as prose: an invocation-contract failure stops; a repairable failure repairs; an external failure stops with a named dependency.\n- Extract buildDiagnostic(input) with one responsibility: assemble code, problem, cause, why, remedy, recheck and bounded evidence.\n- Extract repairDirective(stage, diagnostic) so the re-invocation carries the diagnostic and the original command contract without duplicating prompt assembly.\n- Replace the refusal regex with hasExplicitRefusalToken(finalResponse) and keep the transcript out of the decision.\n- Extract assertSplitStepsComplete(status, order) used by start-step 6 and end-step 6; it returns the missing steps and the repair text.\n- Replace remedy-null assignments with the diagnostic's remedy and recheck; delete the code that formats a symptom-only stop.\n- Keep the existing test seams (StageCommandRunner, scheduler injection) and add a fake repair path so the tests prove repair, not stop.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "conver action failure -> failure classification",
+              "precondition": "A conver action or command check fails after a valid invocation, or an invocation itself is malformed.",
+              "postcondition": "Every failure is classified as INVOCATION_CONTRACT, REPAIRABLE or EXTERNAL_BLOCKER. INVOCATION_CONTRACT may terminate with the correct invocation; REPAIRABLE returns to the loop with a repair directive; EXTERNAL_BLOCKER terminates with a named dependency and remedy.",
+              "invariant": "No REPAIRABLE failure produces the stopped outcome, and no INVOCATION_CONTRACT failure is silently retried."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "check failure -> stdout diagnostic",
+              "precondition": "Any pipeline check produces a non-pass verdict.",
+              "postcondition": "stdout contains one diagnostic block with code, problem, cause, why, remedy, recheck and bounded evidence.",
+              "invariant": "Every failure path emits the diagnostic before returning or throwing, and no check emits a code-only message."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "REPAIRABLE failure -> repair loop re-invocation",
+              "precondition": "A stage action returns a REPAIRABLE failure.",
+              "postcondition": "The watcher re-invokes the same stage command with the diagnostic and repair directive, increments the stage round, and continues. A spent repair budget selects an alternative repair action with an escalation diagnostic.",
+              "invariant": "The watcher never exits for a REPAIRABLE failure, and the same stage signature cannot repeat without a round increment."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "command response -> refusal classification",
+              "precondition": "A stage command returns a final assistant response and a streaming transcript.",
+              "postcondition": "STAGE_COMMAND_REFUSED is raised only by the explicit CONVER_REFUSAL token line; a quoted or recovered [ERROR] or UNEXPECTED_ARGUMENT in the transcript raises no refusal.",
+              "invariant": "A recovered error never changes the acceptance outcome, and refusal detection never reads the streaming transcript."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "split status -> terminal completion",
+              "precondition": "start-step 6, end-step 6 or the split acceptance reads RFC-SPLIT-Status.json.",
+              "postcondition": "Completion requires every STEP_ORDER entry to be done. Otherwise the status script refuses with the missing steps, their meaning, the reset-to-step repair and the recheck command, and writes no generation or receipt.",
+              "invariant": "No status write can produce currentStep=6 with a non-done step, and the acceptance diagnostic contains problem, cause, why, remedy and recheck."
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "command document -> conver execution",
+              "precondition": "A conver-invoked command document is read during a run.",
+              "postcondition": "Entry-gate stops remain: a target ticket named by the argument that does not exist, and an unmet ticket-status prerequisite for the stage. Post-start state conditions are repaired; argument-contract stops remain and name the correct invocation; procedural order and telegraphic style are preserved.",
+              "invariant": "A command document stops on a missing target ticket or an unmet stage status prerequisite, and no post-start state condition stops; the harness copies stay byte-identical."
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "gate script finding -> stdout diagnostic",
+              "precondition": "A pipeline gate or validator detects a finding.",
+              "postcondition": "The script prints [ERROR] code followed by Cause, Why, Action, Recheck and bounded evidence while keeping the machine token on the first line.",
+              "invariant": "No pipeline gate exits non-zero with a code-only or remedy-less message."
+            }
+          ],
+          "created_at": "2026-12-03",
+          "updated_at": "2026-12-03",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-03T07:07:21.171Z",
+          "planTestCode": [
+            "UT: [C001][Normal] classifyFailure separates an invocation-contract error from a stage failure.\n```ts\nimport { classifyFailure } from \"./stage-engine.js\";\nconst invocation = classifyFailure(new Error(\"--paths requires a value\"), { kind: \"cli\" });\nassert.equal(invocation, \"INVOCATION_CONTRACT\");\nconst stage = classifyFailure(new StageEngineError(\"STAGE_NOT_ACCEPTED\", \"pending 5-1, 5-2, 5-3\"), { kind: \"stage\" });\nassert.equal(stage, \"REPAIRABLE\");\n```",
+            "UT: [C001][Error] an unknown stage error is REPAIRABLE and an explicit external failure is EXTERNAL_BLOCKER.\n```ts\nconst unknown = classifyFailure(new Error(\"boom\"), { kind: \"stage\" });\nassert.equal(unknown, \"REPAIRABLE\");\nconst external = classifyFailure(new ExternalBlockerError(\"MISSING_CREDENTIALS\", \"no API key\"), { kind: \"stage\" });\nassert.equal(external, \"EXTERNAL_BLOCKER\");\n```",
+            "UT: [C001][Invariant] a REPAIRABLE failure never yields the stopped outcome.\n```ts\nconst outcome = applyFailureClass(classifyFailure(new StageEngineError(\"STAGE_NOT_ADVANCING\", \"digest unchanged\"), { kind: \"stage\" }));\nassert.notEqual(outcome, \"stopped\");\nassert.equal(outcome, \"repair\");\n```",
+            "UT: [C001][Boundary] a missing upstream artifact is REPAIRABLE with the upstream repair, while a malformed argument stops with the correct invocation.\n```ts\nconst upstream = classifyFailure(new StageEngineError(\"MISSING_STAGE_INPUT\", \"RFC-GRAPH.json is absent\"), { kind: \"stage\" });\nassert.equal(upstream, \"REPAIRABLE\");\nassert.match(buildRepairDirective(upstream, \"split\"), //graphify-rfc/);\nconst invocation = classifyFailure(new Error(\"missing --ticket-key\"), { kind: \"cli\" });\nassert.equal(invocation, \"INVOCATION_CONTRACT\");\nassert.match(buildInvocationUsage(invocation), /--ticket-key/);\n```",
+            "UT: [C002][Normal] the diagnostic carries all seven fields and a bounded evidence string.\n```ts\nconst diagnostic = buildDiagnostic({\n  code: \"SPLIT_STEPS_INCOMPLETE\",\n  problem: \"steps 5-1, 5-2 and 5-3 are not done\",\n  cause: \"the Step 5 end-step calls were skipped\",\n  why: \"acceptance requires every recorded step to be done\",\n  remedy: \"reset-to-step 5-1, then rerun /split-to-tickets\",\n  recheck: \"all steps are done and end-step 6 exits 0\",\n  evidence: \"x\".repeat(5000),\n});\nassert.equal(Object.keys(diagnostic).length, 7);\nassert.equal(diagnostic.evidence.length, 2000);\nassert.equal(diagnostic.remedy.length > 0, true);\n```",
+            "UT: [C002][Invariant] no check emits a code-only message.\n```ts\nconst messages = collectFailureMessages();\nassert.ok(messages.length > 0);\nfor (const message of messages) {\n  assert.match(message, /problem:/);\n  assert.match(message, /cause:/);\n  assert.match(message, /why:/);\n  assert.match(message, /remedy:/);\n  assert.match(message, /recheck:/);\n}\n```",
+            "UT: [C003][Normal] a REPAIRABLE failure re-invokes the same command with the diagnostic and the directive.\n```ts\nlet calls = 0;\nconst runner = async ({ repairDirective }) => {\n  calls += 1;\n  if (calls === 1) throw new StageEngineError(\"STAGE_NOT_ACCEPTED\", \"pending 5-1\");\n  assert.match(repairDirective, /remedy: reset-to-step 5-1/);\n};\nawait runStageAction({ runStageCommand: runner, checkEvidence: false, ...input });\nassert.equal(calls, 2);\n```",
+            "UT: [C003][Error] an exhausted repair budget returns repair-required and never stops the watcher.\n```ts\nconst result = await runStagePlan({ ...input, deps: { ...deps, runStageCommand: alwaysFails } });\nassert.equal(result, \"repair-required\");\nassert.equal(stopped, false);\nassert.ok(repairDiagnostics.length > 0);\n```",
+            "UT: [C004][Normal] a recovered [ERROR] in the final response is not a refusal.\n```ts\nconst finalResponse = \"[ERROR] MISSING_X\\nrepaired the input\\n完了\";\nassert.equal(hasExplicitRefusalToken(finalResponse), false);\nassert.equal(isCommandRefusal(finalResponse), false);\n```",
+            "UT: [C004][Error] the explicit CONVER_REFUSAL token line is a refusal and carries its remedy.\n```ts\nconst finalResponse = 'CONVER_REFUSAL {\"code\":\"UNEXPECTED_ARGUMENT\",\"remedy\":\"rerun with no argument\"}';\nassert.equal(hasExplicitRefusalToken(finalResponse), true);\nassert.equal(isCommandRefusal(finalResponse), true);\nassert.match(resolveRefusalDiagnostic(finalResponse).remedy, /no argument/);\n```",
+            "UT: [C005][Error] end-step 6 refuses while a recorded step is not done and writes nothing.\n```ts\nconst status = {\n  sourceFile: \"RFC.md\",\n  graphFile: \"RFC-GRAPH.json\",\n  currentStep: \"5-1\",\n  steps: { \"5-1\": \"running\", \"5-2\": \"pending\", \"5-3\": \"pending\", \"6\": \"pending\" },\n};\nwriteJson(statusPath, status);\nconst result = spawnSync(\"node\", [script, \"--status=\" + statusPath, \"end-step\", \"6\"], { encoding: \"utf8\" });\nassert.equal(result.status, 1);\nassert.match(result.stdout, /problem:/);\nassert.match(result.stdout, /reset-to-step 5-1/);\nassert.match(result.stdout, /recheck:/);\nassert.equal(JSON.parse(readFileSync(statusPath, \"utf8\")).steps[\"6\"], \"pending\");\n```",
+            "UT: [C005][Normal] end-step 6 completes when every recorded step is done.\n```ts\nwriteJson(statusPath, {\n  sourceFile: \"RFC.md\",\n  graphFile: \"RFC-GRAPH.json\",\n  currentStep: \"6\",\n  steps: { \"0-1\": \"done\", \"0-2\": \"done\", \"1\": \"done\", \"2\": \"done\", \"3\": \"done\", \"4-1\": \"done\", \"4-2\": \"done\", \"5-1\": \"done\", \"5-2\": \"done\", \"5-3\": \"done\", \"6\": \"pending\" },\n});\nconst result = spawnSync(\"node\", [script, \"--status=\" + statusPath, \"end-step\", \"6\"], { encoding: \"utf8\" });\nassert.equal(result.status, 0);\nassert.equal(JSON.parse(readFileSync(statusPath, \"utf8\")).steps[\"6\"], \"done\");\n```",
+            "UT: [C006][Invariant] every edited command document and script is byte-identical in each harness copy.\n```ts\nfor (const file of editedHarnessFiles) {\n  assert.deepEqual(readFileSync(join(rootHarness, file)), readFileSync(join(converHarness, file)));\n}\n```",
+            "UT: [C007][Normal] a gate failure prints the five fields and keeps the machine code first.\n```ts\nconst result = spawnSync(\"node\", [\".claude/scripts/tickets/verify-ticket-closure.js\", \"--tickets=\" + missingTickets], { encoding: \"utf8\" });\nassert.equal(result.status, 1);\nassert.match(result.stdout, /^\\[ERROR\\]/m);\nassert.match(result.stdout, /Cause:/);\nassert.match(result.stdout, /Why:/);\nassert.match(result.stdout, /Action:/);\nassert.match(result.stdout, /Recheck:/);\n```",
+            "UT: [C007][Invariant] every gate non-zero exit carries the diagnostic fields with the same code.\n```ts\nfor (const [gateScript, args, expectedCode] of failureFixtures) {\n  const result = spawnSync(\"node\", [gateScript, ...args], { encoding: \"utf8\" });\n  assert.notEqual(result.status, 0);\n  const output = result.stdout + result.stderr;\n  assert.match(output, new RegExp(expectedCode));\n  assert.match(output, /Cause:/);\n  assert.match(output, /Action:/);\n  assert.match(output, /Recheck:/);\n}\n```",
+            "UT: [C006][Normal] the command set keeps the entry-gate stops, the argument stop, and no post-start state stop.\n```ts\nconst planDoc = readFileSync(join(commands, \"plan-ticket.md\"), \"utf8\");\nconst reviewDoc = readFileSync(join(commands, \"review-ticket.md\"), \"utf8\");\nconst startDoc = readFileSync(join(commands, \"start-ticket.md\"), \"utf8\");\nassert.match(planDoc, /does not exist, so \\/plan-ticket is interrupted/);\nassert.match(reviewDoc, /does not exist, so \\/review-ticket is interrupted/);\nassert.match(reviewDoc, /exit 1 → stop/);\nassert.match(startDoc, /exit 1 → stop/);\nassert.match(startDoc, /Interrupt with error/);\n```"
+          ],
+          "planned_at": "2026-12-03T07:10:11.826Z",
+          "startedAt": "2026-12-03",
+          "changes": [
+            {
+              "before": "StageEngineError had no diagnostic and every post-start code was fatal",
+              "after": "StageEngineError carries an optional Diagnostic and FailureClass; classifyFailure separates invocation, repairable and external failures",
+              "description": "src/stage-engine.ts, src/error.ts: diagnostic model, classification and gate diagnostics"
+            },
+            {
+              "before": "A failed gate threw through the watcher and stopped it",
+              "after": "runStageAction retries a REPAIRABLE failure with a repair directive, then returns repair-required; the watcher continues",
+              "description": "src/stage-engine.ts: bounded repair loop and stage action outcome"
+            },
+            {
+              "before": "isCommandRefusal matched any [ERROR] line in the whole transcript",
+              "after": "only the explicit CONVER_REFUSAL token on the final line is a refusal; finalAssistantResponse isolates the final message",
+              "description": "src/stage-acceptance.ts: refusal contract and acceptance diagnostics"
+            },
+            {
+              "before": "HARNESS_DRIFT, CHECKPOINT_PUSH_FAILED, invalid status, find limit and escalation exhaustion stopped the watcher",
+              "after": "each is repairable; the watcher emits the diagnostic and continues, and a blocked package continues the unaffected packages",
+              "description": "src/conver.ts, src/runner.ts, src/next-action.ts, src/command-history.ts, src/notifier.ts"
+            },
+            {
+              "before": "start-step 6 and end-step 6 accepted an out-of-order status",
+              "after": "the four status updaters refuse a final step while a prior step is not done, print the five fields and write nothing",
+              "description": ".claude/scripts/rfc-graph/update-split-step-status.js, update-step-status.js, update-boundify-step-status.js; crystalize-readme/update-step-status.js; .claude/scripts/lib/diagnostic.js"
+            },
+            {
+              "before": "gate scripts printed bare codes or symptom-only messages",
+              "after": "the enumerated gates print [ERROR] code, Problem, Cause, Why, Remedy, Recheck and bounded evidence",
+              "description": ".claude/scripts: verify-chain, verify-ticket-closure, verify-all-ticket-coverage, verify-make-contracts, verify-make-distribution, verify-split-readiness, project-step-contracts, merge-contracts, merge-formulas, condense, add-tickets-for-phase, check-ticket-prerequisites, lib/validate-tickets"
+            },
+            {
+              "before": "make/plan/review/start/split prescribed a stop for a repairable state",
+              "after": "they prescribe the automatic repair (run the missing stage, /make-ticket, /plan-ticket, reset-to-step) and keep only argument-contract stops",
+              "description": ".claude/commands: make-ticket, plan-ticket, review-ticket, start-ticket, split-to-tickets (minimal telegraphic edits)"
+            },
+            {
+              "before": "the incident left RFC-SPLIT-Status.json at currentStep=6 with 5-1..5-3 pending",
+              "after": "end-step 6 reports SPLIT_STEPS_INCOMPLETE, names reset-to-step 5-1 and the recheck, and writes nothing; the prescribed repair completes",
+              "description": "tests/conver/split-status-terminal.test.mjs and the split status updater"
+            },
+            {
+              "before": "no test proved the repair/continue boundary",
+              "after": "C001-C007 coverage in the impacted unit files and two script test files; 203 impacted unit tests, 42 conver tests and 7 script tests pass",
+              "description": "src/*.test.ts, tests/conver/repair-diagnostics.test.mjs, tests/conver/split-status-terminal.test.mjs"
+            },
+            {
+              "before": "dist/conver.js and the copied bundle lagged the source",
+              "after": "v0.0.178 built from source and copied; bundle freshness passes",
+              "description": "dist/conver.js, .claude/scripts/conver/conver.js"
+            }
+          ],
+          "done_at": "2026-12-03T07:28:22.333Z",
+          "rfcDiscrepancies": [
+            "Review amendment: the implementation removed the entry-gate stops for a missing target ticket and an unmet stage status prerequisite. Restored the plan/review Not Found stops and the review/start prerequisite stops; post-start state conditions remain repairable.",
+            "Review amendment: the implementation removed the entry-gate stops for a missing target ticket and an unmet stage status prerequisite. Restored the plan/review Not Found stops and the review/start prerequisite stops; post-start state conditions remain repairable."
+          ],
+          "completedAt": "2026-12-03",
+          "reviewed_at": "2026-12-03T07:31:04.834Z"
         }
       ]
     },

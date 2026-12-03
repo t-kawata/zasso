@@ -51,6 +51,7 @@ const {
   collectPhaseFloorFindings,
 } = require('./lib/phase-consolidation.js');
 const { validateTickets } = require('../lib/validate-tickets.js');
+const { emitDiagnostic } = require('../lib/diagnostic');
 const { buildNodeToFileMap } = require('../rfc-graph/validate-phasify.js');
 const {
   findAllocateManifest,
@@ -1181,6 +1182,7 @@ function renderWorkspaceReport(summary, workspaceRoot) {
   return `${lines.join('\n')}\n`;
 }
 
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-394, PX-395 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-394|PX-395) --for-spec --no-implementation-order`.
 async function main(argv = process.argv) {
   const options = parseArgs(argv);
@@ -1221,7 +1223,14 @@ async function main(argv = process.argv) {
 
 if (require.main === module) {
   main().then((code) => process.exit(code)).catch((error) => {
-    process.stderr.write(`${error.code ?? 'CONDENSE_FAILED'}: ${error.message}\n`);
+    emitDiagnostic({
+      code: error.code ?? 'CONDENSE_FAILED',
+      problem: error.message,
+      cause: 'the condensation could not complete its archive, write or gate',
+      why: 'a partial condensation would leave the ticket identity inconsistent',
+      remedy: 'repair the named finding and rerun condense-tickets with the same arguments',
+      recheck: 'the command exits 0 and the ticket set is at its contiguous minimum',
+    });
     process.exit(EXIT_FAILURE);
   });
 }

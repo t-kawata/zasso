@@ -14,6 +14,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { buildDiagnostic, LoopRepairError } from "./error.js";
 import { withSession, runCommand } from "./session.js";
 import type { RunCommandOptions, AcpSession, SessionConfig } from "./session.js";
 import {
@@ -1105,6 +1106,7 @@ interface TicketStepInput {
   deps: PackageLoopDeps;
 }
 
+// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-413, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|P28-1) --for-spec --no-implementation-order`.
 async function runTicketStep(input: TicketStepInput): Promise<void> {
   const { pkg, options, action, state, deps } = input;
@@ -1243,23 +1245,24 @@ export async function runPackageLoop(
           // command table. Positive mechanical evidence turns it into a
           // resume; anything else keeps the existing stop.
           if (error.status !== REMANDED_STATUS || options.noFind === true) {
-            return await stopAndThrow(options, pkg, deps, stopContext);
+            throw new LoopRepairError(buildDiagnostic({
+              code: "INVALID_TICKET_STATUS",
+              problem: `ticket ${error.ticketKey} has status "${error.status}", which has no next command`,
+              cause: "the status is outside the command table the loop derives from",
+              why: "the loop cannot derive the next implementation action for this status",
+              remedy: "repair the ticket status to a command-table status, or run /find-omissions to classify it",
+              recheck: "the next derivation returns a command and the ticket advances",
+            }), null, pkg.id, null);
           }
           if (state.progress.findRounds >= state.progress.maxFindRounds) {
-            return await stopAndThrow(
-              options,
-              pkg,
-              deps,
-              stopContextFor({
-                options,
-                pkg,
-                action: null,
-                reason: new FindRoundLimitError(
-                  state.progress.findRounds,
-                  state.progress.maxFindRounds,
-                ).message,
-              }),
-            );
+            throw new LoopRepairError(buildDiagnostic({
+              code: "FIND_ROUND_LIMIT",
+              problem: `find ran ${state.progress.findRounds} times, reaching the limit of ${state.progress.maxFindRounds}`,
+              cause: "the find round bound was spent without reaching a terminal ticket set",
+              why: "the loop must not repeat the same find round without a new input",
+              remedy: "repair the find input or classify the remaining omissions, then rerun /find-omissions",
+              recheck: "a new find round produces a changed ticket set",
+            }), null, pkg.id, null);
           }
 
           await deps.sendSlackStop(options.slackWebhookUrl, stopContext);
@@ -1294,17 +1297,14 @@ export async function runPackageLoop(
           continue;
         }
         if (error instanceof FindRoundLimitError) {
-          return await stopAndThrow(
-            options,
-            pkg,
-            deps,
-            stopContextFor({
-              options,
-              pkg,
-              action: null,
-              reason: error.message,
-            }),
-          );
+          throw new LoopRepairError(buildDiagnostic({
+            code: "FIND_ROUND_LIMIT",
+            problem: error.message,
+            cause: "the find round bound was spent",
+            why: "a repeated find round without a changed ticket set cannot converge",
+            remedy: "repair the find input, then rerun /find-omissions",
+            recheck: "the find round changes the ticket set",
+          }), null, pkg.id, null);
         }
         throw error;
       }
@@ -1453,32 +1453,24 @@ export async function runPackageLoop(
     // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
     if (error instanceof SelectionBlockedError) throw error;
     if (error instanceof StopRequestedError) {
-      return await stopAndThrow(
-        options,
-        pkg,
-        deps,
-        stopContextFor({
-          options,
-          pkg,
-          action: null,
-          reason: "repeated command exhausted three escalations",
-          ticketKey: error.ticketKey,
-          command: error.command,
-        }),
-      );
+      throw new LoopRepairError(buildDiagnostic({
+        code: "ESCALATION_EXHAUSTED",
+        problem: `repeated command exhausted three escalations (${error.ticketKey} ${error.command})`,
+        cause: "the same command repeated without advancing the ticket",
+        why: "a repeated command needs a different repair, not another identical send",
+        remedy: "inspect the ticket and run the alternative repair the last diagnostic named",
+        recheck: "the ticket status changes after the repaired command",
+      }), null, pkg.id, null);
     }
     if (error instanceof PackageSelectionError) throw error;
-    return await stopAndThrow(
-      options,
-      pkg,
-      deps,
-      stopContextFor({
-        options,
-        pkg,
-        action: null,
-        reason: error instanceof Error ? error.message : String(error),
-      }),
-    );
+    throw new LoopRepairError(buildDiagnostic({
+      code: "PACKAGE_LOOP_FAILED",
+      problem: error instanceof Error ? error.message : String(error),
+      cause: "the package loop raised an unclassified failure",
+      why: "the loop treats an unclassified package failure as repairable by default",
+      remedy: "inspect the package state named by the message and apply the repair it names",
+      recheck: "the same package loop advances on the next tick",
+    }), null, pkg.id, null);
   } finally {
     process.chdir(previousCwd);
   }

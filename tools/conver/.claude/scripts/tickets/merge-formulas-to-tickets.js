@@ -16,6 +16,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { emitDiagnostic } = require('../lib/diagnostic');
 
 // [::TICKET::] PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362) --for-spec --no-implementation-order`.
 function argumentFor(argv, name) {
@@ -372,7 +373,7 @@ function mergeFormulasToTickets(input) {
   return done({ ok: true, findings: [], advisories, obligations: obligations.map((entry) => entry.obligation) });
 }
 
-// [::TICKET::] PX-362, PX-365, PX-390 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362|PX-365|PX-390) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-362, PX-365, PX-390, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362|PX-365|PX-390|PX-484) --for-spec --no-implementation-order`.
 function main(argv = process.argv.slice(2)) {
   try {
     const result = mergeFormulasToTickets({
@@ -399,9 +400,14 @@ function main(argv = process.argv.slice(2)) {
     })}\n`);
     return result.ok ? 0 : 1;
   } catch (error) {
-    console.error(`[ERROR] MERGE_FORMULAS_FAILED: ${error.message}`);
-    console.error('Cause: an input path could not be read while merging formula obligations');
-    console.error('Action: repair the file named above and re-run merge-formulas-to-tickets.js');
+    emitDiagnostic({
+      code: 'MERGE_FORMULAS_FAILED',
+      problem: error.message,
+      cause: 'an input path could not be read while merging formula obligations',
+      why: 'every formula must reach one implementing ticket through its node or file',
+      remedy: 'repair the file named above, then rerun merge-formulas-to-tickets.js',
+      recheck: 'the merge exits 0 and every formula row names its implementing ticket',
+    });
     return 1;
   }
 }
