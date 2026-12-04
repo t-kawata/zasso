@@ -1193,7 +1193,7 @@ src/main.ts
     // The looksLikePath regex includes /^[A-Za-z]:[/\\]/ for Windows
     // A non-existent Windows path should still be treated as a path
     // (getSessionContent returns null → parseSessionMetadata(null) → defaults)
-    const stats1 = sessionManager.getSessionStats('C:/Users/test/session.tmp');
+    const stats1 = sessionManager.getSessionStats('C:/Sessions/session.tmp');
     assert.strictEqual(stats1.lineCount, 0, 'C:/ path treated as path, not content');
     const stats2 = sessionManager.getSessionStats('D:\\Sessions\\2026-01-01.tmp');
     assert.strictEqual(stats2.lineCount, 0, 'D:\\ path treated as path, not content');
@@ -1513,9 +1513,9 @@ src/main.ts
 
   if (test('getSessionStats treats mixed Windows separators as a file path', () => {
     // session-manager.js line 166: regex /^[A-Za-z]:[/\\]/ checks only the
-    // character right after the colon. Mixed separators like C:\Users/Mixed\session.tmp
+    // character right after the colon. Mixed separators like C:\Sessions/Mixed\session.tmp
     // should still match because the first separator (\) satisfies the regex.
-    const stats = sessionManager.getSessionStats('C:\\Users/Mixed\\session.tmp');
+    const stats = sessionManager.getSessionStats('C:\\Sessions/Mixed\\session.tmp');
     assert.strictEqual(stats.lineCount, 0,
       'Mixed separators should be treated as path (file does not exist → lineCount 0)');
     assert.strictEqual(stats.totalItems, 0, 'Non-existent path should have 0 items');

@@ -27,6 +27,10 @@ passphrases.txt
 
 **/target
 **/dist
+# The FiveOS OKF skill ships its built CLI; the skill is incomplete without it.
+!**/fiveos-on-mac-okf/dist/
+# The native-OS lab OKF skill ships its built CLI; the skill is incomplete without it.
+!**/natenv-okf/dist/
 ./models/*
 *.onnx
 wavs/

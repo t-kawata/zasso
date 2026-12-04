@@ -20,13 +20,13 @@
   "permissions": [
     "read"
   ],
-  "root": "/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse",
+  "root": "~/shyme/zasso/tools/conver/siprs-for-reverse",
   "target_commit": {
     "commit": "1266a9137ef7065fd5c7e2d86c8e8eb439778248",
     "is_own_repository": false,
     "path_within_work_tree": "tools/conver/siprs-for-reverse",
-    "reason": "the tree sits inside the work tree at /Users/kawata/shyme/zasso and is not a repository of its own, so its commit is that repository's HEAD and tools/conver/siprs-for-reverse records where it sits beneath it",
-    "root": "/Users/kawata/shyme/zasso"
+    "reason": "the tree sits inside the work tree at ~/shyme/zasso and is not a repository of its own, so its commit is that repository's HEAD and tools/conver/siprs-for-reverse records where it sits beneath it",
+    "root": "~/shyme/zasso"
   },
   "target_digest": {
     "file_count": 2791,

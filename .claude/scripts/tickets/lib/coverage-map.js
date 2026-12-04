@@ -68,12 +68,15 @@ function clauseFinding(clause, code, problem) {
 /**
  * Resolve the tests mapped to one clause.
  *
- * An explicit coverage entry wins; otherwise annotations on the indexed tests
- * are the candidate mapping. A contract-level annotation covers no clause.
+ * A non-empty explicit coverage entry wins; otherwise annotations on the indexed
+ * tests are the candidate mapping. An empty array records that no test was
+ * mapped at the time, so it must not outrank a test added later: keeping it
+ * authoritative would leave the clause permanently UNMAPPED. A contract-level
+ * annotation covers no clause.
  */
-// [::TICKET::] PX-436 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-436 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-436, PX-485 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-436|PX-485) --for-spec --no-implementation-order`.
 function resolveMappedTests({ clause, testIndex, coverageEntry }) {
-  if (Array.isArray(coverageEntry?.tests)) {
+  if (Array.isArray(coverageEntry?.tests) && coverageEntry.tests.length > 0) {
     const byId = new Map((testIndex?.tests ?? []).map((entry) => [entry.id, entry]));
     return coverageEntry.tests.map((entry) => {
       const test = byId.get(entry.id);

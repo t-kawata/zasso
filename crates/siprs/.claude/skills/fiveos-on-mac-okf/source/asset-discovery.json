@@ -1,0 +1,139 @@
+{
+  "schema": "okf-asset-discovery/v1",
+  "mode": "spec-reference",
+  "roots": [
+    "5os-audio-test.sh",
+    "5os-down.sh",
+    "TRACEABILITY.md",
+    "gates.json",
+    "tests"
+  ],
+  "counts": {
+    "included": 5,
+    "excluded": 916,
+    "ambiguous": 11,
+    "bytes": 39785
+  },
+  "included": [
+    {
+      "path": "5os-audio-test.sh",
+      "sha256": "3ee84f4eb74b5bbc3ce8ab3e0914e55ef5c22017b4c785ad9917b530f72b07e4",
+      "bytes": 5066,
+      "lines": 159,
+      "type": "Procedure",
+      "selectedBy": "spec-reference"
+    },
+    {
+      "path": "5os-down.sh",
+      "sha256": "6f86fabe612f701b50eade50fdb3cd54aba3400b42d685a6a662b23ffc266214",
+      "bytes": 8390,
+      "lines": 272,
+      "type": "Procedure",
+      "selectedBy": "spec-reference"
+    },
+    {
+      "path": "TRACEABILITY.md",
+      "sha256": "dd7ae9fef6b1b7178db907ad185ed76ef115fc8d1dac54e21cf1fa01d36a79be",
+      "bytes": 11995,
+      "lines": 210,
+      "type": "Reference",
+      "selectedBy": "spec-reference"
+    },
+    {
+      "path": "gates.json",
+      "sha256": "79d1769e53f5fb70e993dc254bdf8c2b353dd22b2ec95d612937f2109584ea15",
+      "bytes": 12900,
+      "lines": 348,
+      "type": "Reference",
+      "selectedBy": "spec-reference"
+    },
+    {
+      "path": "tests/run-tests.sh",
+      "sha256": "3ad2921803510c0bea0d9449b4d5fd3972d94bfceb4f6e808ccdb65774d0c48a",
+      "bytes": 1434,
+      "lines": 56,
+      "type": "Procedure",
+      "selectedBy": "spec-reference"
+    }
+  ],
+  "excluded": [
+    {
+      "path": "5os-up.sh",
+      "code": "ASSET_NOT_ENGLISH",
+      "reason": "CJK text"
+    },
+    {
+      "path": "DESIGN.md",
+      "code": "ASSET_NOT_ENGLISH",
+      "reason": "CJK text"
+    },
+    {
+      "path": "README-JA.md",
+      "code": "ASSET_NOT_ENGLISH",
+      "reason": "CJK text"
+    },
+    {
+      "path": "TEST-REPORT.md",
+      "code": "ASSET_NOT_ENGLISH",
+      "reason": "CJK text"
+    }
+  ],
+  "weakCandidates": 912,
+  "ambiguous": [
+    {
+      "path": ".ja.md",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "FIVEOS_USAGE.md",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "bootstrap.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "fiveos/state/FIVEOS_USAGE.md",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "fiveos/state/manifest.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "fiveos/state/readiness.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "ja.md",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "readiness.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "~/.fiveos/state/FIVEOS_USAGE.md",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "~/.fiveos/state/manifest.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "~/.fiveos/state/readiness.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    }
+  ]
+}

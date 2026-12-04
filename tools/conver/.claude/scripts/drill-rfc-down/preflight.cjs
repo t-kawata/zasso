@@ -192,7 +192,7 @@ function readTickets(ticketsPath) {
  * Resolve a metadata.source value to an absolute path.
  *
  * The value may follow any of the conventions observed across projects:
- *   1. absolute path         (e.g. /Users/me/zasso/crates/siprs/RFC-ROOT.md)
+ *   1. absolute path         (e.g. /srv/zasso/crates/siprs/RFC-ROOT.md)
  *   2. home-relative ~/...   (e.g. ~/zasso/crates/siprs/RFC-ROOT.md)
  *   3. tickets-dir-relative  (e.g. RFC-ROOT.md) — the historical default
  *   4. repo-root-relative    (e.g. tools/conver/RFC_ROOT.md) — some legacy artifacts

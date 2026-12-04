@@ -15,7 +15,7 @@
             {
               "id": "TS-012",
               "ticketRef": "P0-3",
-              "file": "/Users/sh01/shyme/zasso/crates/siprs/src/runtime/command.rs",
+              "file": "~/shyme/zasso/crates/siprs/src/runtime/command.rs",
               "line": 174,
               "markerText": "// [::STUB::] P0-3: store CallEntry in ClientState, return CallId",
               "contracts": [
@@ -30,7 +30,7 @@
             {
               "id": "TS-013",
               "ticketRef": "P0-3",
-              "file": "/Users/sh01/shyme/zasso/crates/siprs/src/runtime/call.rs",
+              "file": "~/shyme/zasso/crates/siprs/src/runtime/call.rs",
               "line": 42,
               "markerText": "// [::STUB::] P0-3: wire CallId into CallEntry lookup",
               "contracts": [
@@ -46,7 +46,7 @@
             {
               "id": "TS-001",
               "ticketRef": "P0-7",
-              "file": "/Users/sh01/shyme/zasso/crates/siprs/src/account.rs",
+              "file": "~/shyme/zasso/crates/siprs/src/account.rs",
               "line": 4,
               "markerText": "// [::STUB::] P0-7: Full SIP account management implementation (N0025, N0026).",
               "contracts": [
@@ -109,7 +109,7 @@
             {
               "id": "TS-020",
               "ticketRef": "P1-1",
-              "file": "/Users/sh01/shyme/zasso/crates/siprs/src/runtime/registry.rs",
+              "file": "~/shyme/zasso/crates/siprs/src/runtime/registry.rs",
               "line": 8,
               "markerText": "// [::STUB::] P1-1: register CallEntry in the runtime registry",
               "contracts": [

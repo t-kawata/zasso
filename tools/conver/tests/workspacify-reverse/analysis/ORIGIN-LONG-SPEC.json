@@ -133947,8 +133947,8 @@
   ],
   "demotions": [],
   "kind": "origin-long-spec",
-  "root": "/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse",
+  "root": "~/shyme/zasso/tools/conver/siprs-for-reverse",
   "schema_version": 1,
-  "title": "ORIGIN-LONG-SPEC — /Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse",
+  "title": "ORIGIN-LONG-SPEC — ~/shyme/zasso/tools/conver/siprs-for-reverse",
   "tree_hash": "f29f7a8dfb168f175e15c1cb72a0a37500dafc2aa0ed4047cfde607e44551b84"
 }

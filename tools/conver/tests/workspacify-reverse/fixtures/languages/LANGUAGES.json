@@ -28,7 +28,7 @@
       "language": "rust",
       "root": "tests/workspacify-reverse/fixtures/r3-subject",
       "revision": {
-        "root": "/Users/kawata/shyme/zasso",
+        "root": "~/shyme/zasso",
         "pathWithinWorkTree": "tools/conver/tests/workspacify-reverse/fixtures/r3-subject",
         "commit": "2124f75a9569ba8b415f94e3b869aa541d4dbfe3",
         "isOwnRepository": false
@@ -91,7 +91,7 @@
       "language": "typescript",
       "root": "tests/workspacify-reverse/fixtures/languages/typescript",
       "revision": {
-        "root": "/Users/kawata/shyme/zasso",
+        "root": "~/shyme/zasso",
         "pathWithinWorkTree": "tools/conver/tests/workspacify-reverse/fixtures/languages/typescript",
         "commit": "2124f75a9569ba8b415f94e3b869aa541d4dbfe3",
         "isOwnRepository": false
@@ -142,7 +142,7 @@
       "language": "javascript",
       "root": "tests/workspacify-reverse/fixtures/languages/javascript",
       "revision": {
-        "root": "/Users/kawata/shyme/zasso",
+        "root": "~/shyme/zasso",
         "pathWithinWorkTree": "tools/conver/tests/workspacify-reverse/fixtures/languages/javascript",
         "commit": "2124f75a9569ba8b415f94e3b869aa541d4dbfe3",
         "isOwnRepository": false
@@ -193,7 +193,7 @@
       "language": "go",
       "root": "tests/workspacify-reverse/fixtures/languages/go",
       "revision": {
-        "root": "/Users/kawata/shyme/zasso",
+        "root": "~/shyme/zasso",
         "pathWithinWorkTree": "tools/conver/tests/workspacify-reverse/fixtures/languages/go",
         "commit": "2124f75a9569ba8b415f94e3b869aa541d4dbfe3",
         "isOwnRepository": false
@@ -250,7 +250,7 @@
       "language": "python",
       "root": "tests/workspacify-reverse/fixtures/languages/python",
       "revision": {
-        "root": "/Users/kawata/shyme/zasso",
+        "root": "~/shyme/zasso",
         "pathWithinWorkTree": "tools/conver/tests/workspacify-reverse/fixtures/languages/python",
         "commit": "2124f75a9569ba8b415f94e3b869aa541d4dbfe3",
         "isOwnRepository": false
@@ -301,7 +301,7 @@
       "language": "c_cpp",
       "root": "tests/workspacify-reverse/fixtures/languages/c_cpp",
       "revision": {
-        "root": "/Users/kawata/shyme/zasso",
+        "root": "~/shyme/zasso",
         "pathWithinWorkTree": "tools/conver/tests/workspacify-reverse/fixtures/languages/c_cpp",
         "commit": "2124f75a9569ba8b415f94e3b869aa541d4dbfe3",
         "isOwnRepository": false

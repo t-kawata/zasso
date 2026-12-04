@@ -1,0 +1,64 @@
+{
+  "schema": "okf-input-ledger/v1",
+  "roots": [
+    "docs/fiveos"
+  ],
+  "inputs": [
+    {
+      "path": "sources/fiveos-readme.md",
+      "original": "docs/fiveos/README.md",
+      "status": "included",
+      "reason": "English Markdown source"
+    },
+    {
+      "path": "5os-audio-test.sh",
+      "status": "included",
+      "reason": "discovered execution asset"
+    },
+    {
+      "path": "5os-down.sh",
+      "status": "included",
+      "reason": "discovered execution asset"
+    },
+    {
+      "path": "TRACEABILITY.md",
+      "status": "included",
+      "reason": "discovered execution asset"
+    },
+    {
+      "path": "gates.json",
+      "status": "included",
+      "reason": "discovered execution asset"
+    },
+    {
+      "path": "tests/run-tests.sh",
+      "status": "included",
+      "reason": "discovered execution asset"
+    },
+    {
+      "path": "5os-up.sh",
+      "status": "excluded",
+      "reason": "ASSET_NOT_ENGLISH"
+    },
+    {
+      "path": "DESIGN.md",
+      "status": "excluded",
+      "reason": "ASSET_NOT_ENGLISH"
+    },
+    {
+      "path": "README-JA.md",
+      "status": "excluded",
+      "reason": "ASSET_NOT_ENGLISH"
+    },
+    {
+      "path": "TEST-REPORT.md",
+      "status": "excluded",
+      "reason": "ASSET_NOT_ENGLISH"
+    }
+  ],
+  "counts": {
+    "included": 6,
+    "excluded": 4,
+    "weakCandidates": 912
+  }
+}

@@ -1,6 +1,6 @@
 
 const fs=require('fs');
-const D='/Users/kawata/shyme/gaia/crates/conformance/gaia-conformance/docs/';
+const D='~/shyme/gaia/crates/conformance/gaia-conformance/docs/';
 const P=D+'sequence-steps.jsonl';
 const steps=fs.readFileSync(P,'utf8').split('\n').filter(Boolean).map(JSON.parse);
 

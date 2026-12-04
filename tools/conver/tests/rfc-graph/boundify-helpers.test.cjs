@@ -469,10 +469,10 @@ describe('getDeclarationStub', () => {
 // ============================================================
 
 describe('resolveHeaderPaths', () => {
-  const GRAPH_DIR = '/Users/kawata/shyme/project';
+  const GRAPH_DIR = '/srv/project';
 
   it('should derive every fixed name for a one-level deep file', () => {
-    const result = resolveHeaderPaths('/Users/kawata/shyme/project/src/main.rs', GRAPH_DIR);
+    const result = resolveHeaderPaths('/srv/project/src/main.rs', GRAPH_DIR);
     assert.strictEqual(result.relDirToGraph, '..');
     assert.strictEqual(result.graphRelPath, '../RFC-GRAPH.json');
     assert.strictEqual(result.dirsTreeRelPath, '../RFC-Dirs-Tree.json');
@@ -482,7 +482,7 @@ describe('resolveHeaderPaths', () => {
   });
 
   it('should carry the repo-root .claude display anchor when one is supplied', () => {
-    const result = resolveHeaderPaths('/Users/kawata/shyme/project/src/main.rs', GRAPH_DIR, {
+    const result = resolveHeaderPaths('/srv/project/src/main.rs', GRAPH_DIR, {
       graphDirDisplay: '~/shyme/project',
       claudeDirDisplay: '~/shyme/project/.claude',
     });
@@ -491,14 +491,14 @@ describe('resolveHeaderPaths', () => {
   });
 
   it('should derive every fixed name for a two-level deep file', () => {
-    const result = resolveHeaderPaths('/Users/kawata/shyme/project/src/config/db.rs', GRAPH_DIR);
+    const result = resolveHeaderPaths('/srv/project/src/config/db.rs', GRAPH_DIR);
     assert.strictEqual(result.relDirToGraph, '../..');
     assert.strictEqual(result.dirsTreeRelPath, '../../RFC-Dirs-Tree.json');
     assert.strictEqual(result.sourceRelPath, '../../RFC.md');
   });
 
   it('should compute relDir as "." for the same-directory case', () => {
-    const result = resolveHeaderPaths('/Users/kawata/shyme/project/some.rs', GRAPH_DIR);
+    const result = resolveHeaderPaths('/srv/project/some.rs', GRAPH_DIR);
     assert.strictEqual(result.relDirToGraph, '.');
     assert.strictEqual(result.graphRelPath, './RFC-GRAPH.json');
     assert.strictEqual(result.graphDirDisplay, toHomeRelative(GRAPH_DIR));
@@ -522,8 +522,8 @@ describe('resolveHeaderPaths', () => {
   });
 
   it('should satisfy the invariance: path.resolve(fileDir, graphRelPath) === graphDirAbs/RFC-GRAPH.json', () => {
-    const generatedFilePath = '/Users/kawata/shyme/project/src/net/http/handler.rs';
-    const graphDirAbs = '/Users/kawata/shyme/project';
+    const generatedFilePath = '/srv/project/src/net/http/handler.rs';
+    const graphDirAbs = '/srv/project';
     const originalGraphAbs = path.resolve(graphDirAbs, 'RFC-GRAPH.json');
 
     const result = resolveHeaderPaths(generatedFilePath, graphDirAbs);

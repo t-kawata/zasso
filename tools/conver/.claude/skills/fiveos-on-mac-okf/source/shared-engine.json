@@ -1,0 +1,234 @@
+{
+  "schema": "okf-shared-engine/v1",
+  "esbuild": "0.28.2",
+  "modules": [
+    {
+      "copy": "okf-core/adapters/okforest.mjs",
+      "sha256": "a2d872172d7c925ce982024a21612b82658e4dc56fa8263971cb4ba4d0fb3a4b",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/authoring/index.mjs",
+      "sha256": "3cb635cd356f079ae8d86010c0a581f542c9288a429cb23a4e0081488ab8c6a4",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/authoring/log.mjs",
+      "sha256": "9c540da603c11c471cf05cfba91d1a361412bb67aa0720082e7dcfb19d94e02d",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/authoring/write.mjs",
+      "sha256": "32a8a9aba8b8a6db2139855dc6a6c60c933c53cb517f08905668ce8578a1541b",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/bundle/classify.mjs",
+      "sha256": "d6c4fea9d55288eac7ad803b0bbd046c0ef76ba8765f90504fe481af4c7c8fed",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/bundle/load.mjs",
+      "sha256": "11970390548c50c9ad2cfee27991b4de7bb804d6ddb27f9b026142b158593406",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/bundle/scan.mjs",
+      "sha256": "728c1df24c5dec141a1bc1c73a427f2c1ab6b3d5483cb083898ce92370c363d7",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/cli.mjs",
+      "sha256": "f350280c145f9983cd92a835851ceb603794b98f4f7b093974ef79b0068fade2",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/commands/authoring.mjs",
+      "sha256": "1bf81d1363015bc5c1844f7a3e7355a644871bc56e41040c68f0636905689f44",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/commands/context.mjs",
+      "sha256": "e3ebf907cf157209ddda2749cd334876b498ee3f7541090846bf181d05416487",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/commands/navigation.mjs",
+      "sha256": "aab152f8b1008ca722d9df7fb01b712d9a9a69132e7ee655633d2ad32c211bae",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/commands/search.mjs",
+      "sha256": "d932036c08877941e5b30147fa721b1197d392d76f97dfd1f6d9f11d625912ed",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/commands/traverse.mjs",
+      "sha256": "9a21eb458343852245d427f218e1f9effbf9b088428a6dfa3d2f32a6da2b1ff0",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/commands/usage.mjs",
+      "sha256": "827653e6d04c61e6411d5ef536108992d93582bb2df3eab6fa8edc7e0bbad498",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/commands/validation.mjs",
+      "sha256": "53ff4747d52ae4ef3b0556aac3ecbfa5c49bf6cc4df1399eb6aadb66374f7740",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/context/assemble.mjs",
+      "sha256": "1d40196c90845af275bbcdf4e233e067e3c54eab6b7dd85cb4cd90047f8d3942",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/context/manifest.mjs",
+      "sha256": "391cd1e2175c3735d5b43a1542ea80749cdc17ae318f5e542fdb61419acf6f43",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/context/resolve-required.mjs",
+      "sha256": "a76dbb23d7df117f1ca046bad9113a7e6109a8abd8f70e0373f6e4c51c8233d2",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/graph/backlinks.mjs",
+      "sha256": "c6bd49f67fcbf1e18ae876f77d6dc8ba323ea91bb1af69644086a1464ea40776",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/graph/build.mjs",
+      "sha256": "f99be339e49ebb2f988e2ef4a194ae0c4de33c25c5dedc1f1cf918de0e2275cc",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/graph/traverse.mjs",
+      "sha256": "b78e4f31aa733580e4f996a4992852a22114d27f40dc84ebf441eeaaee4513af",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/index.mjs",
+      "sha256": "b6ad6de5bd06125a55eb5de63e15c63fbafeb00aa41a24153e4f104a2fe0ec0c",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/library.json",
+      "sha256": "795f695375aa52894d20120a15cebe64890dbabcf86f7e3982dbf9a5b4c5b0d7",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/metadata/lifecycle.mjs",
+      "sha256": "d2518b4e053c0e0de812b5c32355505d7fed03205465384b538532c7ce4874da",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/metadata/provenance.mjs",
+      "sha256": "d0f213a817c930c32de6c57329154937b690d1be90336316fea10b1efa9ec134",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/metadata/trust.mjs",
+      "sha256": "1fd6b810f151023623b21631ad58788e6777e8fbc9f58e6df915f3b0331fd8e9",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/parsing/frontmatter.mjs",
+      "sha256": "90adfed5f6f9b5a6d8d23bffda1a9a9f37f3d96fbeaa04b320eede7444d89ddc",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/parsing/markdown.mjs",
+      "sha256": "c06ee4213d6672c97f737ddd5921a77d0442da190dcef4894e14d48c54b1b57e",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/paths/containment.mjs",
+      "sha256": "3113b3f96c697b29bf5db3636e732a86e2164722084eb06a4c67f9ade973654b",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/paths/directory.mjs",
+      "sha256": "773fc5de7a31bd82a905a337e5f1f8df887ab935812489b4eec376a2b2f5cb4a",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/paths/resolve.mjs",
+      "sha256": "7c2eb5de4943611d0852e786926f95d731b2cb91048c411372b68907eb868c9b",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/profiles/default.json",
+      "sha256": "9b4e2c324272825f841e31a6afe53040ceab9a5f4b5d98000d26ff35a54b8441",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/profiles/index.mjs",
+      "sha256": "47b0c2fcc75ef1e91a4a93ad7de89aba2c7e0e7c0e8c87b1db8ec4bfea81525c",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/profiles/law-implement.json",
+      "sha256": "f975420e8cf91e48cdb502d09f4dae53a4e504b51e589e158159852f7825515c",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/profiles/law-review.json",
+      "sha256": "b8309e6768090faf91395ce1bf43fbd64f951e9827a261cc5711abffed7d2148",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/profiles/law-wiki.json",
+      "sha256": "5f9b8ee195b41ecfb8b8be63272903bba3d6b8d22e6270b0f8f0aafb3903bdb5",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/profiles/okf-wiki.json",
+      "sha256": "f9a7351e2918b3747c7d745047c7bb2844244bcda327bac071203e8ff2d2b89f",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/render/markdown.mjs",
+      "sha256": "3fde639a6b046b693d24145b5d99084f6a3c082ca77f7967956d6b8f19642d46",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/traversal-protocol.md",
+      "sha256": "8e434d32d448ba69695ac8075940779a58b16cc1f477df59baa07a61b3b42d4d",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/validation/conformance.mjs",
+      "sha256": "678ee94b1aa994623457551763fd18aee0549bb215a7a604a1ee4fdd70c91439",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/validation/lint.mjs",
+      "sha256": "0ddc9ee8698075da88071533b4495bca047e6cff803e657af1a9db54006d7dd4",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/validation/profile.mjs",
+      "sha256": "f963f7287179f4b4634bde8b0e3d13f8b3989fa563735a91606ecb22d99d9746",
+      "strip": "ticket-annotation"
+    },
+    {
+      "copy": "okf-core/vendor/okforest.mjs",
+      "sha256": "52b3cde81b010feb769d11abc69d8bda888eab9f0c38ef1958cae3ae43bb47e1",
+      "strip": "none",
+      "origin": "@okforest/okf@0.14.0 bundled with esbuild 0.28.2"
+    },
+    {
+      "copy": "scripts/cli.mjs",
+      "sha256": "e48546d047aad305dfb71a54c4e12adcfc0ca88511dc9cc4898fcfe007a4e32e",
+      "strip": "none",
+      "origin": "generated entry"
+    },
+    {
+      "copy": "dist/skill.mjs",
+      "sha256": "370cba7f6be6717b111d87177bebc2790fde2c752b18f86cdf6762a263d25d3b",
+      "strip": "none",
+      "origin": "esbuild 0.28.2, one ESM entry"
+    }
+  ]
+}

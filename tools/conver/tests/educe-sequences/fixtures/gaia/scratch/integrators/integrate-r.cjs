@@ -16,8 +16,8 @@
  */
 const fs = require('fs');
 
-const REGISTRY = '/Users/kawata/shyme/gaia/crates/protocol/gaia-operation/docs/procedure-registry.md';
-const SPEC = '/Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md';
+const REGISTRY = '~/shyme/gaia/crates/protocol/gaia-operation/docs/procedure-registry.md';
+const SPEC = '~/shyme/gaia/GaiaSekkeiShiyousho_v32.md';
 const WORK = '/tmp/seqwork3';
 const DATE = '2026-10-08';
 
@@ -43,7 +43,7 @@ lines.forEach((l, i) => {
 // is already accounted for by a section or by a rule at 4.2. A reader answered about those too; the
 // answers are discarded here rather than applied, because applying one would rewrite a row that is
 // already right and append a second rule for an act that already has one.
-const manifest = readJsonl('/Users/kawata/shyme/gaia/crates/conformance/gaia-conformance/docs/sequence-manifest.jsonl');
+const manifest = readJsonl('~/shyme/gaia/crates/conformance/gaia-conformance/docs/sequence-manifest.jsonl');
 const placed = new Set(manifest.flatMap((m) => m.maps_to ?? []));
 const orphans = new Set();
 for (const [kind, at] of rowLine) {

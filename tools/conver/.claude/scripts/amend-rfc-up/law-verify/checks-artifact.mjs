@@ -26,6 +26,8 @@ import {
   status,
   stripOneTrailingNewline,
 } from './source.mjs';
+// A stored path names no machine; expand `~` before any filesystem resolution.
+import { fromHomeRelative } from '../../lib/path-utils.js';
 import {
   RULE_ID_PATTERN,
   collectNodes,
@@ -533,7 +535,7 @@ export function checkInputLedger({ skillPath, sourceRoot, aliasPath }) {
     }
     const seen = new Set();
     for (const root of aliasMap.input_roots) {
-      const absoluteRoot = path.resolve(sourceRoot, root);
+      const absoluteRoot = path.resolve(sourceRoot, fromHomeRelative(root));
       for (const file of listFiles(absoluteRoot)) {
         const original = path.relative(sourceRoot, file).replace(/\\/g, '/');
         const alias = Object.entries(aliasMap.aliases).find(([, value]) => value === original)?.[0];

@@ -1,0 +1,12 @@
+{
+  "schema": "okf-measurements/v1",
+  "sources": [
+    {
+      "alias": "sources/fiveos-readme.md",
+      "bytes": 32411,
+      "lines": 674,
+      "sha256": "d50c7f2f616274b8c33217ea7f673763b9850d9744156d76aea328192297c739",
+      "sections": 28
+    }
+  ]
+}

@@ -232,17 +232,17 @@ export async function classify({ root, ticketPaths = DEFAULT_TICKET_PATHS } = {}
 }
 
 // [::TICKET::] PX-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-1 --for-spec --no-implementation-order`.
-function assertPreconditions(report, root, expectedSpecSha256) {
+function assertPreconditions(report, workspaceRoot, expectedSpecSha256) {
   if (!report.ok) {
     const codes = report.findings.map((f) => f.code).join(',');
     throw new Error(codes || 'CLASSIFY_FAILED');
   }
-  const missing = report.renames.filter((entry) => !existsSync(join(root, entry.from)));
+  const missing = report.renames.filter((entry) => !existsSync(join(workspaceRoot, entry.from)));
   if (missing.length > 0) {
-    const already = report.renames.find((entry) => existsSync(join(root, entry.to)));
+    const already = report.renames.find((entry) => existsSync(join(workspaceRoot, entry.to)));
     throw new Error(already ? `ALREADY_MIGRATED: ${already.to}` : `SOURCE_MISSING: ${missing.map((e) => e.from).join(',')}`);
   }
-  const tree = JSON.parse(readFileSync(join(root, TREE_MANIFEST), 'utf8'));
+  const tree = JSON.parse(readFileSync(join(workspaceRoot, TREE_MANIFEST), 'utf8'));
   const expected = expectedSpecSha256 ?? tree?.input?.source_hash ?? null;
   const actual = report.renames.find((entry) => entry.from === OLD_SPEC).sha256;
   if (expected !== null && actual !== expected) {

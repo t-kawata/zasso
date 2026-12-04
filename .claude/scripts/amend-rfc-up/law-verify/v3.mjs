@@ -156,7 +156,7 @@ export function checkGenericBoundary({ skillPath }) {
   const patterns = [
     [/[぀-ヿ一-鿿]/, 'CJK'],
     [/\bPX-\d+\b/, 'TICKET_ID'],
-    [/\/Users\/[A-Za-z0-9._-]+/, 'ABSOLUTE_PATH'],
+    [/(?:\/Users\/|[A-Za-z]:[\\/]Users[\\/])[A-Za-z0-9._-]+/, 'ABSOLUTE_PATH'],
   ];
   for (const file of walk(skillPath)) {
     if (file.includes('/okf-core/') || file.includes('/tests/fixtures/')) continue;

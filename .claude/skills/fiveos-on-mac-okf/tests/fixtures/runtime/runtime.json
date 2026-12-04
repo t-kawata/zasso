@@ -1,0 +1,11 @@
+{
+  "schema": "okf-runtime-fixture/v1",
+  "entryConcept": "pages/fiveos-readme/files",
+  "displayConcept": "pages/fiveos-readme/preamble",
+  "limits": {
+    "contextBudgetBytes": 1000000,
+    "smallBudgetBytes": 1,
+    "nodeBudget": 2500,
+    "maxAnswerNodes": 20
+  }
+}

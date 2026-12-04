@@ -11,6 +11,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+// A stored path names no machine; expand `~` before any filesystem resolution.
+import { fromHomeRelative } from '../../lib/path-utils.js';
 
 export const ALIAS_PATTERN = /^sources\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const EVIDENCE_LIMIT = 5;
@@ -152,7 +154,7 @@ export function resolveAlias({ alias, aliasMap, sourceRoot }) {
   if (!original) {
     throw Object.assign(new Error(`alias has no original: ${alias}`), { code: 'PATH_ALIAS_MISSING' });
   }
-  const resolved = path.resolve(sourceRoot, original);
+  const resolved = path.resolve(sourceRoot, fromHomeRelative(original));
   if (!isInside(sourceRoot, resolved)) {
     throw Object.assign(new Error(`alias escapes source root: ${alias}`), { code: 'PATH_ALIAS_MISSING' });
   }

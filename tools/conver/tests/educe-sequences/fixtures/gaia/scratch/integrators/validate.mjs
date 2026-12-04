@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const FENCE = String.fromCharCode(96).repeat(3);
-const ROOT = '/Users/kawata/shyme/gaia';
+const ROOT = '~/shyme/gaia';
 const W = '/tmp/seqwork';
 const SPEC = path.join(ROOT, 'GaiaSekkeiShiyousho_v32.md');
 const REG = path.join(ROOT, 'crates/protocol/gaia-operation/docs/procedure-registry.md');

@@ -6069,7 +6069,7 @@
       "phase": "execute",
       "reason": null,
       "status": "success",
-      "target": "/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse",
+      "target": "~/shyme/zasso/tools/conver/siprs-for-reverse",
       "tool": "bounded-offline-start-plan"
     }
   ]

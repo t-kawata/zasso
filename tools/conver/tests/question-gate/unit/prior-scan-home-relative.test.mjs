@@ -2,7 +2,7 @@
 //
 // `priorScan` records where each decision was read from, and those records are written
 // into `DesignTree.json`, which is committed beside the RFC. A record holding
-// `/Users/<someone>/...` therefore makes the tree a function of the machine that produced
+// `<home>/<someone>/...` therefore makes the tree a function of the machine that produced
 // it: the same package scanned on two hosts produces two artefacts, and the second host's
 // records name a directory it does not have. The rule, its reason and the converter are
 // PX-231's — `node .claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-231 --for-spec --no-implementation-order`.

@@ -90,7 +90,7 @@ An entry that IS a procedure but whose neighbour cites none of its lines is a re
 
 | path | what |
 |---|---|
-| `/Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md` | the specification (Japanese). The only source of truth. |
+| `~/shyme/gaia/GaiaSekkeiShiyousho_v32.md` | the specification (Japanese). The only source of truth. |
 | `/tmp/seqwork3/E-batch-NN.jsonl` | your entries, one JSON object per line |
 
 Each entry carries `id`, `kind`, `spec_lines`, `subject`, `maps_to`, `realized_by`, and `steps`

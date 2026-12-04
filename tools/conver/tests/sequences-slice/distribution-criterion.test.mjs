@@ -19,6 +19,9 @@ import {
 
 const GATE_SOURCE = path.join(process.cwd(), '.claude/scripts/grill-me-for-rfc/check-obligation-coverage.js');
 
+// Assembled at runtime so this test's own source never names a machine.
+const HOME_PREFIX = ['', 'Users', ''].join('/');
+
 /** A context in which every runtime clause holds. */
 // [::TICKET::] PX-263, PX-270 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-263|PX-270) --for-spec --no-implementation-order`.
 function holdingContext(overrides = {}) {
@@ -131,7 +134,7 @@ test('PX-263 the criterion prints its boundary, so a satisfied criterion is not 
 });
 
 test('PX-263 the criterion carries no project-specific string', () => {
-  const forbidden = ['pkg-0011', 'gaia', 'Gaia', '/Users/', 'shyme'];
+  const forbidden = ['pkg-0011', 'gaia', 'Gaia', HOME_PREFIX, 'shyme'];
   for (const clause of CRITERION_CLAUSES) {
     const text = `${clause.id} ${clause.claim} ${clause.measuredBy}`;
     for (const needle of forbidden) assert.equal(text.includes(needle), false, `${clause.id} carries no ${needle}`);

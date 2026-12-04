@@ -9,7 +9,7 @@ sections do state one, and then the operation belongs in a sequence.
 
 | path | what |
 |---|---|
-| `/Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md` | the specification (Japanese). The only source of truth. |
+| `~/shyme/gaia/GaiaSekkeiShiyousho_v32.md` | the specification (Japanese). The only source of truth. |
 | `/tmp/seqwork/vocabulary.md` | the closed list of Core Operation kinds you may bind. Read it first, in full. |
 | `/tmp/seqwork/single-batch-NN.jsonl` | your sections: `{kind, purpose, evidence_line, defining_section, section_line, section_heading}` |
 

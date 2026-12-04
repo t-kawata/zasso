@@ -173,9 +173,9 @@ test('C004 invariant: no committed artefact names this machine', () => {
 
 test('C004 invariant: a committed artefact that names the machine is reported by file and line', () => {
   withPlantedRepository(
-    { 'notes.md': 'first line\nwritten at /Users/someone-else/project/specs/PX-1.md\n' },
+    { 'notes.md': 'first line\nwritten at /home/someone-else/project/specs/PX-1.md\n' },
     (root) => {
-      const report = scanCommittedArtefacts({ repositoryRoot: root, home: '/Users/someone-else' });
+      const report = scanCommittedArtefacts({ repositoryRoot: root, home: '/home/someone-else' });
 
       assert.deepEqual(report.naming, [{ file: 'notes.md', line: 2, occurrences: 1 }]);
     },
@@ -184,9 +184,9 @@ test('C004 invariant: a committed artefact that names the machine is reported by
 
 test('C004 invariant: a fixture that names a machine is not reported', () => {
   withPlantedRepository(
-    { 'tests/fixtures/Tickets.json': '{"file":"/Users/someone-else/project/src/a.rs"}\n' },
+    { 'tests/fixtures/Tickets.json': '{"file":"/home/someone-else/project/src/a.rs"}\n' },
     (root) => {
-      const report = scanCommittedArtefacts({ repositoryRoot: root, home: '/Users/someone-else' });
+      const report = scanCommittedArtefacts({ repositoryRoot: root, home: '/home/someone-else' });
 
       assert.deepEqual(report.naming, [], 'a fixture is an input the tests assert on, not an emitted artefact');
       assert.equal(report.files, 0, 'and it was not counted as scanned either, so the verdict says what it read');
@@ -197,9 +197,9 @@ test('C004 invariant: a fixture that names a machine is not reported', () => {
 test('C004 invariant: a tree that is not a repository is reported unavailable rather than clean', () => {
   const root = mkdtempSync(join(tmpdir(), 'px231-norepo-'));
   try {
-    writeFileSync(join(root, 'notes.md'), 'written at /Users/someone-else/project\n', 'utf8');
+    writeFileSync(join(root, 'notes.md'), 'written at /home/someone-else/project\n', 'utf8');
 
-    const report = scanCommittedArtefacts({ repositoryRoot: root, home: '/Users/someone-else' });
+    const report = scanCommittedArtefacts({ repositoryRoot: root, home: '/home/someone-else' });
 
     assert.equal(report.unavailable, 'not-a-repository', 'an absent repository must not read as an absence of findings');
     assert.deepEqual(report.naming, []);

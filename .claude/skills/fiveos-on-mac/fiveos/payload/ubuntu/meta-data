@@ -1,0 +1,2 @@
+instance-id: fiveos-@@HOSTNAME@@
+local-hostname: @@HOSTNAME@@

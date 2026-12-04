@@ -3,7 +3,7 @@
   "frozenAt": null,
   "source": {
     "tree": "siprs-with-4layers",
-    "root": "/Users/kawata/shyme/zasso/tools/conver/siprs-with-4layers",
+    "root": "~/shyme/zasso/tools/conver/siprs-with-4layers",
     "control": {
       "isRepository": true,
       "dirty": false,

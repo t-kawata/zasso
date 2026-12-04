@@ -117,7 +117,7 @@ import { measureExecutionSurface, renderExecutionSurfaceReport } from './executi
 import { measureDynamicCoupling, renderDynamicCoupling } from './dynamic-coupling.mjs';
 import { canonicalSerialize } from '../../workspacify-tree/lib/canonical-json.mjs';
 // [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
-import { toHomeRelative } from '../../lib/path-utils.js';
+import { toHomeRelative, toHomeRelativeDeep, toHomeRelativeText } from '../../lib/path-utils.js';
 
 /**
  * The walk the slice is resolved over. Dependencies are somebody else's source
@@ -954,7 +954,12 @@ export function replacePublishedDocuments(out, documents) {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   for (const [name, document] of Object.entries(documents)) {
-    writeFileSync(join(out, name), typeof document === 'string' ? document : canonicalSerialize(document));
+    // A published record names no machine: the in-memory document stays absolute
+    // for the run, while the bytes written store `~` for the next PC to expand.
+    const persisted = typeof document === 'string'
+      ? toHomeRelativeText(document)
+      : canonicalSerialize(toHomeRelativeDeep(document));
+    writeFileSync(join(out, name), persisted);
   }
 }
 

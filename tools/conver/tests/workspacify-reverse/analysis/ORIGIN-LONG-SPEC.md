@@ -1,4 +1,4 @@
-# ORIGIN-LONG-SPEC — /Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse
+# ORIGIN-LONG-SPEC — ~/shyme/zasso/tools/conver/siprs-for-reverse
 
 The claims this reverse rotation could and could not settle. Each one states what would falsify it,
 and the ones that could not be settled say what a human has to decide.
@@ -7,7 +7,7 @@ and the ones that could not be settled say what a human has to decide.
 
 - schema_version: 1
 - kind: origin-long-spec
-- root: /Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse
+- root: ~/shyme/zasso/tools/conver/siprs-for-reverse
 - tree_hash: f29f7a8dfb168f175e15c1cb72a0a37500dafc2aa0ed4047cfde607e44551b84
 
 ## Provenance

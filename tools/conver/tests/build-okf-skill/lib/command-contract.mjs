@@ -151,6 +151,6 @@ export function auditOkfCommand(text) {
   if (!text.includes('-okf')) findings.push({ code: 'MISSING_NAME_GRAMMAR', detail: '-okf' });
   if (/[぀-ヿ一-鿿]/.test(text)) findings.push({ code: 'CJK_TEXT', detail: 'non-English' });
   if (/\bPX-\d+\b/.test(text)) findings.push({ code: 'TICKET_ID', detail: 'ticket id' });
-  if (/\/Users\/[A-Za-z0-9._-]+/.test(text)) findings.push({ code: 'ABSOLUTE_PATH', detail: 'absolute path' });
+  if (/(?:\/Users\/|\/home\/|[A-Za-z]:[\\/])/.test(text)) findings.push({ code: 'ABSOLUTE_PATH', detail: 'absolute path' });
   return findings;
 }

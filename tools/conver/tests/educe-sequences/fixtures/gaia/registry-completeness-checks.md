@@ -75,7 +75,7 @@ Every other field may be `null` for an excluded row.
 
 ## 3. Reference vocabularies, read live from the specification
 
-The checker parses these out of `/Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md` on every
+The checker parses these out of `~/shyme/gaia/GaiaSekkeiShiyousho_v32.md` on every
 run. None is copied into this repository, so a change to the specification changes the test.
 
 ### 3.1 Object inventory

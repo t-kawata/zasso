@@ -4,6 +4,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
+// A stored path names no machine; expand `~` before any filesystem resolution.
+import { fromHomeRelative } from '../../../../lib/path-utils.js';
 
 export const ALIAS_PATTERN = /^sources\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -31,7 +33,7 @@ export function loadPathAlias(aliasPath) {
 export function resolveAlias(aliasMap, alias, sourceRoot) {
   const original = aliasMap.aliases[alias];
   if (!original) throw new Error('alias is unmapped: ' + alias);
-  const resolved = resolve(sourceRoot, original);
+  const resolved = resolve(sourceRoot, fromHomeRelative(original));
   const relativePath = relative(sourceRoot, resolved);
   if (relativePath.startsWith('..') || isAbsolute(relativePath)) {
     throw new Error('alias escapes source root: ' + alias);

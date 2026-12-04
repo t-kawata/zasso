@@ -2,7 +2,7 @@
 merge-history:
   -
     date: 2026-07-03
-    source: /Users/shyme/shyme/zasso/crates/siprs/RFC02.md
+    source: ~/shyme/zasso/crates/siprs/RFC02.md
     resolved:
       - RFC02-full
 ---

@@ -28,6 +28,8 @@ import {
 import { writeDirectoryIndexes } from '../okf-core/authoring/index.mjs';
 import { writeLog } from '../okf-core/authoring/log.mjs';
 import { renderConcept, writeConcept } from '../okf-core/authoring/write.mjs';
+// An emitted alias names no machine: store `~` and let every reader expand it.
+import { toHomeRelative } from '../../lib/path-utils.js';
 import { conceptBody } from '../okf-core/context/assemble.mjs';
 import { loadBundle } from '../okf-core/index.mjs';
 import { adoptOkfBaseline, loadOkfBaseline } from './baseline.mjs';
@@ -372,10 +374,10 @@ function writeManifestAndAlias({ outDir, baselineSkill, paths, revision }) {
     schema: 'okf-path-alias/v1',
     skill: context.skill,
     aliases: {
-      [manifestAlias]: resolve(join(outDir, 'source/source.baseline.md')),
-      [rawAlias]: revisionPath ? resolve(revisionPath) : aliasPathFor({ sourceRoot, targetPath: rawAlias }),
+      [manifestAlias]: toHomeRelative(resolve(join(outDir, 'source/source.baseline.md'))),
+      [rawAlias]: toHomeRelative(revisionPath ? resolve(revisionPath) : aliasPathFor({ sourceRoot, targetPath: rawAlias })),
     },
-    inputRoots: [outDir],
+    inputRoots: [toHomeRelative(outDir)],
   });
 }
 

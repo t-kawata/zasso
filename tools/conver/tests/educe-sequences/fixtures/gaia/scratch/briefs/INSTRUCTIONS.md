@@ -19,7 +19,7 @@ authoritative either — verify it against the text and correct it if it is wron
 
 | path | what it is |
 |---|---|
-| `/Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md` | the specification (Japanese). This is the ONLY source of truth. |
+| `~/shyme/gaia/GaiaSekkeiShiyousho_v32.md` | the specification (Japanese). This is the ONLY source of truth. |
 | `/tmp/seqwork/vocabulary.md` | the closed list of Core Operation kinds you may bind. Read it first, fully. |
 | `/tmp/seqwork/batch-NN.jsonl` | your batch of entries |
 

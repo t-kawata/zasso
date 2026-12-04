@@ -70,7 +70,7 @@ open — not blank, not a ``` fence marker. When `upholds` is false, `category` 
 
 | path | what |
 |---|---|
-| `/Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md` | the specification (Japanese). The only source of truth. |
+| `~/shyme/gaia/GaiaSekkeiShiyousho_v32.md` | the specification (Japanese). The only source of truth. |
 | `/tmp/seqwork3/F-batch-NN.jsonl` | your entries, one JSON object per line |
 
 Write **only** `/tmp/seqwork3/out-F-NN.jsonl`, one JSON object per line, one per entry.

@@ -1,0 +1,48 @@
+#cloud-config
+# FiveOS Ubuntu 26.04 ARM64 unattended installation.
+# @@HOSTNAME@@ and the managed public key are substituted by 5os-up.sh.
+
+autoinstall:
+  version: 1
+  locale: @@LOCALE@@
+  keyboard:
+    layout: jp
+  timezone: @@TIMEZONE@@
+  network:
+    version: 2
+    ethernets:
+      fiveos:
+        match:
+          name: "e*"
+        addresses: ["@@STATIC_IP@@/@@PREFIX@@"]
+        routes:
+          - to: default
+            via: "@@GATEWAY@@"
+        nameservers:
+          addresses: ["@@GATEWAY@@"]
+  identity:
+    hostname: @@HOSTNAME@@
+    username: fiveos
+    password: "@@PASSWORD_HASH@@"
+  ssh:
+    install-server: true
+    allow-pw: false
+    authorized-keys:
+      - "@@PUBLIC_KEY@@"
+  packages:
+    - open-vm-tools
+    - openssh-server
+    - curl
+    - ca-certificates
+    - locales
+    - fonts-noto-cjk
+  storage:
+    layout:
+      name: direct
+  late-commands:
+    - 'curtin in-target --target=/target -- bash -c "printf ''fiveos ALL=(ALL) NOPASSWD:ALL\n'' > /etc/sudoers.d/90-fiveos"'
+    - 'curtin in-target --target=/target -- chmod 440 /etc/sudoers.d/90-fiveos'
+    - 'curtin in-target --target=/target -- bash -c "printf ''PasswordAuthentication no\nPermitRootLogin no\n'' > /etc/ssh/sshd_config.d/60-fiveos.conf"'
+    - 'curtin in-target --target=/target -- mkdir -p /opt/fiveos'
+    - 'curtin in-target --target=/target -- touch /opt/fiveos/autoinstall-complete'
+  shutdown: reboot

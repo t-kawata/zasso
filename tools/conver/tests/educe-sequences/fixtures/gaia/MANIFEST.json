@@ -14,72 +14,72 @@
       "bytes": 651313
     },
     "registry-completeness-checks.md": {
-      "sha256": "668d5a037cc49a67015b3c16ed552cebf50988eb2089a4226817f9169bd9f505",
-      "bytes": 76052
+      "sha256": "1f9472f50de468052d835cd948b234913944cea916fe0aaca7dca471891fb973",
+      "bytes": 76040
     },
     "scratch/briefs/INSTRUCTIONS-2.md": {
-      "sha256": "8772b4ba14f5abeb2cdd050e6cf615aca8186abe53fcf88cce5a8da4a02be32d",
-      "bytes": 3554
+      "sha256": "a8ffc6cc708fc2d8a9fb1e518d47214c26e2ffae64417e6576685e5a7bbb8b93",
+      "bytes": 3542
     },
     "scratch/briefs/INSTRUCTIONS-A.md": {
-      "sha256": "4aacf786f964e9743d0974f2e59ee2f0011109e2a2e2e95fdd153ece77d88d21",
-      "bytes": 4009
+      "sha256": "eec6730f2b58c42529116ac32b9c5f79ed78b79c46d78087c47c81337a77961a",
+      "bytes": 3997
     },
     "scratch/briefs/INSTRUCTIONS-B.md": {
-      "sha256": "68933d2cd99bc6303a15bb4020998b575109cb73a65296f0e13f3591733d81bf",
-      "bytes": 3210
+      "sha256": "47f52abfc167352eedced26d8d31adda2fccd7817ee381bc9d65b7a0eed8a152",
+      "bytes": 3198
     },
     "scratch/briefs/INSTRUCTIONS-B2.md": {
-      "sha256": "ce63aabce28d8c84f1caf95556522b6d36133cef73f52043a55758677b537e42",
-      "bytes": 3120
+      "sha256": "04b17c8a85dba7bc403117725b1bf2eeaef0382fc91a265a7c4db7cab4b36320",
+      "bytes": 3108
     },
     "scratch/briefs/INSTRUCTIONS-D.md": {
-      "sha256": "70c37437ece5a348d5f8e5325a7ff96c4904fc2f3c5f7487fb7fe209f3f43a53",
-      "bytes": 3574
+      "sha256": "1e0a6cd87a5a1fcc0437e0ef2530927cfc01f7e961706bc356d9f43c0c63ca71",
+      "bytes": 3562
     },
     "scratch/briefs/INSTRUCTIONS-E.md": {
-      "sha256": "c4f7c1fa761514abb91e9e81aa92f955992d4575ae4ee192205adb8bfa5e62c2",
-      "bytes": 5700
+      "sha256": "1e2a48a6fcb48039cc95724ec7b41848be298719dbb901fe59bfdb1c10a0dfe0",
+      "bytes": 5688
     },
     "scratch/briefs/INSTRUCTIONS-F.md": {
-      "sha256": "ec346add8390901a154b2164ef1772591f4514df255c2afc42e56cb3f5b5d064",
-      "bytes": 4425
+      "sha256": "224d289ab3dc29de6059e451e2462db32a93d639c6cd8d27546fdeedb0a2ffb0",
+      "bytes": 4413
     },
     "scratch/briefs/INSTRUCTIONS-R.md": {
-      "sha256": "9df346c4eff9e287c556fb1e7961440a01344f9001fb80755a3b3d8d0986c3c0",
-      "bytes": 5132
+      "sha256": "045b3073f4f0f11c20ae9ad40ce2c062fad56da8cb15f98f230df40a4e96e28f",
+      "bytes": 5108
     },
     "scratch/briefs/INSTRUCTIONS.md": {
-      "sha256": "d356a05631b056554e1eb209fbe62456b15f846d1926eadf85390ed0c9a269d6",
-      "bytes": 4272
+      "sha256": "2bdf5f2d68264c33baa45908ba0a51defbd75bdb47b3ed644ea7d056e69edeaf",
+      "bytes": 4260
     },
     "scratch/integrators/apply-adv.cjs": {
-      "sha256": "665f730fe08367a59cf36d824aad566858d81543e99b6b2c5988adb334933a75",
-      "bytes": 7155
+      "sha256": "1a5f913abce293595c49e228867feb7e8b328f2ce08f5b15826dbeb5dedb7353",
+      "bytes": 7143
     },
     "scratch/integrators/apply-e11.cjs": {
-      "sha256": "a7c8d62978928b072dbdfeef46e13e90aa96ce0b9740b28477337c03fe99781d",
-      "bytes": 2863
+      "sha256": "ffd93e88f04d7d7328298523832ef97233b8821892e54786c78dbe77b2d5963a",
+      "bytes": 2851
     },
     "scratch/integrators/integrate-D.cjs": {
-      "sha256": "3501648ab6887f998b435099a889e9c9f724e3f1755dc0cd44100bcd5f2a6577",
-      "bytes": 6100
+      "sha256": "76e124a5ad95b9bfb5509370de08f748f230e3db2919be574f7e37863be2cc0d",
+      "bytes": 6088
     },
     "scratch/integrators/integrate-e.cjs": {
-      "sha256": "36ecb511bc5edec9b87c09231f3fab86caaee79209bbf40ed4a9532b6ae9ae89",
-      "bytes": 22189
+      "sha256": "eec6d27e2a7db5a2755b61e1a524c9626ae6f1cb0ee353518194d61c4d9761e5",
+      "bytes": 22165
     },
     "scratch/integrators/integrate-r.cjs": {
-      "sha256": "f673f4ba57efcf213e89a99e7c31cf9b0d8eb01813f7771d70889a5628f7bbf5",
-      "bytes": 13853
+      "sha256": "ab85cbe48f8d645eade3ba95dcd04742eb78a044061fb23682b60ce3c40f89f9",
+      "bytes": 13817
     },
     "scratch/integrators/merge.mjs": {
-      "sha256": "d85ca5b43ee73c5635156ab16517442c2841b5d03726d789b26c708d4a4171e8",
-      "bytes": 8704
+      "sha256": "4aed53e4b82a1212600f59a327cd2a6b8f41cdc1ba1ec34ab1ee5fdbe177d705",
+      "bytes": 8692
     },
     "scratch/integrators/validate.mjs": {
-      "sha256": "e2b67359de4c25f27fbbeadce143398237fd6690325059239c2f24136b6cf552",
-      "bytes": 3980
+      "sha256": "ff19cb08bc86a03e6358874fd41a91e61efe3e113be4d30344e0424f4b147857",
+      "bytes": 3968
     },
     "scratch/splice/patch-merge.cjs": {
       "sha256": "c72837e80fd4287ca2f7499acd5b0b42639b1ccb2e9cac54b7a73850a311ecb0",

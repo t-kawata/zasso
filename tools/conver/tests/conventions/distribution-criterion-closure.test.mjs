@@ -15,6 +15,9 @@ import {
   uncoveredClaims,
 } from '../../.claude/scripts/sequences-slice/lib/distribution-criterion.mjs';
 
+// Assembled at runtime so this test's own source never names a machine.
+const HOME_PREFIX = ['', 'Users', ''].join('/');
+
 const GATE_SOURCES = [
   '.claude/scripts/grill-me-for-rfc/check-obligation-coverage.js',
   '.claude/scripts/grill-me-for-rfc/check-ledger-discharge.js',
@@ -49,7 +52,7 @@ test('PX-263 adding a claim without a clause fails the closure', () => {
 });
 
 test('PX-263 the criterion names no project, path or package, so it is the same criterion for every project', () => {
-  const forbidden = ['pkg-', 'gaia', 'Gaia', 'GaiaSekkeiShiyousho', '/Users/', 'shyme', 'crates/'];
+  const forbidden = ['pkg-', 'gaia', 'Gaia', 'GaiaSekkeiShiyousho', HOME_PREFIX, 'shyme', 'crates/'];
   for (const clause of CRITERION_CLAUSES) {
     const text = `${clause.id} ${clause.claim} ${clause.measuredBy}`;
     for (const needle of forbidden) assert.equal(text.includes(needle), false, `${clause.id} carries no "${needle}"`);

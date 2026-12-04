@@ -7,7 +7,7 @@
       "phase": "execute",
       "reason": null,
       "status": "success",
-      "target": "/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse",
+      "target": "~/shyme/zasso/tools/conver/siprs-for-reverse",
       "tool": "bounded-offline-start-plan"
     }
   ],
@@ -27182,7 +27182,7 @@
       }
     }
   ],
-  "root": "/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse",
+  "root": "~/shyme/zasso/tools/conver/siprs-for-reverse",
   "stage": "r2.5",
   "unmatched": []
 }

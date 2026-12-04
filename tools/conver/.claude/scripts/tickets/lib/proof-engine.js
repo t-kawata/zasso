@@ -13,6 +13,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+// A stored path names no machine; expand `~` before any filesystem resolution.
+const { resolveStoredPath } = require('../../lib/path-utils.js');
 
 const { sha256 } = require('./adapters/helpers.js');
 const { isProofFresh } = require('./coverage-map.js');
@@ -110,7 +112,7 @@ function runDetectionProof({ clause, testId, testDigest, mutation, command, inpu
   const working = workspace ?? isolate ?? createIsolatedWorkspace({ cwd: mutation?.cwd ?? process.cwd() });
   const runRoot = workspace !== null ? (workspace.packageRoot ?? workspace.root) : working.root;
   const owned = workspace === null || workspace.shared !== true;
-  const originalPath = path.join(runRoot, mutation?.file ?? '');
+  const originalPath = resolveStoredPath(mutation?.file ?? '', runRoot);
   let originalBytes;
   let result;
 

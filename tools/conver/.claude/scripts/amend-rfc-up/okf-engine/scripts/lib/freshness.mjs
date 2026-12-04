@@ -10,6 +10,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { sha256 } from './redact.mjs';
+// A stored path names no machine; expand `~` before any filesystem resolution.
+import { fromHomeRelative } from '../../../../lib/path-utils.js';
 
 export function detectStaleNodes({ lock, sourceRoot, aliasMap }) {
   const actualByAlias = new Map();
@@ -23,7 +25,7 @@ export function detectStaleNodes({ lock, sourceRoot, aliasMap }) {
       continue;
     }
     try {
-      const text = readFileSync(resolve(sourceRoot, relative), 'utf8').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const text = readFileSync(resolve(sourceRoot, fromHomeRelative(relative)), 'utf8').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
       actualByAlias.set(source.alias, sha256(text));
     } catch {
       actualByAlias.set(source.alias, null);

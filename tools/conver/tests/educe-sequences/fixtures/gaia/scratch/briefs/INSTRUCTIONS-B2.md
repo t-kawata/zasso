@@ -13,7 +13,7 @@ searches by name. That is the trap this task exists to avoid.
 
 | path | what |
 |---|---|
-| /Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md | the specification (Japanese). The only source of truth. |
+| ~/shyme/gaia/GaiaSekkeiShiyousho_v32.md | the specification (Japanese). The only source of truth. |
 | /tmp/seqwork/B-recheck.jsonl | your rows |
 
 Each row carries \`kind\`, \`purpose\`, \`result_object_classes\`, \`required_authority\`,

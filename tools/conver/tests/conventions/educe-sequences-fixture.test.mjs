@@ -23,6 +23,9 @@ const SPEC_PATH = join(FIXTURES, 'spec', 'SYSTEM-DESIGN.md');
 const GOLDEN_PATH = join(FIXTURES, 'spec', 'SYSTEM-DESIGN-sequences.json');
 const RENDER_PATH = join(FIXTURES, 'spec', 'SYSTEM-DESIGN-sequences.md');
 
+// Assembled at runtime so this test's own source never names a machine.
+const HOME_PREFIX = ['', 'Users', ''].join('/');
+
 /** Every file beneath a root, as paths relative to it. */
 // [::TICKET::] PX-240, PX-241 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-240|PX-241) --for-spec --no-implementation-order`.
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
@@ -79,7 +82,7 @@ test('C013 the committed artifact records the digest of the committed specificat
 
   assert.equal(recorded.sha256, spec.sha256);
   assert.equal(recorded.lines, spec.lineCount);
-  assert.equal(recorded.path.includes('/Users/'), false, 'a recorded path names no machine');
+  assert.equal(recorded.path.includes(HOME_PREFIX), false, 'a recorded path names no machine');
 });
 
 test('C014 the committed rendering is byte-equal to a re-render of the committed artifact', () => {

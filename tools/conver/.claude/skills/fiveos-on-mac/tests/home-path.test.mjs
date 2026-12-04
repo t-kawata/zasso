@@ -1,0 +1,20 @@
+// A literal home directory is machine-specific. The repository must refer to a
+// home path as `~` so it stays portable across Macs. The needle is assembled at
+// runtime so this file itself never contains the forbidden literal.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
+const forbidden = ['', 'Users', ''].join('/');
+
+test('no tracked file hardcodes a user home path', () => {
+  let hits = '';
+  try {
+    hits = execFileSync('git', ['-C', repoRoot, 'grep', '-l', forbidden], { encoding: 'utf8' });
+  } catch (error) {
+    assert.equal(error.status, 1, `git grep failed: ${error.stderr ?? ''}`);
+  }
+  assert.equal(hits.trim(), '', `hardcoded home paths:\n${hits}`);
+});

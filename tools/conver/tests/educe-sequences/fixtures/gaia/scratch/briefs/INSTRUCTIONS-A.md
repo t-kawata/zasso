@@ -10,7 +10,7 @@ operations recorded as "single-step, no ordered flow" turned out to sit inside p
 
 | path | what |
 |---|---|
-| /Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md | the specification (Japanese). The only source of truth. |
+| ~/shyme/gaia/GaiaSekkeiShiyousho_v32.md | the specification (Japanese). The only source of truth. |
 | /tmp/seqwork/vocabulary.md | the closed list of Core Operation kinds you may bind. Read it first, in full. |
 | /tmp/seqwork/A-batch-NN.jsonl | your entries |
 

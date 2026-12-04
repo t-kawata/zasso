@@ -88082,7 +88082,7 @@
     "strong": 0,
     "weak": 4460
   },
-  "root": "/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse",
+  "root": "~/shyme/zasso/tools/conver/siprs-for-reverse",
   "stage": "r6",
   "unassigned": [],
   "unavailable": [

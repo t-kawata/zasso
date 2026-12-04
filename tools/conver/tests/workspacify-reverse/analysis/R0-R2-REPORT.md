@@ -5,14 +5,14 @@ Stages run: `R0`, `R0.5`, `R1`, `R2`, `R2.5`, `R3`, `R3.5`, `R4`, `R5`, `R5.5`, 
 
 # R0 — the analysis scope
 
-Root: `/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse`
+Root: `~/shyme/zasso/tools/conver/siprs-for-reverse`
 
 ## The commit this is fixed to
 
-the tree sits inside the work tree at /Users/kawata/shyme/zasso and is not a repository of its own, so its commit is that repository's HEAD and tools/conver/siprs-for-reverse records where it sits beneath it
+the tree sits inside the work tree at ~/shyme/zasso and is not a repository of its own, so its commit is that repository's HEAD and tools/conver/siprs-for-reverse records where it sits beneath it
 
 - commit: `1266a9137ef7065fd5c7e2d86c8e8eb439778248`
-- work tree root: `/Users/kawata/shyme/zasso`
+- work tree root: `~/shyme/zasso`
 - path beneath it: `tools/conver/siprs-for-reverse`
 - the project is its own repository: `false`
 
@@ -51,7 +51,7 @@ What was searched for and not found:
 
 ## Eligibility — the conditions, read before anything runs
 
-ABOUT-REVERSE 3.6 names six conditions a reverse rotation needs and six danger signals that make it unlikely to work. Both are read below from the source text of `/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse`, before any analysis stage runs, so the material is in front of a reader at the point where deciding is cheap.
+ABOUT-REVERSE 3.6 names six conditions a reverse rotation needs and six danger signals that make it unlikely to work. Both are read below from the source text of `~/shyme/zasso/tools/conver/siprs-for-reverse`, before any analysis stage runs, so the material is in front of a reader at the point where deciding is cheap.
 
 **This is not a judgement about whether the rotation will succeed.** There is no score and no threshold here, because a score would look objective while encoding a threshold nobody chose (ABOUT-REVERSE 7.7.2). The decision is yours, and design 4.1 records rebuilding from zero as the choice most often taken in practice.
 
@@ -101,7 +101,7 @@ What would settle it: Whether these tests run and pass is a `runtime_dynamic` qu
 
 What was found, and where (1 entry):
 
-- `.` — the run fixed this subject at commit 1266a9137ef7, and this project sits inside the work tree at /Users/kawata/shyme/zasso and is not a repository of its own
+- `.` — the run fixed this subject at commit 1266a9137ef7, and this project sits inside the work tree at ~/shyme/zasso and is not a repository of its own
 
 A history exists and this run has its commit. Whether that history carries meaning — squashed, rewritten, or migrated from another VCS — is what R4 reads into `HISTORY-PROVENANCE.json`, and the danger signal below reports that half as unread rather than as clean.
 
@@ -215,7 +215,7 @@ These are the conditions and the signals of ABOUT-REVERSE 3.6, read from the sou
 
 # R0.5 — the scope boundary
 
-Every artefact beneath `/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse` is classified into exactly one of `in_scope`, `out_of_scope`, `undetermined`.
+Every artefact beneath `~/shyme/zasso/tools/conver/siprs-for-reverse` is classified into exactly one of `in_scope`, `out_of_scope`, `undetermined`.
 
 | Coverage state | Artefacts |
 |---|---|
@@ -671,7 +671,7 @@ A proposition touching one of them may not be classified `observed` without dyna
 
 # R2.5 — the static/dynamic coupling difference
 
-Stage: `r2.5`. Subject: `/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse`.
+Stage: `r2.5`. Subject: `~/shyme/zasso/tools/conver/siprs-for-reverse`.
 
 > A difference of zero, or a disagreement of zero, can be a signal of abnormality rather than of health. The dynamic channel reports what one bounded session ran, and an empty dynamicOnly set means this session ran nothing the static reading had failed to list — not that no mechanism hides from a static reading. A mechanism that ran and left no static trace is invisible here exactly as it is there.
 

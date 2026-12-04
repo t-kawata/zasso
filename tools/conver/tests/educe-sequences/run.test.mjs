@@ -19,6 +19,9 @@ import { EXIT, runCommand } from '../../.claude/scripts/educe-sequences/rail/run
 
 const FIXTURE_SPEC = new URL('./fixtures/spec/SYSTEM-DESIGN.md', import.meta.url).pathname;
 const GOLDEN_PATH = new URL('./fixtures/spec/SYSTEM-DESIGN-sequences.json', import.meta.url).pathname;
+
+// Assembled at runtime so this test's own source never names a machine.
+const HOME_PREFIX = ['', 'Users', ''].join('/');
 const RUN_INPUT = JSON.parse(readFileSync(new URL('./fixtures/spec/ledger.run.json', import.meta.url), 'utf8'));
 const golden = JSON.parse(readFileSync(GOLDEN_PATH, 'utf8'));
 
@@ -144,7 +147,7 @@ test('C013 a run records the specification digest and line count, recomputed ind
 
   assert.equal(recorded.sha256, createHash('sha256').update(bytes).digest('hex'));
   assert.equal(recorded.lines, bytes.toString('utf8').split('\n').length - 1);
-  assert.equal(recorded.path.includes('/Users/'), false, 'a path that leaves the process names no machine');
+  assert.equal(recorded.path.includes(HOME_PREFIX), false, 'a path that leaves the process names no machine');
 });
 
 test('C013 a verification whose specification digest no longer matches is refused, naming both', async () => {

@@ -49,5 +49,5 @@ test('C010: an external URL is rejected', () => {
 
 test('C010: a ticket id and an absolute path are rejected', () => {
   assert.ok(codes(mutated('## Procedure', '## Procedure\n\nPX-424')).has('TICKET_ID'));
-  assert.ok(codes(mutated('## Procedure', '## Procedure\n\n/Users/example/tree')).has('ABSOLUTE_PATH'));
+  assert.ok(codes(mutated('## Procedure', '## Procedure\n\n/home/example/tree')).has('ABSOLUTE_PATH'));
 });

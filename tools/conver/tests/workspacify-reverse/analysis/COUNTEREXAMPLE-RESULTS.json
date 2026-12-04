@@ -62452,7 +62452,7 @@
   },
   "refusedCount": 4460,
   "revisions": [],
-  "root": "/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse",
+  "root": "~/shyme/zasso/tools/conver/siprs-for-reverse",
   "stage": "r6.5",
   "unobservable": [],
   "verdict": null,

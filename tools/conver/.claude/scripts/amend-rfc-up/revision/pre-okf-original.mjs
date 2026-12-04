@@ -8,9 +8,11 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, isAbsolute } from 'node:path';
 
 import { sha256Text } from './determinism.mjs';
+// A stored path names no machine; expand `~` before any filesystem resolution.
+import { fromHomeRelative } from '../../lib/path-utils.js';
 
 export const PRE_OKF_V1 = 'pre-okf-original/v1';
 export const PRE_OKF_V2 = 'pre-okf-original/v2';
@@ -311,7 +313,8 @@ function verifyV2({ skillPath, sourceRoot, aliases, record }) {
 
 // [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.
 function resolveSourcePath(sourceRoot, alias) {
-  return alias.startsWith('/') ? alias : join(sourceRoot, alias);
+  const expanded = fromHomeRelative(alias);
+  return isAbsolute(expanded) ? expanded : join(sourceRoot, expanded);
 }
 
 // [::TICKET::] PX-464 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-464 --for-spec --no-implementation-order`.

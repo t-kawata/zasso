@@ -260037,7 +260037,7 @@
     }
   ],
   "note": "",
-  "root": "/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse",
+  "root": "~/shyme/zasso/tools/conver/siprs-for-reverse",
   "unavailableChannels": [
     {
       "channel": "build_semantic",

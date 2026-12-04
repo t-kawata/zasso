@@ -1,0 +1,38 @@
+spec_version = "okf-asset-manifest/v1"
+asset_root = ["5os-audio-test.sh", "5os-down.sh", "TRACEABILITY.md", "gates.json", "tests"]
+asset_set_sha256 = "049bff3b1fe969249f0d0d21f1a3dc73bfd2c7cbfb33e0e980dc2d3f3a3095fe"
+[[file]]
+path = "5os-audio-test.sh"
+sha256 = "3ee84f4eb74b5bbc3ce8ab3e0914e55ef5c22017b4c785ad9917b530f72b07e4"
+bytes = "5066"
+lines = "159"
+concept = "pages/assets/5os-audio-test-sh"
+type = "Procedure"
+[[file]]
+path = "5os-down.sh"
+sha256 = "6f86fabe612f701b50eade50fdb3cd54aba3400b42d685a6a662b23ffc266214"
+bytes = "8390"
+lines = "272"
+concept = "pages/assets/5os-down-sh"
+type = "Procedure"
+[[file]]
+path = "TRACEABILITY.md"
+sha256 = "dd7ae9fef6b1b7178db907ad185ed76ef115fc8d1dac54e21cf1fa01d36a79be"
+bytes = "11995"
+lines = "210"
+concept = "pages/assets/traceability-md"
+type = "Reference"
+[[file]]
+path = "gates.json"
+sha256 = "79d1769e53f5fb70e993dc254bdf8c2b353dd22b2ec95d612937f2109584ea15"
+bytes = "12900"
+lines = "348"
+concept = "pages/assets/gates-json"
+type = "Reference"
+[[file]]
+path = "tests/run-tests.sh"
+sha256 = "3ad2921803510c0bea0d9449b4d5fd3972d94bfceb4f6e808ccdb65774d0c48a"
+bytes = "1434"
+lines = "56"
+concept = "pages/assets/run-tests-sh"
+type = "Procedure"

@@ -14,7 +14,7 @@
  */
 const fs = require('fs');
 
-const DOCS = '/Users/kawata/shyme/gaia/crates/conformance/gaia-conformance/docs';
+const DOCS = '~/shyme/gaia/crates/conformance/gaia-conformance/docs';
 const WORK = '/tmp/seqwork3';
 const DATE = '2026-10-08';
 

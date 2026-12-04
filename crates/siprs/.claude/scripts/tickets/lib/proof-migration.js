@@ -12,6 +12,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+// A stored path names no machine; expand `~` before any filesystem resolution.
+const { resolveStoredPath } = require('../../lib/path-utils.js');
 
 const { writeTemporaryThenRename } = require('./atomic-write.js');
 const { blockerEntriesOf } = require('./blocker-plan.js');
@@ -186,7 +188,7 @@ function bindLegacyJudgment({ judgment, cwd, enumerationAt }) {
   const cutoff = Date.parse(enumerationAt);
   for (const entry of judgment.evidence ?? []) {
     if (!isNonEmptyString(entry?.file)) continue;
-    const absolute = path.resolve(cwd, entry.file);
+    const absolute = resolveStoredPath(entry.file, cwd);
     let stat;
     try {
       stat = fs.statSync(absolute);

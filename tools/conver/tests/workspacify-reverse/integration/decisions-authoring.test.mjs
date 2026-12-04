@@ -68,7 +68,7 @@ const OUTPUT_BUFFER_BYTES = 64 * 1024 * 1024;
 // re-authored from the new spec by `writeDecisions`, which derives every entry from the
 // spec and the measured tree rather than from this file.
 // [::TICKET::] P26-4 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P26-4 --for-spec --no-implementation-order`.
-const PINNED_DECISIONS_DIGEST = 'ad893f48502403f840b3f5adc3c3e7e7de12652c91162f8876441bfd11e562a5';
+const PINNED_DECISIONS_DIGEST = '3f0e0f831d9388e4aa51768e9471848ebc42f06a0f897d262cb4bf5998adfc0d';
 
 /**
  * The deleted experiment subject, whose authored decisions input is still on disk.

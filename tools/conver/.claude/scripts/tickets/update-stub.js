@@ -31,6 +31,8 @@
 
 const fs = require("fs");
 const path = require("path");
+// A stored path names no machine; expand `~` before any filesystem resolution.
+const { fromHomeRelative } = require("../lib/path-utils");
 const { EXCUSE_PATTERNS, WORK_ITEM_VERB_RE, findTicket } = require("./validate-no-external-excuses.js");
 
 // Marker tag that identifies a STUB marker line (see validate-stub-format.js).
@@ -143,7 +145,7 @@ function updateStub({ file, line, resolveByTicket, stubReason, resolvePlan, unit
   // the exported API accepts an explicit path only for test isolation.
   const ticketsJsonPath = ticketsPath || path.resolve("Tickets.json");
 
-  const absFile = path.resolve(file);
+  const absFile = path.resolve(fromHomeRelative(file));
   let sourceText;
   try {
     sourceText = fs.readFileSync(absFile, "utf8");

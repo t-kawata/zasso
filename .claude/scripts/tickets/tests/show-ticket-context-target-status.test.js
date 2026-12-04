@@ -48,7 +48,7 @@ function runFor(ticketKey, extraArgs) {
   assert(stdout.includes('resolved: 1'), 'output shows the stub resolved count');
   assert(stdout.includes('### TS-'), 'output lists each stub with a ### detail heading');
   assert(stdout.includes('TS-012'), 'output contains stub id TS-012');
-  assert(stdout.includes('/Users/sh01/shyme/zasso/crates/siprs/src/runtime/command.rs'), 'output contains stub location command.rs');
+  assert(stdout.includes('~/shyme/zasso/crates/siprs/src/runtime/command.rs'), 'output contains stub location command.rs');
   assert(stdout.includes('store CallEntry in ClientState, return CallId'), 'output contains stub marker text');
   assert(stdout.includes('C001, C006'), 'output contains stub contracts');
   assert(stdout.includes('STUB marker replaced with actual implementation.'), 'output contains stub resolution plan');
@@ -58,7 +58,7 @@ function runFor(ticketKey, extraArgs) {
   assert(stdout.includes(crimeSection), 'output contains the crime section when targetCrimes exist');
   assert(stdout.includes('1 items'), 'output shows the crime count');
   assert(stdout.includes('TS-001'), 'output contains crime id TS-001');
-  assert(stdout.includes('/Users/sh01/shyme/zasso/crates/siprs/src/account.rs'), 'output contains crime location account.rs');
+  assert(stdout.includes('~/shyme/zasso/crates/siprs/src/account.rs'), 'output contains crime location account.rs');
   assert(stdout.includes('Full SIP account management implementation'), 'output contains crime marker text');
   assert(stdout.includes('C001, C009'), 'output contains crime contracts');
   assert(stdout.includes('ORPHAN_TICKET_REF'), 'output contains crime type');

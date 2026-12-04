@@ -11,7 +11,7 @@ performed while frozen" tells you the operation exists; it does not tell you wha
 
 | path | what |
 |---|---|
-| /Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md | the specification (Japanese). The only source of truth. |
+| ~/shyme/gaia/GaiaSekkeiShiyousho_v32.md | the specification (Japanese). The only source of truth. |
 | /tmp/seqwork/B-batch-NN.jsonl | your rows |
 
 Each row carries `kind/`, `disposition/`, `purpose/`, `e defining_section/` (the section a

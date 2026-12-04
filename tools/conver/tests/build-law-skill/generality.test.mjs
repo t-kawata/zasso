@@ -72,7 +72,7 @@ test('C004: audit rejects an example literal in execution logic', () => {
 });
 
 test('C004: audit rejects an absolute path', () => {
-  const text = mutated('## Procedure', '## Procedure\n\nWrite to /Users/example.');
+  const text = mutated('## Procedure', '## Procedure\n\nWrite to /home/example.');
   assert.ok(codes(text).has('ABSOLUTE_PATH'));
 });
 

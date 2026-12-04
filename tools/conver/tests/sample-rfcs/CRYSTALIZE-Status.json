@@ -1,6 +1,6 @@
 {
-  "sourceFile": "/Users/kawata/shyme/zasso/crates/siprs/RFC-ROOT.md",
-  "graphFile": "/Users/kawata/shyme/zasso/crates/siprs/RFC-ROOT-GRAPH.json",
+  "sourceFile": "~/shyme/zasso/crates/siprs/RFC-ROOT.md",
+  "graphFile": "~/shyme/zasso/crates/siprs/RFC-ROOT-GRAPH.json",
   "currentStep": 2,
   "steps": {
     "0": "pending",

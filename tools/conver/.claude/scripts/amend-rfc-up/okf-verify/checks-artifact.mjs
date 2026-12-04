@@ -21,6 +21,8 @@ import {
   status,
 } from '../law-verify/source.mjs';
 import { verifyPreOkfOriginalPair } from '../revision/pre-okf-original.mjs';
+// A stored path names no machine; expand `~` before any filesystem resolution.
+import { fromHomeRelative } from '../../lib/path-utils.js';
 import {
   loadBundle,
   getOutgoing,
@@ -72,7 +74,7 @@ const INSTALLED_LAYERS = Object.freeze(DEV_LAYERS.filter((entry) => ![
 const FORBIDDEN = [
   [/[぀-ヿ一-鿿]/, 'CJK'],
   [/\bPX-\d+\b/, 'TICKET_ID'],
-  [/\/Users\/[A-Za-z0-9._-]+/, 'ABSOLUTE_PATH'],
+  [/(?:\/Users\/|[A-Za-z]:[\\/]Users[\\/])[A-Za-z0-9._-]+/, 'ABSOLUTE_PATH'],
   [/rust-interface-law/, 'LAW_LEAK'],
   [/law-skill:checkpoint/, 'INTEGRATION_LEAK'],
 ];
@@ -109,7 +111,7 @@ export function checkManifest({ skillPath, sourceRoot, aliasPath }) {
       findings.push(`${file.path}:UNMAPPED`);
       continue;
     }
-    const absolute = resolve(sourceRoot, original);
+    const absolute = resolve(sourceRoot, fromHomeRelative(original));
     if (!exists(absolute)) {
       findings.push(`${file.path}:MISSING`);
       continue;

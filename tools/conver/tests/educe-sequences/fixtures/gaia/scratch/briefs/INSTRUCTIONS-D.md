@@ -15,7 +15,7 @@ Everything else is reading.
 
 | path | what |
 |---|---|
-| /Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md | the specification (Japanese). The only source of truth. |
+| ~/shyme/gaia/GaiaSekkeiShiyousho_v32.md | the specification (Japanese). The only source of truth. |
 | /tmp/seqwork/D-batch-NN.jsonl | your sequences, one JSON object per line |
 
 Each sequence carries `seq/`, `spec_lines/` (the entry's recorded span), `subject/`, and

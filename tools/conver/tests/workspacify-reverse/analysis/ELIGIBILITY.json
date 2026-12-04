@@ -190,7 +190,7 @@
       "evidence": [
         {
           "line": null,
-          "note": "the run fixed this subject at commit 1266a9137ef7, and this project sits inside the work tree at /Users/kawata/shyme/zasso and is not a repository of its own",
+          "note": "the run fixed this subject at commit 1266a9137ef7, and this project sits inside the work tree at ~/shyme/zasso and is not a repository of its own",
           "path": "."
         }
       ],
@@ -1037,7 +1037,7 @@
     }
   ],
   "note": "These are the conditions and the signals of ABOUT-REVERSE 3.6, read from the source text and published before anything runs. This is not a judgement about whether the reverse rotation will succeed, and no field here combines them into one: the conditions and the signals are material for a human deciding whether to start, or to rebuild from zero (design 4.1), and the decision is yours.",
-  "root": "/Users/kawata/shyme/zasso/tools/conver/siprs-for-reverse",
+  "root": "~/shyme/zasso/tools/conver/siprs-for-reverse",
   "signals": [
     {
       "evidence": [

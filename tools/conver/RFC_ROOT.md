@@ -1081,7 +1081,7 @@ cd tools/conver && node dist/conver.js --help
 
 ```
 ■ conver エラー報告
-• Tickets.json: `/Users/alice/project/Tickets.json`
+• Tickets.json: `~/project/Tickets.json`
 • ユーザー: `alice`
 • チケット: P0-1
 • 工程: make-ticket

@@ -130,7 +130,7 @@ recorded in `MANIFEST.json` and held by `tests/conventions/educe-sequences-fixtu
 so a hand-edited fixture fails rather than silently changing what the golden test
 measures. Drift from the source repository is reported, never absorbed.
 
-The corpus holds 29 files totalling 3100101 bytes, and a green run of the golden
+The corpus holds 29 files totalling 3099849 bytes, and a green run of the golden
 specification reports 32 checks over 5 pins.
 
 `tests/educe-sequences/fixtures/spec/` holds the golden run: a small specification, the

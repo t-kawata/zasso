@@ -22,11 +22,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const DOCS = '/Users/kawata/shyme/gaia/crates/conformance/gaia-conformance/docs';
+const DOCS = '~/shyme/gaia/crates/conformance/gaia-conformance/docs';
 const STEPS = path.join(DOCS, 'sequence-steps.jsonl');
 const MANIFEST = path.join(DOCS, 'sequence-manifest.jsonl');
 const ADJ = path.join(DOCS, 'sequence-adjudications.jsonl');
-const SPEC = '/Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md';
+const SPEC = '~/shyme/gaia/GaiaSekkeiShiyousho_v32.md';
 const WORK = '/tmp/seqwork3';
 const DATE = '2026-10-08';
 

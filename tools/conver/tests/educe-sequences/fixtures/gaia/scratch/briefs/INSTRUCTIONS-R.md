@@ -71,9 +71,9 @@ the decision is written down where a reviewer can read it. Give:
 
 | path | what |
 |---|---|
-| `/Users/kawata/shyme/gaia/GaiaSekkeiShiyousho_v32.md` | the specification (Japanese). The only source of truth. |
+| `~/shyme/gaia/GaiaSekkeiShiyousho_v32.md` | the specification (Japanese). The only source of truth. |
 | `/tmp/seqwork3/R-batch-NN.jsonl` | your operations, with the entry each was placed in and why it fell |
-| `/Users/kawata/shyme/gaia/crates/protocol/gaia-operation/docs/procedure-registry.md` | the registry: each row's `purpose`, `result_object_classes`, `reject_code_families`, `mutates_protocol_state` and `required_authority` are this design's claims about the operation and are useful search leads |
+| `~/shyme/gaia/crates/protocol/gaia-operation/docs/procedure-registry.md` | the registry: each row's `purpose`, `result_object_classes`, `reject_code_families`, `mutates_protocol_state` and `required_authority` are this design's claims about the operation and are useful search leads |
 
 ## Rules you must not break
 

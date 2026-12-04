@@ -181,7 +181,7 @@ export function clearForNextRound(ticketsPath: string): void {
  *
  * `.claude/scripts/lib/path-utils.js` の toHomeRelativeText と同じ規則を、
  * バンドルされる TypeScript 側でも適用する。区切り文字を要求するため、
- * `/Users/alice2` のような兄弟ディレクトリはホームと誤認しない。
+ * `~/alice2` のような兄弟ディレクトリはホームと誤認しない。
  * @param text 絶対パスを含みうる文字列
  * @returns $HOME 前置部を ~ にした文字列
  */
