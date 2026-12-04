@@ -166,8 +166,29 @@ function segmentAt(treeManifest, line) {
   return segment?.id ?? '';
 }
 
+/**
+ * The realization site a formula names when the package carries no local leaf file.
+ *
+ * Prose carriers have no runtime file by the verify-formula-file-coverage prose
+ * exclusion. The sidecar still names the realization as `path#symbol`, so that
+ * pointer is the truthful path; a generated sidecar may carry it only in the
+ * symbol list, which is the second source for the same path.
+ */
+// [::TICKET::] PX-485 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-485 --for-spec --no-implementation-order`.
+function transcribedImplementationPath(formula) {
+  const location = formula.implementation?.location;
+  if (typeof location === 'string' && location.length > 0) {
+    const separator = location.indexOf('#');
+    return separator === -1 ? location : location.slice(0, separator);
+  }
+  const symbol = formula.implementation?.symbols?.[0];
+  if (typeof symbol !== 'string' || symbol.length === 0) return '';
+  const separator = symbol.indexOf('#');
+  return separator === -1 ? symbol : symbol.slice(0, separator);
+}
+
 /** Build one obligation, or the findings that make it impossible. */
-// [::TICKET::] PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-362, PX-485 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362|PX-485) --for-spec --no-implementation-order`.
 function buildObligation({ formula, entry, specText, specRelative, treeManifest }) {
   const findings = [];
   if (specRelative.endsWith('RFC.md') || path.basename(specRelative) === 'RFC.md') {
@@ -181,7 +202,7 @@ function buildObligation({ formula, entry, specText, specRelative, treeManifest 
   if (quote.length === 0) {
     findings.push(finding('ORIGIN_QUOTE_MISSING', formula.id, 'the specification line is empty or unreadable'));
   }
-  const implementationPath = entry.filePaths?.[0] ?? '';
+  const implementationPath = entry.filePaths?.[0] ?? transcribedImplementationPath(formula);
   const implementationSymbol = entry.symbols?.[0] ?? '';
   if (implementationPath.length === 0 && formula.implementation?.class !== 'notation') {
     findings.push(finding('IMPLEMENTATION_PATH_MISSING', formula.id, 'the formula resolves to no implementation file'));

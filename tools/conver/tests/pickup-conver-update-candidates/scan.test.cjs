@@ -29,6 +29,7 @@ const scan = require(path.join(
 ));
 
 // [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-485 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-485 --for-spec --no-implementation-order`.
 function claudeDirOf(workspace) {
   return path.join(workspace, '.claude');
 }
@@ -103,4 +104,54 @@ test('scan human output includes each file diff inside a collision-safe fence', 
   assert.equal(run.status, 0);
   assert.ok(run.stdout.includes('````diff'));
   assert.ok(run.stdout.includes('+const tick = "```";'));
+});
+
+// A single-file diff above the Node default buffer must be read, not abort the scan.
+// @verifies C001
+test('C001: a tracked diff larger than 1 MiB is returned instead of aborting', () => {
+  const { workspace } = initRepoWithUpstream();
+  fs.writeFileSync(path.join(workspace, '.claude', 'scripts', 'sample.js'), 'x'.repeat(1200 * 1024) + '\n');
+
+  const result = scan.scanClaudeDir({ workspace, claudeDir: claudeDirOf(workspace) });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.status, 'changes');
+  const entry = result.files.find((file) => file.file === '.claude/scripts/sample.js');
+  assert.ok(entry);
+  assert.ok(entry.diff.length > 1024 * 1024);
+});
+
+// A git failure on the per-file diff keeps the named error instead of escaping.
+// @verifies C001
+test('C001: a per-file git failure returns ERROR:git-failed', () => {
+  const { workspace } = initRepoWithUpstream();
+  const injectedGit = (args) => {
+    if (args[0] === 'diff' && args[1] === '--stat') return ' 1 file changed\n';
+    if (args[0] === 'ls-files') return '';
+    if (args[0] === 'diff' && args[1] === '--name-status') return 'M\t.claude/scripts/sample.js\n';
+    throw new Error('fatal: cannot read the per-file diff');
+  };
+
+  const result = scan.scanClaudeDir({ workspace, claudeDir: claudeDirOf(workspace), git: injectedGit });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'ERROR:git-failed');
+  assert.match(result.cause, /per-file diff/);
+});
+
+// The CLI path reads and renders a diff above 1 MiB, proving the buffer reaches it.
+// @verifies C001
+test('C001: the CLI scan renders a 1.2 MiB diff inside a collision-safe fence', () => {
+  const { workspace } = initRepoWithUpstream();
+  fs.writeFileSync(path.join(workspace, '.claude', 'scripts', 'sample.js'), 'y'.repeat(1200 * 1024) + '\n');
+
+  const run = spawnSync(
+    process.execPath,
+    [CLI_PATH, 'scan', '--workspace', workspace, '--claude-dir', path.join(workspace, '.claude')],
+    { cwd: workspace, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  );
+
+  assert.equal(run.status, 0);
+  assert.match(run.stdout, /```+diff/);
+  assert.ok(run.stdout.length > 1024 * 1024);
 });

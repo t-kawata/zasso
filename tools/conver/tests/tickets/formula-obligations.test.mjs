@@ -313,3 +313,95 @@ test('PX-390 review: a malformed tree manifest is a named finding, not an except
   assert.equal(result.ok, false);
   assert.equal(result.findings.some((finding) => finding.code === 'UNREADABLE_TREE_MANIFEST'), true, JSON.stringify(result.findings));
 });
+
+/**
+ * Rewrite the fixture's Dirs-Tree and sidecar so a test can exercise one pointer shape.
+ *
+ * The fixture writes both JSON files at build time, so the test must rewrite them
+ * rather than mutate the returned objects.
+ */
+// [::TICKET::] PX-485 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-485 --for-spec --no-implementation-order`.
+function rewriteFormulaFixture(fixture, { filePaths, location, symbols, implementationClass = 'structural' }) {
+  const dirsTree = JSON.parse(readFileSync(fixture.dirsTreePath, 'utf8'));
+  for (const entry of Object.values(dirsTree.distribution.formulas)) entry.filePaths = filePaths;
+  writeFileSync(fixture.dirsTreePath, JSON.stringify(dirsTree), 'utf8');
+
+  const sidecar = JSON.parse(readFileSync(fixture.sidecarPath, 'utf8'));
+  for (const formula of sidecar.formulas) {
+    formula.implementation.class = implementationClass;
+    formula.implementation.symbols = symbols;
+    if (location === null) delete formula.implementation.location;
+    else formula.implementation.location = location;
+  }
+  writeFileSync(fixture.sidecarPath, JSON.stringify(sidecar), 'utf8');
+}
+
+// A prose carrier has no local leaf file; implementation.location still names the site.
+// @verifies C003
+test('C003: a filePaths-empty formula derives its path from implementation.location', () => {
+  const fixture = buildFixture();
+  rewriteFormulaFixture(fixture, { filePaths: [], location: 'src/symbol.rs#WIDTH', symbols: ['src/symbol.rs#WIDTH'] });
+
+  const result = merge(fixture);
+
+  assert.equal(result.ok, true, JSON.stringify(result.findings));
+  assert.equal(result.findings.some((finding) => finding.code === 'IMPLEMENTATION_PATH_MISSING'), false);
+  assert.equal(result.obligations[0].implementation.path, 'src/symbol.rs');
+});
+
+// @verifies C003
+test('C003: the first symbol supplies the path when implementation.location is absent', () => {
+  const fixture = buildFixture();
+  rewriteFormulaFixture(fixture, { filePaths: [], location: null, symbols: ['src/symbol.rs#WIDTH'] });
+
+  const result = merge(fixture);
+
+  assert.equal(result.ok, true, JSON.stringify(result.findings));
+  assert.equal(result.obligations[0].implementation.path, 'src/symbol.rs');
+});
+
+// @verifies C003
+test('C003: a location without a hash is the whole path', () => {
+  const fixture = buildFixture();
+  rewriteFormulaFixture(fixture, { filePaths: [], location: 'src/symbol.rs', symbols: ['src/symbol.rs#WIDTH'] });
+
+  const result = merge(fixture);
+
+  assert.equal(result.ok, true, JSON.stringify(result.findings));
+  assert.equal(result.obligations[0].implementation.path, 'src/symbol.rs');
+});
+
+// @verifies C003
+test('C003: a formula with no file, location or symbol still emits IMPLEMENTATION_PATH_MISSING', () => {
+  const fixture = buildFixture();
+  rewriteFormulaFixture(fixture, { filePaths: [], location: null, symbols: [] });
+
+  const result = merge(fixture);
+
+  assert.equal(result.ok, false);
+  assert.equal(result.findings.some((finding) => finding.code === 'IMPLEMENTATION_PATH_MISSING'), true, JSON.stringify(result.findings));
+});
+
+// @verifies C003
+test('C003: the notation class keeps its path exemption', () => {
+  const fixture = buildFixture();
+  rewriteFormulaFixture(fixture, { filePaths: [], location: null, symbols: [], implementationClass: 'notation' });
+
+  const result = merge(fixture);
+
+  assert.equal(result.findings.some((finding) => finding.code === 'IMPLEMENTATION_PATH_MISSING'), false, JSON.stringify(result.findings));
+});
+
+// The rendered obligation names the transcribed path, not an empty implementation.
+// @verifies C003
+test('C003: the rendered Formula Obligations section names the transcribed path', () => {
+  const fixture = buildFixture();
+  rewriteFormulaFixture(fixture, { filePaths: [], location: 'src/symbol.rs#WIDTH', symbols: ['src/symbol.rs#WIDTH'] });
+  merge(fixture);
+
+  const ticket = JSON.parse(readFileSync(fixture.ticketsPath, 'utf8')).phases[0].tickets[0];
+  const rendered = renderFormulaObligations(ticket);
+
+  assert.match(rendered, /## Formula Obligations/);
+  assert.match(rendered, /src\/symbol\.rs/);
+});

@@ -29,6 +29,7 @@ function indexOf() {
 
 /** A clause matching the mapped annotation. */
 // [::TICKET::] PX-436 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-436 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-485 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-485 --for-spec --no-implementation-order`.
 function clauseOf(key = 'clause|pkg-alpha|C001|precondition|abcdef0123456789') {
   return { key, contractId: 'C001', element: 'precondition', applicability: 'TESTABLE' };
 }
@@ -166,4 +167,34 @@ test('C001: scan writes a remainder and never a text-matching verdict', () => {
   assert.equal(result.bindingValid, true);
   assert.equal(result.coverage.clauses[0].status, 'PROVEN');
   assert.equal(result.coverage.remainder.remainder, 0);
+});
+
+// An empty explicit entry records that no test was mapped at the time; it must not
+// outrank a test added later.
+// @verifies C002
+test('C002: an empty explicit coverage array falls through to annotation mapping', () => {
+  const coverageEntry = { key: clauseOf().key, tests: [], applicability: 'TESTABLE' };
+  const result = evaluateClause({ clause: clauseOf(), testIndex: indexOf(), coverageEntry });
+
+  assert.deepEqual(result.tests.map((test) => test.id), ['alpha_saves', 'alpha_ignored']);
+  assert.notEqual(result.status, 'UNMAPPED');
+});
+
+// A non-empty explicit entry still wins, and an unknown id is still reported missing.
+// @verifies C002
+test('C002: a non-empty entry wins by id and an unknown id is TEST_MISSING', () => {
+  const winning = evaluateClause({
+    clause: clauseOf(),
+    testIndex: indexOf(),
+    coverageEntry: { key: clauseOf().key, tests: [{ id: 'alpha_saves' }], applicability: 'TESTABLE' },
+  });
+  assert.equal(winning.tests.length, 1);
+  assert.notEqual(winning.status, 'UNMAPPED');
+
+  const missing = evaluateClause({
+    clause: clauseOf(),
+    testIndex: indexOf(),
+    coverageEntry: { key: clauseOf().key, tests: [{ id: 'gone' }], applicability: 'TESTABLE' },
+  });
+  assert.equal(missing.status, 'TEST_MISSING');
 });

@@ -16,11 +16,17 @@ const { isInside } = require('./schema.js');
 
 const UPSTREAM_NOT_CONFIGURED = 'ERROR:upstream-not-configured';
 
-// [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
+// A single-file diff can exceed Node's 1 MiB default buffer when a large file is
+// rewritten; without an explicit ceiling the scan aborts with ENOBUFS instead of
+// reporting the change.
+const GIT_MAX_STDOUT_BYTES = 64 * 1024 * 1024;
+
+// [::TICKET::] PX-457, PX-485 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-457|PX-485) --for-spec --no-implementation-order`.
 function runGit(workspace, args) {
   return execFileSync('git', ['-C', workspace, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: GIT_MAX_STDOUT_BYTES,
   });
 }
 
@@ -100,7 +106,7 @@ function parseNameStatus(output) {
  * @param {{workspace:string, claudeDir:string, git?:Function}} options
  * @returns {{ok:true, status:'skipped:no-changes'} | {ok:true, status:'changes', files:object[]} | {ok:false, code:string, cause:string}}
  */
-// [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-457, PX-485 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-457|PX-485) --for-spec --no-implementation-order`.
 function scanClaudeDir({ workspace, claudeDir, git }) {
   const gitRun = git || ((args) => runGit(workspace, args));
   const upstream = resolveUpstream(workspace);
@@ -139,7 +145,12 @@ function scanClaudeDir({ workspace, claudeDir, git }) {
   const files = [];
   for (const entry of parseNameStatus(nameStatus)) {
     if (!isInside(path.resolve(claudeDir), path.resolve(workspace, entry.file))) continue;
-    const diff = gitRun(['diff', upstream.ref, '--', entry.from, entry.file]);
+    let diff;
+    try {
+      diff = gitRun(['diff', upstream.ref, '--', entry.from, entry.file]);
+    } catch (error) {
+      return { ok: false, code: 'ERROR:git-failed', cause: error.message };
+    }
     files.push({
       file: entry.file,
       changeType: entry.changeType,
