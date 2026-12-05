@@ -1,3 +1,5 @@
+Project implemented by conver loop-engineering harness. Harness entirety: ./.claude. Conver self-explanation needed only → ./.claude/README.md.
+
 # Supreme law
 
 All code in this project is subject to these non-negotiable laws.
@@ -63,6 +65,10 @@ prohibition (absolute): never delete, alter, or comment out this header. Violati
 ## Multi-OS Development
 
 Cross-platform/multi-OS workspace ⇒ mandatory: `fiveos-on-mac` + `fiveos-on-mac-okf` skills. Build 5-OS matrix (macOS ARM64 host; Windows 11 ARM64; Windows AMD64; Ubuntu 26.04 ARM64; Ubuntu 26.04 AMD64 container). Connect each target via admin-privilege SSH. Run minimal functional verification per target on one Mac. Ship multi-OS-safe implementations only.
+
+## Network Development and Testing
+
+VoIP/SIP/P2P/WebRTC or any network-touching dev/test ⇒ `natenv-okf` mandatory for environment test + packet inspection before completion.
 
 ## Comments are first-class citizens
 
@@ -172,9 +178,10 @@ gate: not Tiny → ask; stop — propose the `/make-ticket` pipeline (make → p
 
 ### Rust interface law (conditional)
 
-Trigger: changed/target path matches `crates/**` unit with role `rest|websocket|cli|grpc|mcp|a2a`; shared `operation|core` only when ticket declares interface scope.
+<!-- law-skill:checkpoint --> Only when a `skills/*-law` trigger matches: apply; completion `gate` 0 + `attest` ok; built/changed: v3 `dev` + `installed`, every required check `machine_verified`, record `closure`. No match → skip.
+<!-- law-skill:trigger:rust-interface-law --> `rust-interface-law`: apply only when changed/target path matches `crates/**` unit role `rest|websocket|cli|grpc|mcp|a2a`; shared `operation|core` only if ticket declares interface scope. `applies` exit 3 = skip.
 
-Precheck: `node "$(git rev-parse --show-toplevel)/.claude/skills/rust-interface-law/dist/skill.mjs" applies --root "$(git rev-parse --show-toplevel)" --paths "<paths>"`.
+Precheck: run `applies` as defined in `SKILL.md`; exit 3 skips.
 
 Exit 3 → skip law. Exit 0 → invoke `rust-interface-law`; completion requires `gate` exit 0 and `attest` ok.
 

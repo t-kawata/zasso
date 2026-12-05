@@ -66,6 +66,10 @@ prohibition (absolute): never delete, alter, or comment out this header. Violati
 
 Cross-platform/multi-OS workspace ⇒ mandatory: `fiveos-on-mac` + `fiveos-on-mac-okf` skills. Build 5-OS matrix (macOS ARM64 host; Windows 11 ARM64; Windows AMD64; Ubuntu 26.04 ARM64; Ubuntu 26.04 AMD64 container). Connect each target via admin-privilege SSH. Run minimal functional verification per target on one Mac. Ship multi-OS-safe implementations only.
 
+## Network Development and Testing
+
+VoIP/SIP/P2P/WebRTC or any network-touching dev/test ⇒ `natenv-okf` mandatory for environment test + packet inspection before completion.
+
 ## Comments are first-class citizens
 
 Criteria (all apply):
