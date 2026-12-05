@@ -22,6 +22,7 @@ const path = require('node:path');
 const { diffFindings } = require('../lib/finding-delta.js');
 const { STAGE_STATUS_FILES, digestFile } = require('../rfc-graph/lib/stage-receipt.js');
 const { ticketIdentity } = require('./lib/ticket-identity.js');
+const { pruneEmptyPhases, findEmptyPhases } = require('./lib/phase-consolidation.js');
 const { writeTicketDistributionAggregate } = require('./add-tickets-for-phase.js');
 
 const MUTATION_CODES = Object.freeze({
@@ -32,6 +33,7 @@ const MUTATION_CODES = Object.freeze({
   TRANSFER_INVALID: 'MUTATION_TRANSFER_INVALID',
   NEW_FINDING: 'MUTATION_NEW_FINDING',
   CONTRACT_PROJECTION_PENDING: 'MUTATION_CONTRACT_PROJECTION_PENDING',
+  EMPTY_PHASE: 'MUTATION_EMPTY_PHASE',
 });
 
 const GATE_DIRECTORY = __dirname;
@@ -371,7 +373,7 @@ function updateSplitReceipt(packageDirectory, afterDigest, manifest) {
  *   graphPath?: string, dirsTreePath?: string, specPath?: string, viewPath?: string,
  *   treeManifestPath?: string, filesChanged?: boolean}} input
  */
-// [::TICKET::] PX-378, PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-378|PX-443) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-378, PX-443, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-378|PX-443|PX-486) --for-spec --no-implementation-order`.
 function runMutationGate(input) {
   const {
     ticketsPath,
@@ -397,9 +399,30 @@ function runMutationGate(input) {
   const beforeDocument = JSON.parse(before.bytes.toString('utf8'));
   const after = afterDocument ?? (mutate === null ? cloneDocument(beforeDocument) : mutate(cloneDocument(beforeDocument)));
 
+  // Pruning is the primary behavior: a well-formed zero-ticket phase leaves the
+  // candidate and its id is recorded. What survives the prune is refused before
+  // staging, so a refused candidate never touches the file.
+  const pruned = pruneEmptyPhases(after, { excludedPhases: after?.identity?.excludedPhases });
+  const candidate = pruned.document;
+  const mutationManifest = pruned.changed
+    ? { ...manifest, prunedPhases: pruned.removed }
+    : manifest;
+  const emptyFindings = findEmptyPhases(candidate, { excludedPhases: candidate?.identity?.excludedPhases });
+  if (emptyFindings.length > 0) {
+    return {
+      ok: false,
+      findings: emptyFindings.map((finding) => createMutationFinding(
+        MUTATION_CODES.EMPTY_PHASE,
+        String(finding.phaseId ?? '?'),
+        finding.message,
+      )),
+      manifest: { ...mutationManifest, beforeDigest: before.digest, afterDigest: null },
+    };
+  }
+
   const context = buildMutationContext({
     packageDirectory,
-    manifest,
+    manifest: mutationManifest,
     graphPath: input.graphPath,
     dirsTreePath: input.dirsTreePath,
     specPath: input.specPath,
@@ -408,19 +431,19 @@ function runMutationGate(input) {
     filesChanged,
   });
 
-  const ownership = evaluateOwnership({ before: beforeDocument, after, manifest, graph: context.graphPath === null ? null : JSON.parse(fs.readFileSync(context.graphPath, 'utf8')) });
+  const ownership = evaluateOwnership({ before: beforeDocument, after: candidate, manifest: mutationManifest, graph: context.graphPath === null ? null : JSON.parse(fs.readFileSync(context.graphPath, 'utf8')) });
   // An extra verifier runs before the distribution stamp so a refusal leaves the
   // caller's candidate document byte-clean.
-  const extraFindings = typeof extraVerify === 'function' ? extraVerify(after, ticketsPath, context) : [];
+  const extraFindings = typeof extraVerify === 'function' ? extraVerify(candidate, ticketsPath, context) : [];
   if (ownership.findings.length > 0 || extraFindings.length > 0) {
     return {
       ok: false,
       findings: [...ownership.findings, ...extraFindings],
-      manifest: { ...manifest, beforeDigest: before.digest, afterDigest: null },
+      manifest: { ...mutationManifest, beforeDigest: before.digest, afterDigest: null },
     };
   }
 
-  const promoted = cloneDocument(after);
+  const promoted = cloneDocument(candidate);
   if (JSON.stringify(promoted) !== JSON.stringify(beforeDocument)) {
     writeTicketDistributionAggregate(promoted);
   }
@@ -442,14 +465,14 @@ function runMutationGate(input) {
     return {
       ok: false,
       findings,
-      manifest: { ...manifest, beforeDigest: before.digest, afterDigest },
+      manifest: { ...mutationManifest, beforeDigest: before.digest, afterDigest },
     };
   }
 
   atomicWrite(ticketsPath, afterBytes);
   fs.rmSync(stagingPath, { force: true });
-  updateSplitReceipt(packageDirectory, afterDigest, manifest);
-  const promotedManifest = { ...manifest, beforeDigest: before.digest, afterDigest };
+  updateSplitReceipt(packageDirectory, afterDigest, mutationManifest);
+  const promotedManifest = { ...mutationManifest, beforeDigest: before.digest, afterDigest };
   if (retainBefore) {
     return {
       ok: true,

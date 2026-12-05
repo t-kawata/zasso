@@ -5,12 +5,13 @@
 const fs = require('fs'), path = require('path');
 const { isContractId } = require('../tickets/lib/contract-id');
 const { validateIdentity } = require('../tickets/lib/ticket-identity-renumber.js');
+const { findEmptyPhases } = require('../tickets/lib/phase-consolidation.js');
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const KEY_RE = /^(?:PX|P(-?\d+))-(\d+)$/; // For CLI args: P{phaseId}-{ticketId} or PX-{ticketId}
 const ALLOWED = ['todo', 'made', 'planned', 'done', 'reviewed', 'remanded'];
 const isRoundStatus = (s) => /^R[1-9]\d*$/.test(s);
 
-// [::TICKET::] PX-66, PX-67, PX-68, PX-69, PX-70, PX-71, PX-73, PX-114, P25-2, P25-3, P25-4, P25-5, P25-6, PX-326 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-66|PX-67|PX-68|PX-69|PX-70|PX-71|PX-73|PX-114|P25-2|P25-3|P25-4|P25-5|P25-6|PX-326) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-66, PX-67, PX-68, PX-69, PX-70, PX-71, PX-73, PX-114, P25-2, P25-3, P25-4, P25-5, P25-6, PX-326, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-66|PX-67|PX-68|PX-69|PX-70|PX-71|PX-73|PX-114|P25-2|P25-3|P25-4|P25-5|P25-6|PX-326|PX-486) --for-spec --no-implementation-order`.
 function validateTickets(data) {
   const errors = [];
   if (!data || typeof data !== 'object' || Array.isArray(data)) { errors.push('Root must be a non-null object'); return { valid: false, errors }; }
@@ -79,6 +80,11 @@ function validateTickets(data) {
         seen[key] = true;
       }
     }
+  }
+  // A zero-ticket phase is invalid unless it is the split's explicit draft. The
+  // writers prune it before this gate; a writer that did not prune is refused.
+  for (const finding of findEmptyPhases(data)) {
+    errors.push(finding.message);
   }
   if (data.dependencyMap !== undefined && typeof data.dependencyMap !== 'string') errors.push('dependencyMap: must be string');
   if (data.checklist !== undefined) {

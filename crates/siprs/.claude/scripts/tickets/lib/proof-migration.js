@@ -16,6 +16,7 @@ const path = require('node:path');
 const { resolveStoredPath } = require('../../lib/path-utils.js');
 
 const { writeTemporaryThenRename } = require('./atomic-write.js');
+const { pruneEmptyPhases, findEmptyPhases } = require('./phase-consolidation.js');
 const { blockerEntriesOf } = require('./blocker-plan.js');
 const { planOmissionTickets } = require('../apply-omission-findings.js');
 const {
@@ -381,11 +382,26 @@ function migrateArtifacts({ cwd, coverage, ledger, repairs, ticketsData, invento
 }
 
 /** Write the migrated artifacts that changed. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
-function writeMigratedArtifacts({ cwd, artifacts, reportOnly = false }) {
+// [::TICKET::] PX-442, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-442|PX-486) --for-spec --no-implementation-order`.
+function writeMigratedArtifacts({ cwd, artifacts, reportOnly = false, forceTickets = false }) {
   if (reportOnly) return [];
   const written = [];
   const { coverage, ledger, repairs, ticketsData, changed } = artifacts;
+  // Prune and refuse before the first write: a partial migration that wrote the
+  // coverage and ledger while rejecting the ticket document would not be atomic.
+  let finalTickets = ticketsData;
+  let prunedTickets = { removed: [], changed: false };
+  if (ticketsData !== null && ticketsData !== undefined) {
+    prunedTickets = pruneEmptyPhases(ticketsData, { excludedPhases: ticketsData.identity?.excludedPhases });
+    finalTickets = prunedTickets.document;
+    const emptyFindings = findEmptyPhases(finalTickets, { excludedPhases: finalTickets?.identity?.excludedPhases });
+    if (emptyFindings.length > 0) {
+      const error = new Error(emptyFindings.map((finding) => finding.message).join('; '));
+      error.code = 'EMPTY_PHASE_PERSISTED';
+      error.findings = emptyFindings;
+      throw error;
+    }
+  }
   if (changed.coverage && coverage !== null) {
     writeTemporaryThenRename(path.join(cwd, COVERAGE_FILE_NAME), JSON.stringify(coverage, null, 2) + '\n');
     written.push(COVERAGE_FILE_NAME);
@@ -398,8 +414,8 @@ function writeMigratedArtifacts({ cwd, artifacts, reportOnly = false }) {
     writeTemporaryThenRename(path.join(cwd, REPAIRS_FILE_NAME), JSON.stringify(repairs, null, 2) + '\n');
     written.push(REPAIRS_FILE_NAME);
   }
-  if (changed.tickets && ticketsData !== null) {
-    writeTemporaryThenRename(path.join(cwd, TICKETS_FILE_NAME), JSON.stringify(ticketsData, null, 2) + '\n');
+  if ((changed.tickets || prunedTickets.changed || forceTickets) && finalTickets !== null && finalTickets !== undefined) {
+    writeTemporaryThenRename(path.join(cwd, TICKETS_FILE_NAME), JSON.stringify(finalTickets, null, 2) + '\n');
     written.push(TICKETS_FILE_NAME);
   }
   return written;

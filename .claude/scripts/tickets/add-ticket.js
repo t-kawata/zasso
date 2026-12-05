@@ -2,6 +2,8 @@ const fs = require("fs"),
   path = require("path");
 const { validateTickets } = require("../lib/validate-tickets");
 const { toHomeRelativeDeep } = require("../lib/path-utils.js");
+const { DEFAULT_EXCLUDED_PHASES } = require("./lib/ticket-identity-renumber.js");
+const { pruneEmptyPhases } = require("./lib/phase-consolidation.js");
 
 /**
  * Resolve a phase from the argument (phaseArg).
@@ -37,11 +39,12 @@ function resolvePhase(phases, phaseArg) {
  * @param {Object} ticketData — ticket data to add (phaseName is stripped if present)
  * @returns {{ success: boolean, ticketKey?: string, phase?: string, path?: string, error?: string }}
  */
+// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
 function addTicket(ticketsJsonPath, phaseArg, ticketData) {
   // A committed ticket must name no machine, including a path embedded in prose.
   ticketData = toHomeRelativeDeep(ticketData);
   const resolvedPath = path.resolve(ticketsJsonPath);
-  const data = JSON.parse(fs.readFileSync(resolvedPath, "utf8"));
+  let data = JSON.parse(fs.readFileSync(resolvedPath, "utf8"));
   let phase = resolvePhase(data.phases, phaseArg);
   if (!phase) {
     const phaseName = ticketData.phaseName || phaseArg;
@@ -58,6 +61,11 @@ function addTicket(ticketsJsonPath, phaseArg, ticketData) {
     phase = { id: phaseId, name: phaseName, tickets: [] };
     data.phases.push(phase);
   }
+  // The target phase is the one this write fills, so it is exempt from the
+  // prune; every other zero-ticket shell leaves before the ticket is added.
+  data = pruneEmptyPhases(data, {
+    excludedPhases: [...DEFAULT_EXCLUDED_PHASES, phase.id],
+  }).document;
   let maxId = 0;
   for (const existingTicket of phase.tickets || []) {
     if (existingTicket.id > maxId) maxId = existingTicket.id;

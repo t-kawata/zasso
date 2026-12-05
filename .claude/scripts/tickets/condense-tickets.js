@@ -46,6 +46,7 @@ const {
 } = require('./lib/ticket-identity-renumber.js');
 const {
   MIN_TICKETS_PER_PHASE,
+  pruneEmptyPhases,
   mergeSmallPhases,
   planPhaseMerges,
   collectPhaseFloorFindings,
@@ -726,7 +727,7 @@ function computeTicketSetDigest(document) {
  * pass condenses that set; the loop stops when a pass merges nothing. Phase
  * count never grows, so the pass bound is the starting phase count plus one.
  */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-486) --for-spec --no-implementation-order`.
 function condenseToFixedPoint(artifacts, startDocument) {
   let current = JSON.parse(JSON.stringify(startDocument));
   let changed = false;
@@ -736,6 +737,16 @@ function condenseToFixedPoint(artifacts, startDocument) {
   const maxPasses = Math.max(1, (startDocument.phases ?? []).length + 1);
 
   for (let pass = 0; pass < maxPasses; pass += 1) {
+    // The plan and the renumber below read every phase. A shell that survived a
+    // writer would make both measure work that does not exist, so it is removed
+    // before either runs; mergeSmallPhases repeats the same idempotent prune.
+    const pruned = pruneEmptyPhases(current, {
+      excludedPhases: current.identity?.excludedPhases,
+    });
+    if (pruned.changed) {
+      current = pruned.document;
+      changed = true;
+    }
     const plan = buildPlan({ ...artifacts, ticketsDocument: current }, {
       merge: true,
       rebuildContracts: artifacts.graph !== null,

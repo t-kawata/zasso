@@ -27,9 +27,68 @@ const {
 /** Minimum tickets a phase must hold unless it is the sole phase. */
 const MIN_TICKETS_PER_PHASE = 3;
 
+/** The only status an empty phase may carry: the split workflow's explicit intermediate. */
+const DRAFT_PHASE_STATUS = 'draft';
+
 /** The ticket count of a phase. */
 function ticketCount(phase) {
   return Array.isArray(phase?.tickets) ? phase.tickets.length : 0;
+}
+
+/** The excluded phase ids for a document: PX by default, plus the identity declaration. */
+// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
+function excludedPhaseIds(document, options = {}) {
+  return new Set(options.excludedPhases ?? document?.identity?.excludedPhases ?? DEFAULT_EXCLUDED_PHASES);
+}
+
+/** Whether a phase carries the numeric id that removal and renumbering must record. */
+// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
+function hasNumericPhaseId(phase) {
+  return Number.isInteger(phase?.id);
+}
+
+/**
+ * Remove zero-ticket non-excluded phases.
+ *
+ * Dropping is not a merge: an empty phase carries no ticket and no authored field
+ * a survivor must absorb, so only its id is recorded. Phase ids stay unchanged:
+ * sparse ids are valid and every remaining ticket key must not move. A phase
+ * without a numeric id stays because it can neither be recorded nor renumbered;
+ * findEmptyPhases reports it for rejection.
+ */
+// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
+function pruneEmptyPhases(document, options = {}) {
+  const excluded = excludedPhaseIds(document, options);
+  const phases = Array.isArray(document?.phases) ? document.phases : [];
+  const kept = [];
+  const removed = [];
+  for (const phase of phases) {
+    if (phase && !excluded.has(phase.id) && hasNumericPhaseId(phase) && ticketCount(phase) === 0) {
+      removed.push({ phaseId: phase.id, name: phase.name ?? '' });
+      continue;
+    }
+    kept.push(phase);
+  }
+  if (removed.length === 0) return { document, removed: [], changed: false };
+  return { document: { ...document, phases: kept }, removed, changed: true };
+}
+
+/**
+ * Report zero-ticket non-excluded phases that are not sanctioned drafts.
+ *
+ * The message names the phase and the remedy so a refusal is actionable without
+ * a second lookup.
+ */
+// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
+function findEmptyPhases(document, options = {}) {
+  const excluded = excludedPhaseIds(document, options);
+  return (document?.phases ?? [])
+    .filter((phase) => phase && !excluded.has(phase.id) && ticketCount(phase) === 0 && phase.status !== DRAFT_PHASE_STATUS)
+    .map((phase) => ({
+      code: 'PHASE_EMPTY',
+      phaseId: phase.id,
+      message: `PHASE_EMPTY: P${phase.id ?? '?'} has 0 tickets; remove the empty phase or keep at least one ticket`,
+    }));
 }
 
 /** Preserve order while removing duplicates. */
@@ -86,14 +145,19 @@ function nextPhase(phases, index) {
  * @param {{ minTicketsPerPhase?: number, excludedPhases?: number[] }} [options]
  * @returns {{ phases, keyMap, changed, mergedCount, beforeCounts, afterCounts }}
  */
-// [::TICKET::] PX-415, PX-416, PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-407) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-407, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-407|PX-486) --for-spec --no-implementation-order`.
 function mergeSmallPhases(phases, options = {}) {
   const minimum = options.minTicketsPerPhase ?? MIN_TICKETS_PER_PHASE;
   const excluded = new Set(options.excludedPhases ?? DEFAULT_EXCLUDED_PHASES);
   const mergeStatusPolicy = options.mergeStatusPolicy ?? 'todo';
   const original = Array.isArray(phases) ? phases : [];
   const beforeCounts = original.filter(Boolean).map((phase) => ticketCount(phase));
-  const working = tagWorkingPhases(original, excluded);
+  // An empty phase has no ticket to move, so the floor merge must not see it.
+  // Dropping runs before the barrier scan: a shell behind a reviewed phase is
+  // not work the barrier protects.
+  const pruned = pruneEmptyPhases({ phases: original }, { excludedPhases: [...excluded] });
+  const base = pruned.document.phases;
+  const working = tagWorkingPhases(base, excluded);
   const barriers = new Set(
     mergeStatusPolicy === 'todo'
       ? working.filter((phase) => (phase?.tickets ?? []).some((ticket) => ticket.status !== 'todo')).map((phase) => phase.id)
@@ -101,14 +165,16 @@ function mergeSmallPhases(phases, options = {}) {
   );
   const mergedCount = mergePhaseOrder(working, minimum, barriers);
   const survivors = working.filter((phase) => phase !== null);
-  const { keyMap, changed } = assignDenseKeys(original, excluded, survivors);
-  const result = rebuildPhaseOrder(original, excluded, survivors);
+  const { keyMap, changed } = assignDenseKeys(base, excluded, survivors);
+  const result = rebuildPhaseOrder(base, excluded, survivors);
 
   return {
     phases: result,
     keyMap,
-    changed: changed || mergedCount > 0,
+    changed: changed || mergedCount > 0 || pruned.changed,
     mergedCount,
+    droppedEmptyCount: pruned.removed.length,
+    droppedEmptyPhases: pruned.removed,
     beforeCounts,
     afterCounts: result.map((phase) => ticketCount(phase)),
   };
@@ -305,6 +371,9 @@ function collectPhaseFloorFindings(document, options = {}) {
 
 module.exports = {
   MIN_TICKETS_PER_PHASE,
+  DRAFT_PHASE_STATUS,
+  pruneEmptyPhases,
+  findEmptyPhases,
   mergeSmallPhases,
   planPhaseMerges,
   collectPhaseFloorFindings,

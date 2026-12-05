@@ -9,6 +9,7 @@ const { toHomeRelativeDeep } = require('../lib/path-utils.js');
  * @param {Array} batches — array of batches to add. Each batch is { phaseId?, phaseName?, tickets: [...] }
  * @returns {{ success: boolean, added: number, tickets?: Array, error?: string, errors?: Array }}
  */
+// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
 function bulkAddTickets(data, batches) {
   // A committed ticket names no machine, including a path embedded in prose.
   batches = toHomeRelativeDeep(batches);
@@ -29,7 +30,13 @@ function bulkAddTickets(data, batches) {
       phase = data.phases.find(function(p) { return p.name === batch.phaseName; });
     }
     if (!phase) {
-      phase = { id: data.phases.length, name: batch.phaseName, tickets: [] };
+      // Pruning without renumbering leaves sparse ids, so the array length is not
+      // a free id. The excluded PX phase (-1) never raises the maximum.
+      const maxPhaseId = data.phases.reduce(
+        (maximum, existingPhase) => (existingPhase.id >= 0 ? Math.max(maximum, existingPhase.id) : maximum),
+        -1,
+      );
+      phase = { id: maxPhaseId + 1, name: batch.phaseName, tickets: [] };
       data.phases.push(phase);
     }
     let maxId = 0;
