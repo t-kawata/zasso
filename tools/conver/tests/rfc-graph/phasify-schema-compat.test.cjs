@@ -1,3 +1,4 @@
+// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
 /**
  * phasify-schema-compat.test.cjs — tickets-schema.json compatibility test
  *
@@ -109,7 +110,7 @@ describe('tickets-schema.json compatibility', () => {
       round: 1,
       metadata: { source: 'test', generatedAt: '2026-07-10' },
       phases: [
-        { id: 0, name: 'P0', tickets: [], nodeIds: ['N0001'], summary: 'test summary' },
+        { id: 0, name: 'P0', tickets: [{ id: 1, phaseId: 0, title: 'test', status: 'todo' }], nodeIds: ['N0001'], summary: 'test summary' },
       ],
     };
     const result = mod.validateTickets(sample);
@@ -140,7 +141,7 @@ describe('tickets-schema.json compatibility', () => {
       round: 1,
       metadata: { source: 'test', generatedAt: '2026-07-10' },
       phases: [
-        { id: 0, name: 'P0', tickets: [] },
+        { id: 0, name: 'P0', tickets: [{ id: 1, phaseId: 0, title: 'test', status: 'todo' }] },
         { id: 1, name: 'P1', tickets: [{ id: 1, phaseId: 1, title: 'test', status: 'todo' }] },
       ],
     };
@@ -158,7 +159,7 @@ describe('tickets-schema.json compatibility', () => {
       round: 1,
       metadata: { source: 'test', generatedAt: '2026-07-10' },
       phases: [
-        { id: 0, name: 'P0', tickets: [], nodeIds: ['N0001', 'N0002'] },
+        { id: 0, name: 'P0', tickets: [{ id: 1, phaseId: 0, title: 'test', status: 'todo' }], nodeIds: ['N0001', 'N0002'] },
       ],
     };
     const result = mod.validateTickets(sample);

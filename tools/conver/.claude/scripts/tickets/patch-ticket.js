@@ -11,6 +11,7 @@
 
 const fs = require('node:fs');
 const { validateTickets, parseTicketKey } = require('../lib/validate-tickets.js');
+const { pruneEmptyPhases } = require('./lib/phase-consolidation.js');
 const { stableStringify } = require('./lib/gate-finding.js');
 const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 const TICKETS_SCHEMA = require('./tickets-schema.json');
@@ -161,7 +162,7 @@ function patchedValue(ticket, field, value, mode) {
  * @param {boolean} [input.dryRun]
  * @returns {{ success: true, ticketKey: string, field: string, mode: string }}
  */
-// [::TICKET::] PX-397 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-397 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-397, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-397|PX-486) --for-spec --no-implementation-order`.
 function patchTicket({ ticketsPath, ticketKey, field, value, mode = 'overwrite', dryRun = false }) {
   if (typeof field !== 'string' || !FIELD_NAME_RE.test(field)) {
     throw new PatchTicketError('field must be a valid ticket field name', REPAIR_TOOL_INVALID_INPUT);
@@ -174,7 +175,8 @@ function patchTicket({ ticketsPath, ticketKey, field, value, mode = 'overwrite',
   const ticket = findTicket(document, ticketKey);
   ticket[field] = patchedValue(ticket, field, value, mode);
 
-  const validation = validateTickets(document);
+  const pruned = pruneEmptyPhases(document, { excludedPhases: document.identity?.excludedPhases });
+  const validation = validateTickets(pruned.document);
   if (!validation.valid) {
     throw new PatchTicketError(
       'patched document is invalid: ' + validation.errors.join('; '),
@@ -183,7 +185,7 @@ function patchTicket({ ticketsPath, ticketKey, field, value, mode = 'overwrite',
   }
 
   if (!dryRun) {
-    writeTemporaryThenRename(ticketsPath, JSON.stringify(document, null, 2) + '\n');
+    writeTemporaryThenRename(ticketsPath, JSON.stringify(pruned.document, null, 2) + '\n');
   }
 
   return { success: true, ticketKey, field, mode };

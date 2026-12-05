@@ -36,6 +36,7 @@ const {
 } = require('./lib/proof-plan.js');
 const { blockerEntriesOf } = require('./lib/blocker-plan.js');
 const { migrateArtifacts, writeMigratedArtifacts } = require('./lib/proof-migration.js');
+const { pruneEmptyPhases } = require('./lib/phase-consolidation.js');
 const { isOpenRepair } = require('./lib/repair-status.js');
 const { invalidationReasonOf } = require('./lib/proof-inputs.js');
 
@@ -275,7 +276,7 @@ function applyRepairLadder({ cwd, gate, reportOnly, worklist = null }) {
 }
 
 /** CLI entry point. */
-// [::TICKET::] PX-437, PX-440, PX-441, PX-442, PX-443, PX-444 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-437|PX-440|PX-441|PX-442|PX-443|PX-444) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-437, PX-440, PX-441, PX-442, PX-443, PX-444, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-437|PX-440|PX-441|PX-442|PX-443|PX-444|PX-486) --for-spec --no-implementation-order`.
 function main() {
   const args = process.argv.slice(2);
   const cwd = path.resolve(argumentValue(args, 'cwd') ?? process.cwd());
@@ -296,7 +297,15 @@ function main() {
     const adapters = resolveAdapters({ cwd, configPath: configPath ? path.resolve(cwd, configPath) : null });
     const testIndex = buildTestIndex({ cwd, adapters });
     const ticketsPath = path.join(cwd, 'Tickets.json');
-    const initialTickets = readJson(ticketsPath, { phases: [] });
+    const rawTickets = readJson(ticketsPath, { phases: [] });
+    // A writer may have left a zero-ticket shell. Pruning here keeps migration,
+    // planning and the mutation manifest on one document, and the removed ids
+    // are reported rather than silently dropped.
+    const initialPrune = pruneEmptyPhases(rawTickets, {
+      excludedPhases: rawTickets?.identity?.excludedPhases,
+    });
+    const initialTickets = initialPrune.document;
+    const removedPhases = initialPrune.removed;
 
     const coveragePath = path.join(cwd, COVERAGE_FILE_NAME);
     const existingCoverage = readJson(coveragePath, null);
@@ -313,7 +322,7 @@ function main() {
       adapters,
       reportOnly,
     });
-    if (!reportOnly) writeMigratedArtifacts({ cwd, artifacts: migration });
+    if (!reportOnly) writeMigratedArtifacts({ cwd, artifacts: migration, forceTickets: removedPhases.length > 0 });
 
     const ticketsData = migration.ticketsData ?? initialTickets;
     const repairs = migration.repairs?.records ?? [];
@@ -448,10 +457,16 @@ function main() {
         },
       });
     let refused = planVerification.ok ? null : planVerification.findings;
-    if (!reportOnly && refused === null && (plan.created.length > 0 || migrationTickets > 0)) {
+    if (!reportOnly && refused === null && (plan.created.length > 0 || migrationTickets > 0 || removedPhases.length > 0)) {
       const mutation = runMutationGate({
         ticketsPath,
-        manifest: { command: 'find-omissions', reason: 'omission tickets', added: addedOmissionKeys, origin: 'omission' },
+        manifest: {
+          command: 'find-omissions',
+          reason: 'omission tickets',
+          added: addedOmissionKeys,
+          origin: 'omission',
+          ...(removedPhases.length > 0 ? { removedPhases } : {}),
+        },
         afterDocument: plan.ticketsData,
         extraVerify: () => planVerification.findings,
         verify: () => [],
@@ -509,6 +524,7 @@ function main() {
         ))
       : repairRecords;
     const report = reportOf({ gate, plan, ticketsData: refused === null ? plan.ticketsData : ticketsData, repairs: reportedRepairs, reportOnly });
+    report.removedPhases = removedPhases;
     report.createdTickets = reportOnly ? 0 : writtenTickets;
     report.plannedCreated = plan.created.length + migrationTickets;
     if (refused !== null) report.refused = refused;
@@ -535,7 +551,7 @@ function main() {
     exitCode = complete ? 0 : 10;
   } catch (error) {
     // [::TICKET::] PX-444: a malformed package note is a named refusal, not an internal defect.
-    const named = error?.code === 'UNSUPPORTED_VERSION' || error?.code === 'OMISSION_TICKET_NOTES_INVALID';
+    const named = error?.code === 'UNSUPPORTED_VERSION' || error?.code === 'OMISSION_TICKET_NOTES_INVALID' || error?.code === 'EMPTY_PHASE_PERSISTED';
     process.stdout.write(JSON.stringify({
       coverageComplete: false,
       remainder: null,

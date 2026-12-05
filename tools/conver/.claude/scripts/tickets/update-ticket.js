@@ -2,6 +2,7 @@ const fs = require("fs"),
   path = require("path");
 const { validateTickets, parseTicketKey } = require("../lib/validate-tickets");
 const { normalizePath } = require("../lib/malfeasance-utils");
+const { pruneEmptyPhases } = require("./lib/phase-consolidation.js");
 const { toHomeRelativeDeep } = require("../lib/path-utils.js");
 const { recordRunHistory } = require("../lib/run-history-recorder.cjs");
 // [::TICKET::] P22-10 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P22-10 --for-spec --no-implementation-order`.
@@ -58,7 +59,7 @@ function firstReverseFieldOnForwardTicket(ticket, updates) {
   }
   return reverseModeOf({ ...ticket, ...updates }) === MODE.REVERSE ? null : leaked;
 }
-// [::TICKET::] P22-10, PX-366, PX-401 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P22-10|PX-366|PX-401) --for-spec --no-implementation-order`.
+// [::TICKET::] P22-10, PX-366, PX-401, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P22-10|PX-366|PX-401|PX-486) --for-spec --no-implementation-order`.
 function main() {
   const pendingWarnings = [];
   const args = process.argv.slice(2);
@@ -80,7 +81,7 @@ function main() {
     process.exit(1);
   }
   const rp = path.resolve(jp);
-  const data = JSON.parse(fs.readFileSync(rp, "utf8"));
+  let data = JSON.parse(fs.readFileSync(rp, "utf8"));
   let updates;
   try {
     updates = JSON.parse(fs.readFileSync("/dev/stdin", "utf8"));
@@ -176,6 +177,7 @@ function main() {
     console.log(JSON.stringify({ success: false, error: "Not found: " + key }));
     process.exit(1);
   }
+  data = pruneEmptyPhases(data, { excludedPhases: data.identity?.excludedPhases }).document;
   const vr = validateTickets(data);
   if (!vr.valid) {
     // The machine-readable result stays on stdout; the human-readable reason also

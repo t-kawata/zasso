@@ -77505,6 +77505,293 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-04",
           "reviewed_at": "2026-12-04T04:06:58.451Z"
+        },
+        {
+          "id": 486,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Prune empty phases at every Tickets.json write boundary and reject non-draft empty phases",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-486.md",
+          "background": "### Goal\nMake a zero-ticket non-excluded phase impossible to persist in Tickets.json, and make the shipped condense --apply command remove the empty P1-P3 shells deterministically without moving, renumbering or changing any live ticket.\n\n### Purpose\nUnblock the condensation gate for a package whose Tickets.json carries empty phase shells behind a reviewed barrier. The shipped repair command must be able to repair the state that the shipped writers allowed.\n\n### Motivation\ncrates/rtx-doc (pkg-0020) committed P1, P2 and P3 with tickets: [] at commit e02b90f. gateTickets reports PHASE_BELOW_MIN_TICKETS, and condense --apply exits 1 after restoring the invalid input, because mergeSmallPhases cannot drop an empty tail phase whose predecessor is a reviewed-ticket barrier. The defect is generic: any writer that removes the last ticket of a phase, or copies an invalid document, can persist the same shell.\n\n### Constraints\nDo not weaken the three-ticket floor for non-empty phases; do not remove barrier protection; do not move or rewrite any live ticket; do not change ticket statuses or ticketSetDigest during recovery; never drop the excluded PX phase (-1); allow add-phase to create an empty phase only with status draft; keep read-only gates read-only.",
+          "scope": [
+            "**Scope of changes (describe each change comprehensively):**\n  - .claude/scripts/tickets/lib/phase-consolidation.js: add pruneEmptyPhases(document, options) and findEmptyPhases(document, options), and drop zero-ticket non-excluded phases as a mergeSmallPhases pre-pass with droppedEmptyCount and droppedEmptyPhases.\n  - Action: add and modify in every named read-modify-write script.\n  - Detail: condense-tickets.js prunes at the start of every fixed-point pass; find-omissions-run.js prunes initialTickets and records removedPhases in the mutation manifest and report; proof-migration.js writeMigratedArtifacts prunes before writing and refuses a surviving empty phase; delete-ticket.js and bulk-delete-tickets.js prune after splicing; add-ticket.js, patch-ticket.js, bulk-update-tickets.js and update-ticket.js prune pre-existing empty phases; ticket-mutation-gate.js prunes the final candidate and adds prunedPhases to the manifest; bulk-add-tickets.js allocates max(phase.id)+1; add-phase.js keeps status draft as the only sanctioned empty-phase state; validate-tickets.js calls findEmptyPhases and allows only a draft empty phase.\n  - Before -> After: an empty phase is writable and unrecoverable; it is pruned at every write boundary, rejected by validation, and removable by condense --apply.\n  - API contract change: new exports pruneEmptyPhases and findEmptyPhases; new PHASE_EMPTY, MUTATION_EMPTY_PHASE and EMPTY_PHASE_PERSISTED codes.\n  - Data schema change: none; sparse phase ids become valid for writers that do not renumber.\n  - Config/env change: none.\n  - Dependency added/removed: none.",
+            "**Out of scope (items intentionally excluded, with justification):**\n  - Hand-editing crates/rtx-doc/Tickets.json as the fix: the package and commit e02b90f are absent from this checkout; F4 runs through the shipped command in the package workspace.\n  - Weakening the three-ticket floor or barrier protection.\n  - Changing ticket statuses, contracts, distributions, or the P0-3 implementation.\n  - Altering Initial Design Artifact headers.",
+            "**Affected areas (components/systems impacted, even without direct modification):**\n  - Affected components: condense, find-omissions, proof migration, delete and bulk-delete, add, patch, bulk-update, update, mutation gate, add-phase, bulk-add, validateTickets, gateTickets.\n  - Nature of impact: write-path validation, repair behavior, phase id allocation, ticket identity keys.\n  - Corresponding change needed: yes; every named read-modify-write call site is changed in this ticket, and the read-only gates stay unchanged."
+          ],
+          "testUnit": [
+            "UT: pruneEmptyPhases removes a zero-ticket non-excluded phase, preserves every remaining phase id and ticket key, returns removed ids and is idempotent (prune-empty-phases.test.cjs). (C001)",
+            "UT: pruneEmptyPhases keeps the excluded PX phase with zero tickets. (C001)",
+            "UT: pruneEmptyPhases keeps sparse phase ids [0, 3] unchanged instead of compacting them. (C001)",
+            "UT: pruneEmptyPhases leaves an id-less phase in place so the rejection guard can name it. (C001)",
+            "UT: mergeSmallPhases drops an empty tail phase behind a reviewed barrier: [P0(1 reviewed), P1(0)] -> [P0], droppedEmptyCount 1, mergedCount 0, changed true (phase-consolidation-empty-phase.test.cjs). (C002)",
+            "UT: mergeSmallPhases drops leading and middle empty phases, keeps survivor order and records a keyMap entry for every live ticket whose phase id changed. (C002)",
+            "UT: mergeSmallPhases keeps an excluded PX phase with zero tickets. (C002)",
+            "UT: mergeSmallPhases does not cross the barrier for a non-empty below-floor phase (existing behavior preserved). (C002)",
+            "UT: mergeSmallPhases is idempotent; a second call returns changed false. (C002)",
+            "UT: validateTickets rejects a zero-ticket non-draft phase with PHASE_EMPTY naming the phase and the remedy (add-phase-empty-phase.test.cjs). (C003)",
+            "UT: validateTickets accepts a zero-ticket draft phase and an empty excluded PX phase. (C003)",
+            "UT: runMutationGate prunes a well-formed empty phase, records prunedPhases in the manifest, writes a valid document and returns ok (ticket-mutation-empty-phase.test.cjs). (C004)",
+            "UT: runMutationGate rejects a candidate whose id-less empty phase survives pruning with MUTATION_EMPTY_PHASE and leaves file bytes and beforeDigest unchanged. (C004)",
+            "UT: runMutationGate allows an empty PX phase and a candidate that adds P1-1 to a previously empty P1. (C004)",
+            "UT: delete-ticket and bulk-delete-tickets remove a phase that loses its last ticket in the same write and preserve other ticket keys (delete-ticket-empty-phase.test.cjs). (C005)",
+            "UT: add-phase writes an empty phase only with status draft; pruneEmptyPhases removes an abandoned draft. (C001)",
+            "UT: bulk-add-tickets allocates max(phase.id)+1, so phases [0, 3] produce phase 4 (bulk-add-sparse-phases.test.cjs). (C006)",
+            "UT: writeMigratedArtifacts prunes an empty phase, sets changed.tickets true and writes the pruned document. (C010)",
+            "UT: add-ticket, patch-ticket, bulk-update-tickets and update-ticket prune a pre-existing empty phase before writing and preserve accepted fields.",
+            "UT: find-omissions-run prunes initialTickets and records removedPhases in the mutation manifest and report (find-omissions-empty-phase.test.cjs). (C007)",
+            "UT: C001 precondition — a document with phases, one zero-ticket phase whose numeric id is not in excludedPhases (exercised by the PX-486 tests)",
+            "UT: C001 postcondition — prune removes that phase while every remaining phase id and ticket key is preserved (exercised by the PX-486 tests)",
+            "UT: C001 invariant — the excluded PX phase and every non-empty phase remain byte-identical and a second prune is idempotent (exercised by the PX-486 tests)",
+            "UT: C002 precondition — phases where the last phase is zero-ticket and its predecessor holds a reviewed ticket (exercised by the PX-486 tests)",
+            "UT: C002 postcondition — mergeSmallPhases survivors contain only the non-empty phase and droppedEmptyCount is one (exercised by the PX-486 tests)",
+            "UT: C002 invariant — mergedCount stays zero and every live ticket key and status is unchanged (exercised by the PX-486 tests)",
+            "UT: C003 precondition — a document with a zero-ticket phase whose status is not draft (exercised by the PX-486 tests)",
+            "UT: C003 postcondition — validateTickets reports PHASE_EMPTY and names the phase (exercised by the PX-486 tests)",
+            "UT: C003 invariant — a zero-ticket draft phase and the excluded PX phase remain valid (exercised by the PX-486 tests)",
+            "UT: C004 precondition — a mutation candidate containing a well-formed zero-ticket numeric-id phase (exercised by the PX-486 tests)",
+            "UT: C004 postcondition — the gate prunes the phase, records prunedPhases and writes a valid document (exercised by the PX-486 tests)",
+            "UT: C004 invariant — a candidate that still carries a non-draft empty phase yields MUTATION_EMPTY_PHASE with unchanged file bytes (exercised by the PX-486 tests)",
+            "UT: C005 precondition — a phase whose only ticket is the deletion target (exercised by the PX-486 tests)",
+            "UT: C005 postcondition — the same write removes the phase and validateTickets accepts the file (exercised by the PX-486 tests)",
+            "UT: C005 invariant — other ticket keys and statuses are unchanged (exercised by the PX-486 tests)",
+            "UT: C006 precondition — existing phase ids 0 and 3 with a batch that creates a new phase (exercised by the PX-486 tests)",
+            "UT: C006 postcondition — the created phase id is four (exercised by the PX-486 tests)",
+            "UT: C006 invariant — sparse ids and existing ticket keys are unchanged (exercised by the PX-486 tests)",
+            "UT: C007 precondition — a package Tickets.json containing an empty phase (exercised by the PX-486 tests)",
+            "UT: C007 postcondition — the written document omits the phase and the report records removedPhases (exercised by the PX-486 tests)",
+            "UT: C007 invariant — every live ticket key and status is unchanged (exercised by the PX-486 tests)",
+            "UT: C008 precondition — a fixture with P0 holding seven partition-locked tickets including one reviewed and empty P1 P2 P3 (exercised by the PX-486 tests)",
+            "UT: C008 postcondition — applyPlan returns ok and gateTickets returns ok with phases P0 (exercised by the PX-486 tests)",
+            "UT: C008 invariant — ticketSetDigest and every live key and status are unchanged (exercised by the PX-486 tests)",
+            "UT: C009 precondition — add-phase creates a phase with no tickets (exercised by the PX-486 tests)",
+            "UT: C009 postcondition — the phase carries status draft (exercised by the PX-486 tests)",
+            "UT: C009 invariant — pruneEmptyPhases removes an abandoned draft and a hand-crafted non-draft empty phase is rejected (exercised by the PX-486 tests)",
+            "UT: C010 precondition — migration artifacts whose ticketsData contains an empty phase (exercised by the PX-486 tests)",
+            "UT: C010 postcondition — the written Tickets.json omits the phase and changed.tickets is true (exercised by the PX-486 tests)",
+            "UT: C010 invariant — a document with no empty phase is written byte-identically (exercised by the PX-486 tests)",
+            "UT: acceptance — [Happy path] gateTickets on the rtx-doc-shaped fixture returns ok true after recovery. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Happy path] applyPlan and the shipped condense CLI exit zero and reduce phases to [P0]. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Happy path] ticketSetDigest is identical before and after recovery. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Happy path] mergeSmallPhases drops zero-ticket phases regardless of a barrier and remains idempotent. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Happy path] every named read-modify-write script removes zero-ticket non-PX phases before writing, even when the input contains them. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Error case] add-phase writes an empty phase only with status draft; a non-draft empty phase is rejected by validateTickets. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Error case] a mutation candidate with a surviving empty phase returns MUTATION_EMPTY_PHASE and leaves the file unchanged. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Edge case] delete-ticket and bulk-delete-tickets remove a phase that loses its last ticket in the same write. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Edge case] bulk-add-tickets allocates max(phase.id)+1 for sparse ids. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Edge case] read-only gateTickets reports PHASE_BELOW_MIN_TICKETS on the raw fixture and never prunes. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Edge case] find-omissions records removedPhases and writes the pruned document. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Edge case] no live ticket key, status, contract or distribution digest changes. (exercised by the PX-486 tests)",
+            "UT: acceptance — [Edge case] F4 repairs crates/rtx-doc with the shipped command in that package workspace, not by hand. (exercised by the PX-486 tests)"
+          ],
+          "testIntegration": [
+            "IT: condense applyPlan on the rtx-doc-shaped fixture returns ok, leaves phases [P0], and gateTickets returns ok (condense-empty-phase-recovery.test.cjs). (C008)",
+            "IT: the shipped condense CLI exits zero on the same fixture and ticketSetDigest is unchanged. (C008)",
+            "IT: gateTickets on the raw fixture returns PHASE_BELOW_MIN_TICKETS and writes nothing. (C008)",
+            "IT: delete-ticket write followed by validateTickets and validateIdentity returns ok for the phase that lost its last ticket. (C005)",
+            "IT: find-omissions on a fixture with an empty P1 writes Tickets.json without P1 and reports removedPhases through the mutation manifest. (C007)",
+            "IT: add-phase creates a draft phase, condense prunes the abandoned draft, and validateTickets accepts the result. (C003)",
+            "IT: runMutationGate prune plus atomicWrite leaves a document without empty phases byte-identical. (C004)",
+            "IT: bulk-add-tickets after a prune that leaves sparse phase ids allocates from max id and does not collide. (C006)",
+            "IT: condense, find-omissions and validateTickets consume the same exported empty-phase predicate; no private copy remains. (C001)"
+          ],
+          "testExceptions": [],
+          "default_files": [
+            ".claude/scripts/tickets/lib/phase-consolidation.js",
+            ".claude/scripts/tickets/condense-tickets.js",
+            ".claude/scripts/tickets/find-omissions-run.js",
+            ".claude/scripts/tickets/lib/proof-migration.js",
+            ".claude/scripts/tickets/delete-ticket.js",
+            ".claude/scripts/tickets/bulk-delete-tickets.js",
+            ".claude/scripts/tickets/add-ticket.js",
+            ".claude/scripts/tickets/patch-ticket.js",
+            ".claude/scripts/tickets/bulk-update-tickets.js",
+            ".claude/scripts/tickets/update-ticket.js",
+            ".claude/scripts/tickets/ticket-mutation-gate.js",
+            ".claude/scripts/tickets/add-phase.js",
+            ".claude/scripts/tickets/bulk-add-tickets.js",
+            ".claude/scripts/lib/validate-tickets.js",
+            ".claude/tests/tickets/lib/phase-consolidation-empty-phase.test.cjs",
+            ".claude/tests/tickets/lib/prune-empty-phases.test.cjs",
+            ".claude/tests/tickets/lib/ticket-mutation-empty-phase.test.cjs",
+            ".claude/tests/tickets/lib/delete-ticket-empty-phase.test.cjs",
+            ".claude/tests/tickets/lib/add-phase-empty-phase.test.cjs",
+            ".claude/tests/tickets/lib/bulk-add-sparse-phases.test.cjs",
+            ".claude/tests/tickets/lib/find-omissions-empty-phase.test.cjs",
+            ".claude/tests/tickets/lib/condense-empty-phase-recovery.test.cjs",
+            ".claude/tests/tickets/lib/writer-prune-empty-phase.test.cjs"
+          ],
+          "acceptanceCriteria": [
+            "[Happy path] gateTickets on the rtx-doc-shaped fixture returns ok true after recovery.",
+            "[Happy path] applyPlan and the shipped condense CLI exit zero and reduce phases to [P0].",
+            "[Happy path] ticketSetDigest is identical before and after recovery.",
+            "[Happy path] mergeSmallPhases drops zero-ticket phases regardless of a barrier and remains idempotent.",
+            "[Happy path] every named read-modify-write script removes zero-ticket non-PX phases before writing, even when the input contains them.",
+            "[Error case] add-phase writes an empty phase only with status draft; a non-draft empty phase is rejected by validateTickets.",
+            "[Error case] a mutation candidate with a surviving empty phase returns MUTATION_EMPTY_PHASE and leaves the file unchanged.",
+            "[Edge case] delete-ticket and bulk-delete-tickets remove a phase that loses its last ticket in the same write.",
+            "[Edge case] bulk-add-tickets allocates max(phase.id)+1 for sparse ids.",
+            "[Edge case] read-only gateTickets reports PHASE_BELOW_MIN_TICKETS on the raw fixture and never prunes.",
+            "[Edge case] find-omissions records removedPhases and writes the pruned document.",
+            "[Edge case] no live ticket key, status, contract or distribution digest changes.",
+            "[Edge case] F4 repairs crates/rtx-doc with the shipped command in that package workspace, not by hand."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "phase-consolidation.pruneEmptyPhases",
+              "precondition": "a document with phases, one zero-ticket phase whose numeric id is not in excludedPhases",
+              "postcondition": "prune removes that phase while every remaining phase id and ticket key is preserved",
+              "invariant": "the excluded PX phase and every non-empty phase remain byte-identical and a second prune is idempotent"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "phase-consolidation.mergeSmallPhases",
+              "precondition": "phases where the last phase is zero-ticket and its predecessor holds a reviewed ticket",
+              "postcondition": "mergeSmallPhases survivors contain only the non-empty phase and droppedEmptyCount is one",
+              "invariant": "mergedCount stays zero and every live ticket key and status is unchanged"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "validate-tickets.validateTickets",
+              "precondition": "a document with a zero-ticket phase whose status is not draft",
+              "postcondition": "validateTickets reports PHASE_EMPTY and names the phase",
+              "invariant": "a zero-ticket draft phase and the excluded PX phase remain valid"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "ticket-mutation-gate.runMutationGate",
+              "precondition": "a mutation candidate containing a well-formed zero-ticket numeric-id phase",
+              "postcondition": "the gate prunes the phase, records prunedPhases and writes a valid document",
+              "invariant": "a candidate that still carries a non-draft empty phase yields MUTATION_EMPTY_PHASE with unchanged file bytes"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "delete-ticket.phase removal",
+              "precondition": "a phase whose only ticket is the deletion target",
+              "postcondition": "the same write removes the phase and validateTickets accepts the file",
+              "invariant": "other ticket keys and statuses are unchanged"
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "bulk-add-tickets.phase allocation",
+              "precondition": "existing phase ids 0 and 3 with a batch that creates a new phase",
+              "postcondition": "the created phase id is four",
+              "invariant": "sparse ids and existing ticket keys are unchanged"
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "find-omissions-run initial read",
+              "precondition": "a package Tickets.json containing an empty phase",
+              "postcondition": "the written document omits the phase and the report records removedPhases",
+              "invariant": "every live ticket key and status is unchanged"
+            },
+            {
+              "id": "C008",
+              "sourceEdge": "condense-tickets.condenseToFixedPoint",
+              "precondition": "a fixture with P0 holding seven partition-locked tickets including one reviewed and empty P1 P2 P3",
+              "postcondition": "applyPlan returns ok and gateTickets returns ok with phases P0",
+              "invariant": "ticketSetDigest and every live key and status are unchanged"
+            },
+            {
+              "id": "C009",
+              "sourceEdge": "add-phase draft creation",
+              "precondition": "add-phase creates a phase with no tickets",
+              "postcondition": "the phase carries status draft",
+              "invariant": "pruneEmptyPhases removes an abandoned draft and a hand-crafted non-draft empty phase is rejected"
+            },
+            {
+              "id": "C010",
+              "sourceEdge": "proof-migration.writeMigratedArtifacts",
+              "precondition": "migration artifacts whose ticketsData contains an empty phase",
+              "postcondition": "the written Tickets.json omits the phase and changed.tickets is true",
+              "invariant": "a document with no empty phase is written byte-identically"
+            }
+          ],
+          "notes": "- [Implementation steps] (1) add pruneEmptyPhases and findEmptyPhases plus the mergeSmallPhases pre-pass; (2) prune at the start of each condense pass; (3) wire the named write boundaries; (4) add the validateTickets guard after add-phase already writes draft; (5) prune and reject in runMutationGate; (6) fix bulk-add allocation; (7) Red tests, then Green, then Refactor; (8) run the shipped repair command in the rtx-doc workspace.\n- [Risks] condense renumbers survivors and must keep generation-qualified aliases; writers that do not renumber preserve sparse ids; validateTickets has a broad blast radius, so F2 lands before F3 and the impact suite runs.\n- [Caveats] crates/rtx-doc and commit e02b90f are absent from this checkout; the real package repair (F4) runs in that workspace. The report renumber:true hint is not implemented as a prune option: condense's existing renumberDocument and assignDenseKeys path already records keyMap, and a second renumber implementation would duplicate it.\n- [Open items] F4 requires the affected package workspace.\n- [Future improvements] Move the prune into a shared read-modify-write helper if more writers appear.\n- Law: not applicable. No target path matches crates/** with unit role rest, websocket, cli, grpc, mcp or a2a; shared operation/core is not in scope.\nImplementation summary:\n- Changed files: lib/phase-consolidation.js, condense-tickets.js, find-omissions-run.js, lib/proof-migration.js, delete-ticket.js, bulk-delete-tickets.js, add-ticket.js, patch-ticket.js, bulk-update-tickets.js, update-ticket.js, ticket-mutation-gate.js, bulk-add-tickets.js, lib/validate-tickets.js.\n- Key changes: pruneEmptyPhases/findEmptyPhases; mergeSmallPhases pre-pass; prune at every named read-modify-write boundary; PHASE_EMPTY and MUTATION_EMPTY_PHASE guards; bulk-add max-id allocation.\n- Test results: 9 new files, 35 tests green. Impact set 521 tests: 512 pass, 9 fail. The 9 failures reproduce with the implementation stashed (pre-existing and unrelated: change-record count, root anchoring, condense-workspace argument prose, px325 sidecar, hidden history, crystalize timestamps).\n- F4: crates/rtx-doc and e02b90f are absent from this checkout; run node .claude/scripts/tickets/condense-tickets.js --apply --tickets=crates/rtx-doc/Tickets.json in that package workspace.\n- Law: not applicable.\nReview report:\n- Static quality check: 0 issues\n- Translatability: no issues in changed code\n- Dependencies: unchanged\n- Issues found and fixed during review: none; start-stage fixed the phasify-schema-compat fixtures for the new empty-phase invariant.\n- F4 remains external: crates/rtx-doc is absent from this checkout.",
+          "invariants": "- [Normal condition] Every non-excluded phase that survives a write holds at least one ticket; a document with a zero-ticket non-draft phase is invalid.\n- [Error invariant] A rejected write leaves the target file byte-identical; runMutationGate returns MUTATION_EMPTY_PHASE before atomicWrite.\n- [Internal state invariant] pruneEmptyPhases preserves every remaining phase id, every live ticket key, the identity aliases and the excluded PX phase; a second call is idempotent.\n- [Boundary invariant] Sparse phase ids (for example [0, 3]) are valid; only condense may renumber, and it records the key map and generation-qualified aliases.",
+          "instrumentation": "- [Logging] Named JSON codes carry the decision: PHASE_EMPTY, MUTATION_EMPTY_PHASE, EMPTY_PHASE_PERSISTED and the existing CONDENSE_GATE_FAILED.\n- [Metrics] prunedPhases and removedPhases name every dropped phase id in the mutation manifest and the find-omissions report.\n- [Error tracking] A refused write leaves the input bytes unchanged and names the phase and remedy in the message; no error is swallowed.\n- [Health check] gateTickets stays read-only and reports PHASE_BELOW_MIN_TICKETS on an invalid document; condense --apply is the named repair.\nReview static quality check: passed (0 issues). Translatability: no new generic names, debug output or magic numbers in changed code; new helpers are verb phrases. Tests: 35 new tests green; impact 512/521 with 9 pre-existing failures isolated by stashing the implementation.",
+          "investigation": "- Reproduced the unit deadlock on the current tree: mergeSmallPhases([P0(1 reviewed), P1(0)]) returns 0:1,1:0 merged 0 changed false; the four-phase case returns 0:1,1:0 merged 2 changed true.\n- Confirmed the cited anchors: phase-consolidation.js mergePhaseOrder 135-165, collectPhaseFloorFindings 286-303, condenseToFixedPoint 730, runGates 651, archive restore 931; ticket-mutation-gate.js runMutationGate 375-472 with atomicWrite at 449; proof-migration.js writeMigratedArtifacts 385-406; find-omissions-run.js initial read 299; delete-ticket.js splice 29; bulk-add-tickets.js phase allocation by data.phases.length.\n- Confirmed add-phase.js already uses maxId + 1 and status 'draft'; validateTickets does not inspect empty phases; gateTickets does not call validateTickets and reports PHASE_BELOW_MIN_TICKETS from collectPhaseFloorFindings.\n- Built a probe fixture with P0 holding seven partition-locked tickets and empty P1-P3: gateTickets returns PHASE_BELOW_MIN_TICKETS and applyPlan returns CONDENSE_GATE_FAILED after restoring the bytes, matching the report. A fixture whose P0 tickets are mergeable instead returns CONDENSE_REQUIRED, so the regression fixture must keep each ticket partition-locked.\n- crates/rtx-doc and commit e02b90f are absent from this checkout; the root .claude copies are byte-identical installed copies and the PX-485 commit changed only tools/conver/.claude, so tools/conver/.claude is the source of record for this fix.",
+          "boyScoutPlan": "- Extract the empty-phase predicate into ticketCount-based helpers named for what they decide, so no caller re-implements 'phase with zero tickets'.\n- Keep one responsibility per function: pruneEmptyPhases decides removal, findEmptyPhases reports, mergePhaseOrder moves tickets.\n- Name the excluded-phase set and the draft status as constants; no bare -1 or 'draft' literal in new code.\n- Comment why dropping is not a merge and why an id-less phase is rejected rather than dropped, so the next reader does not re-add prose merging.\n- Replace the duplicated phase-floor scan in touched callers with the shared helper.",
+          "created_at": "2026-12-05",
+          "updated_at": "2026-12-05",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-05T01:39:18.382Z",
+          "planTestCode": [
+            "C001 pruneEmptyPhases — pre: one zero-ticket non-excluded phase; post: removed names it and remaining ids/keys survive; invariant: PX and non-empty phases stay byte-identical and a second prune is idempotent.\n```js\nconst document = { phases: [\n  { id: 0, name: 'P0', tickets: [{ id: 1, phaseId: 0, status: 'todo' }] },\n  { id: 1, name: 'P1', tickets: [] },\n] };\nconst before = structuredClone(document);\nconst pruned = pruneEmptyPhases(document);\nassert.deepEqual(pruned.removed, [{ phaseId: 1, name: 'P1' }]);\nassert.deepEqual(pruned.document.phases.map((phase) => phase.id), [0]);\nassert.deepEqual(pruned.document.phases[0], before.phases[0]);\nassert.equal(pruneEmptyPhases(pruned.document).changed, false);\n```",
+            "C002 mergeSmallPhases — pre: empty tail phase behind a reviewed barrier; post: survivors are only P0 with droppedEmptyCount one; invariant: mergedCount zero and the reviewed ticket keeps key and status.\n```js\nconst phases = [\n  { id: 0, name: 'P0', tickets: [{ id: 1, phaseId: 0, status: 'reviewed' }] },\n  { id: 1, name: 'P1', tickets: [] },\n];\nconst merged = mergeSmallPhases(phases);\nassert.deepEqual(merged.phases.map((phase) => phase.id), [0]);\nassert.equal(merged.droppedEmptyCount, 1);\nassert.equal(merged.mergedCount, 0);\nassert.equal(merged.phases[0].tickets[0].status, 'reviewed');\nassert.equal(mergeSmallPhases(merged.phases).changed, false);\n```",
+            "C003 validateTickets — pre: zero-ticket non-draft phase; post: PHASE_EMPTY names it; invariant: draft and excluded PX phases stay valid.\n```js\nconst invalid = fixtureDocument({ p1Status: undefined, p1Tickets: [] });\nconst verdict = validateTickets(invalid);\nassert.equal(verdict.valid, false);\nassert.ok(verdict.errors.some((error) => error.includes('PHASE_EMPTY')));\nconst draft = structuredClone(invalid);\ndraft.phases[1].status = 'draft';\nassert.equal(validateTickets(draft).valid, true);\nconst px = structuredClone(invalid);\npx.phases[1] = { id: -1, name: 'PX', tickets: [] };\nassert.equal(validateTickets(px).valid, true);\n```",
+            "C004 runMutationGate — pre: candidate with a well-formed empty phase; post: pruned and recorded; invariant: a surviving non-draft empty phase yields MUTATION_EMPTY_PHASE with unchanged bytes.\n```js\nconst written = runMutationGate({ ticketsPath, manifest: { added: [] }, afterDocument: documentWithEmptyP1, verify: () => [], extraVerify: () => [], packageDirectory: directory });\nassert.equal(written.ok, true);\nassert.deepEqual(written.manifest.prunedPhases, [{ phaseId: 1, name: 'P1' }]);\nconst beforeBytes = fs.readFileSync(ticketsPath);\nconst malformed = { ...documentWithEmptyP1, phases: [...documentWithEmptyP1.phases, { name: 'P1', tickets: [] }] };\nconst rejected = runMutationGate({ ticketsPath, manifest: { added: [] }, afterDocument: malformed, verify: () => [], extraVerify: () => [], packageDirectory: directory });\nassert.equal(rejected.ok, false);\nassert.equal(rejected.findings[0].code, 'MUTATION_EMPTY_PHASE');\nassert.deepEqual(fs.readFileSync(ticketsPath), beforeBytes);\n```",
+            "C005 delete-ticket — pre: P1 holds only the deletion target; post: the same write removes P1 and validation passes; invariant: P0 keys and statuses are unchanged.\n```js\nconst run = spawnSync(process.execPath, [path.join(SCRIPTS, 'delete-ticket.js'), ticketsPath, 'P1-1'], { encoding: 'utf8' });\nassert.equal(run.status, 0);\nconst written = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));\nassert.deepEqual(written.phases.map((phase) => phase.id), [0]);\nassert.equal(validateTickets(written).valid, true);\nassert.deepEqual(written.phases[0].tickets.map((ticket) => ticket.id), [1, 2]);\n```",
+            "C006 bulk-add-tickets — pre: phase ids [0, 3] and a new-phase batch; post: the new phase id is 4; invariant: sparse ids and existing keys stay unchanged.\n```js\nconst document = fixtureDocument({ phaseIds: [0, 3] });\nconst result = bulkAddTickets(document, [{ phaseName: 'P4', tickets: [{ title: 'New' }] }]);\nassert.equal(result.success, true);\nconst created = document.phases.find((phase) => phase.name === 'P4');\nassert.equal(created.id, 4);\nassert.deepEqual(document.phases.map((phase) => phase.id).filter((id) => id !== 4), [0, 3]);\n```",
+            "C007 find-omissions-run — pre: package Tickets.json with an empty P1; post: written document omits P1 and report records removedPhases; invariant: live ticket keys and statuses stay unchanged.\n```js\nconst run = spawnSync(process.execPath, [FIND_OMISSIONS, '--cwd=' + directory], { encoding: 'utf8' });\nconst report = JSON.parse(run.stdout);\nassert.ok(report.removedPhases.some((phase) => phase.phaseId === 1));\nconst written = JSON.parse(fs.readFileSync(path.join(directory, 'Tickets.json'), 'utf8'));\nassert.equal(written.phases.some((phase) => phase.id === 1), false);\nassert.deepEqual(written.phases.find((phase) => phase.id === 0).tickets.map((ticket) => ticket.id), [1]);\n```",
+            "C008 condenseToFixedPoint — pre: P0 with seven partition-locked tickets and empty P1 P2 P3; post: applyPlan ok and gateTickets ok with phases [P0]; invariant: digest and live keys unchanged.\n```js\nconst before = ticketSetDigestOf(fixtureDocument);\nconst result = await applyPlan({ ticketsPath, budget: LOCKED_BUDGET });\nassert.equal(result.ok, true);\nconst written = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));\nassert.deepEqual(written.phases.map((phase) => phase.id), [0]);\nassert.equal(ticketSetDigestOf(written), before);\nassert.equal((await gateTickets({ cwd: directory, budget: LOCKED_BUDGET })).ok, true);\n```",
+            "C009 add-phase — pre: add-phase creates a zero-ticket phase; post: the phase carries status draft; invariant: pruning removes the abandoned draft and a hand-crafted non-draft empty phase is rejected.\n```js\nconst run = spawnSync(process.execPath, [path.join(SCRIPTS, 'add-phase.js'), ticketsPath], { encoding: 'utf8', input: JSON.stringify({ name: 'Abandoned draft' }) });\nassert.equal(run.status, 0);\nconst written = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));\nconst draft = written.phases.find((phase) => phase.name === 'Abandoned draft');\nassert.equal(draft.status, 'draft');\nassert.equal(draft.tickets.length, 0);\nassert.equal(pruneEmptyPhases(written).document.phases.some((phase) => phase.name === 'Abandoned draft'), false);\nconst malformed = { ...written, phases: [...written.phases, { id: 9, name: 'P9', tickets: [] }] };\nassert.equal(validateTickets(malformed).valid, false);\n```",
+            "C010 writeMigratedArtifacts — pre: artifacts whose ticketsData has an empty phase; post: written document omits it and changed.tickets is true; invariant: a clean document is written byte-identically and a surviving empty phase is refused.\n```js\nconst artifacts = { coverage: null, ledger: null, repairs: null, ticketsData: documentWithEmptyP1, changed: { coverage: false, ledger: false, repairs: false, tickets: false } };\nconst writtenFiles = writeMigratedArtifacts({ cwd: directory, artifacts });\nassert.deepEqual(writtenFiles, ['Tickets.json']);\nconst written = JSON.parse(fs.readFileSync(path.join(directory, 'Tickets.json'), 'utf8'));\nassert.deepEqual(written.phases.map((phase) => phase.id), [0]);\nconst bytes = fs.readFileSync(path.join(directory, 'Tickets.json'));\nwriteMigratedArtifacts({ cwd: directory, artifacts: { ...artifacts, ticketsData: written, changed: { ...artifacts.changed, tickets: true } } });\nassert.deepEqual(fs.readFileSync(path.join(directory, 'Tickets.json')), bytes);\nassert.throws(() => writeMigratedArtifacts({ cwd: directory, artifacts: { ...artifacts, ticketsData: { ...written, phases: [...written.phases, { name: 'P1', tickets: [] }] }, changed: { ...artifacts.changed, tickets: true } } }), (error) => error.code === 'EMPTY_PHASE_PERSISTED');\n```"
+          ],
+          "planned_at": "2026-12-05T01:41:21.544Z",
+          "startedAt": "2026-12-05",
+          "changes": [
+            {
+              "before": "mergeSmallPhases could not drop a zero-ticket tail phase behind a reviewed barrier",
+              "after": "mergeSmallPhases prunes every well-formed zero-ticket non-excluded phase before the floor merge, reports droppedEmptyCount and droppedEmptyPhases, and stays idempotent",
+              "description": "F1 recovery in lib/phase-consolidation.js"
+            },
+            {
+              "before": "a condense fixed-point pass planned and renumbered an empty phase",
+              "after": "each pass prunes before buildPlan, records the change, and the existing renumberDocument/assignDenseKeys path owns key remapping",
+              "description": "F2 condense-tickets.js"
+            },
+            {
+              "before": "delete-ticket and bulk-delete-tickets left a phase shell after removing its last ticket",
+              "after": "both writers prune after the splice and before validateTickets",
+              "description": "F2 delete writers"
+            },
+            {
+              "before": "add-ticket, patch-ticket, bulk-update-tickets and update-ticket persisted a pre-existing empty phase",
+              "after": "each prunes after reading; add-ticket keeps only the target phase it is about to fill",
+              "description": "F2 ticket writers"
+            },
+            {
+              "before": "writeMigratedArtifacts wrote an invalid ticket document without a floor check",
+              "after": "writeMigratedArtifacts prunes first, marks changed.tickets, refuses a surviving empty phase with EMPTY_PHASE_PERSISTED, and writes the pruned document",
+              "description": "F2 proof-migration.js"
+            },
+            {
+              "before": "find-omissions migrated and planned on the raw document",
+              "after": "find-omissions prunes the initial read, passes the pruned document to migration and planning, records removedPhases in the report and mutation manifest, and forces the ticket write",
+              "description": "F2 find-omissions-run.js"
+            },
+            {
+              "before": "runMutationGate wrote a candidate that still carried an empty phase",
+              "after": "runMutationGate prunes the final candidate, records prunedPhases, and refuses a surviving non-draft empty phase with MUTATION_EMPTY_PHASE before atomicWrite",
+              "description": "F2/F3 ticket-mutation-gate.js"
+            },
+            {
+              "before": "bulk-add-tickets allocated a phase id from data.phases.length",
+              "after": "bulk-add-tickets allocates max(non-PX phase.id) + 1, so sparse ids cannot collide",
+              "description": "F2 bulk-add-tickets.js"
+            },
+            {
+              "before": "validateTickets accepted a zero-ticket non-draft phase",
+              "after": "validateTickets reports PHASE_EMPTY and accepts only a draft empty phase and the excluded PX phase",
+              "description": "F3 lib/validate-tickets.js"
+            },
+            {
+              "before": "add-phase had no guard keeping an empty phase in draft",
+              "after": "the existing status: draft and maxId + 1 behavior is asserted by tests and the abandoned draft is pruned",
+              "description": "F2/F3 add-phase contract"
+            },
+            {
+              "before": "the ticket suite had no empty-phase regression coverage",
+              "after": "nine test files cover pruning, the floor merge, writers, the mutation gate, find-omissions, proof migration and condense recovery",
+              "description": "F5 tests"
+            }
+          ],
+          "done_at": "2026-12-05T01:49:05.958Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-05",
+          "reviewed_at": "2026-12-05T01:50:16.229Z"
         }
       ]
     },

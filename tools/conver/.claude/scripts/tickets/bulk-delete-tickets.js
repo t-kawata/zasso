@@ -1,10 +1,12 @@
 const fs = require('fs'), path = require('path');
 const { validateTickets, parseTicketKey } = require('../lib/validate-tickets');
+const { pruneEmptyPhases } = require('./lib/phase-consolidation.js');
+// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
 function main() {
   const jp = process.argv[2];
   if (!jp) { console.log(JSON.stringify({ success: false, error: 'Usage: ...' })); process.exit(1); }
   const rp = path.resolve(jp);
-  const data = JSON.parse(fs.readFileSync(rp, 'utf8'));
+  let data = JSON.parse(fs.readFileSync(rp, 'utf8'));
   let keys;
   try { keys = JSON.parse(fs.readFileSync('/dev/stdin', 'utf8')); } catch (e) { console.log(JSON.stringify({ success: false, error: 'stdin fail' })); process.exit(1); }
   if (!Array.isArray(keys)) { console.log(JSON.stringify({ success: false, error: 'Must be array' })); process.exit(1); }
@@ -13,12 +15,13 @@ function main() {
     const k = parseTicketKey(raw);
     if (!k) { nf.push(raw); continue; }
     let found = false;
-    for (const p of (data.phases || [])) {
-      const idx = (p.tickets || []).findIndex(function(t) { return t.phaseId === k.phaseId && t.id === k.ticketId; });
-      if (idx !== -1) { p.tickets.splice(idx, 1); deleted.push(raw); found = true; break; }
+    for (const phase of (data.phases || [])) {
+      const ticketIndex = (phase.tickets || []).findIndex(function(ticket) { return ticket.phaseId === k.phaseId && ticket.id === k.ticketId; });
+      if (ticketIndex !== -1) { phase.tickets.splice(ticketIndex, 1); deleted.push(raw); found = true; break; }
     }
     if (!found) nf.push(raw);
   }
+  data = pruneEmptyPhases(data, { excludedPhases: data.identity?.excludedPhases }).document;
   const vr = validateTickets(data);
   if (!vr.valid) { console.log(JSON.stringify({ success: false, error: 'Validation failed', errors: vr.errors })); process.exit(1); }
   fs.writeFileSync(rp, JSON.stringify(data, null, 2) + '\n', 'utf8');
