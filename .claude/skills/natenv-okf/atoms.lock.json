@@ -2,6 +2,13 @@
   "schema": "okf-atoms/v2",
   "concepts": [
     {
+      "id": "pages/exec-assets/adapters-adapter-contract-md",
+      "path": "pages/exec-assets/adapters-adapter-contract-md.md",
+      "title": "EXEC_ASSETS/adapters/adapter-contract.md",
+      "type": "Reference",
+      "body_sha256": "280032027d4050b8051d59f55556ad9b01b5b246ae66674c5e9c6c4f9e702137"
+    },
+    {
       "id": "pages/exec-assets/agent-run-py",
       "path": "pages/exec-assets/agent-run-py.md",
       "title": "EXEC_ASSETS/agent-run.py",
@@ -49,6 +56,27 @@
       "title": "EXEC_ASSETS/bootstrap/windows.ps1",
       "type": "Procedure",
       "body_sha256": "b6df934f1c47ffefd31845d0eea3389c45e6117c94fd39ef7e81a7c03fa31af5"
+    },
+    {
+      "id": "pages/exec-assets/build-collect-artifacts-sh",
+      "path": "pages/exec-assets/build-collect-artifacts-sh.md",
+      "title": "EXEC_ASSETS/build/collect-artifacts.sh",
+      "type": "Procedure",
+      "body_sha256": "f0415a841e723b2d90865564abb71daccd032da411925d011ac910370f0c4dcc"
+    },
+    {
+      "id": "pages/exec-assets/build-pjsip-linux-arm64-sh",
+      "path": "pages/exec-assets/build-pjsip-linux-arm64-sh.md",
+      "title": "EXEC_ASSETS/build/pjsip-linux-arm64.sh",
+      "type": "Procedure",
+      "body_sha256": "911b2e3189238e059a0074e0b03b26802b0b6d86cf63a2a2f4a0f940d5d6d654"
+    },
+    {
+      "id": "pages/exec-assets/build-pjsip-windows-arm64-ps1",
+      "path": "pages/exec-assets/build-pjsip-windows-arm64-ps1.md",
+      "title": "EXEC_ASSETS/build/pjsip-windows-arm64.ps1",
+      "type": "Procedure",
+      "body_sha256": "5797e26329fba2fdb83b169bb88e5e5644a88311518d445b5bf229f4b84b01a3"
     },
     {
       "id": "pages/exec-assets/compose-timeout-json",
@@ -114,6 +142,27 @@
       "body_sha256": "f138c2d1ba1f5bd1a27f1d8c849a1f33b1c07693285007334b3d1d990a4565f6"
     },
     {
+      "id": "pages/exec-assets/evidence-collect-py",
+      "path": "pages/exec-assets/evidence-collect-py.md",
+      "title": "EXEC_ASSETS/evidence/collect.py",
+      "type": "Procedure",
+      "body_sha256": "2c95f03a62a8af61f7ffde42b269bd66ca0a9c071a51d72af5b3c6fe34882ce3"
+    },
+    {
+      "id": "pages/exec-assets/evidence-report-py",
+      "path": "pages/exec-assets/evidence-report-py.md",
+      "title": "EXEC_ASSETS/evidence/report.py",
+      "type": "Procedure",
+      "body_sha256": "eebfac2db782890d5e68b6a13e542eff05416516ae46be0789188d3e46f9d420"
+    },
+    {
+      "id": "pages/exec-assets/evidence-schema-json",
+      "path": "pages/exec-assets/evidence-schema-json.md",
+      "title": "EXEC_ASSETS/evidence/schema.json",
+      "type": "Reference",
+      "body_sha256": "8ff65ed9c3091dfb82e30f10b7b8f22d4b55b687f9e22cbea87885e95851f215"
+    },
+    {
       "id": "pages/exec-assets/generate-py",
       "path": "pages/exec-assets/generate-py.md",
       "title": "EXEC_ASSETS/generate.py",
@@ -170,11 +219,88 @@
       "body_sha256": "28e8889b97a86a5877ab95123b330305b935135c43e5c2f3d75ea9d8242f9087"
     },
     {
+      "id": "pages/exec-assets/media-analyze-rtp-py",
+      "path": "pages/exec-assets/media-analyze-rtp-py.md",
+      "title": "EXEC_ASSETS/media/analyze-rtp.py",
+      "type": "Procedure",
+      "body_sha256": "42f1d12ff87c659298b488f5f8f21da688a43cc464c5452dd373a49c10cc5dfe"
+    },
+    {
+      "id": "pages/exec-assets/media-check-wav-py",
+      "path": "pages/exec-assets/media-check-wav-py.md",
+      "title": "EXEC_ASSETS/media/check-wav.py",
+      "type": "Procedure",
+      "body_sha256": "1e11d407093c6e4487833dfd2e097f3bfab6fa9821c9e88666894bd809eb0aa8"
+    },
+    {
+      "id": "pages/exec-assets/media-fiveos-audio-bridge-sh",
+      "path": "pages/exec-assets/media-fiveos-audio-bridge-sh.md",
+      "title": "EXEC_ASSETS/media/fiveos-audio-bridge.sh",
+      "type": "Procedure",
+      "body_sha256": "19706c71c839f49c5d01bec08f68eed00c8ff8da21706eafd2d3753bfce41d81"
+    },
+    {
+      "id": "pages/exec-assets/media-generate-wav-py",
+      "path": "pages/exec-assets/media-generate-wav-py.md",
+      "title": "EXEC_ASSETS/media/generate-wav.py",
+      "type": "Procedure",
+      "body_sha256": "0207d6e834fa2f9b06a5e71c226645727c77d1a39c3866e22f0bae23f1462e86"
+    },
+    {
       "id": "pages/exec-assets/metadata-source-locators-json",
       "path": "pages/exec-assets/metadata-source-locators-json.md",
       "title": "EXEC_ASSETS/metadata/source-locators.json",
       "type": "Reference",
       "body_sha256": "cd45296421bb3908e4f0bd28e2b3adb5ca522c84e13c810df31a6c6092bddfce"
+    },
+    {
+      "id": "pages/exec-assets/netns-create-client-router-sh",
+      "path": "pages/exec-assets/netns-create-client-router-sh.md",
+      "title": "EXEC_ASSETS/netns/create-client-router.sh",
+      "type": "Procedure",
+      "body_sha256": "c2c9607b02e6d9fdb0b4f92a050c45da7c591b22e3b6f7d552d531e5133c323e"
+    },
+    {
+      "id": "pages/exec-assets/netns-destroy-client-router-sh",
+      "path": "pages/exec-assets/netns-destroy-client-router-sh.md",
+      "title": "EXEC_ASSETS/netns/destroy-client-router.sh",
+      "type": "Procedure",
+      "body_sha256": "41d583b1ce37f1ebfe3d3a4501c4b0689971c7d9a22e957b6698e3cfc77ecb6f"
+    },
+    {
+      "id": "pages/exec-assets/netns-fixtures-apdm-nft",
+      "path": "pages/exec-assets/netns-fixtures-apdm-nft.md",
+      "title": "EXEC_ASSETS/netns/fixtures/apdm.nft",
+      "type": "Reference",
+      "body_sha256": "365fddde8132b6929f8ec929f99e8bf871a4e8d47673d7e2c34a093c6797872f"
+    },
+    {
+      "id": "pages/exec-assets/netns-fixtures-double-nft",
+      "path": "pages/exec-assets/netns-fixtures-double-nft.md",
+      "title": "EXEC_ASSETS/netns/fixtures/double.nft",
+      "type": "Reference",
+      "body_sha256": "0494a1b4d8b3109738dba108b14695d21c6de86031a04d193ca44808b584d637"
+    },
+    {
+      "id": "pages/exec-assets/netns-fixtures-eim-nft",
+      "path": "pages/exec-assets/netns-fixtures-eim-nft.md",
+      "title": "EXEC_ASSETS/netns/fixtures/eim.nft",
+      "type": "Reference",
+      "body_sha256": "13c92d60b4fef0643fb0d70fed4a6885256a20780308af95624e879a2e6a1d79"
+    },
+    {
+      "id": "pages/exec-assets/netns-nftables-base-nft",
+      "path": "pages/exec-assets/netns-nftables-base-nft.md",
+      "title": "EXEC_ASSETS/netns/nftables-base.nft",
+      "type": "Reference",
+      "body_sha256": "12b616544a994095a6f9db8d6f8a38a362679f14e1fd1f02c995ac100da4ceb3"
+    },
+    {
+      "id": "pages/exec-assets/netns-policy-routing-sh",
+      "path": "pages/exec-assets/netns-policy-routing-sh.md",
+      "title": "EXEC_ASSETS/netns/policy-routing.sh",
+      "type": "Procedure",
+      "body_sha256": "de471fe2c1780ca23c298a6d3606eeb5f2cc06d85d9d2d78d8f215954e02d2a3"
     },
     {
       "id": "pages/exec-assets/readme-md",
@@ -191,11 +317,39 @@
       "body_sha256": "15f226c5436eca096d5da109d51dbef291af96d1d5a4711abf8e73ad3cc1ba11"
     },
     {
+      "id": "pages/exec-assets/routes-container-lab-route-sh",
+      "path": "pages/exec-assets/routes-container-lab-route-sh.md",
+      "title": "EXEC_ASSETS/routes/container-lab-route.sh",
+      "type": "Procedure",
+      "body_sha256": "5c094dde22dabb2565dde1b531916f7f030b3be3d1e830f4d3943cc96b29936e"
+    },
+    {
+      "id": "pages/exec-assets/routes-macos-lab-route-sh",
+      "path": "pages/exec-assets/routes-macos-lab-route-sh.md",
+      "title": "EXEC_ASSETS/routes/macos-lab-route.sh",
+      "type": "Procedure",
+      "body_sha256": "c9df858a05cbdd1a33c4931c48c140940ab3025495f68660d5f8993f09aaafcd"
+    },
+    {
+      "id": "pages/exec-assets/routes-ubuntu-lab-route-sh",
+      "path": "pages/exec-assets/routes-ubuntu-lab-route-sh.md",
+      "title": "EXEC_ASSETS/routes/ubuntu-lab-route.sh",
+      "type": "Procedure",
+      "body_sha256": "c57b734f9439f06958ff2c992539c072691a2ef038fda49866cbefff8c98c65f"
+    },
+    {
+      "id": "pages/exec-assets/routes-windows-lab-route-ps1",
+      "path": "pages/exec-assets/routes-windows-lab-route-ps1.md",
+      "title": "EXEC_ASSETS/routes/windows-lab-route.ps1",
+      "type": "Procedure",
+      "body_sha256": "b195f1958b82c21966e212aa0fb370e9c454e765b3c61b7dc5b0f75b8c2a0e66"
+    },
+    {
       "id": "pages/exec-assets/scripts-capture-sh",
       "path": "pages/exec-assets/scripts-capture-sh.md",
       "title": "EXEC_ASSETS/scripts/capture.sh",
       "type": "Procedure",
-      "body_sha256": "d9356af0ccccbf9fe936901f587cca74eaea48bf02627afcf7c4a60073574190"
+      "body_sha256": "47ef91d6b37545bbe2d03ff73fb08579eeefd363ab8845ce8213477160dd2c4a"
     },
     {
       "id": "pages/exec-assets/scripts-fixture-py",
@@ -265,7 +419,7 @@
       "path": "pages/exec-assets/scripts-policy-sh.md",
       "title": "EXEC_ASSETS/scripts/policy.sh",
       "type": "Procedure",
-      "body_sha256": "aa80ea5dc2b0910a791b7c52cc4017f5d6540abcbdb5b65f20e3a627dac66de2"
+      "body_sha256": "21fe0f86741cd29628128644a4c94ca8082024dacc7c0ad7186d69057fd8df4b"
     },
     {
       "id": "pages/exec-assets/scripts-probe-py",
@@ -287,6 +441,34 @@
       "title": "EXEC_ASSETS/scripts/tls.sh",
       "type": "Procedure",
       "body_sha256": "6a00ed8687fe0293af76c3945c16cd0b4c5f44f0cc6562f24803c55030d6e798"
+    },
+    {
+      "id": "pages/exec-assets/tests-fault-sh",
+      "path": "pages/exec-assets/tests-fault-sh.md",
+      "title": "EXEC_ASSETS/tests/fault.sh",
+      "type": "Procedure",
+      "body_sha256": "59d6f242145db9ce555df3774f83470f7885da89e96b840879c5a3a380684b8d"
+    },
+    {
+      "id": "pages/exec-assets/tests-matrix-json",
+      "path": "pages/exec-assets/tests-matrix-json.md",
+      "title": "EXEC_ASSETS/tests/matrix.json",
+      "type": "Reference",
+      "body_sha256": "6ab132d775de6de3e9026c21cad83a6078c9fde8a3df472ee7489073bfd0c056"
+    },
+    {
+      "id": "pages/exec-assets/tests-nat-qualification-sh",
+      "path": "pages/exec-assets/tests-nat-qualification-sh.md",
+      "title": "EXEC_ASSETS/tests/nat-qualification.sh",
+      "type": "Procedure",
+      "body_sha256": "e077c66194ef0fdedf521bfc7cffe43c40f1ce1daee67a56cbce9c93fe51c904"
+    },
+    {
+      "id": "pages/exec-assets/tests-run-acceptance-sh",
+      "path": "pages/exec-assets/tests-run-acceptance-sh.md",
+      "title": "EXEC_ASSETS/tests/run-acceptance.sh",
+      "type": "Procedure",
+      "body_sha256": "adb2fce119c5165c7fa3b5111604d987bf2cb47b60ec5a3117fe5f4412a7938a"
     },
     {
       "id": "pages/exec-assets/validate-py",
@@ -324,249 +506,354 @@
       "body_sha256": "affb615bf82d75bc385393fa35a41adaa8c746c0c55d38dc4539c37a12427189"
     },
     {
+      "id": "pages/exec-assets/wan-vm-autoinstall-yaml",
+      "path": "pages/exec-assets/wan-vm-autoinstall-yaml.md",
+      "title": "EXEC_ASSETS/wan-vm/autoinstall.yaml",
+      "type": "Reference",
+      "body_sha256": "bc5411a642f308794b4e48c8403fa3b8b4bc672a18b55081c75718c9b5567dc1"
+    },
+    {
+      "id": "pages/exec-assets/wan-vm-bootstrap-sh",
+      "path": "pages/exec-assets/wan-vm-bootstrap-sh.md",
+      "title": "EXEC_ASSETS/wan-vm/bootstrap.sh",
+      "type": "Procedure",
+      "body_sha256": "5604338df00ea9dcae0c054e7602a69fa8c7b8051afda4f952005ea48e5f3438"
+    },
+    {
+      "id": "pages/exec-assets/wan-vm-compose-yaml",
+      "path": "pages/exec-assets/wan-vm-compose-yaml.md",
+      "title": "EXEC_ASSETS/wan-vm/compose.yaml",
+      "type": "Reference",
+      "body_sha256": "259c618ce45aa03eec02c9ea731c0dedc71d99c5b0f9e42194366fcd0931b8db"
+    },
+    {
+      "id": "pages/exec-assets/wan-vm-netplan-yaml",
+      "path": "pages/exec-assets/wan-vm-netplan-yaml.md",
+      "title": "EXEC_ASSETS/wan-vm/netplan.yaml",
+      "type": "Reference",
+      "body_sha256": "d285beb816b51b5c17aced3d29f97fbefb7ded96648f643145b16abb91563d0e"
+    },
+    {
+      "id": "pages/fiveos/bindgen-libclang",
+      "path": "pages/fiveos/bindgen-libclang.md",
+      "title": "Bindgen libclang",
+      "type": "Page",
+      "body_sha256": "aec9c9e9d5a3d67d9ee1260e492643e31cea4e9fa4fe96f864b37ae32d7f6305"
+    },
+    {
+      "id": "pages/fiveos/client-routes-and-aliases",
+      "path": "pages/fiveos/client-routes-and-aliases.md",
+      "title": "Client routes and aliases",
+      "type": "Page",
+      "body_sha256": "07c16d43bea72cdbaf3a046950ac7747297ef0409c5039c2aa2fb5deed9c24dc"
+    },
+    {
+      "id": "pages/fiveos/cross-os-acceptance",
+      "path": "pages/fiveos/cross-os-acceptance.md",
+      "title": "Cross-OS acceptance",
+      "type": "Page",
+      "body_sha256": "c687563826e46167da5abae7896ef87c56d31151fb0934e79fd30ab75a19e125"
+    },
+    {
+      "id": "pages/fiveos/defect-ledger",
+      "path": "pages/fiveos/defect-ledger.md",
+      "title": "Defect ledger",
+      "type": "Page",
+      "body_sha256": "6285ecdb1ac0788e13371f8f030db0a04bd8209965a60d6210d56b4e9c6021ca"
+    },
+    {
+      "id": "pages/fiveos/evidence-schema",
+      "path": "pages/fiveos/evidence-schema.md",
+      "title": "Evidence schema",
+      "type": "Page",
+      "body_sha256": "2aa643e4c39a990253878bda0da6b631f13012f83a7da14d5cab086a3e30d4b9"
+    },
+    {
+      "id": "pages/fiveos/media-oracle",
+      "path": "pages/fiveos/media-oracle.md",
+      "title": "Media oracle",
+      "type": "Page",
+      "body_sha256": "5d15228e85ac20df59966fad50faf8618e68898b39ba348e207897b62c1e0c9a"
+    },
+    {
+      "id": "pages/fiveos/nat-qualification",
+      "path": "pages/fiveos/nat-qualification.md",
+      "title": "NAT qualification",
+      "type": "Page",
+      "body_sha256": "4401c7edcedffbf20e54bf48bc3cacf238e9c058405df20b175f929c057794c5"
+    },
+    {
+      "id": "pages/fiveos/natenv-control",
+      "path": "pages/fiveos/natenv-control.md",
+      "title": "NATenv control",
+      "type": "Page",
+      "body_sha256": "6e0086f267eae0bc5048f7af0de0b9bed2cef8fb8c57e355b6413dab8356f2a2"
+    },
+    {
+      "id": "pages/fiveos/pjsip-five-triple-build",
+      "path": "pages/fiveos/pjsip-five-triple-build.md",
+      "title": "PJSIP five-triple build",
+      "type": "Page",
+      "body_sha256": "eb8c01255cb7a5230c08a887e26070b6e4158312ab0a6e0d8528826329e8ee32"
+    },
+    {
+      "id": "pages/fiveos/target-matrix",
+      "path": "pages/fiveos/target-matrix.md",
+      "title": "Target matrix",
+      "type": "Page",
+      "body_sha256": "62fb6b6aaa1661010525def44ec3da672f2d1de02e0dfc1c7a0b39c81fa5dc97"
+    },
+    {
+      "id": "pages/fiveos/wan-vm-topology",
+      "path": "pages/fiveos/wan-vm-topology.md",
+      "title": "WAN VM topology",
+      "type": "Page",
+      "body_sha256": "55f315cf46bf5c16dc7f178e7a66721c1ba9222cdde8ddd956c4860211f11547"
+    },
+    {
       "id": "pages/pre-okf-original/0-execution-contract",
       "path": "pages/pre-okf-original/0-execution-contract.md",
       "title": "0. Execution contract",
       "type": "Page",
-      "body_sha256": "9af18087120079d155b14b6d0a01829623224a9f84fba7318e3741cbe06c0ff8"
+      "body_sha256": "71992d42a0e7f9b7508407e5b73cb265fb9556754a8852e241cb80c13ca4a92d"
     },
     {
       "id": "pages/pre-okf-original/1-terms-layers-fidelity",
       "path": "pages/pre-okf-original/1-terms-layers-fidelity.md",
       "title": "1. Terms, layers, fidelity",
       "type": "Page",
-      "body_sha256": "5081fb447bd742672a1944cf35d7517a665012cef92b36e927667fb7417018d8"
+      "body_sha256": "7401d9e1f576efba5301ac5653b3ec2e45ee3821dea4e65a27e7bdfda21fc3ea"
     },
     {
       "id": "pages/pre-okf-original/10-mac-underlay-host-ciphertext-relay",
       "path": "pages/pre-okf-original/10-mac-underlay-host-ciphertext-relay.md",
       "title": "10. Mac underlay: host ciphertext relay",
       "type": "Page",
-      "body_sha256": "86ede440c65229d0d4aadbf184c3056d4f3c42ece783faf2e902c151830c39ab"
+      "body_sha256": "0b4dec1d1df85ea95c5aadb6ef3f78af40fe7de92071ab9cf9770f385b1ab1f1"
     },
     {
       "id": "pages/pre-okf-original/11-generate-build-start-infrastructure",
       "path": "pages/pre-okf-original/11-generate-build-start-infrastructure.md",
       "title": "11. Generate, build, start infrastructure",
       "type": "Page",
-      "body_sha256": "e04f85f036089f67e03a8e75213a65d9804e9d1af222a11bb5aa9022b0dc08a6"
+      "body_sha256": "d9576d1958d30e5bb24518b88e1011f243f864701aed385270cff49762a9ac76"
     },
     {
       "id": "pages/pre-okf-original/12-native-tunnels",
       "path": "pages/pre-okf-original/12-native-tunnels.md",
       "title": "12. Native tunnels",
       "type": "Page",
-      "body_sha256": "cd1b8b76b018cf4525243b26ef5e30cd851758167412952ab382454fc3484d27"
+      "body_sha256": "efa64ca8e0c02959f84c3a7f7f747f057d1a97bed2d8bdb60987232fd5f282c2"
     },
     {
       "id": "pages/pre-okf-original/13-native-firewall-and-cooperative-routing-contract",
       "path": "pages/pre-okf-original/13-native-firewall-and-cooperative-routing-contract.md",
       "title": "13. Native firewall and cooperative routing contract",
       "type": "Page",
-      "body_sha256": "786c22c2d872964d8bc94703cf35a5b3bd6cc4299eae38358c5bea08704968eb"
+      "body_sha256": "acbd820118eef0411df11a3181015f838484489ea9d2e484c047d47a7359efce"
     },
     {
       "id": "pages/pre-okf-original/14-packet-path-and-nat-semantics",
       "path": "pages/pre-okf-original/14-packet-path-and-nat-semantics.md",
       "title": "14. Packet path and NAT semantics",
       "type": "Page",
-      "body_sha256": "bd9940f26d914d2e9b5c8ae6f70e3218dfda9d25e983797b6607f67ba0590d42"
+      "body_sha256": "b10249fdd626ec9f78c896a6078f372d1fb14b02df3843d2a833582feabc5d5a"
     },
     {
       "id": "pages/pre-okf-original/15-minimum-path-acceptance",
       "path": "pages/pre-okf-original/15-minimum-path-acceptance.md",
       "title": "15. Minimum path acceptance",
       "type": "Page",
-      "body_sha256": "341923d4915c3c1fb0b51ff2d3de80326116190b3455a544d5d1aa42f8538513"
+      "body_sha256": "23ce24268ff4d02d34b82c98890a8286cf464351f384137552bae5e2d8a6c118"
     },
     {
       "id": "pages/pre-okf-original/16-topology-switching-extra-nodes-dnat",
       "path": "pages/pre-okf-original/16-topology-switching-extra-nodes-dnat.md",
       "title": "16. Topology switching, extra nodes, DNAT",
       "type": "Page",
-      "body_sha256": "f0c934899354e62749e213302d3facd8dbfdce65b61d885e5d567b7a202be08a"
+      "body_sha256": "8aba37d5aa66fd6d6398e04c82afaa92ede5f129fa3cf577e09c887b47118870"
     },
     {
       "id": "pages/pre-okf-original/17-product-build-native-dependencies-adapter-contract",
       "path": "pages/pre-okf-original/17-product-build-native-dependencies-adapter-contract.md",
       "title": "17. Product build, native dependencies, adapter contract",
       "type": "Page",
-      "body_sha256": "e017a23fb9402e8347156baa42a62056902146db84a634605348fe4c37f88fdb"
+      "body_sha256": "d49f8bc4f479aff97c215d3eb0ff7b9cdd6c9795ab6791c8ec563074af0d9b68"
     },
     {
       "id": "pages/pre-okf-original/18-native-bootstrap-discovery-server",
       "path": "pages/pre-okf-original/18-native-bootstrap-discovery-server.md",
       "title": "18. Native bootstrap/discovery server",
       "type": "Page",
-      "body_sha256": "a31fc79ca4aabb067185e5833beebd58f32eb5f2832e134f4893923add1ec647"
+      "body_sha256": "b4ce45595e11e4adcbc7702456717748321987b6f28a751fda31790a568d1fb5"
     },
     {
       "id": "pages/pre-okf-original/19-native-relay-server-and-path-transition",
       "path": "pages/pre-okf-original/19-native-relay-server-and-path-transition.md",
       "title": "19. Native relay server and path transition",
       "type": "Page",
-      "body_sha256": "32ebea8ea9231734496ab683b6ef2a103e24ae801861fb6bd935f6bcc5b53138"
+      "body_sha256": "3c1e1d9cb87a590ccc726f1ea46622d015e5a4c5c2511032269a84f03c2ff5dd"
     },
     {
       "id": "pages/pre-okf-original/2-architecture-and-placement",
       "path": "pages/pre-okf-original/2-architecture-and-placement.md",
       "title": "2. Architecture and placement",
       "type": "Page",
-      "body_sha256": "c183fa314f567215ee2d338e76295c075480c0a09ab7c32386aef2751a6c091b"
+      "body_sha256": "9744f1512db2e5676983350f78bb797f74dc1f347b6bde51ca843befb363788c"
     },
     {
       "id": "pages/pre-okf-original/20-asterisk-reference-service-and-sip",
       "path": "pages/pre-okf-original/20-asterisk-reference-service-and-sip.md",
       "title": "20. Asterisk reference service and SIP",
       "type": "Page",
-      "body_sha256": "26ee6d07fcc611799a42fa51739dac5c03b99b53b709a5712dfce8f4bfcada81"
+      "body_sha256": "061fef76737edc993fb02c3b8a3279a5e8c0cd34f0f676d00afaea728f9595f1"
     },
     {
       "id": "pages/pre-okf-original/21-headless-voip-identity-quality-surrogate-scope",
       "path": "pages/pre-okf-original/21-headless-voip-identity-quality-surrogate-scope.md",
       "title": "21. Headless VoIP, identity, quality, surrogate scope",
       "type": "Page",
-      "body_sha256": "270d6046636e33d01617b58738b730f638e7ebda5b9d7fa46ea9562e492f2b70"
+      "body_sha256": "c4851723e90ff9acb92a794f2b8a7b4865011714ce946cd49016ccc15ade13f1"
     },
     {
       "id": "pages/pre-okf-original/22-coturn-stun-turn-tls",
       "path": "pages/pre-okf-original/22-coturn-stun-turn-tls.md",
       "title": "22. coturn, STUN, TURN, TLS",
       "type": "Page",
-      "body_sha256": "f2b48366e19d0922275e6c3cda44bd4f7b2f33e4f340b482dde4ea398eae4be6"
+      "body_sha256": "17d8db8bf3a41581e97e47dc31d554c8bf6756b23a2046802de754b3424605ea"
     },
     {
       "id": "pages/pre-okf-original/23-quic-iroh-custom-p2p-specifics",
       "path": "pages/pre-okf-original/23-quic-iroh-custom-p2p-specifics.md",
       "title": "23. QUIC/iroh/custom P2P specifics",
       "type": "Page",
-      "body_sha256": "d9ef3d9493cecea4d9807505a641b8d7970339fb91add5ba401fd99fdee6cd26"
+      "body_sha256": "d88434d4824e854b4df45d017daaac510bb43c7c2f6ce51f3e3697842c0dac02"
     },
     {
       "id": "pages/pre-okf-original/24-nat-qualification-and-finite-fixtures",
       "path": "pages/pre-okf-original/24-nat-qualification-and-finite-fixtures.md",
       "title": "24. NAT qualification and finite fixtures",
       "type": "Page",
-      "body_sha256": "3b6a57be17dd827f84916bdabcf947d354fe9a595a0e872e7e9af8bb533714b6"
+      "body_sha256": "424bd381d66e5ee513c1ef173f720349185601cd515b5bf6e2eaab8ba50d9072"
     },
     {
       "id": "pages/pre-okf-original/25-fault-injection-timeouts-recovery",
       "path": "pages/pre-okf-original/25-fault-injection-timeouts-recovery.md",
       "title": "25. Fault injection, timeouts, recovery",
       "type": "Page",
-      "body_sha256": "994bcdb5be2a9f40bde0d6b581ca856c0d4eaa046acdbe5e839e8631654d1a3d"
+      "body_sha256": "adfc0931f8536a55d10bdca3829de643a36db692226c209acbc5e118bb2887a0"
     },
     {
       "id": "pages/pre-okf-original/26-packet-capture-state-observation",
       "path": "pages/pre-okf-original/26-packet-capture-state-observation.md",
       "title": "26. Packet capture, state, observation",
       "type": "Page",
-      "body_sha256": "09d1ac34b3cc1a2f933036d349cea4a2af9318db1ebaeb36e8af4a8617d2e5b7"
+      "body_sha256": "7c85c4850fb0235bde2ffd44fe94ef3a2a4b46a3ae128004187db6fbc5e5fb87"
     },
     {
       "id": "pages/pre-okf-original/27-diagnostic-decision-tree",
       "path": "pages/pre-okf-original/27-diagnostic-decision-tree.md",
       "title": "27. Diagnostic decision tree",
       "type": "Page",
-      "body_sha256": "836a2073ed0a1eedf0b356fff68d6da275593c65f2f29dfd3bff64573b98a0c9"
+      "body_sha256": "598132eb1e7e4178fb5e8419dcc7aef0c1d109e08cd3ea2964267aece743fcde"
     },
     {
       "id": "pages/pre-okf-original/28-result-schemas-quality-gates-repetitions",
       "path": "pages/pre-okf-original/28-result-schemas-quality-gates-repetitions.md",
       "title": "28. Result schemas, quality gates, repetitions",
       "type": "Page",
-      "body_sha256": "a5b20582cce9e5cb2ab42926dcd5018499ccd8d63ff8a7df25610d6071b798da"
+      "body_sha256": "a02e7148cc65a6ed86f018add94eb4ddf91a23d521e8dbc7b5132da5d0b5d61a"
     },
     {
       "id": "pages/pre-okf-original/29-security-provenance-cleanup",
       "path": "pages/pre-okf-original/29-security-provenance-cleanup.md",
       "title": "29. Security, provenance, cleanup",
       "type": "Page",
-      "body_sha256": "af283712454d493358ff63e71676bceb1649ab660afbada1a282aa8dfa108d63"
+      "body_sha256": "5cda4b8de60bc4c924d2d72c50095a06c545cb0bf86dc03cb5b6be72a42c122f"
     },
     {
       "id": "pages/pre-okf-original/3-address-plan-single-source-of-truth",
       "path": "pages/pre-okf-original/3-address-plan-single-source-of-truth.md",
       "title": "3. Address plan: single source of truth",
       "type": "Page",
-      "body_sha256": "d6071ab4cd2f4a844c22ec2cfc53d4782002ce2d8e851a555d6d967a6e4d99d2"
+      "body_sha256": "d5bec354e26cc629f782d2e917303f169791b4147568d2f0b426cbc3a76b656e"
     },
     {
       "id": "pages/pre-okf-original/30-template-sealing-and-automation-boundary",
       "path": "pages/pre-okf-original/30-template-sealing-and-automation-boundary.md",
       "title": "30. Template sealing and automation boundary",
       "type": "Page",
-      "body_sha256": "d925c4c5401fb95b8cd8673d6e29ddfcd80aea763f73ef8a9155218072d87d9c"
+      "body_sha256": "f9afb1ac98de87da52558d4ec73789a46f60f21187a476b2da8833cb41e3b2f1"
     },
     {
       "id": "pages/pre-okf-original/31-asset-map-and-edit-discipline",
       "path": "pages/pre-okf-original/31-asset-map-and-edit-discipline.md",
       "title": "31. Asset map and edit discipline",
       "type": "Page",
-      "body_sha256": "169689f85f587700a49d7ae56894bab33e1108d181035c656ff8f1d45e8e9c0f"
+      "body_sha256": "0d37b83bc6ef0338862f238a14695ba56b809bd9c74221cc8c5614a13549c700"
     },
     {
       "id": "pages/pre-okf-original/32-source-grounded-platform-facts-and-verification-scope",
       "path": "pages/pre-okf-original/32-source-grounded-platform-facts-and-verification-scope.md",
       "title": "32. Source-grounded platform facts and verification scope",
       "type": "Page",
-      "body_sha256": "728c96f263733d11383d2109d5b6075034ded15390a976fd721893b8f5f1bfd7"
+      "body_sha256": "8cf84194dfecf4a56f87394b4b8f2102747c8057de9238d32592ee0cd4d7085d"
     },
     {
       "id": "pages/pre-okf-original/33-wiki-decomposition",
       "path": "pages/pre-okf-original/33-wiki-decomposition.md",
       "title": "33. Wiki decomposition",
       "type": "Page",
-      "body_sha256": "08056e73434ab91f228db8b033698c15d6a9ba2419dd925f6afa146f0d26eb58"
+      "body_sha256": "0c7156bc52c39a62874e6492ee25fffb1413456b620be0d885bbe4d02301cd4b"
     },
     {
       "id": "pages/pre-okf-original/4-workspaces-inputs-phase-model",
       "path": "pages/pre-okf-original/4-workspaces-inputs-phase-model.md",
       "title": "4. Workspaces, inputs, phase model",
       "type": "Page",
-      "body_sha256": "9726cff08a8b470754cbd0b77a24e8b1ebd752245b3d3d00df24efad197047a5"
+      "body_sha256": "3c78528c6c421c389b8489e4dbd57a584a7533c08ba252f9b841bc29c0625479"
     },
     {
       "id": "pages/pre-okf-original/5-control-plane-and-agent-execution",
       "path": "pages/pre-okf-original/5-control-plane-and-agent-execution.md",
       "title": "5. Control plane and agent execution",
       "type": "Page",
-      "body_sha256": "193796631f340ba9a323ce8f19a8344e5978b6bfb6967d456306f5625a8f802b"
+      "body_sha256": "9f16d06d3f5bf7c902dcd57e41cc4907acd878bed39cdcbcadbae4c77e824c7c"
     },
     {
       "id": "pages/pre-okf-original/6-ubuntu-infrastructure-bootstrap",
       "path": "pages/pre-okf-original/6-ubuntu-infrastructure-bootstrap.md",
       "title": "6. Ubuntu infrastructure bootstrap",
       "type": "Page",
-      "body_sha256": "c7b2ccb3c3dcc98e02568804d7aa93f6f682411de878804ada113e586d849b7d"
+      "body_sha256": "e2a6046cb51e8d214e844403740f30b2df64605918bab2a20d593c3c9845b843"
     },
     {
       "id": "pages/pre-okf-original/7-windows-host-and-native-guests",
       "path": "pages/pre-okf-original/7-windows-host-and-native-guests.md",
       "title": "7. Windows host and native guests",
       "type": "Page",
-      "body_sha256": "129700b361d9e7af617e5d66f2a3689a8004f4da1e194130147d04a401cf049b"
+      "body_sha256": "8bd27807d6748bc2009b1d5b238bf59ad081635221757e4a5017a641eff00f52"
     },
     {
       "id": "pages/pre-okf-original/8-mac-host-native-guests-oob-readiness",
       "path": "pages/pre-okf-original/8-mac-host-native-guests-oob-readiness.md",
       "title": "8. Mac host, native guests, OOB readiness",
       "type": "Page",
-      "body_sha256": "b54a156ed976ba7b8adebb13aca0de4c7525ad285a028a0993ad85d49a60dadc"
+      "body_sha256": "fceffb892188f32e7a089cd1fffe55eb476fd0397c7961711f145a2593676c9a"
     },
     {
       "id": "pages/pre-okf-original/9-mac-infrastructure-and-capacity-selection",
       "path": "pages/pre-okf-original/9-mac-infrastructure-and-capacity-selection.md",
       "title": "9. Mac infrastructure and capacity selection",
       "type": "Page",
-      "body_sha256": "103dfbf7cb43cb88a12734e431d73e5a1a3d7b0cb14e12c9868452b825ce22b2"
+      "body_sha256": "6149c5cfac13053043090f438fb5eda0304634f8112c019c1ac84bdd5a4d760a"
     },
     {
       "id": "pages/pre-okf-original/preamble",
       "path": "pages/pre-okf-original/preamble.md",
       "title": "Native-OS WAN/NAT/VoIP/P2P Laboratory — Agent Execution Specification",
       "type": "Page",
-      "body_sha256": "dc728cbe7943074b5cf98b0a335ee31c9f618581066277b483f58ecb7e1eee74"
+      "body_sha256": "9622d16767b29c7138d1a94644f4bba6310ad66367e018fbda0f190ca83ee7ee"
     }
   ]
 }

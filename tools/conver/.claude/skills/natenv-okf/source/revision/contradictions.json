@@ -1,0 +1,274 @@
+{
+  "schema": "natenv-contradictions/v1",
+  "date": "2026-12-04",
+  "pages": [
+    {
+      "page": "0-execution-contract",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "1-terms-layers-fidelity",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "10-mac-underlay-host-ciphertext-relay",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "11-generate-build-start-infrastructure",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "12-native-tunnels",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "13-native-firewall-and-cooperative-routing-contract",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "14-packet-path-and-nat-semantics",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "15-minimum-path-acceptance",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "16-topology-switching-extra-nodes-dnat",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "17-product-build-native-dependencies-adapter-contract",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "18-native-bootstrap-discovery-server",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "19-native-relay-server-and-path-transition",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "2-architecture-and-placement",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "20-asterisk-reference-service-and-sip",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "21-headless-voip-identity-quality-surrogate-scope",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "22-coturn-stun-turn-tls",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "23-quic-iroh-custom-p2p-specifics",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "24-nat-qualification-and-finite-fixtures",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "25-fault-injection-timeouts-recovery",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "26-packet-capture-state-observation",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "27-diagnostic-decision-tree",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "28-result-schemas-quality-gates-repetitions",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "29-security-provenance-cleanup",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "3-address-plan-single-source-of-truth",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "30-template-sealing-and-automation-boundary",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "31-asset-map-and-edit-discipline",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "32-source-grounded-platform-facts-and-verification-scope",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "33-wiki-decomposition",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "4-workspaces-inputs-phase-model",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "5-control-plane-and-agent-execution",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "6-ubuntu-infrastructure-bootstrap",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "7-windows-host-and-native-guests",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "8-mac-host-native-guests-oob-readiness",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "9-mac-infrastructure-and-capacity-selection",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    },
+    {
+      "page": "preamble",
+      "hasSecondary": true,
+      "descriptionComplete": true,
+      "editionUnqualified": false,
+      "hits": []
+    }
+  ],
+  "counts": {
+    "pages": 35,
+    "pagesWithSecondary": 35,
+    "primaryHits": 0,
+    "descriptionsComplete": 35,
+    "descriptionsIncomplete": 0,
+    "unqualifiedEditionPages": 0,
+    "preambleEditionLines": 1,
+    "duplicateEditionPages": 0
+  },
+  "descriptions": {
+    "total": 35,
+    "complete": 35,
+    "bad": []
+  },
+  "edition": {
+    "preambleEdition": "Edition: 2026-11-17; revised 2026-12-04. Language: English. Delivery: this single specification; separate current-assets ZIP. Scope: architecture, rationale, prerequisites, provisioning, native endpoints, virtual topology, CLI control, observation, protocol testing, acceptance, diagnosis, recovery. No historical-document dependency. Shell snippets denote execution context explicitly; angle-bracket values require environment-specific resolution, never literal execution.",
+    "preambleEditionLines": 1,
+    "duplicatePages": [],
+    "unqualified": []
+  },
+  "hits": [],
+  "count": 0
+}

@@ -1,0 +1,773 @@
+{
+  "schema": "revision-plan/v1",
+  "skill": "pjsip-build-okf",
+  "role": "okf-update",
+  "adapter": "okf",
+  "operations": [
+    {
+      "op": "update-concept",
+      "target": "pages/pjsip-build-guide/local-only-companion-native-guest-builds-raw-static-library-bundles-reproducible",
+      "body": "## Local-only companion; native guest builds; raw static-library bundles; reproducible import/ABI/runtime gates\nRevision 2026-12-04. Companion to `Apple-Silicon-Local-Rust-FFI-Runbook.md`; preserve original unchanged. This document owns PJSIP/dependency source acquisition, exact lane build commands, artifact staging/normalization, Rust import/bindgen/linking, native/FFI tests. Original owns VM provisioning/QEMU/TPM/SSH/timeout/reset. All computation is local to the target operating system; no remote runner and no Mac-to-Windows compiler cross-link. \"Cross-platform build\" here = native compilation inside each target-OS local environment. Never replace a native lane with translation, Wine, or MinGW ABI. The guide documents five native lanes:\n\n| Lane | Host | Driver | TLS | CRT | CMake role |\n|---|---|---|---|---|---|\n| Linux x86_64 GNU | Ubuntu x86_64 | GNU `configure` + `make`, gcc | OpenSSL | n/a | none |\n| Linux ARM64 GNU | Ubuntu ARM64 | GNU `configure` + `make`, gcc | OpenSSL | n/a | none |\n| macOS ARM64 | macOS ARM64 | GNU `configure` + `make`, Apple Clang | OpenSSL 3 | n/a | none |\n| Windows x86_64 MSVC | Windows x86_64 or Windows ARM64 x64 emulation | Visual Studio 18 2026 MSBuild, v145, Release x64 | Schannel | `/MD` | static Opus only |\n| Windows ARM64 MSVC | Windows ARM64 | Visual Studio 18 2026 MSBuild, v145, Release ARM64 | Schannel | `/MD` | static Opus only |\n\nRust targets: `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`. Linux ARM64 and Windows ARM64 are native builds, not emulation; Windows AMD64 remains x64 under Windows ARM64 emulation.\n\n[^pjsip-build-guide-2]\n\n[^pjsip-build-guide-2]: Local-only companion; native guest builds; raw static-library bundles; reproducible import/ABI/runtime gates — sources/pjsip-build-guide.md, lines 2-4.",
+      "evidence": {
+        "line": 40,
+        "line_sha256": "e234d810d5a23d1d5c7f516a4050034181033b538394c805181c442c64555d15"
+      }
+    },
+    {
+      "op": "update-concept",
+      "target": "pages/pjsip-build-guide/0-read-first-correctness-safety-version-boundaries",
+      "body": "## 0. Read-first: correctness/safety/version boundaries\nPJSIP 2.17 release confirmed; CMake remains experimental; latest documentation includes POST-2.17 fixes/features. In particular, later CMake install/export layout and `find_package(Pj)` examples MUST NOT be presumed equivalent to pristine 2.17. Reference pipeline below deliberately uses GNU configure/make on POSIX, Visual Studio 18 2026/MSBuild reference solution+combined `libpjproject` on Windows. No dependency on newer CMake PJSIP install export. CMake used only for Windows Opus. Upstream 2.17 documentation itself contains historical SDK/OpenSSL names; do not install obsolete DirectX SDK/libeay32 merely because old prose lists them. Visual Studio 18 Windows SDK suffices for this audio-only lane; Windows TLS = Schannel; POSIX TLS = OpenSSL.\n\n**Security stop:** pristine 2.17 is NOT production-safe merely because latest numbered release. As of review, vendor advisories affect <=2.17, including Service-Route stack overflow, ICE lifetime bugs, TLS identity verification, SRTP/SDP parsing, Opus PLC OOB write. Build/test baseline may be pristine 2.17 inside isolated trusted-fixture lab; production promotion MUST require approved 2.17+backports (or later supported release) and feature-specific regression tests. “No patched version” in advisory can coexist with master-branch fix. Do not silently replace 2.17 by master; do not claim one workaround fixes all advisories.\n\nVerified mitigation: GHSA-882g-9pv2-xphr — disable Opus PLC (`pjmedia_codec_param.setting.plc=0`) or disable Opus. Native probe + Rust test demonstrate PLC=0; production application MUST apply BEFORE any Opus stream opens, including after reconfiguration. Does not fix Service-Route/ICE/TLS/SDP issues. GHSA-xc62-j9h2-mp84/CVE-2026-57161: Service-Route fix commit `acc03b57cef7a7d31b8e1f5b9117437d7e87c591`; no known full workaround, trusted TLS registrar reduces exposure only. Audited backport, dependency/conflict review, regression required. Never auto-apply arbitrary remote patch URLs.\n\nKnown review queue (NOT exhaustive/future-proof):\n|Advisory|Concern / gate|\n|---|---|\n|GHSA-xc62-j9h2-mp84|REGISTER Service-Route stack overflow; backport; hostile response regression|\n|GHSA-882g-9pv2-xphr|Opus PLC OOB; mitigation before stream; variable-frame/loss regression|\n|GHSA-q58m-rgfj-cfx4|ICE restart/receive UAF; backport; concurrent restart regression|\n|GHSA-jw49-x2jp-8m4v|NOTIFY without body presence/dialog UAF; backport if using feature|\n|GHSA-382p-87mh-r3q8|OpenSSL/GnuTLS SAN embedded-NUL hostname bypass; backport; negative certificate fixture|\n|GHSA-m9g3-jcj8-qjfm|SDP a=crypto stack overflow; SRTP negotiation parser regression|\n|GHSA-rfwg-w9gq-9mw2|SDP payload-type mapping OOB; affected feature assessment|\n|GHSA-966q-2r4w-549m|Repeated RED offer formats; disable unused feature or backport|\n|GHSA-vcvv-w84c-pfqq|SIPS target-refresh downgrade; secure-dialog regression|\n|GHSA-277r-3q2j-mxcw|SIP header buffer overflow; parser/backport gate|\n|GHSA-59fr-724j-6fjv|HTTP-client heap overflow; feature exposure assessment|\n|GHSA-9c8q-h38q-p85j|Telnet CLI pre-auth overflow; never enable production CLI merely for tests|\n|GHSA-6p2p-5wf8-h5hr|AVI parser; audio-only configuration reduces applicable feature surface|\n|GHSA-27vp-rw54-hjp7|Video conference bridge overflow; video OFF; track disposition|\n|GHSA-56xm-9qw4-2fhq|PJSUA2 AKA callback lifetime; C/PJSUA profile avoids C++ API but track inclusion|\n\nApproval record: advisory ID, affected source/feature/version, vendor fix SHA or reviewed mitigation, patch hash/order, regression ID/result, disposition owner/date, residual risk. Compile success, TLS support flag, test count, disabling unrelated feature != security approval. Keep source/patch provenance in artifact `meta/`; no production marker supplied by this kit.\n\nValidation disclosure: kit is authored reference implementation, not prebuilt PJSIP binaries; no actual PJSIP source checkout/build/MSVC/Windows/Mac/Rust execution performed in author sandbox. Accompanying report distinguishes static/mock tests from native qualification. No guessed successful machine results. Required source/SDK/toolchain inputs resolved by operator; first actual five-lane run is qualification. Stop on unexpected options/libs/headers/zero tests; preserve evidence, diagnose; never bypass a gate to claim completion.\n\n[^pjsip-build-guide-3]\n\n[^pjsip-build-guide-3]: 0. Read-first: correctness/safety/version boundaries — sources/pjsip-build-guide.md, lines 5-34.",
+      "evidence": {
+        "line": 29,
+        "line_sha256": "1f8dea6303a608b3a07ae0935c891bf4b81ca7c1a5eed0b383cc14b26afdf9c8"
+      }
+    },
+    {
+      "op": "update-concept",
+      "target": "pages/pjsip-build-guide/3-source-acquisition-freeze-once-identical-per-lane",
+      "body": "## 3. Source acquisition: freeze once, identical per lane\nMac, network acquisition only; source review required:\n```bash\ncd \"$KIT\"\ngit clone --no-checkout https://github.com/pjsip/pjproject.git cache/pjproject\ncd cache/pjproject\ngit fetch --tags origin\ngit checkout --detach refs/tags/2.17\ngit status --porcelain                         # MUST empty\nBASE=$(git rev-parse HEAD)\nTREE=$(git rev-parse HEAD^{tree})\nprintf 'pjsip_tag=2.17\\npjsip_commit=%s\\nsource_tree=%s\\n' \"$BASE\" \"$TREE\" > \"$KIT/locks/$RUN.source.env\"\ngit show -s --format=fuller HEAD > \"$KIT/locks/$RUN.commit.txt\"\ngit tag -v 2.17                                # only if tag signed; absence is disclosed, not fabricated verification\n```\nThe freeze applies identically to all five lanes: Linux x86_64 GNU, Linux ARM64 GNU, macOS ARM64, Windows x86_64 MSVC, and Windows ARM64 MSVC. PJSIP 2.17 `aconfigure.ac` handles both `aarch64*` and `arm64*`; no source patch is needed to add the ARM64 POSIX lane. Tag signature absence needn't make source unavailable, but trust route must be explicitly approved (official repository HTTPS + independently reviewed SHA etc.). Do not `set -e`-ignore signature failure then report signed. `git checkout` above changes only acquisition cache. Fresh per-lane sources exported by `git archive`; PJSIP configure script supplied, no autoconf regeneration needed. Source-vs-generated-file checks become recorded lane delta.\n\nPatch lane (if deploying, mandatory advisory review first):\n```bash\n# At cache/pjproject, approved source branch only; source patch dependencies reviewed.\ngit switch -c \"pj217-approved-$RUN\" \"$BASE\"\ngit fetch origin master\n# Example VERIFIED Service-Route fix; not complete security patchset:\ngit show --stat acc03b57cef7a7d31b8e1f5b9117437d7e87c591\ngit cherry-pick -x acc03b57cef7a7d31b8e1f5b9117437d7e87c591\n# Conflict? STOP; cherry-pick --abort; obtain/review correct backport; never guessed source edits.\n# Apply remaining reviewed fixes in dependency order; each source/hash/regression recorded.\nBASE=$(git rev-parse HEAD); TREE=$(git rev-parse HEAD^{tree})\nprintf 'pjsip_base_tag=2.17\\npjsip_commit=%s\\nsource_tree=%s\\n' \"$BASE\" \"$TREE\" > \"$KIT/locks/$RUN.source.env\"\n```\n`pjsip_commit` final approved local/source commit; `source_tree` before generated config_site/configure files. Patch-file SHA/order/advisory dispositions retained. Version string may remain 2.17 after backports; never distinguish patches via version alone. Source tree identifier is provenance assertion, not proof binary corresponds; retain build inputs/logs/hashes to audit.\n\nExport:\n```bash\ngit archive HEAD | tar -xf - -C \"$KIT/input/$RUN/pjproject\"\ncd \"$KIT\"\ncurl -fL --retry 3 https://downloads.xiph.org/releases/opus/opus-1.4.tar.gz -o cache/opus-1.4.tar.gz\nprintf '%s  %s\\n' c9b32b4253be5ae63d1ff16eea06b94b5f0f2951b7a02aceef58e3a3ce49c51f cache/opus-1.4.tar.gz | shasum -a 256 -c -\ntar -xzf cache/opus-1.4.tar.gz --strip-components=1 -C \"input/$RUN/opus\"\ncp -R lane config probe \"input/$RUN/kit/\"\ncp \"locks/$RUN.source.env\" \"input/$RUN/source.env\"\n# Copy reviewed advisory dispositions/patch hashes/source version record too, if present.\nCOPYFILE_DISABLE=1 tar -czf \"out/$RUN-input.tar.gz\" -C \"input/$RUN\" .\nshasum -a 256 \"out/$RUN-input.tar.gz\" > \"locks/$RUN-input.sha256\"\n```\nThe pinned codec source is Opus 1.4; its publisher SHA-256 is `c9b32b4253be5ae63d1ff16eea06b94b5f0f2951b7a02aceef58e3a3ce49c51f`, matching every lane's build script. Do not assume the system Opus version is identical across OS. GNU POSIX builds use the same Opus source with static PIC; Windows CMake builds a static `/MD` Opus. Source header/ABI/backend/options may differ per OS by design; source version and logical required capabilities stay matched.\n\n[^pjsip-build-guide-6]\n\n[^pjsip-build-guide-6]: 3. Source acquisition: freeze once, identical per lane — sources/pjsip-build-guide.md, lines 98-144.",
+      "evidence": {
+        "line": 25,
+        "line_sha256": "862c8645bb02055e5b7082d58f24d4423ab6517c4ddefc5d88385d2088879261"
+      }
+    },
+    {
+      "op": "update-concept",
+      "target": "pages/pjsip-build-guide/5-exact-posix-build-linux-x64-mac-arm64",
+      "body": "## 5. Exact POSIX build: Linux/x64, Mac/ARM64\nScript `lane/posix-build.sh`: phases `opus site configure build nettest install probe stage all`. Environment WORK/SRC/OPUS_SRC/KIT absolute; JOBS default4. Native host architecture checked; `make dep` before make; log pipelines use pipefail. Outer original `lab exec` owns guest timeout/cleanup (do not substitute alarm-kill parent while descendants survive). In `all`, executable self-recursion requires `chmod +x` after transfer/extraction.\n\n### 5.1 Linux\n```bash\ncd \"$LAB\"\npython3 lab.py exec linux --seconds 28800 \"export LANE=linux WORK=\\$HOME/native/$RUN SRC=\\$HOME/native/$RUN/pjproject OPUS_SRC=\\$HOME/native/$RUN/opus KIT=\\$HOME/native/$RUN/kit JOBS=4 OPUS_CHECK=1; chmod +x \\$KIT/lane/posix-build.sh; \\$KIT/lane/posix-build.sh all\"\n```\nScript Linux configure: `--prefix=WORK/stage/prefix --with-opus=WORK/prefix-opus --disable-video --disable-libwebrtc --disable-upnp --disable-pjsua2 --disable-darwin-ssl --with-ssl=/usr`; C/C++ flags `-O2 -fPIC`; threads/SSL/ALSA detected; bundled SRTP/default codecs remain, not only G.711/Opus. Native ioqueue default select: conservative same baseline, no unrequested experimental epoll change. Want epoll? explicit separate variant and full requalification, not silent optimization.\n\n### 5.2 macOS\n```bash\nexport LANE=macos WORK=\"$KIT/work/macos/$RUN\"\nexport SRC=\"$WORK/pjproject\" OPUS_SRC=\"$WORK/opus\" KIT=\"$WORK/kit\" JOBS=4 OPUS_CHECK=1\n# Save top-level toolkit path first if shell KIT is needed later; this line deliberately points to run-local scripts.\nexport SSL_PREFIX=\"$(brew --prefix openssl@3)\"\nexport MACOSX_DEPLOYMENT_TARGET=11.0\nchmod +x \"$KIT/lane/posix-build.sh\"\n\"$KIT/lane/posix-build.sh\" all\n```\nAfter run reset shell `KIT=$HOME/pjsip-rust-kit` (or original actual root); artifact is `WORK/stage.tar.gz`. `--disable-darwin-ssl --with-ssl=BREW_OPENSSL_PREFIX` makes required backend OpenSSL explicit; native Apple TLS alternative is distinct variant (configure/backend/framework/link verification must change), not inferred from an optional system library. Apple Silicon validated by uname; no `--host=x86_64...`; no Rosetta. Retain target min OS + SDK + compiler; raw library CPU verification later.\n\n### 5.3 What phases actually do\n`opus`: release tar GNU configure static PIC, no shared lib; optional `OPUS_CHECK=1` executes make check; installs prefix-opus. `site`: copies project-owned limits-only POSIX config_site.h (`PJSUA_MAX_ACC32`), avoiding overriding configure capability macros. `configure`: captures configure.log and generated os_auto.h/build.mak. `build`: make dep, make -j4. `nettest`: five upstream suite executables from their module/bin cwd, required for relative certificates/fixtures; globs exact1 executable; absent/ambiguous fails. `install`: make install; explicitly installs exact config_site.h, static libopus.a+headers into own prefix; records Opus path relocation. `probe`: compile actual C consumer with `pkg-config --static --cflags/--libs libpjproject`; PJSUA create/init/null/start/destroy, UDP/TCP/TLS factory attempt, codec enumeration+OpusPLC0, size/alignment/offset data. `stage`: prefix+evidence tar; follows trusted-source symlinks under own stage (`tar -h`); no host-home share.\n\nNative suite behavior: hardware/network assumptions may fail under headless TCG. Do not simply mark skipped. Capture executable `--help/--list` from actual suite before selecting named tests; define required headless subset + explicit device/network exclusions separately. `SUITES` can select module subset for diagnostic run, NOT complete upstream conformance. Suite timeout has no default internal kill in helper; original runner timeout 28800 is outer safety, adjust measured. Host Mac invocation: wrap operator timeout/cleanup if needed; don't conflate manual Ctrl-C with completed native suite. PJSUA2 intentionally disabled on POSIX profile; this is PJSUA C FFI, not C++ PJSUA2.\n\n### 5.4 Validate feature detection, not just configure exit\nRetrieve stage tar, then host-side:\n```bash\n# In original LAB; Linux stage artifact:\npython3 lab.py get linux \"native/$RUN/stage.tar.gz\" \"$HOME/pjsip-rust-kit/out/$RUN-linux-stage.tar.gz\"\n# Host Mac copy to top-level toolkit, using saved absolute WORK:\ncp \"$WORK/stage.tar.gz\" \"$HOME/pjsip-rust-kit/out/$RUN-macos-stage.tar.gz\"\n```\nReview `configure.log` SSL/Opus/audio/SRTP, `build.mak`, generated headers, build warnings. Explicit options missing/misspelled/ignored => fail. Verify GNU source `./configure --help` against script flags if amended. Native error/transport result in probe is mandatory gate, not warning. No external SDK/library layout guessed silently.\n\n### 5.5 Linux ARM64 (native GNU)\nHost: Ubuntu ARM64, native `aarch64` (verify with `uname -m`; this is not x86_64 translation). Prerequisites: `build-essential`, `pkg-config`, `cmake`, `ninja-build`, `libssl-dev`, `uuid-dev`, `libasound2-dev`. Ubuntu 26.04's static OpenSSL 3.5 archive also leaves `ZSTD_*` and `jent_*` symbols unresolved, so the probe link needs the matching runtime development files (`libzstd-dev`, `libjitterentropy3-dev`, `zlib1g-dev`) or an equivalent approved package set; record what the lane actually linked.\n\nDriver: `scripts/linux/build-linux.sh` accepts `PJSIP_TRIPLE` and `PJSIP_LINUX_PLATFORM`; no hard-coded `x86_64-unknown-linux-gnu` or `linux/amd64`. The build may run natively on the Ubuntu ARM64 host or in a `linux/arm64` container; native is preferred. Configure arguments are the §5.1 set with `--with-ssl=/usr`; `make dep` before `make`. Read the target name from the build tree (`build.mak` `TARGET_NAME`), never assume it; for this lane it must be `aarch64-unknown-linux-gnu` and it must match the staged path.\n\nStage `libssl.a`, `libcrypto.a`, `libuuid.a`, and `libopus.a` alongside the contract archives; ALSA remains a dynamic system audio component and is not staged. Compile and run the native C probe on the target; require `PJSIP_PROBE_OK`, and confirm the archive members are ELF64 AArch64 (`readelf -h`). Stage under `vendor/prebuilt/aarch64-unknown-linux-gnu` with `BUILD-RECORD.json`, `native-manifest.json`, `link-closure.json`, `PROBE.txt`, and SHA-256 sidecars. Evidence: `uname -m`, compiler version, `pkg-config` values, probe output, archive machine.\n\n[^pjsip-build-guide-8]\n\n[^pjsip-build-guide-8]: 5. Exact POSIX build: Linux/x64, Mac/ARM64 — sources/pjsip-build-guide.md, lines 170-206.\n\n### 5.4 Linux ARM64 native lane\nThe same `lane/posix-build.sh` configure flags apply on Ubuntu 26.04 ARM64 with gcc 15.2.0. OpenSSL is 3.5.5; its static archives require zstd 1.5.7, jitterentropy 3.6.3, and zlib 1.3.1. The link closure lists `asound`, `atomic`, `dl`, `jitterentropy`, `m`, `pthread`, `rt`, `z`, and `zstd`. Stage under `vendor/prebuilt/aarch64-unknown-linux-gnu` with `BUILD-RECORD.json`, `native-manifest.json`, `link-closure.json`, `PROBE.txt`, and SHA-256 sidecars. Step 4 evidence: `libssl.a` `31bf60a42dfc905ec316bd0a360c01a4c755f71d5e958b5c840773e76de1883a`; `libcrypto.a` `5dc4cc8d449dd36ed516dc86991f129513794fe84b05887d9470f7c4c3b42f5f`; `libuuid.a` `f57736b22fcd81ddc9d7b79244a654147cd53db8b771d84f32a6572cd3441e62`; `libopus.a` `ec26ca1fc0e7157dea45228452bd8a8d698ff33bda48d5b510bb73ad8455def3`; manifest `7b216d7b98266cf0659cde511b78587314b14b32380b4bdfd5cc4993ecd878c0`; probe `PJSIP_PROBE_OK`.",
+      "evidence": {
+        "line": 54,
+        "line_sha256": "10c0732f14d74ef5662601d1876ee40b731416649e6fd7ea53477b78f645be1e"
+      }
+    },
+    {
+      "op": "update-concept",
+      "target": "pages/pjsip-build-guide/6-exact-windows-x64-msvc-build",
+      "body": "## 6. Exact Windows/x64 MSVC build\n`lane/windows-build.ps1` uses original `windows-dev.ps1` helper; standard builder; toolkit path/work required. Stages Opus x64 static /MD via Visual Studio 18 2026 CMake, PJSIP solution dependency graph `/t:pjsua` Release|x64 then combined-lib project (ensures transitive sources built), combined archive machine check, merged configured headers, C probe native compile+execution, evidence tar. `/m:4`, v145 (v143 only if installed), detected installed SDK recorded. For byte-reproducible baseline pin exact SDK/toolset instead of highest installed: source script Get-Sdk returns selected highest; final environment lock must match. Script doesn't install SDK or rewrite project architecture. Absent Release|x64 => stop/inspect actual tagged solution, not invent an x64 target.\n\n```bash\ncd \"$LAB\"\npython3 lab.py exec windows --seconds 28800 --ps \"& C:/ci/work/native/$RUN/kit/lane/windows-build.ps1 -Phase all -Work C:/ci/work/native/$RUN -Src C:/ci/work/native/$RUN/pjproject -OpusSrc C:/ci/work/native/$RUN/opus -Kit C:/ci/work/native/$RUN/kit\"\npython3 lab.py get windows \"C:/ci/work/native/$RUN/stage.tar.gz\" \"$HOME/pjsip-rust-kit/out/$RUN-windows-stage.tar.gz\"\n```\nBuild flags: `/p:Configuration=Release /p:Platform=x64 /p:BuildToolset=v145 /p:PlatformToolset=v145 /p:BuildProjectReferences=true /p:WindowsTargetPlatformVersion=ACTUAL /p:WholeProgramOptimization=false`. `BuildToolset` is PJSIP property per documentation; also standard PlatformToolset override. Fresh source REQUIRED: archive discovery expects exactly1 combined lib under pjproject/lib; rejects stale Debug/x86 duplicates. Header union roots pjlib/include, pjlib-util/include, pjnath/include, pjmedia/include, pjsip/include; collisions require identical content. Library name actual target suffix discovered, not hard-coded versioned filename.\n\nWindows config_site.h: PJSUA_MAX_ACC32, SSL+Schannel, Opus1 + exact Opus library basename `opus.lib`, video0, WebRTC AEC/AEC3 0. Match compiler `/D` from pinned win64 props: helper lists `PJ_WIN32=1,WIN64,PJ_WIN64=1,PJ_M_X86_64=1`; confirm actual source props. Header compilation /MD; C probe links combined archive+opus and explicit Windows OS libs. Exact definitions+system lib list carried into Rust bundle; don't guess include-only `PJ_WIN32` is enough without checking source architecture. MSVC headers/COFF probe/later Rust ABI size+alignment+offset gates detect mismatch, but not full arbitrary API coverage.\n\nStatic combined archive `libpjproject-TARGET-CONFIG.lib` contains project libraries; not a DLL import library. Opus still separate `.lib`; OS libraries still SDK imports. `.lib` extension alone ambiguous: `dumpbin /headers`/members/symbols and link probe prove intended kind/arch. No copying some random third_party .lib until links stop failing. OpenSSL DLL not needed for Schannel profile; Windows-native TLS uses system trust/configuration semantics different from OpenSSL; higher-level cert policy tests still required.\n\n### 6.1 Upstream Windows native suite supplement\nCombined-lib/probe isn't full native regression. Build suite projects with same config/SDK/env/Opus search paths; exact project discovered+validated. Example inside initialized developer PS with `$Src,$OpusPrefix` defined:\n```powershell\n$env:INCLUDE=\"$OpusPrefix\\include;$env:INCLUDE\"; $env:LIB=\"$OpusPrefix\\lib;$env:LIB\"\nforeach($m in @('pjlib','pjlib-util','pjnath','pjmedia','pjsip')) {\n $projects=@(Get-ChildItem \"$Src\\$m\\build\" -Filter '*test*.vcxproj')\n if($projects.Count -ne 1){throw \"test project discovery ambiguous: $m; inspect source and select exact project\"}\n Native msbuild.exe @($projects[0].FullName,'/m:4','/p:Configuration=Release','/p:Platform=x64','/p:BuildToolset=v145','/p:PlatformToolset=v145')\n $exe=@(Get-ChildItem \"$Src\\$m\\bin\" -Filter '*test*.exe')\n if($exe.Count -ne 1){throw \"test executable discovery ambiguous: $m\"}\n Push-Location \"$Src\\$m\\bin\"\n try { Native $exe[0].FullName @() } finally { Pop-Location }\n}\n```\nPass same exact SDK override if source props choose a different installed SDK. Whole operation under original lab exec timeout; log all suites. If suite project depends on solution-only graph, build inspected solution target by its project name first (same rationale as pjsua); no silent omission. Device-dependent tests vs headless required subset recorded as §5.3. C probe/FFI tests required regardless of optional full-suite result. No claim this generic discovery replaces inspection when several projects/binaries exist.\n\n### 6.2 CRT / diagnostic variants\nDo not build PJSIP Debug /MTd + Opus Release/MD + Rust default MSVC together. Baseline Release/MD also used by Rust `cargo test` debug build. Native diagnostic variant: create fresh source tree, compatible /MD native config with /Zi/PDB and no LTCG as approved; ensure native artifacts/metadata under separate content ID. Keep full compile/link logs showing actual /MD or /MDd flags. `/DEFAULTLIB` directives `dumpbin /directives` may supplement but not fully prove every object setting. Do not use `/NODEFAULTLIB` or `/FORCE:MULTIPLE` to hide mismatch; unresolved libs/LNK2038 are evidence, not nuisance. PDBs included when produced; don't promise Release generates them automatically.\n\n### 6.3 Windows ARM64 MSVC (native)\nHost: Windows 11 ARM64, native ARM64. Use the existing fiveos Build Tools tree (`C:\\fiveos\\vs`, or the path reported by `vswhere`); do not install a second Build Tools instance. Import the ARM64 environment with `VsDevCmd.bat -host_arch=arm64 -arch=arm64` and confirm `cl.exe` resolves under `HostARM64\\ARM64`.\n\nOpus: CMake `-G \"Visual Studio 18 2026\" -A ARM64 -DCMAKE_BUILD_TYPE=Release` with `OPUS_BUILD_SHARED_LIBRARY=OFF`, `OPUS_BUILD_TESTING=OFF`, `OPUS_BUILD_PROGRAMS=OFF`. Stage `opus.lib` under `deps/opus/lib` and the flat headers under `third_party/opus` so the vs14 projects resolve `<opus/opus.h>` without project edits.\n\nPJSIP: the same library-project list as §6, built with `MSBuild pjproject-vs14.sln /m:4 /t:<library projects> /p:Configuration=Release /p:Platform=ARM64 /p:BuildToolset=v145 /p:PlatformToolset=v145 /p:WholeProgramOptimization=false`. Match archives with `*-ARM64-ARM64-*-Release.lib`; the x64 lane keeps `*-x86_64-x64-*-Release.lib`. Discover the actual target suffix; do not hard-code a versioned filename. A missing ARM64 configuration means stop and inspect the tagged solution, not invent one.\n\n`config_site.h` is the §6 set (PJSUA limits, Schannel, Opus, SRTP, video 0, WebRTC AEC/AEC3 0). The native probe defines `PJ_M_ARM64=1`; `_WIN32` and `_M_ARM64` come from the MSVC ARM64 compiler, and `PJ_WIN32`/`PJ_WIN64` are auto-detected by the PJSIP headers. Do not define `PJ_M_X86_64`; explicit `PJ_WIN32`/`PJ_WIN64` definitions are optional and must match the project. Compile with `/MD`, link the staged contract archives plus Opus and the Windows OS import libraries, run the probe on the target, and require `PJSIP_PROBE_OK`. Prove every contract archive with `dumpbin /headers`; the machine must read `ARM64`, not `x64` or `8664`.\n\nStage under `vendor/prebuilt/aarch64-pc-windows-msvc` with `BUILD-RECORD.json`, `native-manifest.json`, `link-closure.json`, `PROBE.txt`, and SHA-256 sidecars. Evidence: compiler banner, `dumpbin` machine lines, probe output, fiveos Build Tools path, Windows SDK version, and the Opus generator/architecture. The stage root is local to the fiveos Windows VM; retrieve it with a verified copy.\n\n[^pjsip-build-guide-9]\n\n[^pjsip-build-guide-9]: 6. Exact Windows/x64 MSVC build — sources/pjsip-build-guide.md, lines 207-239.\n\n### 6.4 Windows ARM64 evidence on this host\nThe fiveos Build Tools tree is Visual Studio 18 2026 under `C:\\fiveos\\vs`; `HostARM64` `cl.exe` is 19.52.37029; the build uses `/p:BuildToolset=v145 /p:PlatformToolset=v145`; `dumpbin /headers` reports machine `AA64` (ARM64) for the contract archives; the native probe prints `PJSIP_PROBE_OK`; manifest `75f759b5f06d8dca5f50bf138747a1c42ab154f498559f8396fdeccf002bc753`.\n`pjsua_core.c` is compiled with `/Od` because Visual Studio 18 ARM64 `cl.exe` raises C1001 at `pjsua_core.c:2030` under `/O1` and `/O2`. The switch is per-file through `ForceImportAfterCppTargets=od.targets`; every other source keeps `/O2`; `native-manifest.json` records `patches: []` and the pinned archive hash `065fe06c06788d97c35f563796d59f00ce52fe9558a52d7b490a042a966facce`.",
+      "evidence": {
+        "line": 89,
+        "line_sha256": "7d5313b8c19773b675835dbeee026b4055f77243ad4eb4e76583792148a6b24d"
+      }
+    },
+    {
+      "op": "update-concept",
+      "target": "pages/pjsip-build-guide/14-reproducibility-release-gate-record",
+      "body": "## 14. Reproducibility/release gate record\nPer lane retain: source tag/base/final commit/tree; patch IDs/hash/order/security dispositions; inputsource tarSHA; generated config_site exact hash; configure args+env/build.mak/os_auto.h; native compiler/SDK/toolset/CRT/platform/minOS; Opus sourceSHA+build options; OpenSSL backend/version; actual rawartifact paths/hash; native/probe/suite outputs/counts; bundleCID/archiveSHA; Rust lock/toolchain/libclang/bindgen; build target/features; Rust discovery/execution logs; final binary dependency graph/hash; clean-runtime acceptance. Five lanes must share intendedsource/patchlevel/logicalcapabilities, not necessarily binary hashes/backend.\n\nPass = no required phase absent, no ignored/missing requiredcodec, no unsupported bindinglayout, no zero-test acceptance, no unknownsyslib silently filled, no plaintext credential in publishedartifact, no unauditedsecurity promotion. Native artifact use is authorized inside repository `third_party`, not global /usr/local mutation. Unmodified original Runbook remains canonical environment/recovery instruction.\n\n[^pjsip-build-guide-17]\n\n[^pjsip-build-guide-17]: 14. Reproducibility/release gate record — sources/pjsip-build-guide.md, lines 457-461.\n\nStep 4 evidence: the Windows ARM64 manifest is `75f759b5f06d8dca5f50bf138747a1c42ab154f498559f8396fdeccf002bc753`; the Linux ARM64 manifest is `7b216d7b98266cf0659cde511b78587314b14b32380b4bdfd5cc4993ecd878c0`; both probes print `PJSIP_PROBE_OK`; `dumpbin` reports `AA64` for the Windows contract archives; the Windows `/Od` deviation and the Linux zstd/jitterentropy/zlib closure are part of the recorded gate.",
+      "evidence": {
+        "line": 87,
+        "line_sha256": "eb24f9dddd7145341ce57e7d48adacca0be0cd895c3fb11f2e6782feeb720fd7"
+      }
+    },
+    {
+      "op": "update-concept",
+      "target": "pages/pjsip-build-guide/2-host-guest-prerequisite-verification-not-vm-rebuild",
+      "body": "## 2. Host/guest prerequisite verification (not VM rebuild)\nMac:\n```bash\nuname -m                                      # arm64\nxcrun --find clang\nxcrun --show-sdk-path\nbrew install pkgconf openssl@3 cmake ninja llvm\nmake --version                                # GNU make required, not arbitrary make\ncc --version; c++ --version\nrustc -vV; cargo -V\nexport SDKROOT=\"$(xcrun --sdk macosx --show-sdk-path)\"\nexport LIBCLANG_PATH=\"$(brew --prefix llvm)/lib\"\nexport MACOSX_DEPLOYMENT_TARGET=11.0             # explicit supported-minimum policy; raise if dependency requires\n```\n11.0 is profile value, not guarantee all used dependency builds support it; inspect min OS/load commands later. Apple Clang/SDK/macOS versions captured. Don't assume LLVM x64 mac binaries run natively; use ARM Homebrew.\n\nLinux guest:\n```bash\ncd \"$LAB\"\npython3 lab.py exec linux --admin --seconds 14400 'sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev libasound2-dev uuid-dev clang libclang-dev perl'\npython3 lab.py exec linux 'uname -m; . \"$HOME/.cargo/env\"; rustc -vV; cargo -V; make --version; cc --version; pkg-config --modversion openssl'\n```\nIf original lab lacks --admin Linux account, use its explicit authorized provisioning mechanism; do not grant blanket sudo merely to build. Confirm x86_64 OS kernel + Rust host x86_64-unknown-linux-gnu; GNU make; approved OpenSSL/ALSA/UUID package versions. Capture apt versions, repository snapshot/date. Build/test as standard builder.\n\nWindows guest:\n```bash\npython3 lab.py exec windows --ps '. C:\\ci\\work\\tools\\windows-dev.ps1; Get-Command cl,link,lib,msbuild,cmake; rustc -vV; cargo -V; Test-Path C:\\LLVM\\bin\\libclang.dll'\n```\nNeeds Visual Studio 18 2026 v145 C++ x64 toolset (v143 only if installed), Windows10/11 SDK, CMake>=3.16 for Opus (use Runbook>=3.28), Git/tar, LLVM/libclang, exact x64 MSVC Rust. No MSYS2/Cygwin/MinGW libraries on INCLUDE/LIB/PATH. DLL/lib `.lib` extension does not prove MSVC compatibility; reject MinGW archives/import libs. Use `vswhere`/VsDevCmd from original helper; not guessed versioned VC paths. Runtime config `Release` = /MD per PJSIP 2.17; `Debug` historically /MTd, NOT interchangeable; Debug-Dynamic=/MDd, Release-Static=/MT. Baseline PJSIP+Opus+C probe+Rust default MSVC use /MD. Rust debug profile may consume Release C libraries: C CRT policy determined by native deps, not Rust debug symbols. Never +crt-static independently.\n\n[^pjsip-build-guide-5]\n\n[^pjsip-build-guide-5]: 2. Host/guest prerequisite verification (not VM rebuild) — sources/pjsip-build-guide.md, lines 68-97.\n\n",
+      "evidence": {
+        "line": 25,
+        "line_sha256": "862c8645bb02055e5b7082d58f24d4423ab6517c4ddefc5d88385d2088879261"
+      }
+    },
+    {
+      "op": "add-source",
+      "source_alias": "sources/revision-input.md",
+      "concept_prefix": "pages",
+      "requires_by_concept": {
+        "pages/revision-input/preamble": [
+          "pages/pjsip-build-guide/preamble"
+        ]
+      },
+      "evidence": {
+        "line": 16,
+        "line_sha256": "860d7130d265ec62ec63a8e00be8a8736f506c1450c87c545bba8db8ff2b4acd"
+      }
+    }
+  ],
+  "interpretations": [
+    {
+      "line": 3,
+      "line_sha256": "8fc3318c8b33e39e03be5dd8895b3629c6746d7198a20ec0082535645fc61aa0",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 4,
+      "line_sha256": "c6a2ea36fbf950b79ab14d5ff6ce8cde5a3d1004b4b852697be439d229b86dea",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 5,
+      "line_sha256": "04808344b3fa04ea88280a6afa40be03e3095cc818887537267b4205f5a77e0f",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 6,
+      "line_sha256": "2edcdb1129f14aeea7abb7e6ea4f728ed8579cb13a71b6f0d99254509cfedf1c",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 10,
+      "line_sha256": "2e9f00910dae580db2834eb5bf5b86bc5e48ca6d87ca184af2053ef5dcd2cbb1",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 11,
+      "line_sha256": "d8c17ba36b7410438fb7b96ed8c2643ba49cde3c8d540ebd23b6fabbdc7a9236",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 12,
+      "line_sha256": "570376584e0d39ce460be724c338caaaf2892ac7d96f62235c9c5fc953096d65",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 13,
+      "line_sha256": "9b87851d68f50c43df6aa10519e30cac5f9add8fd1bfc18890a7933cd8179e9f",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 14,
+      "line_sha256": "26d40f65f318f01647107147ac011fe4d5e3b84ee59743bc73ce8862a8aa1ebf",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 18,
+      "line_sha256": "cb8ea02d112f475489325b69e21ec921d743885a583b082d5e424a762dd3afd0",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 19,
+      "line_sha256": "4c6dc66a78ee7e1160654e2a040abfe02de61526e0fb9edfd11fc1025658c1c1",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 20,
+      "line_sha256": "9e29dc066942b0b4e0d479764a07ebfd0de71d0b73ccd98549bd4e60a0648fa0",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 21,
+      "line_sha256": "9210ba0c304c0f6cba8ae96bafa6fed342c1d33f76734c8f2e45c1daff8da8eb",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 22,
+      "line_sha256": "c113cb111d240e1b2c5ae11bff364c4126aa8d7a2f49d183dff17f2af348bab0",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 23,
+      "line_sha256": "7010f371ef97d1fdae1722cad3f0427f87c6e60b3bf6039636ad8842a4f1eb79",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 27,
+      "line_sha256": "fc0ee0034bb6fe7178906e3682cd7bb40fe30f0852d3c38bb43fe855449b138a",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 28,
+      "line_sha256": "23cca02b74f386463efa24796c7a9011b0d2c93f0c38b4d15d5d276205b59b43",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 30,
+      "line_sha256": "22824ba2795a92cd16a8630e3ca0decba68a29c62bb47166977058d08f09cbef",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 31,
+      "line_sha256": "de0aef76d502e839b7e522c21dd202afbbc37f3c53189c2b6ac8cd88b7d73178",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 32,
+      "line_sha256": "7e38e3a360ce67d48f374dfcbd4293bf39d8cb113f91376e82e5eb3fa653eedf",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 33,
+      "line_sha256": "79a7d868c80995c5a176e333b0ce2b183b25d55b5235e9e390d4c42130e6ce44",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 34,
+      "line_sha256": "bf5412746cca1fc14443207cc231ef99b9c0c32228873cac2d9106d61f547566",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 35,
+      "line_sha256": "d5a96ded0e1cc90f4fbbc2f1fcf10d312c1773f80610bfc9301efbaa570a4da5",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 36,
+      "line_sha256": "4c80cf637eb0e03b9e032b2925b4c4fa16f6b09de124d7a3af50c558f5498478",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 37,
+      "line_sha256": "09cb6ec649cfeb227d866c69659dca796046167ae5f6acf003b7ecc0671f7729",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 38,
+      "line_sha256": "7da32f403c9b4259535f1e81f84b8cc845e009707293bc50b8845a17cbdf8762",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 42,
+      "line_sha256": "ace9bdd4fa585f61cb58bef641407e8829c66291e3305d8e6d07536eb82f47b4",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 43,
+      "line_sha256": "cd31b763209ef79f63ab39ccdc601265d22519db897e71eea6f9e6462df141e0",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 44,
+      "line_sha256": "476185b5e696ffa454634bd377ebf2fc86d7f90c5944d3c58d244d3558d64fb0",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 45,
+      "line_sha256": "69787e5e31deb03e7cf5b79579ee69d6627f8b7438726ef2440ed8b5e50ecfb3",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 46,
+      "line_sha256": "3c2a006baf3ef8119e1c18ad4b4ba1475e506dbc9d6c39fd300f050480b12355",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 47,
+      "line_sha256": "fcbd9b1c739e9508b57077b5c2e766e4709e42c11e904e704284861aa2dcc85c",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 48,
+      "line_sha256": "6959f3fef48c4047b3c73b7aff99a01c76dfb08bf7abd98834006b4c2b1ebe16",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 50,
+      "line_sha256": "d85fd391d0a25237e291ec01c9969fc6d5909dfe8ed9f56f4a0a1b2a52dd5ff1",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 51,
+      "line_sha256": "a5447864663ee087722f30d1c6704b88dc5ce188678f3d5914a2be0222adcafe",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 52,
+      "line_sha256": "eff697a171b79a6765dc617b4ac98ddb31c564f56646b13600b248123543c81d",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 56,
+      "line_sha256": "9c16275ed91c162b71e93d73386a155e67836adb0951d9a254a43f85b0b4b113",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 57,
+      "line_sha256": "4199ba454d6d3ae83657120c2bb6bd674eefc0dd7d3cd4cc844171dc6725135b",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 58,
+      "line_sha256": "8247ccebf0d61417adcb011eb788d600cf339461c13d63fe41ecf957e55516a6",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 59,
+      "line_sha256": "f18294cd82ddcef64975bfa8b8dafc0df29faf455f81d3edcd80511ce06f48b6",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 60,
+      "line_sha256": "54b36c718c3890879db95b3386e560c615a93aa55eed6381ae89ad913d44d359",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 61,
+      "line_sha256": "d686ea774b98842ba518cbc56dcca21f8a2f59dc40cf70ab46a80f63cc451bec",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 62,
+      "line_sha256": "078a3b67529ebccfa892edc813c5cc3b1cf42edc8b72aba32701283965535825",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 63,
+      "line_sha256": "394ac64971d1ac971f2c45a9c55c12c8db007a147ae51f970ca939a0c024c79f",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 64,
+      "line_sha256": "bfe248831333ab8d991b4d6ef08d7e6893a48f962af32e5eafa9c972efa4e342",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 65,
+      "line_sha256": "a9ec150dc0e24b475b8c7e968cf1a69e6ee4e0c058e3933adc74bd952e232cd5",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 66,
+      "line_sha256": "84d97003e9fe37393da3a0d45bceb0fc79c9f6f0b05dd6056a3e04d52ba29e29",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 67,
+      "line_sha256": "e42f4941658cf3655fef64bca6ccb59cc06392efee2b2f4cd1552188b2bbe0af",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 68,
+      "line_sha256": "e8a31025a00e3f79de026c4e1109dba49791bcb2e88c371c81f134767e8b0deb",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 69,
+      "line_sha256": "4d95c25cd74802d797fdc225ef01e5574b25619bdbdace309a1c5cdfd5ca40bd",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 70,
+      "line_sha256": "aef74d98eb46d7080b4e8c73528467d25e1f094b39312f547bde8c5958bbf5e2",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 71,
+      "line_sha256": "ae1babbb99c98518b52eb229a0cfefb4f84d7f04621158762c63f8ab3713f794",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 72,
+      "line_sha256": "48cd1942dcec996cd68363b9802c74397fe128fcfe0c93b28d1f0f50726dbf4e",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 73,
+      "line_sha256": "a46c01be89876aec3f475e6d3dfec326cd235d22e6503da7f14e93ad9818a5ba",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 77,
+      "line_sha256": "5643161295f065bbebb0b30452bf76465ef661d70640554c5dad0fde02a0c1a3",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 78,
+      "line_sha256": "4199ba454d6d3ae83657120c2bb6bd674eefc0dd7d3cd4cc844171dc6725135b",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 79,
+      "line_sha256": "775f8d30f51c3383865ddb6382a0cc1332a52ce7730ee3d7d2d46aa4c86c90ec",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 80,
+      "line_sha256": "0416b0642afb464b03f6cd855b9586245937c893c6901eee7f8ddaa93bde5bc5",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 81,
+      "line_sha256": "e5044346afebb17faa73afa5e827cb85fc7b7ed7d0505b6f3f12fc472ca744e2",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 82,
+      "line_sha256": "a56da1e9a07099f96621ac8e20765353de39c41a823b6b3de9aa8acbd5c25528",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 83,
+      "line_sha256": "442ac9279cda8a5e0244b2d5c5ac3da8e0c3dae09fb57c89dc8a93955569d22d",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 84,
+      "line_sha256": "2f92442c15b658d53475c6a7a31258cd7752e2085c7b7e523a526f111ec8d50f",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 85,
+      "line_sha256": "8a0d040f4cb1ebb2a09fa0b19e451cadf98e585fcd2e5ae077e0d99daa68a7f5",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 91,
+      "line_sha256": "91c0e816c7873f8318e502f13ab31c3a273cdeedbf4fae6cdad47c1b9be164f4",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 93,
+      "line_sha256": "cf67b607dfcc0883d057ab8591ef59be22554cf9dae0adf693e8a91af4b2967f",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 94,
+      "line_sha256": "23cca02b74f386463efa24796c7a9011b0d2c93f0c38b4d15d5d276205b59b43",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 95,
+      "line_sha256": "46c217f6629b95e52e000e8fc1255513323465a432ef3d42802ca2111ffa22f0",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 96,
+      "line_sha256": "6389887b644e31e72728c8cf545be151e39eb52766648d36865aad2c72ed6872",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 97,
+      "line_sha256": "0cfcd72669302ff3dc44fe454451d83df5422c739431b514ce03c9b6244ec003",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 98,
+      "line_sha256": "4f5f2164e89153046e9a2fb4ed6bad8f3e922176632272c419719569d615b4bc",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 99,
+      "line_sha256": "b6adc23426f0ac2b23457cf0aad1700f1082e4eddde4e60abeaa0402356897ab",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 100,
+      "line_sha256": "a8e9cdcd7d246bf3ae7ada051913d72c4fa9cc69c25a5eb2f88a0c8f8e1fe56b",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 101,
+      "line_sha256": "ec6cfed4f9377f6ced1e01c291e216155515c407da9cc64ac31ab74a58bbe753",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 102,
+      "line_sha256": "ae5f8a47a7739330fe3e97b1d271c0bd4a9d6c5e369fc7295b8ed76040ddd998",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 104,
+      "line_sha256": "ed83ae081ee0071a1fed8222c03d55292c0e45c859a9a85bc0c352d12038c3fd",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 105,
+      "line_sha256": "70f0325a1aa8844f07dfb218f057fb2e37efc6eae656b6b53c1c6cb7de7f294b",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 106,
+      "line_sha256": "25bdac75a4e541228a6593564c3babbbdbfe524fd47a3e6e77581eb04f6266fd",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 107,
+      "line_sha256": "6d95f093fce9680fd7a38a0ccd897a17aacabf89116d398f67c5145485eae4fd",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 109,
+      "line_sha256": "b36c6d7ece3e12ac117926055fcd872847d1ddf466c8b10f8efd0a72f4b8966e",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 110,
+      "line_sha256": "c6c24a87a97360e739a3c99495c101597b12d76262c2528e795965bc2f0df6c8",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 111,
+      "line_sha256": "d2fb45e619acbeb25484edc380bf3e75ad8a83504e2a1a364d4d863d433be64d",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 112,
+      "line_sha256": "1b39f6e09a0341d1fa1167fd4d934764197a820a72f5e5b3fbe929f96b7400de",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 113,
+      "line_sha256": "c9b1ff5835f7d5bfdb502bdd668a73a32ab97ba69471ac9112686e9020d3532e",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 114,
+      "line_sha256": "2dd62fd506fc665ece938d9ba0c894859e2e0d83c5760020acafdc4568a3bc0c",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 115,
+      "line_sha256": "2f49f5f00ba10aedf07a3aeaff7f2793fbc428008f0f5312a8fe61f4407301b0",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 116,
+      "line_sha256": "6acb0247958c54b88d3e01ebcd1e4a32e4691001cd41a5a887a0a8136e045a35",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 117,
+      "line_sha256": "751c439f1bffd8312af134930007100997c0ba55d64d2a0d9c92b45df4ff7a26",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 118,
+      "line_sha256": "721fc0f10494702b951245cdd1e5c1df8da7bba2db8629df5151d24c342a14ce",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 119,
+      "line_sha256": "0ea749e5aff3cf00b21446e6f556745718e31cae88173420c4612a15a8d34692",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 120,
+      "line_sha256": "cab4e7db7de19d2eff427984dc1887528fadcee207b9eca6be44c094283e10b7",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 124,
+      "line_sha256": "cce0cff6e92b86645ab9ff0ec7a7147f93288670d3294ff0afcbb4169819da31",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 125,
+      "line_sha256": "ad30fbfa3fb3e82cf7037b04e38635177098c4d9320e20ecee9d6b51291b28f2",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 126,
+      "line_sha256": "487018862b503a653d4e5d8969fdcec683d8781781bec56cd6afab16436c1fe4",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 127,
+      "line_sha256": "ddcb046aa9786fe90b03cc53f29e51f2fd4592ece0cc58b9e582f3fac01dd50d",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 128,
+      "line_sha256": "90c649e8c7aeb833da76d8d82e5c1178065433e7ae09df1d557881c208aef3a5",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 129,
+      "line_sha256": "495477af1ea16aeaf06153986d7abdca4b0335c112588a394cafe25e38749ef5",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 133,
+      "line_sha256": "d74863688a3e3539c6785f741d9b98285971512931faae259c426473776a24b3",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 134,
+      "line_sha256": "4199ba454d6d3ae83657120c2bb6bd674eefc0dd7d3cd4cc844171dc6725135b",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 135,
+      "line_sha256": "b7aefba059f8fa076c33d21889e031cb5ddf9e19c9cc49fdc2f217dbcc895e33",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 136,
+      "line_sha256": "75e51de9ae3795626ce72a625ef2d6bbba5a2a0378857c5aeda801eef5d41d37",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 137,
+      "line_sha256": "1b1cc1b4cb8e217c53327bc683cb47a6b24a5f2a6d62cfc2387351bfc49ef198",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 138,
+      "line_sha256": "02d50d37f88595e4aac40f498a68024707b4f6d7bc5c84da4930618904bb04b2",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 139,
+      "line_sha256": "9fba83bf1da387a5280c72f0e322d676ba8535c492e7ed3849e670c9cb2937a6",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 140,
+      "line_sha256": "753da2876916a452f770af7119675e54f8e0866f0565fcf2d63c196df7ed37ea",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 144,
+      "line_sha256": "b2ce5392376168323ab732a09fea2f5f6fe32ca520bcb1ae914fbfda0bbe3312",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 145,
+      "line_sha256": "dfa44fb0c76f400d2cfa838e1830bd68e7b2318aa7b8acbd9ba80407c66b701b",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 146,
+      "line_sha256": "bc40e63b2d4570e6f787f092464cc2fc0bef3a138937b7783862ce806cb4d0eb",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    },
+    {
+      "line": 147,
+      "line_sha256": "4c2b3351387b4a02e584dd0f90a03f4be8e9f46480598325ee1c436bdac60704",
+      "disposition": "incorporated",
+      "target": "revision-routing"
+    }
+  ],
+  "coherence": {
+    "required": [
+      "body",
+      "source",
+      "graph",
+      "index",
+      "log",
+      "freshness",
+      "trust",
+      "asset"
+    ],
+    "dispositions": {
+      "body": {
+        "op": "update-concept"
+      },
+      "source": {
+        "unchanged": "the update adapter rewrites the combined source, manifest, and coverage from the baseline plus revision"
+      },
+      "graph": {
+        "op": "update-concept"
+      },
+      "index": {
+        "unchanged": "directory indexes are regenerated from the updated bundle"
+      },
+      "log": {
+        "unchanged": "the dated update entry is appended to the log"
+      },
+      "freshness": {
+        "op": "update-concept"
+      },
+      "trust": {
+        "op": "update-concept"
+      },
+      "asset": {
+        "unchanged": "the skill ships no executable assets"
+      }
+    }
+  }
+}

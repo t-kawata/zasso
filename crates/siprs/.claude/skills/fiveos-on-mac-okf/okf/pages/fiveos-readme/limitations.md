@@ -4,7 +4,7 @@ title: "Limitations"
 description: "These are the boundaries of the claim, not defects to hide."
 sources: 
   - resource: "sources/fiveos-readme.md"
-    id: "fiveos-readme-26"
+    id: "fiveos-readme-27"
     title: "Limitations"
 generated: 
   by: "build-okf-skill"
@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "1be836e14102108202b1c38f2356f92a1d184de9539e68a275b87bf5a87757c5"
 x-requires: [pages/fiveos-readme/security-model]
-x-source-span: "600-614"
+x-source-span: "660-674"
 x-topic: "fiveos-readme"
 ---
 ## Limitations

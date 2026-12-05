@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "4c495c3932456fcb7479d1b486c7df77eed68d3b6c83e4987fcbe8b7b89ab62b"
 x-requires: [pages/fiveos-readme/first-run]
-x-source-span: "148-174"
+x-source-span: "154-180"
 x-topic: "fiveos-readme"
 ---
 ## Manual steps (MIP)

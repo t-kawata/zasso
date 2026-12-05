@@ -138,7 +138,12 @@ test('C003/C009/C011/C013: the OKF adapter produces a full skill that passes dev
     const originalRecord = readJson(join(staged, 'source/pre-okf-original.json'));
     assert.equal(originalRecord.schema, 'pre-okf-original/v2');
     const originalSections = splitPreOkfOriginalV2(originalText).sections;
-    assert.deepEqual(originalSections.map((section) => section.role), ['baseline', 'revision']);
+    // The installed baseline is itself a revisioned original (natenv evolved
+    // with FiveOS), so the update must append exactly one revision to whatever
+    // roles the baseline already carries, not assume a bare baseline.
+    const baselineRoles = splitPreOkfOriginalV2(readFileSync(join(okfSkillRoot, 'PRE-OKF-ORIGINAL.md'), 'utf8'))
+      .sections.map((section) => section.role);
+    assert.deepEqual(originalSections.map((section) => section.role), [...baselineRoles, 'revision']);
     assert.equal(originalSections.at(-1).text, text);
     assert.equal(originalRecord.sha256, sha256(originalText));
     assert.equal(originalRecord.sources.at(-1).sha256, documentMap.sha256);

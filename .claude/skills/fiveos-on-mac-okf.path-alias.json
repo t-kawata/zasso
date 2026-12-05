@@ -1,0 +1,10 @@
+{
+  "schema": "okf-path-alias/v1",
+  "skill": "fiveos-on-mac-okf",
+  "input_roots": [
+    "~/shyme/gaia/target/okf-build/fiveos-on-mac-okf/source"
+  ],
+  "aliases": {
+    "sources/fiveos-readme.md": "docs/fiveos/README.md"
+  }
+}

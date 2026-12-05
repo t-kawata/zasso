@@ -58,7 +58,16 @@ export async function applyOkfRevision(options) {
   } = options;
   validateInterpretations({ interpretations: plan.interpretations ?? [], documentMap });
   const baseline = loadOkfBaseline({ baselineSkill });
-  validateRevisionPlan({ plan, baseline: { rules: {} }, documentMap, policy: context });
+  validateRevisionPlan({
+    plan,
+    baseline: {
+      rules: {},
+      concepts: (baseline.inventory.entries ?? []).map((entry) => entry.id),
+      assets: readBaselineAssetPaths(baselineSkill),
+    },
+    documentMap,
+    policy: context,
+  });
   const hasBundle = existsSync(join(baselineSkill, 'okf'));
   if (!hasBundle) {
     return applyMinimalOkfRevision({
@@ -89,7 +98,30 @@ export async function applyOkfRevision(options) {
     date: context.date,
     defaultRequires: chooseDefaultRequires(baselineBundle),
   });
-  for (const concept of preparedConcepts) writeConceptWithBodyHash({ outDir, concept });
+  const updatedConcepts = buildUpdatedConcepts({
+    baselineBundle,
+    inventory: baseline.inventory,
+    operations: plan.operations,
+    date: context.date,
+    revisionAlias: documentMap.alias,
+  });
+  const knownIds = new Set([
+    ...baselineBundle.concepts.map((concept) => concept.id),
+    ...updatedConcepts.map((concept) => concept.id),
+    ...preparedConcepts.map((concept) => concept.id),
+  ]);
+  const recomputedUpdated = recomputeRequires({
+    concepts: updatedConcepts,
+    operations: plan.operations,
+    known: [...knownIds],
+  });
+  const recomputedPrepared = recomputeRequires({
+    concepts: preparedConcepts,
+    operations: plan.operations,
+    known: [...knownIds],
+  });
+  assertGraph({ concepts: [...recomputedUpdated, ...recomputedPrepared], known: knownIds });
+  for (const concept of [...recomputedUpdated, ...recomputedPrepared]) writeConceptWithBodyHash({ outDir, concept });
   removeRetiredConceptFiles({ outDir, baseline, retired: sourceResult.retired });
   const pruned = pruneRetiredRequires({ outDir, baseline, retired: sourceResult.retired });
 
@@ -101,26 +133,25 @@ export async function applyOkfRevision(options) {
   writeDirectoryIndexes({ bundle, outDir: join(outDir, 'okf') });
   writeJsonFile(join(outDir, 'source/concept-inventory.json'), mergeInventory({
     baseline: baseline.inventory,
-    concepts: preparedConcepts,
+    concepts: recomputedPrepared,
     sourceAlias,
     retired: sourceResult.retired,
   }));
   const lock = buildLock(bundle);
   writeJsonFile(join(outDir, 'atoms.lock.json'), lock);
-  const coverage = buildCoverage({ baseline, preparedConcepts, alias: firstManifestAlias(baselineSkill, sourceAlias), combined, sourceAlias });
+  const coverage = buildCoverage({ baseline, preparedConcepts: recomputedPrepared, alias: firstManifestAlias(baselineSkill, sourceAlias), combined, sourceAlias });
   writeJsonFile(join(outDir, 'source/coverage.json'), coverage);
-  writeConceptIdentity({ outDir, concepts: preparedConcepts });
-  writeArtifactMap({ outDir, artifacts: { lock: 'atoms.lock.json', concepts: preparedConcepts.length, pruned } });
+  writeConceptIdentity({ outDir, concepts: [...recomputedUpdated, ...recomputedPrepared] });
+  writeArtifactMap({ outDir, artifacts: { lock: 'atoms.lock.json', concepts: recomputedPrepared.length + recomputedUpdated.length, pruned } });
 
   const coherence = buildCoherenceMatrix({ profile: 'okf', required: plan.coherence?.required, dispositions: plan.coherence?.dispositions ?? {} });
   const authorizations = buildAuthorizations({ plan, documentMap });
   const policy = parseProcessDirectives({ plan });
   validatePolicy(policy);
-  assertGraph({ concepts: recomputeRequires({ concepts: preparedConcepts, operations: plan.operations }) });
   const ledger = buildRevisionLedger({
     baseline,
     plan: { revision: { sha256: documentMap.sha256 } },
-    effective: buildEffectiveIdentity({ bundle, preparedConcepts }),
+    effective: buildEffectiveIdentity({ bundle, preparedConcepts: recomputedPrepared, updatedConcepts: recomputedUpdated }),
     authorizations,
   });
   writeRevisionArtifacts({
@@ -163,6 +194,82 @@ function buildEffectiveSource({ sourceText, plan, sourceAlias }) {
 function readBaselineSource(baselineSkill) {
   const path = join(baselineSkill, 'source/source.baseline.md');
   return existsSync(path) ? readFileSync(path, 'utf8') : '# Source View\n\nGenerated from the source documents. Do not edit.\n';
+}
+
+// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
+function readBaselineAssetPaths(baselineSkill) {
+  const path = join(baselineSkill, 'source/asset-inventory.json');
+  if (!existsSync(path)) return [];
+  return (readJsonFile(path).entries ?? []).map((entry) => entry.asset);
+}
+
+/**
+ * Apply update-concept operations.
+ *
+ * The replacement body belongs to the existing concept, so the id, path, and
+ * source span stay fixed. Title, description, prerequisites, freshness, and
+ * provenance are recomputed from the operation and the new body.
+ */
+// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
+function buildUpdatedConcepts({ baselineBundle, inventory, operations, date, revisionAlias }) {
+  const entries = new Map((inventory.entries ?? []).map((entry) => [entry.id, entry]));
+  const updates = operations.filter((operation) => operation.op === 'update-concept');
+  return updates.map((operation) => {
+    const id = operation.target ?? operation.id;
+    const entry = entries.get(id);
+    const existing = baselineBundle.byId.get(id);
+    if (!entry || !existing) {
+      failRevision('REVISION_TARGET_MISSING', `update-concept target is absent from the baseline: ${id}`, { target: id });
+    }
+    if (typeof operation.body !== 'string' || operation.body.trim().length === 0) {
+      failRevision('REVISION_BODY_MISSING', `update-concept needs a replacement body: ${id}`, { target: id });
+    }
+    const body = normalizeBody(operation.body);
+    const sourceHeading = conceptBody(existing).split('\n')[0];
+    if (!body.startsWith(sourceHeading)) {
+      failRevision('REVISION_BODY_HEADING_MISMATCH', `replacement body must start with the existing heading for ${id}`, { target: id });
+    }
+    const frontmatter = {
+      ...existing.frontmatter,
+      title: operation.title ?? existing.frontmatter.title ?? sourceHeading.replace(/^#+\s+/, ''),
+      description: operation.description ?? firstParagraph(body) ?? existing.frontmatter.description,
+      sources: mergeProvenance(existing.frontmatter.sources ?? [], revisionAlias, id),
+      'x-requires': [...new Set(operation.requires ?? existing.frontmatter['x-requires'] ?? [])],
+    };
+    const [fresh] = applyFreshness({ concepts: [{ id, path: entry.path, frontmatter, body }], date });
+    return fresh;
+  });
+}
+
+// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
+function normalizeBody(text) {
+  return String(text).replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+}
+
+// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
+function firstParagraph(body) {
+  const line = String(body).split('\n')
+    .map((entry) => entry.trim())
+    .find((entry) => entry.length > 0
+      && !/^#{1,6}\s/.test(entry)
+      && !/^\[/.test(entry)
+      && !/^[-*+]\s/.test(entry)
+      && !/^\|/.test(entry)
+      && !/^```/.test(entry));
+  return line ? line.slice(0, 200) : null;
+}
+
+// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
+function mergeProvenance(sources, revisionAlias, id) {
+  const merged = [...(sources ?? [])];
+  if (revisionAlias && !merged.some((source) => source.resource === revisionAlias)) {
+    merged.push({
+      resource: revisionAlias,
+      id: `revision-${String(id).split('/').pop()}`,
+      title: 'EVOLVE-NATENV-WITH-5OS',
+    });
+  }
+  return merged;
 }
 
 // [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
@@ -266,9 +373,14 @@ function mergeInventory({ baseline, concepts, sourceAlias, retired = [] }) {
   const retiredSet = new Set(retired);
   const entries = (baseline.entries ?? []).filter((entry) => !retiredSet.has(entry.id));
   for (const concept of concepts) {
-    const existing = entries.find((entry) => entry.id === concept.id);
-    if (existing) existing.source = sourceAlias;
-    else entries.push({ id: concept.id, path: concept.path, source: sourceAlias });
+    // An existing id already has its provenance. Relabeling it here would
+    // claim the whole concept came from the revision source.
+    if (entries.some((entry) => entry.id === concept.id)) continue;
+    entries.push({
+      id: concept.id,
+      path: concept.path,
+      source: concept.frontmatter?.['x-source-alias'] ?? sourceAlias,
+    });
   }
   return { schema: 'okf-concept-inventory/v1', entries };
 }
@@ -304,11 +416,13 @@ function buildCoverage({ baseline, preparedConcepts, alias, combined, sourceAlia
 }
 
 // [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
-function buildEffectiveIdentity({ bundle, preparedConcepts }) {
-  const changed = new Set(preparedConcepts.map((concept) => concept.id));
+function buildEffectiveIdentity({ bundle, preparedConcepts, updatedConcepts = [] }) {
+  const added = new Set(preparedConcepts.map((concept) => concept.id));
+  const updated = new Set(updatedConcepts.map((concept) => concept.id));
   const rules = {};
   for (const concept of bundle.concepts) {
-    rules[concept.id] = { concept_id: concept.id, status: changed.has(concept.id) ? 'updated' : 'unchanged' };
+    const status = updated.has(concept.id) ? 'updated' : added.has(concept.id) ? 'added' : 'unchanged';
+    rules[concept.id] = { concept_id: concept.id, status };
   }
   return { rules };
 }

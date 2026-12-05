@@ -1,27 +1,44 @@
 ---
 type: "Page"
 title: "26. Packet capture, state, observation"
-description: "Start capture before discovery/auth/handshake. Stop/flush before final archive. Per-service 32MB x8 ring, full snaplen; long run exports before overwrite. Capture loss/rotation invalidates"
+description: "Distributed capture runs natively on the WAN VM across the five targets and their RTP/RTCP flows."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-28"
     title: "26. Packet capture, state, observation"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-26-packet-capture-state-observation"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "09d1ac34b3cc1a2f933036d349cea4a2af9318db1ebaeb36e8af4a8617d2e5b7"
-x-requires: 
-  - "pages/pre-okf-original/25-fault-injection-timeouts-recovery"
+stale_after: "2027-12-04"
+x-content-sha256: "7c85c4850fb0235bde2ffd44fe94ef3a2a4b46a3ae128004187db6fbc5e5fb87"
+x-requires: [pages/pre-okf-original/25-fault-injection-timeouts-recovery, pages/fiveos/evidence-schema]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "700-738"
 x-topic: "pre-okf-original"
 ---
 ## 26. Packet capture, state, observation
+
+### Distributed FiveOS mode (primary)
+
+Distributed capture runs natively on the WAN VM across the five targets and their RTP/RTCP flows.
+
+- Capture runs natively on the WAN VM in the wan and client namespaces.
+- Cover all five targets and their RTP/RTCP flows.
+- Start before discovery, authentication, and handshake; stop and flush before archiving.
+- Decode packets.pcap0 from the ring-buffer output.
+- Capture loss or rotation invalidates the run.
+- Evidence includes namespace packets, counters, and target state.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Start capture before discovery/auth/handshake. Stop/flush before final archive. Per-service 32MB x8 ring, full snaplen; long run exports before overwrite. Capture loss/rotation invalidates missing-packet conclusions for affected interval. `any` duplicates forwarded views and uses cooked link-layer format; retain interface/direction metadata.
 
@@ -63,4 +80,3 @@ Correlate wallclock and monotonic timestamps, run/call/session IDs, tuples, sequ
 [^pre-okf-original-28]
 
 [^pre-okf-original-28]: 26. Packet capture, state, observation — sources/pre-okf-original.md, lines 700-738.
-

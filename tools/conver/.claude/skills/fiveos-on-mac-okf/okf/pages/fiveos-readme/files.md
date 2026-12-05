@@ -4,7 +4,7 @@ title: "Files"
 description: "The tree separates control, payload, probes, and tests."
 sources: 
   - resource: "sources/fiveos-readme.md"
-    id: "fiveos-readme-28"
+    id: "fiveos-readme-29"
     title: "Files"
 generated: 
   by: "build-okf-skill"
@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "c9c58299e8ccf18c3a29fc4570d384ab1b9cd7e28280b99157b0c0efd34d1ba1"
 x-requires: [pages/fiveos-readme/glossary]
-x-source-span: "634-654"
+x-source-span: "694-714"
 x-topic: "fiveos-readme"
 ---
 ## Files

@@ -1,0 +1,95 @@
+{
+  "schema": "okf-concept-identity/v1",
+  "concepts": {
+    "pages/pjsip-build-guide/local-only-companion-native-guest-builds-raw-static-library-bundles-reproducible": {
+      "path": "pages/pjsip-build-guide/local-only-companion-native-guest-builds-raw-static-library-bundles-reproducible.md",
+      "status": "added",
+      "new_body_sha256": "677264ae3a87784b462e5c243fd04ea3138005062e86e724ba423973a8297d5f"
+    },
+    "pages/pjsip-build-guide/0-read-first-correctness-safety-version-boundaries": {
+      "path": "pages/pjsip-build-guide/0-read-first-correctness-safety-version-boundaries.md",
+      "status": "added",
+      "new_body_sha256": "1dbc18873147e1dbf8b4814fb674538cb0cba5071391701b4f85aaedf1eab2d2"
+    },
+    "pages/pjsip-build-guide/3-source-acquisition-freeze-once-identical-per-lane": {
+      "path": "pages/pjsip-build-guide/3-source-acquisition-freeze-once-identical-per-lane.md",
+      "status": "added",
+      "new_body_sha256": "3c9d37af70700e21e12b5871f45515cc102edc2c59c8f8d6558e27aac7309f82"
+    },
+    "pages/pjsip-build-guide/5-exact-posix-build-linux-x64-mac-arm64": {
+      "path": "pages/pjsip-build-guide/5-exact-posix-build-linux-x64-mac-arm64.md",
+      "status": "added",
+      "new_body_sha256": "8942b6eda29611de16d5bcd9348bcbbac4f8ace648e5ab8466d01be002b47120"
+    },
+    "pages/pjsip-build-guide/6-exact-windows-x64-msvc-build": {
+      "path": "pages/pjsip-build-guide/6-exact-windows-x64-msvc-build.md",
+      "status": "added",
+      "new_body_sha256": "ca17b9f5a00d5e94957e01fac0d57d47a1a985a8ecb638913a9e963b6b2106df"
+    },
+    "pages/pjsip-build-guide/14-reproducibility-release-gate-record": {
+      "path": "pages/pjsip-build-guide/14-reproducibility-release-gate-record.md",
+      "status": "added",
+      "new_body_sha256": "a31e202d9a5a7618af6a24bb85332245b4e039f9ae794644f4ef5a0ec0e9027e"
+    },
+    "pages/pjsip-build-guide/2-host-guest-prerequisite-verification-not-vm-rebuild": {
+      "path": "pages/pjsip-build-guide/2-host-guest-prerequisite-verification-not-vm-rebuild.md",
+      "status": "added",
+      "new_body_sha256": "71d5402546291f757ed35b766a2a6c86ab2af97b51845354ae2160733fe9a923"
+    },
+    "pages/revision-input/preamble": {
+      "path": "pages/revision-input/preamble.md",
+      "status": "added",
+      "new_body_sha256": "ef90b3987ed3bc0a5a5c95bf3223ac5b64c000bc510ed333d7453f0ea96ab9ce"
+    },
+    "pages/revision-input/0-reading-contract": {
+      "path": "pages/revision-input/0-reading-contract.md",
+      "status": "added",
+      "new_body_sha256": "9b1b0e98d62d3371a9d93f9289d3338a6ca3776a1a199d66b0cba2167bea3ad1"
+    },
+    "pages/revision-input/1-goal": {
+      "path": "pages/revision-input/1-goal.md",
+      "status": "added",
+      "new_body_sha256": "f534c5792ce2eb37106172922333d903f87e51fbda1c35234c2775d35360107f"
+    },
+    "pages/revision-input/2-source-verified-facts": {
+      "path": "pages/revision-input/2-source-verified-facts.md",
+      "status": "added",
+      "new_body_sha256": "bea6dd087ee6aa01398c0d937ef69182f9b4709da1d093a9e28c1dea194c11a5"
+    },
+    "pages/revision-input/3-lane-matrix": {
+      "path": "pages/revision-input/3-lane-matrix.md",
+      "status": "added",
+      "new_body_sha256": "a64e6647a841165305a8713a31e3041019b986b78137dba5da0edf76fd67e9bc"
+    },
+    "pages/revision-input/4-requirements": {
+      "path": "pages/revision-input/4-requirements.md",
+      "status": "added",
+      "new_body_sha256": "51d765cc17d240ee2d2607943ebd4e365f5e7ac9fc43eb84cf8c114139e84f04"
+    },
+    "pages/revision-input/5-file-operations": {
+      "path": "pages/revision-input/5-file-operations.md",
+      "status": "added",
+      "new_body_sha256": "0f797c36f502cd61c9e81991a98196fa3fc9eb23a75cfb9d51199e89813e9114"
+    },
+    "pages/revision-input/6-acceptance": {
+      "path": "pages/revision-input/6-acceptance.md",
+      "status": "added",
+      "new_body_sha256": "bc22a58e94f44cc3c6fcca9ba42ddfe8c8a6b46ac796d4a126ff20685928709d"
+    },
+    "pages/revision-input/7-execution-order": {
+      "path": "pages/revision-input/7-execution-order.md",
+      "status": "added",
+      "new_body_sha256": "7b8e24b25e5f9a9f10b51b0ca0ab26765efee3e0dc6768d466dc64f45f54c0d5"
+    },
+    "pages/revision-input/8-traceability": {
+      "path": "pages/revision-input/8-traceability.md",
+      "status": "added",
+      "new_body_sha256": "4dd20f4aaa24d31f45dd2c5e5f8e328764e9b5e0cecc0e93d2e3c2052c10944a"
+    },
+    "pages/revision-input/9-final-disposition": {
+      "path": "pages/revision-input/9-final-disposition.md",
+      "status": "added",
+      "new_body_sha256": "82b7f56487c091db911ccc2c4ee09bc265cd6689794fa7fbaf484ae2afad3695"
+    }
+  }
+}

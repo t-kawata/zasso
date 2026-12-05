@@ -10,35 +10,11 @@
       "type": "Reference"
     },
     {
-      "asset": "EXEC_ASSETS/AGENTS.md",
-      "concept": "pages/exec-assets/agents-md",
-      "sha256": "ae54286acb93bdb1bd96e16da6c938ebdf6f0da522097584bf3c92c9f860a639",
-      "lines": 14,
-      "bytes": 1113,
-      "type": "Reference"
-    },
-    {
-      "asset": "EXEC_ASSETS/Dockerfile",
-      "concept": "pages/exec-assets/dockerfile",
-      "sha256": "067919c95656e8c8a4344975910bd4fd8e9dc9f5dfc071ae47602701156e73c9",
-      "lines": 10,
-      "bytes": 499,
-      "type": "Procedure"
-    },
-    {
-      "asset": "EXEC_ASSETS/MANIFEST.json",
-      "concept": "pages/exec-assets/manifest-json",
-      "sha256": "2b05ac80e81f5ae2db6c9614aa659bade2ffe4774da5c3d33392443952e97f0f",
-      "lines": 179,
-      "bytes": 6106,
-      "type": "Reference"
-    },
-    {
-      "asset": "EXEC_ASSETS/README.md",
-      "concept": "pages/exec-assets/readme-md",
-      "sha256": "2fcd1d68ab9beecefcb2db55715f79a5436a615fba0a9bb980c826cc0ee472ca",
-      "lines": 15,
-      "bytes": 1214,
+      "asset": "EXEC_ASSETS/adapters/adapter-contract.md",
+      "concept": "pages/exec-assets/adapters-adapter-contract-md",
+      "sha256": "5e1dc7c1026df803fc3423a27929a816e2bc8acdd7cdab929f85a4e5972febf6",
+      "lines": 45,
+      "bytes": 1753,
       "type": "Reference"
     },
     {
@@ -48,6 +24,14 @@
       "lines": 17,
       "bytes": 2453,
       "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/AGENTS.md",
+      "concept": "pages/exec-assets/agents-md",
+      "sha256": "ae54286acb93bdb1bd96e16da6c938ebdf6f0da522097584bf3c92c9f860a639",
+      "lines": 14,
+      "bytes": 1113,
+      "type": "Reference"
     },
     {
       "asset": "EXEC_ASSETS/bootstrap/freeze.sh",
@@ -87,6 +71,30 @@
       "sha256": "7fb5de0db4de841fb1ccc940110d1ac592558f57fa9bbfcab401c381373f2478",
       "lines": 19,
       "bytes": 1366,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/build/collect-artifacts.sh",
+      "concept": "pages/exec-assets/build-collect-artifacts-sh",
+      "sha256": "4775715e89225a9de23d447eb482f50fb041c4f6974d8bf3ad529b6e38b34040",
+      "lines": 19,
+      "bytes": 702,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/build/pjsip-linux-arm64.sh",
+      "concept": "pages/exec-assets/build-pjsip-linux-arm64-sh",
+      "sha256": "b39c70c0899aa14e4b09cf1542e5e9625fab46613df3a07d927431fa9ab28c2c",
+      "lines": 10,
+      "bytes": 484,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/build/pjsip-windows-arm64.ps1",
+      "concept": "pages/exec-assets/build-pjsip-windows-arm64-ps1",
+      "sha256": "2cf298a133efb0f989835444ad8da6f71f86e1f0c45ca7f075f6dd44e31324d2",
+      "lines": 10,
+      "bytes": 499,
       "type": "Procedure"
     },
     {
@@ -146,12 +154,44 @@
       "type": "Reference"
     },
     {
+      "asset": "EXEC_ASSETS/Dockerfile",
+      "concept": "pages/exec-assets/dockerfile",
+      "sha256": "067919c95656e8c8a4344975910bd4fd8e9dc9f5dfc071ae47602701156e73c9",
+      "lines": 10,
+      "bytes": 499,
+      "type": "Procedure"
+    },
+    {
       "asset": "EXEC_ASSETS/doctor.py",
       "concept": "pages/exec-assets/doctor-py",
       "sha256": "b2afe4a784d1600333d07f275baaef301d3050bda19e61ddbec7dacebd36b511",
       "lines": 10,
       "bytes": 1193,
       "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/evidence/collect.py",
+      "concept": "pages/exec-assets/evidence-collect-py",
+      "sha256": "7a8c25420acf47a3c63611b98a933c05f8aaa2844aa786ddbe99957cc92eefe7",
+      "lines": 46,
+      "bytes": 1409,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/evidence/report.py",
+      "concept": "pages/exec-assets/evidence-report-py",
+      "sha256": "d6531e507e54fea9812a4a5dafa757b57bc6e32d3cf0870034231677b46120fa",
+      "lines": 33,
+      "bytes": 1029,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/evidence/schema.json",
+      "concept": "pages/exec-assets/evidence-schema-json",
+      "sha256": "5fe5081a505806f3131c9acf2e9141cd9e8f6ffdf52fe1946ec7ec8a636f1e4d",
+      "lines": 49,
+      "bytes": 1633,
+      "type": "Reference"
     },
     {
       "asset": "EXEC_ASSETS/generate.py",
@@ -202,11 +242,115 @@
       "type": "Procedure"
     },
     {
+      "asset": "EXEC_ASSETS/MANIFEST.json",
+      "concept": "pages/exec-assets/manifest-json",
+      "sha256": "2b05ac80e81f5ae2db6c9614aa659bade2ffe4774da5c3d33392443952e97f0f",
+      "lines": 179,
+      "bytes": 6106,
+      "type": "Reference"
+    },
+    {
+      "asset": "EXEC_ASSETS/media/analyze-rtp.py",
+      "concept": "pages/exec-assets/media-analyze-rtp-py",
+      "sha256": "c21037971423ed7cf4ce87add681497306a298661c18eecf9ae32c5e911cd3f8",
+      "lines": 103,
+      "bytes": 3231,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/media/check-wav.py",
+      "concept": "pages/exec-assets/media-check-wav-py",
+      "sha256": "a6766752377e6f8239e9db19bf645be14af04b94f248515eb94d4477641b74e1",
+      "lines": 9,
+      "bytes": 344,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/media/fiveos-audio-bridge.sh",
+      "concept": "pages/exec-assets/media-fiveos-audio-bridge-sh",
+      "sha256": "03b5a0e0c21190ef43271d74a5b0121eddb829d7d1cc39358caf879418836416",
+      "lines": 16,
+      "bytes": 795,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/media/generate-wav.py",
+      "concept": "pages/exec-assets/media-generate-wav-py",
+      "sha256": "8b90f5a870c09db026277903f8e59ce52bae78989dfc00c1825822ee7dd35c55",
+      "lines": 9,
+      "bytes": 353,
+      "type": "Procedure"
+    },
+    {
       "asset": "EXEC_ASSETS/metadata/source-locators.json",
       "concept": "pages/exec-assets/metadata-source-locators-json",
       "sha256": "0c7950ce8801e31f299c00eb4fafc65f0430572dae847e83cec5445427a4233e",
       "lines": 26,
       "bytes": 805,
+      "type": "Reference"
+    },
+    {
+      "asset": "EXEC_ASSETS/netns/create-client-router.sh",
+      "concept": "pages/exec-assets/netns-create-client-router-sh",
+      "sha256": "9b18570cb65d17e88157283488b938e80b84d1f76d54c06927fe8c18a65408ef",
+      "lines": 151,
+      "bytes": 5921,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/netns/destroy-client-router.sh",
+      "concept": "pages/exec-assets/netns-destroy-client-router-sh",
+      "sha256": "e04e0146561429159a885b4cfb26afcecbb8089dc4b64612ea7b560bc2ca8428",
+      "lines": 26,
+      "bytes": 1060,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/netns/fixtures/apdm.nft",
+      "concept": "pages/exec-assets/netns-fixtures-apdm-nft",
+      "sha256": "6cf974e97458d9fa4a4c8cdc6e91ae126b06153c306abd73867b390c26ac4ad8",
+      "lines": 20,
+      "bytes": 885,
+      "type": "Reference"
+    },
+    {
+      "asset": "EXEC_ASSETS/netns/fixtures/double.nft",
+      "concept": "pages/exec-assets/netns-fixtures-double-nft",
+      "sha256": "6bea1a90d61e9177983d798349515492eb2b02497da369755cdcc1b76bcda8d7",
+      "lines": 18,
+      "bytes": 640,
+      "type": "Reference"
+    },
+    {
+      "asset": "EXEC_ASSETS/netns/fixtures/eim.nft",
+      "concept": "pages/exec-assets/netns-fixtures-eim-nft",
+      "sha256": "392b90e8ff7e1a60105c8ed74b246d6ffbfa3fef86b38558adb47842e6014639",
+      "lines": 18,
+      "bytes": 667,
+      "type": "Reference"
+    },
+    {
+      "asset": "EXEC_ASSETS/netns/nftables-base.nft",
+      "concept": "pages/exec-assets/netns-nftables-base-nft",
+      "sha256": "fbb58f58613930ce0eb9835329c9847fbc33f72fd7ab1328a550aa5e5c7f7ec7",
+      "lines": 18,
+      "bytes": 623,
+      "type": "Reference"
+    },
+    {
+      "asset": "EXEC_ASSETS/netns/policy-routing.sh",
+      "concept": "pages/exec-assets/netns-policy-routing-sh",
+      "sha256": "a2bbc7e81305c32be528ffdb8f7cfcfc88ba788b3c860f11f5cbec6b18e8ce1c",
+      "lines": 29,
+      "bytes": 1164,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/README.md",
+      "concept": "pages/exec-assets/readme-md",
+      "sha256": "2fcd1d68ab9beecefcb2db55715f79a5436a615fba0a9bb980c826cc0ee472ca",
+      "lines": 15,
+      "bytes": 1214,
       "type": "Reference"
     },
     {
@@ -218,11 +362,43 @@
       "type": "Reference"
     },
     {
+      "asset": "EXEC_ASSETS/routes/container-lab-route.sh",
+      "concept": "pages/exec-assets/routes-container-lab-route-sh",
+      "sha256": "a6189afd8f03444d98ab794d6c8c49bd6b898912d9365e0faac1e8f2befbed7f",
+      "lines": 22,
+      "bytes": 963,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/routes/macos-lab-route.sh",
+      "concept": "pages/exec-assets/routes-macos-lab-route-sh",
+      "sha256": "477723b96b9746e36ce67397c9df11291d96fec83456505c0b1bcfd9b9f4d13d",
+      "lines": 22,
+      "bytes": 750,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/routes/ubuntu-lab-route.sh",
+      "concept": "pages/exec-assets/routes-ubuntu-lab-route-sh",
+      "sha256": "87aaa0dddd3b1caf20dded71478bc9ca3ebad49be44f1b4b18554e0f91c3d5c3",
+      "lines": 21,
+      "bytes": 857,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/routes/windows-lab-route.ps1",
+      "concept": "pages/exec-assets/routes-windows-lab-route-ps1",
+      "sha256": "3883af795d76c81fcb68fdd7108623dc23cc213b5796cd830fe9b191b33d0649",
+      "lines": 39,
+      "bytes": 1452,
+      "type": "Procedure"
+    },
+    {
       "asset": "EXEC_ASSETS/scripts/capture.sh",
       "concept": "pages/exec-assets/scripts-capture-sh",
-      "sha256": "ca1bf84287b453aade1f34486cceb86dfa65d893ac84d39745455e938ff15838",
-      "lines": 16,
-      "bytes": 588,
+      "sha256": "22034030b74203d5efebef9d779f1bc09103016f22350a3fe5251691b0412566",
+      "lines": 25,
+      "bytes": 809,
       "type": "Procedure"
     },
     {
@@ -300,9 +476,9 @@
     {
       "asset": "EXEC_ASSETS/scripts/policy.sh",
       "concept": "pages/exec-assets/scripts-policy-sh",
-      "sha256": "49bb54861d64c9ab4f1d91cbcc516c32dd915ef499bf98f420aa3101087a7a67",
-      "lines": 14,
-      "bytes": 453,
+      "sha256": "4ae4b57c2aa3a6286ba317ee5058d2e5ba40db98a5e67d9086c13c55ef460b9d",
+      "lines": 25,
+      "bytes": 619,
       "type": "Procedure"
     },
     {
@@ -327,6 +503,38 @@
       "sha256": "b0a42dbf6c458bd208c63dda0f2c843f91a958d4552605c15595af9d55bf5cfa",
       "lines": 23,
       "bytes": 1136,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/tests/fault.sh",
+      "concept": "pages/exec-assets/tests-fault-sh",
+      "sha256": "b44129ce39f1fa9e95a1418210a0bf4b9880391a8acfb0ce089dd31fb57e2293",
+      "lines": 31,
+      "bytes": 1056,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/tests/matrix.json",
+      "concept": "pages/exec-assets/tests-matrix-json",
+      "sha256": "b08abca8caca825e08f0c8bdf3f99968516852163708125b6f85b93a9e16b1ce",
+      "lines": 19,
+      "bytes": 1978,
+      "type": "Reference"
+    },
+    {
+      "asset": "EXEC_ASSETS/tests/nat-qualification.sh",
+      "concept": "pages/exec-assets/tests-nat-qualification-sh",
+      "sha256": "2159a4dfa804320f3c1ec67bf309b15f714334a8e69322746dd73e9cf558ac78",
+      "lines": 33,
+      "bytes": 1355,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/tests/run-acceptance.sh",
+      "concept": "pages/exec-assets/tests-run-acceptance-sh",
+      "sha256": "640e0000eda7e05bf280c00740f7a3cf6a417574f1f83d3a0581674a935ded6c",
+      "lines": 44,
+      "bytes": 1641,
       "type": "Procedure"
     },
     {
@@ -368,6 +576,38 @@
       "lines": 11,
       "bytes": 833,
       "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/wan-vm/autoinstall.yaml",
+      "concept": "pages/exec-assets/wan-vm-autoinstall-yaml",
+      "sha256": "7bace4edfa55791443f2c47750cb1d701fb7fe1af3d7304b58efabf6667488cf",
+      "lines": 43,
+      "bytes": 1009,
+      "type": "Reference"
+    },
+    {
+      "asset": "EXEC_ASSETS/wan-vm/bootstrap.sh",
+      "concept": "pages/exec-assets/wan-vm-bootstrap-sh",
+      "sha256": "7ba53c1998e147585b675244b3e6842a8cc7c9cd3c92aa838ee1aec8dd48bbb9",
+      "lines": 42,
+      "bytes": 1481,
+      "type": "Procedure"
+    },
+    {
+      "asset": "EXEC_ASSETS/wan-vm/compose.yaml",
+      "concept": "pages/exec-assets/wan-vm-compose-yaml",
+      "sha256": "554ae0a4a9bc44f5714dc26f9d06d9a2fc88a7fb768b8fd0d105ffade54c0d06",
+      "lines": 9,
+      "bytes": 317,
+      "type": "Reference"
+    },
+    {
+      "asset": "EXEC_ASSETS/wan-vm/netplan.yaml",
+      "concept": "pages/exec-assets/wan-vm-netplan-yaml",
+      "sha256": "cbecf1b380b8976bb9b92a380d38292af75eae3def231837129dbc629b4164fd",
+      "lines": 12,
+      "bytes": 247,
+      "type": "Reference"
     }
   ]
 }

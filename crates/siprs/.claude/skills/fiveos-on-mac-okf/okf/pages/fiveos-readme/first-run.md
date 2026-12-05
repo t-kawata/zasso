@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "8f792925d513000b72f1ce0a78fd512878ba7111e68099d0325e9a9632a66a4c"
 x-requires: [pages/fiveos-readme/prerequisites]
-x-source-span: "116-146"
+x-source-span: "122-152"
 x-topic: "fiveos-readme"
 ---
 ## First run

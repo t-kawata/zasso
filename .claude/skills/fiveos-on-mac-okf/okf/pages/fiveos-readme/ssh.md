@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "27855d77a17496ab213f71cd355d8718248bc457cf727a8b37b0e36e7b094d96"
 x-requires: [pages/fiveos-readme/logs-and-diagnostics]
-x-source-span: "276-328"
+x-source-span: "283-335"
 x-topic: "fiveos-readme"
 ---
 ## SSH

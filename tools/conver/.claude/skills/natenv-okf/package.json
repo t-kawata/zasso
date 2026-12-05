@@ -1,6 +1,6 @@
 {
   "name": "natenv-okf",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "commonjs",
   "description": "OKF v0.2 wiki skill for the native-OS WAN/NAT/VoIP/P2P laboratory specification: traversal CLI, bundle, sources, and verification ledgers.",

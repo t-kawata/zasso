@@ -1,0 +1,12 @@
+{
+  "schema": "okf-path-alias/v1",
+  "skill": "natenv-okf",
+  "input_roots": [
+    "~/shyme/gaia/target/okf-build/natenv-okf"
+  ],
+  "aliases": {
+    "sources/pre-okf-original.md": "~/shyme/gaia/target/okf-build/natenv-okf/source/source.baseline.md",
+    "sources/fiveos.md": "~/shyme/gaia/target/okf-build/natenv-okf/source/revisions/2026-12-04/d2e1e2d9-fiveos.md",
+    "sources/evolve-natenv-with-5os.md": "~/shyme/gaia/docs/EVOLVE-NATENV-WITH-5OS.md"
+  }
+}

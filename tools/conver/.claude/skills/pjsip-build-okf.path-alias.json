@@ -1,0 +1,11 @@
+{
+  "schema": "okf-path-alias/v1",
+  "skill": "pjsip-build-okf",
+  "input_roots": [
+    "~/shyme/gaia/target/okf-build/pjsip-build-okf"
+  ],
+  "aliases": {
+    "sources/pjsip-build-guide.md": "~/shyme/gaia/target/okf-build/pjsip-build-okf/source/source.baseline.md",
+    "sources/revision-input.md": "~/shyme/gaia/docs/EVOLVE-PJSIP-BUILD-WITH-ARM64.md"
+  }
+}

@@ -28,7 +28,31 @@ const TARGET_OPERATIONS = new Set([
   'retire-asset',
 ]);
 
+const CONCEPT_TARGET_OPERATIONS = new Set([
+  'update-concept',
+  'retire-concept',
+  'rename-concept',
+]);
+
+const ASSET_TARGET_OPERATIONS = new Set([
+  'update-asset',
+  'retire-asset',
+]);
+
 const EVIDENCE_OPTIONAL = new Set(['process-directive', 'completion-criterion', 'no-op']);
+
+/**
+ * Accept both baseline shapes conver has carried: a bare ID array from the
+ * inventory projection, and a map keyed by ID from the revision contracts.
+ * Reading the keys rather than iterating the object keeps a map-shaped
+ * baseline from throwing before validation can report a domain error.
+ */
+// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
+function toIdSet(value) {
+  if (Array.isArray(value)) return new Set(value);
+  if (value && typeof value === 'object') return new Set(Object.keys(value));
+  return new Set();
+}
 
 export function validateRevisionPlan({ plan, baseline = {}, documentMap = {}, policy = {} }) {
   if (plan?.schema !== 'revision-plan/v1') {
@@ -38,7 +62,9 @@ export function validateRevisionPlan({ plan, baseline = {}, documentMap = {}, po
     failRevision('REVISION_PLAN_INVALID', 'plan.operations must be an array', { target: 'operations' });
   }
   const baselineRules = baseline.rules ?? {};
-  const tombstones = new Set(baseline.tombstones ?? []);
+  const baselineConcepts = toIdSet(baseline.concepts);
+  const baselineAssets = toIdSet(baseline.assets);
+  const tombstones = toIdSet(baseline.tombstones);
   const seenTargets = new Set();
 
   for (const operation of plan.operations) {
@@ -51,7 +77,15 @@ export function validateRevisionPlan({ plan, baseline = {}, documentMap = {}, po
         failRevision('REVISION_OPERATION_CONFLICT', `more than one operation targets ${target}`, { target });
       }
       seenTargets.add(target);
-      if (!Object.hasOwn(baselineRules, target)) {
+      if (CONCEPT_TARGET_OPERATIONS.has(operation.op)) {
+        if (!baselineConcepts.has(target)) {
+          failRevision('REVISION_TARGET_MISSING', `concept target is absent from the baseline: ${target}`, { target });
+        }
+      } else if (ASSET_TARGET_OPERATIONS.has(operation.op)) {
+        if (!baselineAssets.has(target)) {
+          failRevision('REVISION_TARGET_MISSING', `asset target is absent from the baseline: ${target}`, { target });
+        }
+      } else if (!Object.hasOwn(baselineRules, target)) {
         failRevision('REVISION_TARGET_MISSING', `target is absent from the baseline: ${target}`, { target });
       }
     }

@@ -1,27 +1,44 @@
 ---
 type: "Page"
 title: "24. NAT qualification and finite fixtures"
-description: "Mapping: same open socket -> (IP-A,P),(IP-A,Q),(IP-B,P); compare external mappings. Filtering: fresh state -> contact only(A,P), then out-of-band inject from permitted tuple/sameIP otherPort/otherIP"
+description: "Distributed NAT qualification covers five clients across mapping, filtering, lifetime, port, and hairpin axes."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-26"
     title: "24. NAT qualification and finite fixtures"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-24-nat-qualification-and-finite-fixtures"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "3b6a57be17dd827f84916bdabcf947d354fe9a595a0e872e7e9af8bb533714b6"
-x-requires: 
-  - "pages/pre-okf-original/23-quic-iroh-custom-p2p-specifics"
+stale_after: "2027-12-04"
+x-content-sha256: "424bd381d66e5ee513c1ef173f720349185601cd515b5bf6e2eaab8ba50d9072"
+x-requires: [pages/pre-okf-original/23-quic-iroh-custom-p2p-specifics, pages/fiveos/nat-qualification]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "648-679"
 x-topic: "pre-okf-original"
 ---
 ## 24. NAT qualification and finite fixtures
+
+### Distributed FiveOS mode (primary)
+
+Distributed NAT qualification covers five clients across mapping, filtering, lifetime, port, and hairpin axes.
+
+- Five clients are qualified per client.
+- Axes: mapping, filtering, lifetime, port allocation, and hairpin.
+- Fixtures: EXEC_ASSETS/netns/fixtures/eim.nft, apdm.nft, and double.nft.
+- Single NAT for A, B, C, E; double NAT for D.
+- The Windows pair .10 and .12 are independent source tuples.
+- Results record profile id, qualification hash, and per-client observations.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Mapping: same open socket -> (IP-A,P),(IP-A,Q),(IP-B,P); compare external mappings. Filtering: fresh state -> contact only(A,P), then out-of-band inject from permitted tuple/sameIP otherPort/otherIP without client first contacting them. These are separate axes; port preservation, hairpin and lifetime are additional axes.
 
@@ -56,4 +73,3 @@ Additional qualification when required: idle/active/replied/unreplied lifetime; 
 [^pre-okf-original-26]
 
 [^pre-okf-original-26]: 24. NAT qualification and finite fixtures — sources/pre-okf-original.md, lines 648-679.
-

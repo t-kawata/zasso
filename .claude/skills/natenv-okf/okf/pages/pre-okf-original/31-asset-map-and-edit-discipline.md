@@ -1,27 +1,42 @@
 ---
 type: "Page"
 title: "31. Asset map and edit discipline"
-description: "31. Asset map and edit discipline"
+description: "The distributed asset map adds WAN VM, namespace, route, build, adapter, media, evidence, and test roots."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-33"
     title: "31. Asset map and edit discipline"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-31-asset-map-and-edit-discipline"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "169689f85f587700a49d7ae56894bab33e1108d181035c656ff8f1d45e8e9c0f"
-x-requires: 
-  - "pages/pre-okf-original/30-template-sealing-and-automation-boundary"
+stale_after: "2027-12-04"
+x-content-sha256: "0d37b83bc6ef0338862f238a14695ba56b809bd9c74221cc8c5614a13549c700"
+x-requires: [pages/pre-okf-original/30-template-sealing-and-automation-boundary]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "805-829"
 x-topic: "pre-okf-original"
 ---
 ## 31. Asset map and edit discipline
+
+### Distributed FiveOS mode (primary)
+
+The distributed asset map adds WAN VM, namespace, route, build, adapter, media, evidence, and test roots.
+
+- New roots: EXEC_ASSETS/wan-vm, netns, routes, build, adapters, media, evidence, and tests.
+- Retained roots: config, scripts, bootstrap, jobs, validation, vm, and the existing fixtures.
+- Each included asset has one concept under pages/exec-assets and one manifest entry.
+- Generated OKF pages are not edited by hand; the source and asset ledgers are the inputs.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 |Asset|Responsibility|
 |---|---|
@@ -49,4 +64,3 @@ Before edit: inspect config+plan+actual state. After edit: static validation; re
 [^pre-okf-original-33]
 
 [^pre-okf-original-33]: 31. Asset map and edit discipline — sources/pre-okf-original.md, lines 805-829.
-

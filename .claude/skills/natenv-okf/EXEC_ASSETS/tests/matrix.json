@@ -1,0 +1,19 @@
+{
+  "schema": "natenv-fiveos-matrix/v1",
+  "entries": [
+    {"id": "p2p-macos-winarm64", "kind": "p2p", "clients": ["macos-arm64", "windows-arm64"], "profile": "single-basic", "required": true},
+    {"id": "p2p-winarm64-winamd64", "kind": "p2p", "clients": ["windows-arm64", "windows-amd64"], "profile": "single-basic", "required": true},
+    {"id": "p2p-winarm64-ubuntuarm64", "kind": "p2p", "clients": ["windows-arm64", "ubuntu-arm64"], "profile": "single-basic", "required": true},
+    {"id": "p2p-ubuntuarm64-macos", "kind": "p2p", "clients": ["ubuntu-arm64", "macos-arm64"], "profile": "single-basic", "required": true},
+    {"id": "p2p-ubuntuamd64-ubuntuarm64", "kind": "p2p", "clients": ["ubuntu-amd64", "ubuntu-arm64"], "profile": "single-basic", "required": true},
+    {"id": "p2p-double", "kind": "p2p", "clients": ["ubuntu-arm64", "windows-arm64"], "profile": "double-basic", "required": true},
+    {"id": "p2p-relay-only", "kind": "p2p", "clients": ["windows-arm64", "ubuntu-arm64"], "profile": "single-symmetric", "required": true},
+    {"id": "p2p-cut", "kind": "p2p-fault", "clients": ["windows-arm64", "ubuntu-arm64"], "profile": "fault-cut", "required": true},
+    {"id": "voip-register", "kind": "voip", "clients": ["windows-arm64", "ubuntu-arm64"], "profile": "single-basic", "required": true},
+    {"id": "voip-rtp", "kind": "voip-media", "clients": ["windows-arm64", "ubuntu-arm64"], "profile": "single-basic", "required": true},
+    {"id": "voip-turn", "kind": "voip-turn", "clients": ["windows-arm64", "ubuntu-arm64"], "profile": "single-basic", "required": true},
+    {"id": "voip-pbx", "kind": "voip-pbx", "clients": ["macos-arm64", "ubuntu-arm64"], "profile": "single-basic", "required": true},
+    {"id": "nat-qualification", "kind": "nat", "clients": ["windows-amd64"], "profile": "single-eim-apdm", "required": true},
+    {"id": "fault-udp-block", "kind": "fault", "clients": ["windows-arm64"], "profile": "fault-udp-block", "required": true}
+  ]
+}

@@ -1,27 +1,43 @@
 ---
 type: "Page"
 title: "4. Workspaces, inputs, phase model"
-description: "Recommended roots: Windows C:\\WanLab; Mac/Linux ~/wan-lab; infrastructure ~/wan-lab. Extract current-assets ZIP there. `lab` wrapper executes only on Linux infrastructure. Native Windows commands use"
+description: "The distributed workspace root is ~/.natenv with target inputs, build inputs, and generated state."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-6"
     title: "4. Workspaces, inputs, phase model"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-4-workspaces-inputs-phase-model"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "9726cff08a8b470754cbd0b77a24e8b1ebd752245b3d3d00df24efad197047a5"
-x-requires: 
-  - "pages/pre-okf-original/3-address-plan-single-source-of-truth"
+stale_after: "2027-12-04"
+x-content-sha256: "3c78528c6c421c389b8489e4dbd57a584a7533c08ba252f9b841bc29c0625479"
+x-requires: [pages/pre-okf-original/3-address-plan-single-source-of-truth]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "71-95"
 x-topic: "pre-okf-original"
 ---
 ## 4. Workspaces, inputs, phase model
+
+### Distributed FiveOS mode (primary)
+
+The distributed workspace root is ~/.natenv with target inputs, build inputs, and generated state.
+
+- Control root: ~/.natenv.
+- Inputs: FiveOS target inventory, target build inputs, EXEC_ASSETS roots, and the lab manifest.
+- Generated state: manifests, run directories, evidence, and logs below the workspace; never inside an asset root.
+- Per-target paths: Windows target workspace, Ubuntu target workspace, and the macOS host workspace are declared in the inventory.
+- Phase order: provision, toolchain, build, install, lab up, run, evidence, cleanup.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Recommended roots: Windows C:\WanLab; Mac/Linux ~/wan-lab; infrastructure ~/wan-lab. Extract current-assets ZIP there. `lab` wrapper executes only on Linux infrastructure. Native Windows commands use PowerShell; native Mac/Linux commands use shell. File paths are local to stated execution context.
 
@@ -49,4 +65,3 @@ Record shell/OS/tool versions, architecture, available disk/RAM, hypervisor, VM 
 [^pre-okf-original-6]
 
 [^pre-okf-original-6]: 4. Workspaces, inputs, phase model — sources/pre-okf-original.md, lines 71-95.
-

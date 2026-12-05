@@ -1,10 +1,10 @@
 {
   "schema": "fiveos-asset-snapshot/v1",
-  "source": "docs/fiveos",
-  "syncedAt": "2026-12-04T05:21:03.677Z",
+  "source": "~/shyme/gaia/docs/fiveos",
+  "syncedAt": "2026-12-04T09:27:01.810Z",
   "totals": {
-    "files": 925,
-    "bytes": 235185174
+    "files": 927,
+    "bytes": 235220108
   },
   "entries": [
     {
@@ -17,25 +17,25 @@
     },
     {
       "path": "5os-down.sh",
-      "size": 8444,
+      "size": 9115,
       "mode": 493,
-      "sha256": "77db0b87e9bda7e2721ea83869312ed07c22002f86f0511779ad5fec1cfff30e",
+      "sha256": "f4d6dc37e8f2df8ee3d0f015fc5d08574485f09f68f2a27b0ab6195ac50ac92f",
       "mutable": false,
       "sensitive": false
     },
     {
       "path": "5os-up.sh",
-      "size": 25353,
+      "size": 25979,
       "mode": 493,
-      "sha256": "5a8d884cdca24a8ef9439b4c1c49994ef3d71e0c1528e56d61c68ee2eee0b62f",
+      "sha256": "b770de3b8fe26f343c58b4634bf954ef8c94b246d573632fffa1086cbed03b81",
       "mutable": false,
       "sensitive": false
     },
     {
       "path": "DESIGN.md",
-      "size": 90764,
+      "size": 92125,
       "mode": 420,
-      "sha256": "75ad844a9302365361ac8eaf8c243dbdebe0a75ee0d41feac1fc33422e32d75c",
+      "sha256": "49c26f3d0c976677ee238b2b1773e302c678cdd4c8a0026884e7eac5c74aebe9",
       "mutable": false,
       "sensitive": false
     },
@@ -65,9 +65,9 @@
     },
     {
       "path": "README.md",
-      "size": 32411,
+      "size": 35544,
       "mode": 420,
-      "sha256": "d50c7f2f616274b8c33217ea7f673763b9850d9744156d76aea328192297c739",
+      "sha256": "4619342795fcc07106946c01ddbc5859bc1245a18f756e335456c16005adf37e",
       "mutable": false,
       "sensitive": false
     },
@@ -81,25 +81,25 @@
     },
     {
       "path": "TEST-REPORT.md",
-      "size": 15086,
+      "size": 18097,
       "mode": 420,
-      "sha256": "9f648489d2ac827ec1c2078a1f1cfc7e04dce2682c7e92f2ab7f455a0327da81",
+      "sha256": "d3b2b3e3e9f593c3af981c1d719e451cf562045e691fba84b66360194ca296aa",
       "mutable": false,
       "sensitive": false
     },
     {
       "path": "TRACEABILITY.md",
-      "size": 11995,
+      "size": 14003,
       "mode": 420,
-      "sha256": "dd7ae9fef6b1b7178db907ad185ed76ef115fc8d1dac54e21cf1fa01d36a79be",
+      "sha256": "60ba73398598f94e2461147489d4b1dae1886d997a3d0642e5c9afaf36091389",
       "mutable": false,
       "sensitive": false
     },
     {
       "path": "gates.json",
-      "size": 12900,
+      "size": 14043,
       "mode": 420,
-      "sha256": "79d1769e53f5fb70e993dc254bdf8c2b353dd22b2ec95d612937f2109584ea15",
+      "sha256": "ba5fc4a776d4f1747f93c0191c4828e9cf422fb49b329a47e4f30540a65beba2",
       "mutable": false,
       "sensitive": false
     },
@@ -128,10 +128,18 @@
       "sensitive": false
     },
     {
-      "path": "lib/cli.sh",
-      "size": 11603,
+      "path": "lib/build-gate.sh",
+      "size": 5041,
       "mode": 420,
-      "sha256": "14dea5063d23cb76219fa10312d3fb6047f89b2fa7cbe4585832896048046ec4",
+      "sha256": "b4118e3716ce6ef94e25eb72a535b4fbe57aeeb57a33f92063ed2f2b0a1b7986",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "lib/cli.sh",
+      "size": 12281,
+      "mode": 420,
+      "sha256": "68fb4cc038f7c6de1424bda4d40dc28a668723c040ce9fb0380c4b8c6ab908c7",
       "mutable": false,
       "sensitive": false
     },
@@ -145,9 +153,9 @@
     },
     {
       "path": "lib/container.sh",
-      "size": 4207,
+      "size": 4413,
       "mode": 420,
-      "sha256": "5c253626518447bdd7ca6670b7aafdc4543c6527e7c868bae6026b9584d0c740",
+      "sha256": "a5fc2031a54b570e42fed9f7d1d7c8d60e12b7e5f23d0f4100e821645a4887ed",
       "mutable": false,
       "sensitive": false
     },
@@ -313,17 +321,17 @@
     },
     {
       "path": "payload/ubuntu/Dockerfile",
-      "size": 3087,
+      "size": 3130,
       "mode": 420,
-      "sha256": "ebd064274e7ea2471b22d775bccd2efd08bbf91307f85eda44f5cf5bf5bac7ba",
+      "sha256": "b0f61c0f6ebbba296d17ab287f1f7b54e1694d9afecb99e16ef7247847f22aca",
       "mutable": false,
       "sensitive": false
     },
     {
       "path": "payload/ubuntu/bootstrap.sh",
-      "size": 8316,
+      "size": 8353,
       "mode": 420,
-      "sha256": "1d5b1280b76dc78e873167e58af1ab176f0324d66f14c6e60e0152a2d8fca891",
+      "sha256": "0bbe6bd6dddd26b518cd7d792afd75de7ef45d7ad09ac80f1e810d2334b68124",
       "mutable": false,
       "sensitive": false
     },
@@ -417,9 +425,9 @@
     },
     {
       "path": "payload/windows/toolchain.ps1",
-      "size": 9974,
+      "size": 17326,
       "mode": 420,
-      "sha256": "f14eec17d142c1505bfa25cfa6ba07b5ee1dcae1a006c34c0711591d152a19a8",
+      "sha256": "9c87978c45ba2faa033cabb2e926ddd33ddf283b9ce0b2d05edcd219b78a13ac",
       "mutable": false,
       "sensitive": false
     },
@@ -457,9 +465,9 @@
     },
     {
       "path": "probes/audio/target/.rustc_info.json",
-      "size": 3574,
+      "size": 1964,
       "mode": 420,
-      "sha256": "adbd068119f44386d08ac38ae57a0efe9d9b30feb26bdfc867797a608588413d",
+      "sha256": "74891d84ee28ab0140aacccd37f136398c84d01fe6779db95c12a4221c1e28b3",
       "mutable": true,
       "sensitive": false
     },
@@ -7200,10 +7208,18 @@
       "sensitive": false
     },
     {
-      "path": "tests/test_cli.sh",
-      "size": 3352,
+      "path": "tests/test_build_prerequisites.sh",
+      "size": 8812,
       "mode": 420,
-      "sha256": "32b84bb7c41ad7a0c63160fe1f3d6c311f01c95a79970cb1f799e720d8236777",
+      "sha256": "a32ec117e3c3abfcd309a6ba924f72e306ccb4c672a66814379aa95f4cc8d5fb",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "tests/test_cli.sh",
+      "size": 3610,
+      "mode": 420,
+      "sha256": "7a1d331b8cd551b78f6b862594843fa62e86ef191e8c96047e3573f2f53e2002",
       "mutable": false,
       "sensitive": false
     },
@@ -7217,9 +7233,9 @@
     },
     {
       "path": "tests/test_down.sh",
-      "size": 6115,
+      "size": 8279,
       "mode": 420,
-      "sha256": "a961879dc028a7a3f3035de9c51e65cdca2897662aa3ae73f65ccee85349f3b8",
+      "sha256": "8d42215968a059df433c48d06b3b811336c2bbef75ff74713768e5c9932120f8",
       "mutable": false,
       "sensitive": false
     },

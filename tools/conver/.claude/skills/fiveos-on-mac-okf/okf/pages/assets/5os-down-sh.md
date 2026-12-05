@@ -16,10 +16,10 @@ status: "stable"
 stale_after: "2027-12-04"
 x-asset-kind: "text"
 x-asset-path: "5os-down.sh"
-x-asset-sha256: "6f86fabe612f701b50eade50fdb3cd54aba3400b42d685a6a662b23ffc266214"
-x-content-sha256: "b6205a6a14536d8409f227b3243da305f9d808057031824b48bf3047dd623755"
+x-asset-sha256: "f4d6dc37e8f2df8ee3d0f015fc5d08574485f09f68f2a27b0ab6195ac50ac92f"
+x-content-sha256: "acb469a3184c854a0fdd6b51d2912148599c42877b9433d43d484269cc0d533a"
 x-requires: [pages/fiveos-readme/shutdown]
-x-source-span: "1-272"
+x-source-span: "1-290"
 x-topic: "assets"
 ---
 ## 5os-down.sh
@@ -28,8 +28,8 @@ Execution asset shipped with the FiveOS bundle: 5os-down.sh.
 
 - role: Procedure
 - governing concept: [Shutdown](../fiveos-readme/shutdown.md) (pages/fiveos-readme/shutdown)
-- asset hash: `6f86fabe612f701b50eade50fdb3cd54aba3400b42d685a6a662b23ffc266214`
-- source span: lines 1-272
+- asset hash: `f4d6dc37e8f2df8ee3d0f015fc5d08574485f09f68f2a27b0ab6195ac50ac92f`
+- source span: lines 1-290
 
 ```bash
 #!/bin/bash
@@ -85,15 +85,15 @@ _resolve_home() {
 _down_report_status() {
   manifest=$(state_manifest "$FIVEOS_HOME")
   if [ ! -f "$manifest" ]; then
-    printf 'No managed installation at %s\n' "$FIVEOS_HOME"
+    printf 'No managed installation at %s\n' "$(display_path "$FIVEOS_HOME")"
     return 0
   fi
   win=$(state_get "$FIVEOS_HOME" '.vms.windows.path' 2>/dev/null || true)
   ubu=$(state_get "$FIVEOS_HOME" '.vms.ubuntu.path' 2>/dev/null || true)
   container_name=$(state_get "$FIVEOS_HOME" '.container.name' 2>/dev/null || echo fiveos-amd64-dev)
   printf 'Installation: %s\n' "$(state_get "$FIVEOS_HOME" '.installation_id')"
-  printf 'Windows VM:   %s\n' "${win:-not recorded}"
-  printf 'Ubuntu VM:    %s\n' "${ubu:-not recorded}"
+  printf 'Windows VM:   %s\n' "$(display_path "${win:-not recorded}")"
+  printf 'Ubuntu VM:    %s\n' "$(display_path "${ubu:-not recorded}")"
   if [ -n "$win" ] && fusion_running "$win"; then
     printf 'Windows VM:   running\n'
   else
@@ -175,6 +175,11 @@ _down_stop_payload() {
 
 _down_stop_container() {
   home=$1
+  ubu_vmx=$(state_get "$home" '.vms.ubuntu.path' 2>/dev/null || true)
+  # A powered-off VM cannot host the container; skip the 15s SSH probe.
+  if [ -n "$ubu_vmx" ] && ! fusion_running "$ubu_vmx" 2>/dev/null; then
+    return 0
+  fi
   alias_ubu=$(state_get "$home" '.ssh.aliases.ubuntu_arm64' 2>/dev/null || true)
   container_name=$(state_get "$home" '.container.name' 2>/dev/null || echo fiveos-amd64-dev)
   if [ -z "$alias_ubu" ] || ! ssh_test "$alias_ubu"; then
@@ -182,7 +187,11 @@ _down_stop_container() {
   fi
   if container_running "$alias_ubu" "$container_name"; then
     log_info "Stopping persistent container $container_name."
-    container_stop "$alias_ubu" "$container_name" || return 1
+    if [ "$CLI_FAST" = "1" ]; then
+      container_stop_fast "$alias_ubu" "$container_name" || return 1
+    else
+      container_stop "$alias_ubu" "$container_name" || return 1
+    fi
     container_running "$alias_ubu" "$container_name" && return 1
   fi
   return 0
@@ -209,6 +218,15 @@ _down_stop_vm() {
     else
       log_warn "The encrypted VM password is unavailable; using guest shutdown."
     fi
+  fi
+  if [ "$CLI_FAST" = "1" ]; then
+    log_info "Hard stop: $vmx"
+    fusion_run_privileged 60 stop "$vmx" hard >/dev/null 2>&1 || true
+    if fusion_wait_powered_off "$vmx" "${FIVEOS_DOWN_FAST_WAIT:-20}"; then
+      return 0
+    fi
+    log_error "VM is still running: $vmx"
+    return 1
   fi
   if [ "$encrypted" -eq 0 ] || [ "$password_ready" -eq 1 ]; then
     log_info "Requesting graceful shutdown: $vmx"
@@ -268,7 +286,7 @@ main() {
   alias_win=$(state_get "$FIVEOS_HOME" '.ssh.aliases.win_arm64' 2>/dev/null || true)
   alias_ubu=$(state_get "$FIVEOS_HOME" '.ssh.aliases.ubuntu_arm64' 2>/dev/null || true)
 
-  if _down_detect_active "$FIVEOS_HOME"; then
+  if [ "$CLI_FAST" != "1" ] && _down_detect_active "$FIVEOS_HOME"; then
     log_warn "Managed development work may still be running: $ACTIVE_WORK"
     if [ "$CLI_GRACEFUL" != "1" ]; then
       if [ "$FIVEOS_INTERACTIVE" = "1" ]; then
@@ -308,4 +326,4 @@ main "$@"
 
 [^exec-asset-5os-down-sh]
 
-[^exec-asset-5os-down-sh]: 5os-down.sh — lines 1-272.
+[^exec-asset-5os-down-sh]: 5os-down.sh — lines 1-290.

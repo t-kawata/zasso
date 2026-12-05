@@ -4,7 +4,7 @@ title: "Security model"
 description: "The security posture is intentional and local-only."
 sources: 
   - resource: "sources/fiveos-readme.md"
-    id: "fiveos-readme-25"
+    id: "fiveos-readme-26"
     title: "Security model"
 generated: 
   by: "build-okf-skill"
@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "cf222ccd2530203eebb482cbde3389eef8bef2240e5dbed341db25e4458a2558"
 x-requires: [pages/fiveos-readme/performance-expectations]
-x-source-span: "579-598"
+x-source-span: "639-658"
 x-topic: "fiveos-readme"
 ---
 ## Security model

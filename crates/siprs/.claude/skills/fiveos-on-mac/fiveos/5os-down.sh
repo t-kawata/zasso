@@ -141,6 +141,11 @@ _down_stop_payload() {
 
 _down_stop_container() {
   home=$1
+  ubu_vmx=$(state_get "$home" '.vms.ubuntu.path' 2>/dev/null || true)
+  # A powered-off VM cannot host the container; skip the 15s SSH probe.
+  if [ -n "$ubu_vmx" ] && ! fusion_running "$ubu_vmx" 2>/dev/null; then
+    return 0
+  fi
   alias_ubu=$(state_get "$home" '.ssh.aliases.ubuntu_arm64' 2>/dev/null || true)
   container_name=$(state_get "$home" '.container.name' 2>/dev/null || echo fiveos-amd64-dev)
   if [ -z "$alias_ubu" ] || ! ssh_test "$alias_ubu"; then
@@ -148,7 +153,11 @@ _down_stop_container() {
   fi
   if container_running "$alias_ubu" "$container_name"; then
     log_info "Stopping persistent container $container_name."
-    container_stop "$alias_ubu" "$container_name" || return 1
+    if [ "$CLI_FAST" = "1" ]; then
+      container_stop_fast "$alias_ubu" "$container_name" || return 1
+    else
+      container_stop "$alias_ubu" "$container_name" || return 1
+    fi
     container_running "$alias_ubu" "$container_name" && return 1
   fi
   return 0
@@ -175,6 +184,15 @@ _down_stop_vm() {
     else
       log_warn "The encrypted VM password is unavailable; using guest shutdown."
     fi
+  fi
+  if [ "$CLI_FAST" = "1" ]; then
+    log_info "Hard stop: $vmx"
+    fusion_run_privileged 60 stop "$vmx" hard >/dev/null 2>&1 || true
+    if fusion_wait_powered_off "$vmx" "${FIVEOS_DOWN_FAST_WAIT:-20}"; then
+      return 0
+    fi
+    log_error "VM is still running: $vmx"
+    return 1
   fi
   if [ "$encrypted" -eq 0 ] || [ "$password_ready" -eq 1 ]; then
     log_info "Requesting graceful shutdown: $vmx"
@@ -234,7 +252,7 @@ main() {
   alias_win=$(state_get "$FIVEOS_HOME" '.ssh.aliases.win_arm64' 2>/dev/null || true)
   alias_ubu=$(state_get "$FIVEOS_HOME" '.ssh.aliases.ubuntu_arm64' 2>/dev/null || true)
 
-  if _down_detect_active "$FIVEOS_HOME"; then
+  if [ "$CLI_FAST" != "1" ] && _down_detect_active "$FIVEOS_HOME"; then
     log_warn "Managed development work may still be running: $ACTIVE_WORK"
     if [ "$CLI_GRACEFUL" != "1" ]; then
       if [ "$FIVEOS_INTERACTIVE" = "1" ]; then

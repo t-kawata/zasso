@@ -4,7 +4,7 @@ title: "Performance expectations"
 description: "Performance follows from where each architecture actually executes."
 sources: 
   - resource: "sources/fiveos-readme.md"
-    id: "fiveos-readme-24"
+    id: "fiveos-readme-25"
     title: "Performance expectations"
 generated: 
   by: "build-okf-skill"
@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "4be34ff7216bf31ed1b393b3fc79444d0bf1e1584aebc7ce894493877e883a73"
 x-requires: [pages/fiveos-readme/troubleshooting]
-x-source-span: "561-577"
+x-source-span: "621-637"
 x-topic: "fiveos-readme"
 ---
 ## Performance expectations

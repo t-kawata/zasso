@@ -1,27 +1,44 @@
 ---
 type: "Page"
 title: "14. Packet path and NAT semantics"
-description: "A -> observer, single: ```text A 10.78.1.10:42000 -> WG encryption -> published UDP51821 -> ingress-a wg0 decapsulation, same inner source -> LAN-A -> ra SNAT10.77.0.2:mapped ->"
+description: "The distributed packet path runs from the client route through a WAN VM namespace router to the destination."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-16"
     title: "14. Packet path and NAT semantics"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-14-packet-path-and-nat-semantics"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "bd9940f26d914d2e9b5c8ae6f70e3218dfda9d25e983797b6607f67ba0590d42"
-x-requires: 
-  - "pages/pre-okf-original/13-native-firewall-and-cooperative-routing-contract"
+stale_after: "2027-12-04"
+x-content-sha256: "b10249fdd626ec9f78c896a6078f372d1fb14b02df3843d2a833582feabc5d5a"
+x-requires: [pages/pre-okf-original/13-native-firewall-and-cooperative-routing-contract]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "433-449"
 x-topic: "pre-okf-original"
 ---
 ## 14. Packet path and NAT semantics
+
+### Distributed FiveOS mode (primary)
+
+The distributed packet path runs from the client route through a WAN VM namespace router to the destination.
+
+- Client route to 192.168.83.20.
+- WAN VM policy routing selects ns-a through ns-e by source.
+- ns router applies conntrack and nftables SNAT.
+- Single NAT clients reach WAN 10.77.0.0/24; client D uses ns-d, cga, and Transit-D 10.77.11.0/24 for double NAT.
+- Source tuples remain distinct per alias: .10, .12, .11, and the detected container subnet.
+- There is no client tunnel decapsulation in the distributed path.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 A -> observer, single:
 ```text
@@ -41,4 +58,3 @@ Probe RTT is request/echo duration; not RTP jitter, one-way delay, MOS or calibr
 [^pre-okf-original-16]
 
 [^pre-okf-original-16]: 14. Packet path and NAT semantics — sources/pre-okf-original.md, lines 433-449.
-

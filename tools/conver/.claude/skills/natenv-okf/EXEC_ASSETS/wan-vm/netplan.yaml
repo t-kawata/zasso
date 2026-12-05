@@ -1,0 +1,12 @@
+network:
+  version: 2
+  ethernets:
+    __NATENV_OOB_IFACE__:
+      dhcp4: false
+      dhcp6: false
+      addresses: [192.168.83.20/24]
+      routes:
+        - to: default
+          via: 192.168.83.1
+      nameservers:
+        addresses: [1.1.1.1]

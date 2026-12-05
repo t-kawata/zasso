@@ -4,7 +4,7 @@ title: "Agent integration"
 description: "An agent can drive provisioning without parsing terminal prose:"
 sources: 
   - resource: "sources/fiveos-readme.md"
-    id: "fiveos-readme-29"
+    id: "fiveos-readme-30"
     title: "Agent integration"
 generated: 
   by: "build-okf-skill"
@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "6e51d5e2f9ed1ac898a101a644b87fc0d814a713a495f0660044a1911ba02f69"
 x-requires: [pages/fiveos-readme/files]
-x-source-span: "656-674"
+x-source-span: "716-734"
 x-topic: "fiveos-readme"
 ---
 ## Agent integration

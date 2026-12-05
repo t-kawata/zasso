@@ -37,6 +37,12 @@ container_stop() {
   name=$2
   ssh_run "$alias_name" "docker stop --time 30 $name >/dev/null" >/dev/null 2>&1
 }
+# Fast shutdown: one second of grace, then the daemon's SIGKILL fallback.
+container_stop_fast() {
+  alias_name=$1
+  name=$2
+  ssh_run "$alias_name" "docker stop --time 1 $name >/dev/null" >/dev/null 2>&1
+}
 
 container_digest() {
   alias_name=$1

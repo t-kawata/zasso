@@ -1,27 +1,43 @@
 ---
 type: "Page"
 title: "9. Mac infrastructure and capacity selection"
-description: "Preferred infrastructure: independent Ubuntu Linux VM under Tart; native macOS guests remain native. No Docker-in-macOS-VM nested virtualization assumption. Prepared Ubuntu image example: ```sh tart"
+description: "Distributed capacity plans one Ubuntu Server WAN VM plus the running FiveOS clients."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-11"
     title: "9. Mac infrastructure and capacity selection"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-9-mac-infrastructure-and-capacity-selection"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "103dfbf7cb43cb88a12734e431d73e5a1a3d7b0cb14e12c9868452b825ce22b2"
-x-requires: 
-  - "pages/pre-okf-original/8-mac-host-native-guests-oob-readiness"
+stale_after: "2027-12-04"
+x-content-sha256: "6149c5cfac13053043090f438fb5eda0304634f8112c019c1ac84bdd5a4d760a"
+x-requires: [pages/pre-okf-original/8-mac-host-native-guests-oob-readiness]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "281-299"
 x-topic: "pre-okf-original"
 ---
 ## 9. Mac infrastructure and capacity selection
+
+### Distributed FiveOS mode (primary)
+
+Distributed capacity plans one Ubuntu Server WAN VM plus the running FiveOS clients.
+
+- One Ubuntu Server WAN VM runs on the Mac host.
+- Capacity is planned for the WAN VM plus the running FiveOS clients.
+- Reduced profiles stop idle targets and keep the WAN VM and observers running.
+- One native build runs at a time; stop the Ubuntu VM when a Windows build needs the memory.
+- WAN VM disk and memory are checked before provisioning.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Preferred infrastructure: independent Ubuntu Linux VM under Tart; native macOS guests remain native. No Docker-in-macOS-VM nested virtualization assumption. Prepared Ubuntu image example:
 ```sh
@@ -43,4 +59,3 @@ VM limits are environment constraints, not hidden success assumptions. This sele
 [^pre-okf-original-11]
 
 [^pre-okf-original-11]: 9. Mac infrastructure and capacity selection — sources/pre-okf-original.md, lines 281-299.
-

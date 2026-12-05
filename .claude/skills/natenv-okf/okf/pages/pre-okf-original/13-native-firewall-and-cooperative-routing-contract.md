@@ -1,27 +1,43 @@
 ---
 type: "Page"
 title: "13. Native firewall and cooperative routing contract"
-description: "Every SUT binds assigned inner IP. All product bootstrap/relay/candidate configuration references lab services. Disable public discovery/PKARR/mDNS/public relays unless specifically under test. Test"
+description: "The distributed routing contract gives every client static routes, distinct aliases, and firewall limits."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-15"
     title: "13. Native firewall and cooperative routing contract"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-13-native-firewall-and-cooperative-routing-contract"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "786c22c2d872964d8bc94703cf35a5b3bd6cc4299eae38358c5bea08704968eb"
-x-requires: 
-  - "pages/pre-okf-original/12-native-tunnels"
+stale_after: "2027-12-04"
+x-content-sha256: "acbd820118eef0411df11a3181015f838484489ea9d2e484c047d47a7359efce"
+x-requires: [pages/pre-okf-original/12-native-tunnels]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "418-432"
 x-topic: "pre-okf-original"
 ---
 ## 13. Native firewall and cooperative routing contract
+
+### Distributed FiveOS mode (primary)
+
+The distributed routing contract gives every client static routes, distinct aliases, and firewall limits.
+
+- Each client has static routes to the lab prefixes through 192.168.83.20.
+- Windows uses distinct source aliases .10 and .12.
+- Firewall limits apply per client and never remove OOB SSH.
+- Router cuts and fault injection preserve 192.168.83.0/24 management reachability.
+- No client NET_ADMIN is required for the distributed path.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Every SUT binds assigned inner IP. All product bootstrap/relay/candidate configuration references lab services. Disable public discovery/PKARR/mDNS/public relays unless specifically under test. Test mode must expose this configuration; if absent, implement small adapter rather than invent a CLI flag.
 
@@ -39,4 +55,3 @@ Loopback IPC between agent and local product may be valid control, but peer payl
 [^pre-okf-original-15]
 
 [^pre-okf-original-15]: 13. Native firewall and cooperative routing contract — sources/pre-okf-original.md, lines 418-432.
-

@@ -6,21 +6,21 @@
       "path": "pages/assets/5os-audio-test-sh.md",
       "title": "5os-audio-test.sh",
       "type": "Procedure",
-      "body_sha256": "0a46b7ab1d738485225de3075e015a7ea8a7f4c2ec5f6207ba50e33d33959d33"
+      "body_sha256": "9da086a0e4f19e7f048b6da06f4a94c97847fc78751f8dbf0e17b715b29c83e6"
     },
     {
       "id": "pages/assets/5os-down-sh",
       "path": "pages/assets/5os-down-sh.md",
       "title": "5os-down.sh",
       "type": "Procedure",
-      "body_sha256": "16a58275673d7ec9ff98ab4330a4fd891d537b7a5fececdf0be3fd40b396da96"
+      "body_sha256": "80d935b14e03d94f9f334758c55b1ae7c17aecae6e5cc596d95036c2f00369cb"
     },
     {
       "id": "pages/assets/gates-json",
       "path": "pages/assets/gates-json.md",
       "title": "gates.json",
       "type": "Reference",
-      "body_sha256": "cfec1926df2ccf44476034f621ed78cadd12a10fd6728f9983220676cda96309"
+      "body_sha256": "921c5949d9072435df763907d7572e566a3617026fea5710272a81f4d574f745"
     },
     {
       "id": "pages/assets/run-tests-sh",
@@ -34,7 +34,28 @@
       "path": "pages/assets/traceability-md.md",
       "title": "TRACEABILITY.md",
       "type": "Reference",
-      "body_sha256": "d8566b9854fa9f61f0fb33e3c93bef0a6a01f66b6578ad122868466c27877672"
+      "body_sha256": "90e7254fac831c9c5382b28b2c15a07939c9d7ddb76235a310a74ec5ea408d32"
+    },
+    {
+      "id": "pages/assets/ubuntu-bootstrap-sh",
+      "path": "pages/assets/ubuntu-bootstrap-sh.md",
+      "title": "payload/ubuntu/bootstrap.sh",
+      "type": "Procedure",
+      "body_sha256": "70f7e862543816004527aee709cb3a9d1af37a7fab80042bc82447b7d2fbdf14"
+    },
+    {
+      "id": "pages/assets/ubuntu-dockerfile",
+      "path": "pages/assets/ubuntu-dockerfile.md",
+      "title": "payload/ubuntu/Dockerfile",
+      "type": "Procedure",
+      "body_sha256": "b364f38eaeccc2cab677df2d47f66732b1e895bde032c0ea201c11dbba8bd0c9"
+    },
+    {
+      "id": "pages/assets/windows-toolchain-ps1",
+      "path": "pages/assets/windows-toolchain-ps1.md",
+      "title": "payload/windows/toolchain.ps1",
+      "type": "Procedure",
+      "body_sha256": "fde720930e27c811cc5637016606ef6085de5262419fb9ff38052c2efc8f0ef2"
     },
     {
       "id": "pages/fiveos-readme/accounts-and-administrator-access",
@@ -62,7 +83,7 @@
       "path": "pages/fiveos-readme/cli.md",
       "title": "CLI",
       "type": "Page",
-      "body_sha256": "86f1c2425d08d3a71e0d9c41a0ec5bdce78929023e5c1fe2184710721cf1cfd8"
+      "body_sha256": "ed55d366b3f8318d247132f2426722b5aa490103dd7511e428d200210ce7039f"
     },
     {
       "id": "pages/fiveos-readme/exit-status",
@@ -128,11 +149,18 @@
       "body_sha256": "3fd7172c91a35e8fcb04e86873ccde259b045003aa05a83850b022483e5ad875"
     },
     {
+      "id": "pages/fiveos-readme/native-build-prerequisites-optional",
+      "path": "pages/fiveos-readme/native-build-prerequisites-optional.md",
+      "title": "Native build prerequisites (optional)",
+      "type": "Page",
+      "body_sha256": "2ef143690881ffb24757b08db20976ac64456d7d57774044841a1d4a69915efe"
+    },
+    {
       "id": "pages/fiveos-readme/network-and-ports",
       "path": "pages/fiveos-readme/network-and-ports.md",
       "title": "Network and ports",
       "type": "Page",
-      "body_sha256": "26814d489ee86e7d3bc3dcadb70e0cb777129a9d95ce8d02590631279ea9eb5a"
+      "body_sha256": "1901ad1632aa9b9a679ef23d9b119131e8fb974b06a2f4a420afed38e962ebcb"
     },
     {
       "id": "pages/fiveos-readme/performance-expectations",
@@ -167,7 +195,7 @@
       "path": "pages/fiveos-readme/provisioning-stages.md",
       "title": "Provisioning stages",
       "type": "Page",
-      "body_sha256": "f2bb54b7badee8df579071b221272f094ef7711b971b81960a6fa5d50122ff29"
+      "body_sha256": "bb8f8a33da6e42335a823fcb1cc748d9d1ed923a13cc16dbc062dab68a42d1a8"
     },
     {
       "id": "pages/fiveos-readme/removal-and-reset",
@@ -216,7 +244,7 @@
       "path": "pages/fiveos-readme/targets.md",
       "title": "Targets",
       "type": "Page",
-      "body_sha256": "0d67ad78ca23ebd8fd5498586a0d65f0af8851b664e11631b5d6e80921fe54ce"
+      "body_sha256": "881ab23c36db5c8784d1b1e73c22d21a3d4f62e0318998185caa066623aa5da3"
     },
     {
       "id": "pages/fiveos-readme/troubleshooting",
@@ -230,7 +258,7 @@
       "path": "pages/fiveos-readme/verification.md",
       "title": "Verification",
       "type": "Page",
-      "body_sha256": "e9c766239297348dfd7696caef5d4c80b8c73fce0d52b00472febed90cdba7b5"
+      "body_sha256": "dd3b226ba07c4f1bb05020cc0591974057dcae9f29d9f9c2f5b1c7a949550ac0"
     },
     {
       "id": "pages/fiveos-readme/what-you-can-do",

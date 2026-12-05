@@ -1,27 +1,43 @@
 ---
 type: "Page"
 title: "20. Asterisk reference service and SIP"
-description: "PBX10.77.0.10; UDP/TCP5060; 1001/lab-1001 and1002/lab-1002; ulaw/alaw; RTP10000-10199; direct_media=no; symmetric RTP, force_rport, rewrite_contact; ICE disabled baseline. Passwords intentionally"
+description: "Distributed Asterisk runs in the WAN namespace and serves SIP and RTP to all five clients."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-22"
     title: "20. Asterisk reference service and SIP"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-20-asterisk-reference-service-and-sip"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "26ee6d07fcc611799a42fa51739dac5c03b99b53b709a5712dfce8f4bfcada81"
-x-requires: 
-  - "pages/pre-okf-original/19-native-relay-server-and-path-transition"
+stale_after: "2027-12-04"
+x-content-sha256: "061fef76737edc993fb02c3b8a3279a5e8c0cd34f0f676d00afaea728f9595f1"
+x-requires: [pages/pre-okf-original/19-native-relay-server-and-path-transition]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "553-577"
 x-topic: "pre-okf-original"
 ---
 ## 20. Asterisk reference service and SIP
+
+### Distributed FiveOS mode (primary)
+
+Distributed Asterisk runs in the WAN namespace and serves SIP and RTP to all five clients.
+
+- Asterisk runs in the wan namespace at 10.77.0.10.
+- SIP UDP/TCP 5060; RTP 10000-10199; identities 1001 and 1002; ulaw and alaw.
+- Configuration: EXEC_ASSETS/config/asterisk/pjsip.conf, extensions.conf, and rtp.conf.
+- Five clients register and call through the WAN VM.
+- direct_media=no, symmetric RTP, force_rport, rewrite_contact; ICE disabled in the baseline.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 PBX10.77.0.10; UDP/TCP5060; 1001/lab-1001 and1002/lab-1002; ulaw/alaw; RTP10000-10199; direct_media=no; symmetric RTP, force_rport, rewrite_contact; ICE disabled baseline. Passwords intentionally fixture-only. No public deployment.
 
@@ -49,4 +65,3 @@ SIP TLS/video not baseline. Add certificates/transports/codecs/SDP fixtures and 
 [^pre-okf-original-22]
 
 [^pre-okf-original-22]: 20. Asterisk reference service and SIP — sources/pre-okf-original.md, lines 553-577.
-

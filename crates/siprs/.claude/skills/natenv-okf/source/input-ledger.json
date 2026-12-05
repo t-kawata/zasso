@@ -239,10 +239,165 @@
       "path": "EXEC_ASSETS/vm/windows-create.ps1",
       "status": "included",
       "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "sources/fiveos.md",
+      "status": "included",
+      "reason": "revision input"
+    },
+    {
+      "path": "EXEC_ASSETS/adapters/adapter-contract.md",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/build/collect-artifacts.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/build/pjsip-linux-arm64.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/build/pjsip-windows-arm64.ps1",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/evidence/collect.py",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/evidence/report.py",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/evidence/schema.json",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/media/analyze-rtp.py",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/media/check-wav.py",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/media/fiveos-audio-bridge.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/media/generate-wav.py",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/netns/create-client-router.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/netns/destroy-client-router.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/netns/fixtures/apdm.nft",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/netns/fixtures/double.nft",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/netns/fixtures/eim.nft",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/netns/nftables-base.nft",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/netns/policy-routing.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/routes/container-lab-route.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/routes/macos-lab-route.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/routes/ubuntu-lab-route.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/routes/windows-lab-route.ps1",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/tests/fault.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/tests/matrix.json",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/tests/nat-qualification.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/tests/run-acceptance.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/wan-vm/autoinstall.yaml",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/wan-vm/bootstrap.sh",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/wan-vm/compose.yaml",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
+    },
+    {
+      "path": "EXEC_ASSETS/wan-vm/netplan.yaml",
+      "status": "included",
+      "reason": "execution asset indexed as an OKF concept"
     }
   ],
   "counts": {
-    "included": 47,
+    "included": 78,
     "excluded": 0
   }
 }

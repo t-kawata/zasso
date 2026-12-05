@@ -2,6 +2,11 @@
   "schema": "okf-concept-inventory/v1",
   "entries": [
     {
+      "id": "pages/exec-assets/adapters-adapter-contract-md",
+      "path": "pages/exec-assets/adapters-adapter-contract-md.md",
+      "source": "EXEC_ASSETS/adapters/adapter-contract.md"
+    },
+    {
       "id": "pages/exec-assets/agent-run-py",
       "path": "pages/exec-assets/agent-run-py.md",
       "source": "EXEC_ASSETS/agent-run.py"
@@ -35,6 +40,21 @@
       "id": "pages/exec-assets/bootstrap-windows-ps1",
       "path": "pages/exec-assets/bootstrap-windows-ps1.md",
       "source": "EXEC_ASSETS/bootstrap/windows.ps1"
+    },
+    {
+      "id": "pages/exec-assets/build-collect-artifacts-sh",
+      "path": "pages/exec-assets/build-collect-artifacts-sh.md",
+      "source": "EXEC_ASSETS/build/collect-artifacts.sh"
+    },
+    {
+      "id": "pages/exec-assets/build-pjsip-linux-arm64-sh",
+      "path": "pages/exec-assets/build-pjsip-linux-arm64-sh.md",
+      "source": "EXEC_ASSETS/build/pjsip-linux-arm64.sh"
+    },
+    {
+      "id": "pages/exec-assets/build-pjsip-windows-arm64-ps1",
+      "path": "pages/exec-assets/build-pjsip-windows-arm64-ps1.md",
+      "source": "EXEC_ASSETS/build/pjsip-windows-arm64.ps1"
     },
     {
       "id": "pages/exec-assets/compose-timeout-json",
@@ -82,6 +102,21 @@
       "source": "EXEC_ASSETS/doctor.py"
     },
     {
+      "id": "pages/exec-assets/evidence-collect-py",
+      "path": "pages/exec-assets/evidence-collect-py.md",
+      "source": "EXEC_ASSETS/evidence/collect.py"
+    },
+    {
+      "id": "pages/exec-assets/evidence-report-py",
+      "path": "pages/exec-assets/evidence-report-py.md",
+      "source": "EXEC_ASSETS/evidence/report.py"
+    },
+    {
+      "id": "pages/exec-assets/evidence-schema-json",
+      "path": "pages/exec-assets/evidence-schema-json.md",
+      "source": "EXEC_ASSETS/evidence/schema.json"
+    },
+    {
       "id": "pages/exec-assets/generate-py",
       "path": "pages/exec-assets/generate-py.md",
       "source": "EXEC_ASSETS/generate.py"
@@ -122,9 +157,64 @@
       "source": "EXEC_ASSETS/MANIFEST.json"
     },
     {
+      "id": "pages/exec-assets/media-analyze-rtp-py",
+      "path": "pages/exec-assets/media-analyze-rtp-py.md",
+      "source": "EXEC_ASSETS/media/analyze-rtp.py"
+    },
+    {
+      "id": "pages/exec-assets/media-check-wav-py",
+      "path": "pages/exec-assets/media-check-wav-py.md",
+      "source": "EXEC_ASSETS/media/check-wav.py"
+    },
+    {
+      "id": "pages/exec-assets/media-fiveos-audio-bridge-sh",
+      "path": "pages/exec-assets/media-fiveos-audio-bridge-sh.md",
+      "source": "EXEC_ASSETS/media/fiveos-audio-bridge.sh"
+    },
+    {
+      "id": "pages/exec-assets/media-generate-wav-py",
+      "path": "pages/exec-assets/media-generate-wav-py.md",
+      "source": "EXEC_ASSETS/media/generate-wav.py"
+    },
+    {
       "id": "pages/exec-assets/metadata-source-locators-json",
       "path": "pages/exec-assets/metadata-source-locators-json.md",
       "source": "EXEC_ASSETS/metadata/source-locators.json"
+    },
+    {
+      "id": "pages/exec-assets/netns-create-client-router-sh",
+      "path": "pages/exec-assets/netns-create-client-router-sh.md",
+      "source": "EXEC_ASSETS/netns/create-client-router.sh"
+    },
+    {
+      "id": "pages/exec-assets/netns-destroy-client-router-sh",
+      "path": "pages/exec-assets/netns-destroy-client-router-sh.md",
+      "source": "EXEC_ASSETS/netns/destroy-client-router.sh"
+    },
+    {
+      "id": "pages/exec-assets/netns-fixtures-apdm-nft",
+      "path": "pages/exec-assets/netns-fixtures-apdm-nft.md",
+      "source": "EXEC_ASSETS/netns/fixtures/apdm.nft"
+    },
+    {
+      "id": "pages/exec-assets/netns-fixtures-double-nft",
+      "path": "pages/exec-assets/netns-fixtures-double-nft.md",
+      "source": "EXEC_ASSETS/netns/fixtures/double.nft"
+    },
+    {
+      "id": "pages/exec-assets/netns-fixtures-eim-nft",
+      "path": "pages/exec-assets/netns-fixtures-eim-nft.md",
+      "source": "EXEC_ASSETS/netns/fixtures/eim.nft"
+    },
+    {
+      "id": "pages/exec-assets/netns-nftables-base-nft",
+      "path": "pages/exec-assets/netns-nftables-base-nft.md",
+      "source": "EXEC_ASSETS/netns/nftables-base.nft"
+    },
+    {
+      "id": "pages/exec-assets/netns-policy-routing-sh",
+      "path": "pages/exec-assets/netns-policy-routing-sh.md",
+      "source": "EXEC_ASSETS/netns/policy-routing.sh"
     },
     {
       "id": "pages/exec-assets/readme-md",
@@ -135,6 +225,26 @@
       "id": "pages/exec-assets/requirements-media-txt",
       "path": "pages/exec-assets/requirements-media-txt.md",
       "source": "EXEC_ASSETS/requirements-media.txt"
+    },
+    {
+      "id": "pages/exec-assets/routes-container-lab-route-sh",
+      "path": "pages/exec-assets/routes-container-lab-route-sh.md",
+      "source": "EXEC_ASSETS/routes/container-lab-route.sh"
+    },
+    {
+      "id": "pages/exec-assets/routes-macos-lab-route-sh",
+      "path": "pages/exec-assets/routes-macos-lab-route-sh.md",
+      "source": "EXEC_ASSETS/routes/macos-lab-route.sh"
+    },
+    {
+      "id": "pages/exec-assets/routes-ubuntu-lab-route-sh",
+      "path": "pages/exec-assets/routes-ubuntu-lab-route-sh.md",
+      "source": "EXEC_ASSETS/routes/ubuntu-lab-route.sh"
+    },
+    {
+      "id": "pages/exec-assets/routes-windows-lab-route-ps1",
+      "path": "pages/exec-assets/routes-windows-lab-route-ps1.md",
+      "source": "EXEC_ASSETS/routes/windows-lab-route.ps1"
     },
     {
       "id": "pages/exec-assets/scripts-capture-sh",
@@ -207,6 +317,26 @@
       "source": "EXEC_ASSETS/scripts/tls.sh"
     },
     {
+      "id": "pages/exec-assets/tests-fault-sh",
+      "path": "pages/exec-assets/tests-fault-sh.md",
+      "source": "EXEC_ASSETS/tests/fault.sh"
+    },
+    {
+      "id": "pages/exec-assets/tests-matrix-json",
+      "path": "pages/exec-assets/tests-matrix-json.md",
+      "source": "EXEC_ASSETS/tests/matrix.json"
+    },
+    {
+      "id": "pages/exec-assets/tests-nat-qualification-sh",
+      "path": "pages/exec-assets/tests-nat-qualification-sh.md",
+      "source": "EXEC_ASSETS/tests/nat-qualification.sh"
+    },
+    {
+      "id": "pages/exec-assets/tests-run-acceptance-sh",
+      "path": "pages/exec-assets/tests-run-acceptance-sh.md",
+      "source": "EXEC_ASSETS/tests/run-acceptance.sh"
+    },
+    {
       "id": "pages/exec-assets/validate-py",
       "path": "pages/exec-assets/validate-py.md",
       "source": "EXEC_ASSETS/validate.py"
@@ -230,6 +360,81 @@
       "id": "pages/exec-assets/vm-windows-create-ps1",
       "path": "pages/exec-assets/vm-windows-create-ps1.md",
       "source": "EXEC_ASSETS/vm/windows-create.ps1"
+    },
+    {
+      "id": "pages/exec-assets/wan-vm-autoinstall-yaml",
+      "path": "pages/exec-assets/wan-vm-autoinstall-yaml.md",
+      "source": "EXEC_ASSETS/wan-vm/autoinstall.yaml"
+    },
+    {
+      "id": "pages/exec-assets/wan-vm-bootstrap-sh",
+      "path": "pages/exec-assets/wan-vm-bootstrap-sh.md",
+      "source": "EXEC_ASSETS/wan-vm/bootstrap.sh"
+    },
+    {
+      "id": "pages/exec-assets/wan-vm-compose-yaml",
+      "path": "pages/exec-assets/wan-vm-compose-yaml.md",
+      "source": "EXEC_ASSETS/wan-vm/compose.yaml"
+    },
+    {
+      "id": "pages/exec-assets/wan-vm-netplan-yaml",
+      "path": "pages/exec-assets/wan-vm-netplan-yaml.md",
+      "source": "EXEC_ASSETS/wan-vm/netplan.yaml"
+    },
+    {
+      "id": "pages/fiveos/bindgen-libclang",
+      "path": "pages/fiveos/bindgen-libclang.md",
+      "source": "sources/fiveos.md"
+    },
+    {
+      "id": "pages/fiveos/client-routes-and-aliases",
+      "path": "pages/fiveos/client-routes-and-aliases.md",
+      "source": "sources/fiveos.md"
+    },
+    {
+      "id": "pages/fiveos/cross-os-acceptance",
+      "path": "pages/fiveos/cross-os-acceptance.md",
+      "source": "sources/fiveos.md"
+    },
+    {
+      "id": "pages/fiveos/defect-ledger",
+      "path": "pages/fiveos/defect-ledger.md",
+      "source": "sources/fiveos.md"
+    },
+    {
+      "id": "pages/fiveos/evidence-schema",
+      "path": "pages/fiveos/evidence-schema.md",
+      "source": "sources/fiveos.md"
+    },
+    {
+      "id": "pages/fiveos/media-oracle",
+      "path": "pages/fiveos/media-oracle.md",
+      "source": "sources/fiveos.md"
+    },
+    {
+      "id": "pages/fiveos/nat-qualification",
+      "path": "pages/fiveos/nat-qualification.md",
+      "source": "sources/fiveos.md"
+    },
+    {
+      "id": "pages/fiveos/natenv-control",
+      "path": "pages/fiveos/natenv-control.md",
+      "source": "sources/fiveos.md"
+    },
+    {
+      "id": "pages/fiveos/pjsip-five-triple-build",
+      "path": "pages/fiveos/pjsip-five-triple-build.md",
+      "source": "sources/fiveos.md"
+    },
+    {
+      "id": "pages/fiveos/target-matrix",
+      "path": "pages/fiveos/target-matrix.md",
+      "source": "sources/fiveos.md"
+    },
+    {
+      "id": "pages/fiveos/wan-vm-topology",
+      "path": "pages/fiveos/wan-vm-topology.md",
+      "source": "sources/fiveos.md"
     },
     {
       "id": "pages/pre-okf-original/0-execution-contract",

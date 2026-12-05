@@ -1,0 +1,141 @@
+{
+  "schema": "revision-ledger/v1",
+  "baseline": {
+    "version": "0.1.0",
+    "digest": "0a1b64cc7cf55179ad84c8c511f2391055a6a87d639ccaf79359f0031d5315ed"
+  },
+  "revision": {
+    "sha256": "450595e3f9a485ed85584cc59f0ac52199a68eb1d581877379dbcd7e8a7165c8",
+    "plan_sha256": null
+  },
+  "rules": {
+    "pages/pjsip-build-guide/0-read-first-correctness-safety-version-boundaries": {
+      "concept_id": "pages/pjsip-build-guide/0-read-first-correctness-safety-version-boundaries",
+      "status": "updated"
+    },
+    "pages/pjsip-build-guide/1-contract-and-filesystem": {
+      "concept_id": "pages/pjsip-build-guide/1-contract-and-filesystem",
+      "status": "unchanged"
+    },
+    "pages/pjsip-build-guide/10-threading-callbacks-ownership-non-negotiable-ffi-rules": {
+      "concept_id": "pages/pjsip-build-guide/10-threading-callbacks-ownership-non-negotiable-ffi-rules",
+      "status": "unchanged"
+    },
+    "pages/pjsip-build-guide/11-native-and-end-to-end-integration-beyond-abi-smoke": {
+      "concept_id": "pages/pjsip-build-guide/11-native-and-end-to-end-integration-beyond-abi-smoke",
+      "status": "unchanged"
+    },
+    "pages/pjsip-build-guide/12-diagnose-wrong-libraries-abi-cache": {
+      "concept_id": "pages/pjsip-build-guide/12-diagnose-wrong-libraries-abi-cache",
+      "status": "unchanged"
+    },
+    "pages/pjsip-build-guide/13-relocation-system-dependencies-and-runtime-packaging": {
+      "concept_id": "pages/pjsip-build-guide/13-relocation-system-dependencies-and-runtime-packaging",
+      "status": "unchanged"
+    },
+    "pages/pjsip-build-guide/14-reproducibility-release-gate-record": {
+      "concept_id": "pages/pjsip-build-guide/14-reproducibility-release-gate-record",
+      "status": "updated"
+    },
+    "pages/pjsip-build-guide/15-primary-review-sources": {
+      "concept_id": "pages/pjsip-build-guide/15-primary-review-sources",
+      "status": "unchanged"
+    },
+    "pages/pjsip-build-guide/16-implementation-appendix-convention": {
+      "concept_id": "pages/pjsip-build-guide/16-implementation-appendix-convention",
+      "status": "unchanged"
+    },
+    "pages/pjsip-build-guide/2-host-guest-prerequisite-verification-not-vm-rebuild": {
+      "concept_id": "pages/pjsip-build-guide/2-host-guest-prerequisite-verification-not-vm-rebuild",
+      "status": "updated"
+    },
+    "pages/pjsip-build-guide/3-source-acquisition-freeze-once-identical-per-lane": {
+      "concept_id": "pages/pjsip-build-guide/3-source-acquisition-freeze-once-identical-per-lane",
+      "status": "updated"
+    },
+    "pages/pjsip-build-guide/4-transport-inputs-to-original-local-lab": {
+      "concept_id": "pages/pjsip-build-guide/4-transport-inputs-to-original-local-lab",
+      "status": "unchanged"
+    },
+    "pages/pjsip-build-guide/5-exact-posix-build-linux-x64-mac-arm64": {
+      "concept_id": "pages/pjsip-build-guide/5-exact-posix-build-linux-x64-mac-arm64",
+      "status": "updated"
+    },
+    "pages/pjsip-build-guide/6-exact-windows-x64-msvc-build": {
+      "concept_id": "pages/pjsip-build-guide/6-exact-windows-x64-msvc-build",
+      "status": "updated"
+    },
+    "pages/pjsip-build-guide/7-stage-audit-and-normalized-bundle-creation-on-mac": {
+      "concept_id": "pages/pjsip-build-guide/7-stage-audit-and-normalized-bundle-creation-on-mac",
+      "status": "unchanged"
+    },
+    "pages/pjsip-build-guide/8-import-artifacts-into-rust-project-no-installation-into-usr-local": {
+      "concept_id": "pages/pjsip-build-guide/8-import-artifacts-into-rust-project-no-installation-into-usr-local",
+      "status": "unchanged"
+    },
+    "pages/pjsip-build-guide/9-build-and-execute-rust-ffi-tests-in-each-actual-os": {
+      "concept_id": "pages/pjsip-build-guide/9-build-and-execute-rust-ffi-tests-in-each-actual-os",
+      "status": "unchanged"
+    },
+    "pages/pjsip-build-guide/local-only-companion-native-guest-builds-raw-static-library-bundles-reproducible": {
+      "concept_id": "pages/pjsip-build-guide/local-only-companion-native-guest-builds-raw-static-library-bundles-reproducible",
+      "status": "updated"
+    },
+    "pages/pjsip-build-guide/preamble": {
+      "concept_id": "pages/pjsip-build-guide/preamble",
+      "status": "unchanged"
+    },
+    "pages/revision-input/0-reading-contract": {
+      "concept_id": "pages/revision-input/0-reading-contract",
+      "status": "added"
+    },
+    "pages/revision-input/1-goal": {
+      "concept_id": "pages/revision-input/1-goal",
+      "status": "added"
+    },
+    "pages/revision-input/2-source-verified-facts": {
+      "concept_id": "pages/revision-input/2-source-verified-facts",
+      "status": "added"
+    },
+    "pages/revision-input/3-lane-matrix": {
+      "concept_id": "pages/revision-input/3-lane-matrix",
+      "status": "added"
+    },
+    "pages/revision-input/4-requirements": {
+      "concept_id": "pages/revision-input/4-requirements",
+      "status": "added"
+    },
+    "pages/revision-input/5-file-operations": {
+      "concept_id": "pages/revision-input/5-file-operations",
+      "status": "added"
+    },
+    "pages/revision-input/6-acceptance": {
+      "concept_id": "pages/revision-input/6-acceptance",
+      "status": "added"
+    },
+    "pages/revision-input/7-execution-order": {
+      "concept_id": "pages/revision-input/7-execution-order",
+      "status": "added"
+    },
+    "pages/revision-input/8-traceability": {
+      "concept_id": "pages/revision-input/8-traceability",
+      "status": "added"
+    },
+    "pages/revision-input/9-final-disposition": {
+      "concept_id": "pages/revision-input/9-final-disposition",
+      "status": "added"
+    },
+    "pages/revision-input/preamble": {
+      "concept_id": "pages/revision-input/preamble",
+      "status": "added"
+    }
+  },
+  "authorizations": [],
+  "counts": {
+    "unchanged": 12,
+    "updated": 7,
+    "added": 11,
+    "retired": 0
+  },
+  "ledger_sha256": "92cf077d8f85fe2d1d1f1b51caa1bafc6149745bfa3208462a2dfba6140040a2"
+}

@@ -68,6 +68,12 @@ begin_test "missing option value fails with status 2"
 ( cli_parse_up --state-dir ) >/dev/null 2>&1
 assert_status 2 $? "missing value"
 
+begin_test "--build-check is a distinct read-only mode"
+cli_parse_up --build-check
+assert_status 0 $? "build-check parse"
+assert_eq "build-check" "$CLI_MODE" "build-check mode"
+assert_eq "0" "$CLI_NONINTERACTIVE" "build-check does not imply noninteractive"
+
 begin_test "down defaults to interactive graceful shutdown"
 cli_parse_down
 assert_status 0 $? "down parse"

@@ -1,0 +1,67 @@
+{
+  "schema": "revision-context/v1",
+  "skill": "natenv-okf",
+  "role": "okf-update",
+  "adapter": "okf",
+  "baseline_path": null,
+  "baseline_version": "0.1.0",
+  "version": "0.2.0",
+  "date": "2026-12-04",
+  "stale_after": "2027-12-04",
+  "language": "en",
+  "id_policy": "append",
+  "allow_rename_rule": false,
+  "external_approval": null,
+  "statements": [
+    "Add the eleven distributed FiveOS knowledge concepts with their prerequisite chain.",
+    "Ubuntu Server autoinstall: hostname, user, SSH, OOB `192.168.83.20`, package set.",
+    "OOB NIC and static address; no default route to lab prefixes.",
+    "Install `nftables`, `conntrack`, `iproute2`, `tcpdump`, `tshark`, `python3`; optional Docker for services.",
+    "Optional auxiliary containers; lab WAN services run natively in the `wan` namespace.",
+    "Create `ns-<id>`, veth pair, addresses, nftables, policy route; idempotent.",
+    "Remove namespace, veth, rules, routes; idempotent.",
+    "`ip rule`/table per source; source-to-NAT mapping.",
+    "Forward, conntrack, SNAT, source allow, invalid drop.",
+    "EIM finite fixture.",
+    "APDM finite fixture.",
+    "Double-NAT chain.",
+    "Add/remove lab prefixes via `.20`.",
+    "Add/remove lab prefixes and alias `.12`.",
+    "Add/remove lab prefixes; container route.",
+    "Container route to `.20`; Ubuntu forwarding enabled; no Docker masquerade for lab prefixes.",
+    "PJSIP/Opus ARM64 build; deps; stage; hash.",
+    "PJSIP/Opus ARM64 build on fiveos Windows; stage; copy.",
+    "Verify and place artifacts in `vendor/prebuilt/<triple>`.",
+    "Generic product adapter fields and lifecycle.",
+    "Deterministic per-direction WAV.",
+    "Lag-search correlation, RMS, clipping, gaps.",
+    "RTP/RTCP sequence, timestamp, loss, jitter, SSRC.",
+    "BlackHole/WAV injection and five-context capture.",
+    "Run/assertion/artifact schema.",
+    "Collect pcap/state/build/media evidence.",
+    "Generate report; `NOT_RUN` handling.",
+    "Target/profile/peer acceptance matrix.",
+    "Orchestrate the matrix.",
+    "Mapping/filtering/lifetime/port/hairpin.",
+    "Cut/UDP-block/restore/impair.",
+    "Reference-only section applied by the repository amendment route: sections-6-8.",
+    "Reference-only section applied by the repository amendment route: appendix-a-1-a-4."
+  ],
+  "inferences": [
+    {
+      "field": "role",
+      "source": "command",
+      "value": "okf-update"
+    },
+    {
+      "field": "version",
+      "source": "change-class",
+      "value": "0.2.0"
+    },
+    {
+      "field": "date",
+      "source": "revision-document",
+      "value": "2026-12-04"
+    }
+  ]
+}

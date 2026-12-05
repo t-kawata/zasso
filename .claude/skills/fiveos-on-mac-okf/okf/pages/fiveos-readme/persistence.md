@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "a9260a041ee88bc90288a0980576273c0bac41ff04f1ac671b8cedd79c53cf6d"
 x-requires: [pages/fiveos-readme/network-and-ports]
-x-source-span: "405-415"
+x-source-span: "421-431"
 x-topic: "fiveos-readme"
 ---
 ## Persistence

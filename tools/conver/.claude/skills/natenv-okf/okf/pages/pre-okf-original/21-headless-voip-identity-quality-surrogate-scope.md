@@ -1,27 +1,43 @@
 ---
 type: "Page"
 title: "21. Headless VoIP, identity, quality, surrogate scope"
-description: "No audio device requirement if product supplies deterministic PCM source and decoded sink. Null audio supplies timing, not meaningful signal. PJSUA/PJMEDIA wiring: player/source -> call conference"
+description: "The distributed media oracle uses deterministic WAV/PCM plus RTP/RTCP analysis instead of human listening."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-23"
     title: "21. Headless VoIP, identity, quality, surrogate scope"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-21-headless-voip-identity-quality-surrogate-scope"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "270d6046636e33d01617b58738b730f638e7ebda5b9d7fa46ea9562e492f2b70"
-x-requires: 
-  - "pages/pre-okf-original/20-asterisk-reference-service-and-sip"
+stale_after: "2027-12-04"
+x-content-sha256: "c4851723e90ff9acb92a794f2b8a7b4865011714ce946cd49016ccc15ade13f1"
+x-requires: [pages/pre-okf-original/20-asterisk-reference-service-and-sip, pages/fiveos/media-oracle]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "578-607"
 x-topic: "pre-okf-original"
 ---
 ## 21. Headless VoIP, identity, quality, surrogate scope
+
+### Distributed FiveOS mode (primary)
+
+The distributed media oracle uses deterministic WAV/PCM plus RTP/RTCP analysis instead of human listening.
+
+- Deterministic WAV/PCM source and decoded WAV/PCM sink.
+- EXEC_ASSETS/media/generate-wav.py, check-wav.py, analyze-rtp.py, and fiveos-audio-bridge.sh.
+- Correlation threshold 0.9; RMS, clipping, and gap checks; RTP/RTCP sequence, timestamp, loss, jitter, and SSRC.
+- The FiveOS BlackHole/WAV path supplies OS input and capture; it is not the quality oracle.
+- Human listening is not an acceptance oracle.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 No audio device requirement if product supplies deterministic PCM source and decoded sink. Null audio supplies timing, not meaningful signal. PJSUA/PJMEDIA wiring: player/source -> call conference slot; call slot -> recorder; active timing device; separate TX/RX paths. Distinct seed/stimulus per direction, temporal markers; sample rate/channels/codec fixed.
 
@@ -35,7 +51,7 @@ Audio quality: codec-aligned resampling, lag-search normalized correlation, drif
 
 Video optional: generated frame IDs/markers, software codec, decoded checksum or PSNR/SSIM as applicable, timestamps, freeze/gap counters. No camera/display needed for codec/network test; no claim of real camera/GPU/display certification.
 
-### 21.1 Executable stimulus/decoded-audio oracle
+#### 21.1 Executable stimulus/decoded-audio oracle
 
 Prepare observer tools in an online stage, not isolated product network:
 ```sh
@@ -54,4 +70,3 @@ PCM16 mono and equal sample rates required. Explicitly resample actual output be
 [^pre-okf-original-23]
 
 [^pre-okf-original-23]: 21. Headless VoIP, identity, quality, surrogate scope — sources/pre-okf-original.md, lines 578-607.
-

@@ -40,6 +40,7 @@ $SUDO apt-get install -y -qq \
   cmake ninja-build pkg-config xz-utils rsync \
   locales fonts-noto-cjk \
   qemu-user qemu-user-binfmt binfmt-support \
+  libssl-dev uuid-dev libclang-dev \
   libasound2-dev libasound2-plugins \
   pipewire pipewire-pulse wireplumber pulseaudio-utils \
   ufw openssh-server >/dev/null

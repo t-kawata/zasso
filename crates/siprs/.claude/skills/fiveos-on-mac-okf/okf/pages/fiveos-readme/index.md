@@ -13,6 +13,7 @@
 - [Logs and diagnostics](./logs-and-diagnostics.md)
 - [Manual steps (MIP)](./manual-steps-mip.md)
 - [Measured environment (2026-11-20, this Mac Studio)](./measured-environment-2026-11-20-this-mac-studio.md)
+- [Native build prerequisites (optional)](./native-build-prerequisites-optional.md)
 - [Network and ports](./network-and-ports.md)
 - [Performance expectations](./performance-expectations.md)
 - [Persistence](./persistence.md)

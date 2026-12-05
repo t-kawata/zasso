@@ -1,0 +1,389 @@
+{
+  "schema": "revision-ledger/v1",
+  "baseline": {
+    "version": "0.1.0",
+    "digest": "c31035b2d03249fbe9cea596f3e529a980fdbfe6a2d27f58a6055f1de26207af"
+  },
+  "revision": {
+    "sha256": "6b4a0d863ce9320afb597587b6aaec2cbd6e5b389898b6c525512cab0e1f48ed",
+    "plan_sha256": null
+  },
+  "rules": {
+    "pages/exec-assets/agent-run-py": {
+      "concept_id": "pages/exec-assets/agent-run-py",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/agents-md": {
+      "concept_id": "pages/exec-assets/agents-md",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/bootstrap-freeze-sh": {
+      "concept_id": "pages/exec-assets/bootstrap-freeze-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/bootstrap-macos-sh": {
+      "concept_id": "pages/exec-assets/bootstrap-macos-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/bootstrap-ubuntu-sh": {
+      "concept_id": "pages/exec-assets/bootstrap-ubuntu-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/bootstrap-verified-download-ps1": {
+      "concept_id": "pages/exec-assets/bootstrap-verified-download-ps1",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/bootstrap-windows-ps1": {
+      "concept_id": "pages/exec-assets/bootstrap-windows-ps1",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/compose-timeout-json": {
+      "concept_id": "pages/exec-assets/compose-timeout-json",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/compose-tls-json": {
+      "concept_id": "pages/exec-assets/compose-tls-json",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/config-asterisk-extensions-conf": {
+      "concept_id": "pages/exec-assets/config-asterisk-extensions-conf",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/config-asterisk-pjsip-conf": {
+      "concept_id": "pages/exec-assets/config-asterisk-pjsip-conf",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/config-asterisk-rtp-conf": {
+      "concept_id": "pages/exec-assets/config-asterisk-rtp-conf",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/config-coturn-conf": {
+      "concept_id": "pages/exec-assets/config-coturn-conf",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/config-fixture-json": {
+      "concept_id": "pages/exec-assets/config-fixture-json",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/dockerfile": {
+      "concept_id": "pages/exec-assets/dockerfile",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/doctor-py": {
+      "concept_id": "pages/exec-assets/doctor-py",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/generate-py": {
+      "concept_id": "pages/exec-assets/generate-py",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/gitignore": {
+      "concept_id": "pages/exec-assets/gitignore",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/inventory-example-json": {
+      "concept_id": "pages/exec-assets/inventory-example-json",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/jobs-infra-state-sh": {
+      "concept_id": "pages/exec-assets/jobs-infra-state-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/jobs-mac-state-sh": {
+      "concept_id": "pages/exec-assets/jobs-mac-state-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/jobs-windows-state-ps1": {
+      "concept_id": "pages/exec-assets/jobs-windows-state-ps1",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/lab": {
+      "concept_id": "pages/exec-assets/lab",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/manifest-json": {
+      "concept_id": "pages/exec-assets/manifest-json",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/metadata-source-locators-json": {
+      "concept_id": "pages/exec-assets/metadata-source-locators-json",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/readme-md": {
+      "concept_id": "pages/exec-assets/readme-md",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/requirements-media-txt": {
+      "concept_id": "pages/exec-assets/requirements-media-txt",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-capture-sh": {
+      "concept_id": "pages/exec-assets/scripts-capture-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-fixture-py": {
+      "concept_id": "pages/exec-assets/scripts-fixture-py",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-inject-py": {
+      "concept_id": "pages/exec-assets/scripts-inject-py",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-link-sh": {
+      "concept_id": "pages/exec-assets/scripts-link-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-linux-endpoint-sh": {
+      "concept_id": "pages/exec-assets/scripts-linux-endpoint-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-media-py": {
+      "concept_id": "pages/exec-assets/scripts-media-py",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-nat-observe-py": {
+      "concept_id": "pages/exec-assets/scripts-nat-observe-py",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-node-sh": {
+      "concept_id": "pages/exec-assets/scripts-node-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-observer-py": {
+      "concept_id": "pages/exec-assets/scripts-observer-py",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-outer-relay-py": {
+      "concept_id": "pages/exec-assets/scripts-outer-relay-py",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-policy-sh": {
+      "concept_id": "pages/exec-assets/scripts-policy-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-probe-py": {
+      "concept_id": "pages/exec-assets/scripts-probe-py",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-state-sh": {
+      "concept_id": "pages/exec-assets/scripts-state-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/scripts-tls-sh": {
+      "concept_id": "pages/exec-assets/scripts-tls-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/validate-py": {
+      "concept_id": "pages/exec-assets/validate-py",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/validation-report-json": {
+      "concept_id": "pages/exec-assets/validation-report-json",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/vm-macos-collect-sh": {
+      "concept_id": "pages/exec-assets/vm-macos-collect-sh",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/vm-windows-collect-ps1": {
+      "concept_id": "pages/exec-assets/vm-windows-collect-ps1",
+      "status": "unchanged"
+    },
+    "pages/exec-assets/vm-windows-create-ps1": {
+      "concept_id": "pages/exec-assets/vm-windows-create-ps1",
+      "status": "unchanged"
+    },
+    "pages/fiveos/bindgen-libclang": {
+      "concept_id": "pages/fiveos/bindgen-libclang",
+      "status": "added"
+    },
+    "pages/fiveos/client-routes-and-aliases": {
+      "concept_id": "pages/fiveos/client-routes-and-aliases",
+      "status": "added"
+    },
+    "pages/fiveos/cross-os-acceptance": {
+      "concept_id": "pages/fiveos/cross-os-acceptance",
+      "status": "added"
+    },
+    "pages/fiveos/defect-ledger": {
+      "concept_id": "pages/fiveos/defect-ledger",
+      "status": "added"
+    },
+    "pages/fiveos/evidence-schema": {
+      "concept_id": "pages/fiveos/evidence-schema",
+      "status": "added"
+    },
+    "pages/fiveos/media-oracle": {
+      "concept_id": "pages/fiveos/media-oracle",
+      "status": "added"
+    },
+    "pages/fiveos/nat-qualification": {
+      "concept_id": "pages/fiveos/nat-qualification",
+      "status": "added"
+    },
+    "pages/fiveos/natenv-control": {
+      "concept_id": "pages/fiveos/natenv-control",
+      "status": "added"
+    },
+    "pages/fiveos/pjsip-five-triple-build": {
+      "concept_id": "pages/fiveos/pjsip-five-triple-build",
+      "status": "added"
+    },
+    "pages/fiveos/target-matrix": {
+      "concept_id": "pages/fiveos/target-matrix",
+      "status": "added"
+    },
+    "pages/fiveos/wan-vm-topology": {
+      "concept_id": "pages/fiveos/wan-vm-topology",
+      "status": "added"
+    },
+    "pages/pre-okf-original/0-execution-contract": {
+      "concept_id": "pages/pre-okf-original/0-execution-contract",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/1-terms-layers-fidelity": {
+      "concept_id": "pages/pre-okf-original/1-terms-layers-fidelity",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/10-mac-underlay-host-ciphertext-relay": {
+      "concept_id": "pages/pre-okf-original/10-mac-underlay-host-ciphertext-relay",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/11-generate-build-start-infrastructure": {
+      "concept_id": "pages/pre-okf-original/11-generate-build-start-infrastructure",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/12-native-tunnels": {
+      "concept_id": "pages/pre-okf-original/12-native-tunnels",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/13-native-firewall-and-cooperative-routing-contract": {
+      "concept_id": "pages/pre-okf-original/13-native-firewall-and-cooperative-routing-contract",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/14-packet-path-and-nat-semantics": {
+      "concept_id": "pages/pre-okf-original/14-packet-path-and-nat-semantics",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/15-minimum-path-acceptance": {
+      "concept_id": "pages/pre-okf-original/15-minimum-path-acceptance",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/16-topology-switching-extra-nodes-dnat": {
+      "concept_id": "pages/pre-okf-original/16-topology-switching-extra-nodes-dnat",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/17-product-build-native-dependencies-adapter-contract": {
+      "concept_id": "pages/pre-okf-original/17-product-build-native-dependencies-adapter-contract",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/18-native-bootstrap-discovery-server": {
+      "concept_id": "pages/pre-okf-original/18-native-bootstrap-discovery-server",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/19-native-relay-server-and-path-transition": {
+      "concept_id": "pages/pre-okf-original/19-native-relay-server-and-path-transition",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/2-architecture-and-placement": {
+      "concept_id": "pages/pre-okf-original/2-architecture-and-placement",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/20-asterisk-reference-service-and-sip": {
+      "concept_id": "pages/pre-okf-original/20-asterisk-reference-service-and-sip",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/21-headless-voip-identity-quality-surrogate-scope": {
+      "concept_id": "pages/pre-okf-original/21-headless-voip-identity-quality-surrogate-scope",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/22-coturn-stun-turn-tls": {
+      "concept_id": "pages/pre-okf-original/22-coturn-stun-turn-tls",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/23-quic-iroh-custom-p2p-specifics": {
+      "concept_id": "pages/pre-okf-original/23-quic-iroh-custom-p2p-specifics",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/24-nat-qualification-and-finite-fixtures": {
+      "concept_id": "pages/pre-okf-original/24-nat-qualification-and-finite-fixtures",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/25-fault-injection-timeouts-recovery": {
+      "concept_id": "pages/pre-okf-original/25-fault-injection-timeouts-recovery",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/26-packet-capture-state-observation": {
+      "concept_id": "pages/pre-okf-original/26-packet-capture-state-observation",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/27-diagnostic-decision-tree": {
+      "concept_id": "pages/pre-okf-original/27-diagnostic-decision-tree",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/28-result-schemas-quality-gates-repetitions": {
+      "concept_id": "pages/pre-okf-original/28-result-schemas-quality-gates-repetitions",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/29-security-provenance-cleanup": {
+      "concept_id": "pages/pre-okf-original/29-security-provenance-cleanup",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/3-address-plan-single-source-of-truth": {
+      "concept_id": "pages/pre-okf-original/3-address-plan-single-source-of-truth",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/30-template-sealing-and-automation-boundary": {
+      "concept_id": "pages/pre-okf-original/30-template-sealing-and-automation-boundary",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/31-asset-map-and-edit-discipline": {
+      "concept_id": "pages/pre-okf-original/31-asset-map-and-edit-discipline",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/32-source-grounded-platform-facts-and-verification-scope": {
+      "concept_id": "pages/pre-okf-original/32-source-grounded-platform-facts-and-verification-scope",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/33-wiki-decomposition": {
+      "concept_id": "pages/pre-okf-original/33-wiki-decomposition",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/4-workspaces-inputs-phase-model": {
+      "concept_id": "pages/pre-okf-original/4-workspaces-inputs-phase-model",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/5-control-plane-and-agent-execution": {
+      "concept_id": "pages/pre-okf-original/5-control-plane-and-agent-execution",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/6-ubuntu-infrastructure-bootstrap": {
+      "concept_id": "pages/pre-okf-original/6-ubuntu-infrastructure-bootstrap",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/7-windows-host-and-native-guests": {
+      "concept_id": "pages/pre-okf-original/7-windows-host-and-native-guests",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/8-mac-host-native-guests-oob-readiness": {
+      "concept_id": "pages/pre-okf-original/8-mac-host-native-guests-oob-readiness",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/9-mac-infrastructure-and-capacity-selection": {
+      "concept_id": "pages/pre-okf-original/9-mac-infrastructure-and-capacity-selection",
+      "status": "updated"
+    },
+    "pages/pre-okf-original/preamble": {
+      "concept_id": "pages/pre-okf-original/preamble",
+      "status": "updated"
+    }
+  },
+  "authorizations": [],
+  "counts": {
+    "unchanged": 46,
+    "updated": 35,
+    "added": 11,
+    "retired": 0
+  },
+  "ledger_sha256": "badeb4e24df4a6371b0ba2fddeab44c1e983edc6bc288cdea63e042562a168bd"
+}

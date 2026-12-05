@@ -1,0 +1,8 @@
+spec_version = "okf-source-manifest/v1"
+source_set_sha256 = "727ff0468a6b242c190bd6113ee260c91b1d254b3c1ff2cbd48516b2d20cf1cb"
+
+[[file]]
+path = "sources/pjsip-build-guide.md"
+sha256 = "de81c0847b8b4f3d0d895fd4be01d46960b916dd4625a87d19e32fee46e5ea17"
+lines = "632"
+bytes = "65791"

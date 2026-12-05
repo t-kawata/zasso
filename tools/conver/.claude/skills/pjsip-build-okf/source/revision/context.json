@@ -1,0 +1,33 @@
+{
+  "schema": "revision-context/v1",
+  "skill": "pjsip-build-okf",
+  "role": "okf-update",
+  "adapter": "okf",
+  "baseline_path": null,
+  "baseline_version": "0.1.0",
+  "version": "0.2.0",
+  "date": "2026-12-04",
+  "stale_after": "2027-12-04",
+  "language": "en",
+  "id_policy": "append",
+  "allow_rename_rule": false,
+  "external_approval": null,
+  "statements": [],
+  "inferences": [
+    {
+      "field": "role",
+      "source": "command",
+      "value": "okf-update"
+    },
+    {
+      "field": "version",
+      "source": "change-class",
+      "value": "0.2.0"
+    },
+    {
+      "field": "date",
+      "source": "revision-document",
+      "value": "2026-12-04"
+    }
+  ]
+}

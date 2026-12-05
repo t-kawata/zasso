@@ -101,7 +101,10 @@ test('C001/C002: two OKF updates preserve the build original and every revision'
   const workspace = mkdtempSync(join(tmpdir(), 'okf-original-preservation-'));
   try {
     const originalText = readFileSync(join(okfSkillRoot, 'PRE-OKF-ORIGINAL.md'), 'utf8');
-    const originalHash = sha256Text(originalText);
+    // The installed baseline already carries the natenv/FiveOS revision, so the
+    // expected sequence is the baseline's sections plus each update's revision.
+    const baselineSections = splitPreOkfOriginalV2(originalText).sections;
+    const baselineRoles = baselineSections.map((section) => section.role);
 
     const first = await applyRevision({
       stage: { workspace, name: 'R1' },
@@ -111,12 +114,16 @@ test('C001/C002: two OKF updates preserve the build original and every revision'
       body: 'Session tokens are bound to the tunnel endpoint for 24 hours.',
     });
     const firstSections = splitPreOkfOriginalV2(readFileSync(join(first.outDir, 'PRE-OKF-ORIGINAL.md'), 'utf8')).sections;
-    assert.deepEqual(firstSections.map((section) => section.role), ['baseline', 'revision']);
-    assert.equal(firstSections[0].sha256, originalHash);
+    assert.deepEqual(firstSections.map((section) => section.role), [...baselineRoles, 'revision']);
+    assert.deepEqual(
+      firstSections.slice(0, baselineSections.length).map((section) => section.sha256),
+      baselineSections.map((section) => section.sha256),
+      'the first update preserves every baseline section',
+    );
     assert.equal(
       readFileSync(join(first.outDir, 'source/baseline/PRE-OKF-ORIGINAL.md'), 'utf8'),
-      originalText,
-      'the first update seeds source/baseline from the installed original',
+      baselineSections[0].text,
+      'the first update seeds source/baseline from the installed baseline payload',
     );
 
     const second = await applyRevision({
@@ -127,13 +134,17 @@ test('C001/C002: two OKF updates preserve the build original and every revision'
       body: 'Tunnel keys rotate every 24 hours without dropping an active session.',
     });
     const secondSections = splitPreOkfOriginalV2(readFileSync(join(second.outDir, 'PRE-OKF-ORIGINAL.md'), 'utf8')).sections;
-    assert.deepEqual(secondSections.map((section) => section.role), ['baseline', 'revision', 'revision']);
-    assert.equal(secondSections[0].sha256, originalHash, 'the build original survives the second update');
-    assert.equal(secondSections[1].text, first.text.replace(/\r\n?/g, '\n'), 'R1 survives the second update');
-    assert.equal(secondSections[2].text, second.text.replace(/\r\n?/g, '\n'));
+    assert.deepEqual(secondSections.map((section) => section.role), [...baselineRoles, 'revision', 'revision']);
+    assert.deepEqual(
+      secondSections.slice(0, baselineSections.length).map((section) => section.sha256),
+      baselineSections.map((section) => section.sha256),
+      'the build original survives the second update',
+    );
+    assert.equal(secondSections.at(-2).text, first.text.replace(/\r\n?/g, '\n'), 'R1 survives the second update');
+    assert.equal(secondSections.at(-1).text, second.text.replace(/\r\n?/g, '\n'));
     assert.equal(
       readFileSync(join(second.outDir, 'source/baseline/PRE-OKF-ORIGINAL.md'), 'utf8'),
-      originalText,
+      baselineSections[0].text,
       'source/baseline is never overwritten',
     );
     assert.ok(existsSync(join(second.outDir, 'source/revisions', '2026-11-18')));

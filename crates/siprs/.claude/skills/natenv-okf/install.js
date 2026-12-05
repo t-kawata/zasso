@@ -54,6 +54,7 @@ cpSync(
   join(skillDir, 'tests/fixtures/runtime/runtime.json'),
 );
 for (const file of [
+  '.gitignore',
   'PRE-OKF-ORIGINAL.md',
   'atoms.lock.json',
   'SKILL.md',

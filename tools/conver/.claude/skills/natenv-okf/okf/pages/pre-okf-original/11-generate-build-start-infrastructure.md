@@ -1,27 +1,43 @@
 ---
 type: "Page"
 title: "11. Generate, build, start infrastructure"
-description: "Inside Ubuntu, current assets extracted to ~/wan-lab, Docker authorization established: ```sh cd ~/wan-lab python3 generate.py --endpoint 192.168.240.2 --variant single # Mac relay profile: replace"
+description: "Distributed generation emits the FiveOS inventory, WAN VM profile, namespace routers, routes, and services."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-13"
     title: "11. Generate, build, start infrastructure"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-11-generate-build-start-infrastructure"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "e04f85f036089f67e03a8e75213a65d9804e9d1af222a11bb5aa9022b0dc08a6"
-x-requires: 
-  - "pages/pre-okf-original/10-mac-underlay-host-ciphertext-relay"
+stale_after: "2027-12-04"
+x-content-sha256: "d9576d1958d30e5bb24518b88e1011f243f864701aed385270cff49762a9ac76"
+x-requires: [pages/pre-okf-original/10-mac-underlay-host-ciphertext-relay]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "328-360"
 x-topic: "pre-okf-original"
 ---
 ## 11. Generate, build, start infrastructure
+
+### Distributed FiveOS mode (primary)
+
+Distributed generation emits the FiveOS inventory, WAN VM profile, namespace routers, routes, and services.
+
+- The lab manifest emits the FiveOS target inventory, the WAN VM autoinstall and netplan, ns-a through ns-e router definitions, client routes, and service configuration.
+- WAN VM assets: EXEC_ASSETS/wan-vm/autoinstall.yaml, netplan.yaml, compose.yaml, and bootstrap.sh.
+- Router and route assets: EXEC_ASSETS/netns and EXEC_ASSETS/routes.
+- Generated state stays under ~/.natenv.
+- The manifest records each client alias and its source-to-namespace mapping.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Inside Ubuntu, current assets extracted to ~/wan-lab, Docker authorization established:
 ```sh
@@ -57,4 +73,3 @@ Pin base digest, apt repository/package versions or snapshot, compiler/toolchain
 [^pre-okf-original-13]
 
 [^pre-okf-original-13]: 11. Generate, build, start infrastructure — sources/pre-okf-original.md, lines 328-360.
-

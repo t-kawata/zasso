@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "389d78fe9381c7fcdea1b8d3aeeac28cbed21344e3e7dc1c1a4192264d1cdfd2"
 x-requires: [pages/fiveos-readme/ssh]
-x-source-span: "330-382"
+x-source-span: "337-389"
 x-topic: "fiveos-readme"
 ---
 ## Accounts and administrator access

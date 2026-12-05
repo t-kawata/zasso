@@ -16,8 +16,8 @@ status: "stable"
 stale_after: "2027-12-04"
 x-asset-kind: "text"
 x-asset-path: "5os-audio-test.sh"
-x-asset-sha256: "3ee84f4eb74b5bbc3ce8ab3e0914e55ef5c22017b4c785ad9917b530f72b07e4"
-x-content-sha256: "9ae91a2db9c266e261461e1b485dc0da38699a54b069c1fc3af57d01f2ef542a"
+x-asset-sha256: "841cfa20828504c806f086ce8f7e9e8580d7918951cef825b5b03caf146c1a32"
+x-content-sha256: "c4ff791dfdf545544d2f80bab4e1e5aca50507f8ffac9c01dcbcdd4a1b9b265c"
 x-requires: [pages/fiveos-readme/audio]
 x-source-span: "1-159"
 x-topic: "assets"
@@ -28,14 +28,14 @@ Execution asset shipped with the FiveOS bundle: 5os-audio-test.sh.
 
 - role: Procedure
 - governing concept: [Audio](../fiveos-readme/audio.md) (pages/fiveos-readme/audio)
-- asset hash: `3ee84f4eb74b5bbc3ce8ab3e0914e55ef5c22017b4c785ad9917b530f72b07e4`
+- asset hash: `841cfa20828504c806f086ce8f7e9e8580d7918951cef825b5b03caf146c1a32`
 - source span: lines 1-159
 
 ```bash
 #!/bin/bash
 # FiveOS live microphone-path test.
 #
-# Streams docs/fiveos/wav/sample.wav into the host's BlackHole loopback, then
+# Streams the bundled wav/sample.wav into the host's BlackHole loopback, then
 # captures in all five execution contexts. It passes only when every context
 # carries a non-silent waveform. The stream is inaudible on the Mac because it
 # targets BlackHole, not the speakers.

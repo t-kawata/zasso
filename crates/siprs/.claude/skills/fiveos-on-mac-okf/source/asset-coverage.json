@@ -5,6 +5,7 @@
     "5os-down.sh",
     "TRACEABILITY.md",
     "gates.json",
+    "payload",
     "tests"
   ],
   "records": [
@@ -37,6 +38,13 @@
       "unmappedLines": 0
     },
     {
+      "asset_root": "payload",
+      "files": 3,
+      "concepts": 3,
+      "unmappedFiles": 0,
+      "unmappedLines": 0
+    },
+    {
       "asset_root": "tests",
       "files": 1,
       "concepts": 1,
@@ -45,8 +53,8 @@
     }
   ],
   "counts": {
-    "files": 5,
-    "concepts": 5,
+    "files": 8,
+    "concepts": 8,
     "unmappedFiles": 0,
     "unmappedLines": 0
   }

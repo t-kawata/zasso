@@ -8,7 +8,7 @@ Status vocabulary (only these labels are used):
 - **BL** — blocked by an unmet prerequisite; prerequisite stated.
 - **NI** — not implemented; reason stated.
 
-Local evidence: `tests/run-tests.sh` (133 tests, PASS), `payload/target-check.sh`
+Local evidence: `tests/run-tests.sh` (191 tests, PASS), `payload/target-check.sh`
 (macOS, PASS), `cargo build --release` for `probes/audio` (PASS), and the
 noninteractive `5os-up.sh` M01 smoke test (exit 3, stdout empty), and a
 completed live run on 2026-11-20 (`readiness.json.overall=ready`, G01–G14).
@@ -196,7 +196,28 @@ completed live run on 2026-11-20 (`readiness.json.overall=ready`, G01–G14).
 | No placeholders in core commands | `_report_require` + tests | IT |
 | Honest limitations | README/DESIGN/TEST-REPORT | IT |
 
-## 14. Known residual gaps
+## 14. NAT5-F native build prerequisites
+
+Revision input: `docs/EVOLVE-FIVEOS-WITH-NAT5.md`.
+
+| Requirement | Implementation | Verification | Status |
+|---|---|---|---|
+| NAT5-F-01 | `toolchain.ps1` installs LLVM for ARM64 and x64 and writes `LIBCLANG_PATH` to both env files | `tests/test_build_prerequisites.sh`; `--build-check` | IT (static); IP (live) |
+| NAT5-F-02 | `Find-LibClang` checks `libclang.dll` for both architectures | static test; `--build-check` | IT (static); IP (live) |
+| NAT5-F-03 | Official `woa64`/`win64` MSIs; pinned SHA-256 plus Sigstore attestation; Authenticode status checked | static test; `--build-check` | IT (static); IP (live) |
+| NAT5-F-04 | `Microsoft.VisualStudio.Component.VC.Llvm.Clang` fallback requires a matching PE machine | static test | IT (static) |
+| NAT5-F-05 | `state\toolchain.json` records both DLL paths and the LLVM version | static test; `--build-check` | IT (static); IP (live) |
+| NAT5-F-06 | `bootstrap.sh` adds `libssl-dev`, `uuid-dev`, `libclang-dev` | static test; `--build-check` | IT (static); IP (live) |
+| NAT5-F-07 | `Dockerfile` adds the same package set | static test; `--build-check` | IT (static); IP (live) |
+| NAT5-F-08 | README/DESIGN document `192.168.83.12` and idempotent lab routes | static test | IT |
+| NAT5-F-09 | Lab firewall rules limited to lab prefixes and the two client aliases | README; DESIGN | IT (documented) |
+| NAT5-F-10 | Ubuntu IPv4 forwarding, no masquerade of `10.0.0.0/8` | README; DESIGN | IT (documented) |
+| NAT5-F-11 | `buildGate` in `gates.json`; `./5os-up.sh --build-check`; `blocksReadiness: false` | build-gate tests; `validate_all` has no build call | IT (static) |
+| NAT5-F-12 | `fiveos-on-mac-okf` regenerated through `/build-okf-skill update` | dev + installed verification | IP |
+| NAT5-F-13 | README/DESIGN updated before the OKF build; update uses the documented command | execution log | IT |
+| NAT5-F-14 | Concepts use target/toolchain terminology, no product-specific name | OKF check | IP |
+
+## 15. Known residual gaps
 
 1. Fusion/VM creation, Windows OOBE, Ubuntu autoinstall: human-guided and not
    executed on this host (Fusion absent).

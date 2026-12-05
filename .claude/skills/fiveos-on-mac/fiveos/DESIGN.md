@@ -907,6 +907,25 @@ architecture collisions. Rust uses one rustup with both targets and per-context
 `CARGO_TARGET_DIR`. Git is per-architecture. npm prefix, CMake, and Ninja are
 per-architecture.
 
+LLVM/`libclang` is required for bindgen, which loads `libclang.dll` in-process.
+Both Windows architectures therefore receive a matching DLL. The official LLVM
+release MSIs (`LLVM-<version>-woa64.msi` and `LLVM-<version>-win64.msi`) are the
+primary source. A pinned SHA-256 is cross-checked against the Sigstore
+attestation published beside each MSI; the Authenticode status is recorded
+(official LLVM MSIs are `NotSigned`, and any invalid or untrusted status is
+fatal). Administrative installs land in `C:\fiveos\tools\llvm-arm64` and
+`C:\fiveos\tools\llvm-amd64`. `LIBCLANG_PATH` is written to `env-arm64.env` and
+`env-amd64.env`, and `state\toolchain.json` records both DLL paths and the LLVM
+version. The VS component `Microsoft.VisualStudio.Component.VC.Llvm.Clang` is a
+fallback only when its `libclang.dll` PE machine matches the target
+architecture (`0xAA64` or `0x8664`).
+
+The optional native build gate (`./5os-up.sh --build-check`) checks Build
+Tools, `libclang`, Rust targets, Ubuntu packages, and host RAM/disk. It is
+registered as `buildGate` with `blocksReadiness: false`, and G01-G14 never call
+it. The Windows lab alias `192.168.83.12` and the lab routes/firewall/forwarding
+prerequisites are documented but are not part of readiness.
+
 ### 11.4 Administration (G06)
 
 Direct SSH sessions are filtered (UAC) admin tokens. The design provides a
@@ -1526,9 +1545,11 @@ only after the predicate passes.
      returns `amd64`.
 8. Script provisions Windows tools through the admin broker: PowerShell ZIPs,
    Git, Node, Rust, VS Build Tools, CMake, Ninja, Japanese support.
-   - Checkpoint: `cl` exists for both architectures; `rustc -vV` host is
-     `aarch64-pc-windows-msvc`; targets installed; `node -p process.arch`
-     differs correctly between aliases; PE machines differ.
+   - Checkpoint: `cl` exists for both architectures; `libclang.dll` exists
+     under both `llvm-<arch>` roots and `LIBCLANG_PATH` is set in both env
+     files; `rustc -vV` host is `aarch64-pc-windows-msvc`; targets installed;
+     `node -p process.arch` differs correctly between aliases; PE machines
+     differ.
 9. Script configures audio routes and runs the probes.
    - Permission steps: M06 (Fusion microphone TCC), M07 (probe process TCC),
      M12 (Windows microphone privacy), M15 (per-VM Sound Card Input Device).

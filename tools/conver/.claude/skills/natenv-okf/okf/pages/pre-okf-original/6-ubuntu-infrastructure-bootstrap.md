@@ -1,27 +1,44 @@
 ---
 type: "Page"
 title: "6. Ubuntu infrastructure bootstrap"
-description: "Run inside Ubuntu host/VM: ```sh cd ~/wan-lab bash bootstrap/ubuntu.sh ``` Installs Docker official repository when Docker absent, Compose plugin, WireGuard tools, Python, SSH; checks kernel modules"
+description: "Distributed bootstrap provisions the Ubuntu Server WAN VM from the EXEC_ASSETS/wan-vm assets."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-8"
     title: "6. Ubuntu infrastructure bootstrap"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-6-ubuntu-infrastructure-bootstrap"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "c7b2ccb3c3dcc98e02568804d7aa93f6f682411de878804ada113e586d849b7d"
-x-requires: 
-  - "pages/pre-okf-original/5-control-plane-and-agent-execution"
+stale_after: "2027-12-04"
+x-content-sha256: "e2a6046cb51e8d214e844403740f30b2df64605918bab2a20d593c3c9845b843"
+x-requires: [pages/pre-okf-original/5-control-plane-and-agent-execution]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "124-160"
 x-topic: "pre-okf-original"
 ---
 ## 6. Ubuntu infrastructure bootstrap
+
+### Distributed FiveOS mode (primary)
+
+Distributed bootstrap provisions the Ubuntu Server WAN VM from the EXEC_ASSETS/wan-vm assets.
+
+- EXEC_ASSETS/wan-vm/autoinstall.yaml creates the Ubuntu Server guest with hostname, user, SSH, and OOB 192.168.83.20.
+- EXEC_ASSETS/wan-vm/netplan.yaml sets the OOB NIC and static address with no default route to lab prefixes.
+- EXEC_ASSETS/wan-vm/bootstrap.sh installs nftables, conntrack, iproute2, tcpdump, tshark, python3, and optional service packages.
+- Optional Docker on the WAN VM runs auxiliary containers only; lab WAN services run natively in the wan namespace.
+- Verify with nft, conntrack, tcpdump, and python3 before starting the lab.
+- Ubuntu ARM64 clients install their native build dependencies; the AMD64 container is a container target, not a substitute for native validation.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Run inside Ubuntu host/VM:
 ```sh
@@ -61,4 +78,3 @@ Dedicated transport only; no default gateway needed for offline Hyper-V lab. Kee
 [^pre-okf-original-8]
 
 [^pre-okf-original-8]: 6. Ubuntu infrastructure bootstrap — sources/pre-okf-original.md, lines 124-160.
-

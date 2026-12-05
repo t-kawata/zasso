@@ -1,0 +1,41 @@
+{
+  "schema": "revision-coherence/v1",
+  "profile": "okf",
+  "required": [
+    "body",
+    "source",
+    "graph",
+    "index",
+    "log",
+    "freshness",
+    "trust",
+    "asset"
+  ],
+  "dispositions": {
+    "body": {
+      "op": "update-concept"
+    },
+    "source": {
+      "op": "update-concept"
+    },
+    "graph": {
+      "op": "update-concept"
+    },
+    "index": {
+      "op": "update-concept"
+    },
+    "log": {
+      "op": "update-concept"
+    },
+    "freshness": {
+      "op": "update-concept"
+    },
+    "trust": {
+      "op": "update-concept"
+    },
+    "asset": {
+      "op": "add-asset"
+    }
+  },
+  "gaps": []
+}

@@ -1,7 +1,7 @@
 #!/bin/bash
 # FiveOS live microphone-path test.
 #
-# Streams docs/fiveos/wav/sample.wav into the host's BlackHole loopback, then
+# Streams the bundled wav/sample.wav into the host's BlackHole loopback, then
 # captures in all five execution contexts. It passes only when every context
 # carries a non-silent waveform. The stream is inaudible on the Mac because it
 # targets BlackHole, not the speakers.

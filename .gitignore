@@ -31,6 +31,10 @@ passphrases.txt
 !**/fiveos-on-mac-okf/dist/
 # The native-OS lab OKF skill ships its built CLI; the skill is incomplete without it.
 !**/natenv-okf/dist/
+# The PJSIP build OKF skill ships its built CLI; the skill is incomplete without it.
+!**/pjsip-build-okf/dist/
+# The SeaORM OKF skill ships its built CLI; the skill is incomplete without it.
+!**/seaorm-okf/dist/
 ./models/*
 *.onnx
 wavs/

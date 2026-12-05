@@ -17,6 +17,7 @@ CLI_NONINTERACTIVE=0
 CLI_JSON=0
 CLI_VERBOSE=0
 CLI_GRACEFUL=0
+CLI_FAST=0
 CLI_UPGRADE=0
 CLI_ADOPT_WINDOWS=""
 CLI_ADOPT_UBUNTU=""
@@ -33,6 +34,7 @@ _cli_reset() {
   CLI_JSON=0
   CLI_VERBOSE=0
   CLI_GRACEFUL=0
+  CLI_FAST=0
   CLI_UPGRADE=0
   CLI_ADOPT_WINDOWS=""
   CLI_ADOPT_UBUNTU=""
@@ -94,6 +96,10 @@ cli_parse_up() {
         ;;
       --check)
         CLI_MODE="check"
+        shift
+        ;;
+      --build-check)
+        CLI_MODE="build-check"
         shift
         ;;
       --persistence-check)
@@ -175,6 +181,10 @@ cli_parse_down() {
         CLI_GRACEFUL=1
         shift
         ;;
+      --fast)
+        CLI_FAST=1
+        shift
+        ;;
       --status)
         CLI_MODE="status"
         shift
@@ -215,6 +225,7 @@ cli_usage_up() {
   --noninteractive       一切質問しない。手動ステップが残れば exit 3
   --plan                 順序付き計画と手動ステップを表示し、何も変更しない
   --check                読み取り専用の診断。ready を主張しない
+  --build-check          ネイティブビルド前提を検査。readiness を変更しない
   --persistence-check    停止・起動の永続性試験だけを実行
   --gate-check ID        読み取り専用で手動ステップ ID を検査
   --pending              未完了の手動ステップを列挙（--json 可）
@@ -265,6 +276,7 @@ Options:
   --noninteractive       Never prompt; exit 3 with pending manual steps
   --plan                 Print the ordered plan and manual steps; change nothing
   --check                Read-only diagnostic validation; never prints success
+  --build-check          Verify native build prerequisites; does not change readiness
   --persistence-check    Run only the shutdown/startup persistence round-trip
   --gate-check ID        Read-only inspection of one manual step
   --pending              List pending manual steps (--json supported)
@@ -315,6 +327,7 @@ cli_usage_down() {
   --config FILE          運用設定ファイル
   --noninteractive       一切質問しない。作業中を検出したら exit 8
   --graceful-stop        確認なしで管理対象の作業を排出して停止
+  --fast                 作業検出を省略し、VM を短い待機付きの強制停止で落とす
   --status               現在の管理状態を表示して終了
   --verbose              秘匿情報を除去した診断を stderr へ
   --lang en|ja           ドキュメントとプロンプトの言語（既定: en）
@@ -322,8 +335,9 @@ cli_usage_down() {
 
 安全上の保証:
   VM ディスク、コンテナ、ボリューム、鍵、SSH エイリアス、開発データを
-  削除しません。ホスト Mac をシャットダウンせず、無関係な Fusion プロセスを
-  終了せず、無言の強制電源オフも行いません。
+  削除しません。ホスト Mac をシャットダウンせず、無関係な Fusion プロセスも
+  終了しません。--fast はゲストの作業を保存せずに強制停止しますが、
+  ディスクとデータは保持されます。
 
 終了ステータス:
   0  管理対象の2台の VM が停止し、コンテナも停止
@@ -345,6 +359,7 @@ Options:
   --config FILE          Operator configuration file
   --noninteractive       Never prompt; exit 8 if active work is detected
   --graceful-stop        Drain managed work without prompting
+  --fast                 Skip work detection and hard-stop VMs with a short wait
   --status               Report the current managed state and exit
   --verbose              Trace redacted diagnostics to stderr
   --lang en|ja           User-facing language for the document and prompts (default: en)
@@ -352,8 +367,9 @@ Options:
 
 Safety:
   This script never deletes VM disks, containers, volumes, keys, SSH aliases,
-  or development data. It never shuts down the host Mac, never kills unrelated
-  Fusion processes, and never silently forces power off.
+  or development data. It never shuts down the host Mac and never kills
+  unrelated Fusion processes. --fast hard-stops guests without saving their
+  in-flight work, but every disk and volume is preserved.
 
 Exit status:
   0  both managed VMs are off and the container is stopped

@@ -1,27 +1,44 @@
 ---
 type: "Page"
 title: "5. Control plane and agent execution"
-description: "Windows OOB: PowerShell Direct, host-to-guest, no guest IP network requirement. Mac OOB: Tart Guest Agent `exec`, command I/O and exit status over VM communication, not experimental IP. Ubuntu"
+description: "Distributed control uses fiveos operation, administrator SSH, and target-native OOB command paths."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-7"
     title: "5. Control plane and agent execution"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-5-control-plane-and-agent-execution"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "193796631f340ba9a323ce8f19a8344e5978b6bfb6967d456306f5625a8f802b"
-x-requires: 
-  - "pages/pre-okf-original/4-workspaces-inputs-phase-model"
+stale_after: "2027-12-04"
+x-content-sha256: "9f16d06d3f5bf7c902dcd57e41cc4907acd878bed39cdcbcadbae4c77e824c7c"
+x-requires: [pages/pre-okf-original/4-workspaces-inputs-phase-model]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "96-123"
 x-topic: "pre-okf-original"
 ---
 ## 5. Control plane and agent execution
+
+### Distributed FiveOS mode (primary)
+
+Distributed control uses fiveos operation, administrator SSH, and target-native OOB command paths.
+
+- fiveos operation drives the five targets and the WAN VM.
+- Administrator SSH reaches the WAN VM and every target on 192.168.83.0/24.
+- The Windows target accepts PowerShell Direct or WinRM for OOB commands.
+- macOS guests use the Tart guest agent; the macOS host uses local execution.
+- natenv orchestrates modes, state, gates, and build and test runs; natenv-okf supplies the knowledge pages.
+- OOB control is independent of experimental WAN availability.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Windows OOB: PowerShell Direct, host-to-guest, no guest IP network requirement. Mac OOB: Tart Guest Agent `exec`, command I/O and exit status over VM communication, not experimental IP. Ubuntu management: host SSH over underlay or hypervisor console; Docker CLI inside infrastructure. Linux namespace management: host `ip netns exec` plus ordinary process control.
 
@@ -52,4 +69,3 @@ DPAPI CLIXML bound to creating host/user; restrict ACL; do not commit or transfe
 [^pre-okf-original-7]
 
 [^pre-okf-original-7]: 5. Control plane and agent execution — sources/pre-okf-original.md, lines 96-123.
-

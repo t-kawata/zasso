@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "388ce9f00a942059e9328ff4197eff077b8c5624e62dbed62d85b0a97f6d5e8e"
 x-requires: [pages/fiveos-readme/shutdown]
-x-source-span: "461-481"
+x-source-span: "477-497"
 x-topic: "fiveos-readme"
 ---
 ## Removal and reset

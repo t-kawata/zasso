@@ -1,27 +1,43 @@
 ---
 type: "Page"
 title: "15. Minimum path acceptance"
-description: "Copy scripts/probe.py to each native node. Start infrastructure captures before traffic. A: ```sh python3 scripts/probe.py udp --bind 10.78.1.10 --target 10.77.0.20:9000 python3 scripts/probe.py tcp"
+description: "Distributed minimum-path acceptance covers five clients across single and double NAT with labeled results."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-17"
     title: "15. Minimum path acceptance"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-15-minimum-path-acceptance"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "341923d4915c3c1fb0b51ff2d3de80326116190b3455a544d5d1aa42f8538513"
-x-requires: 
-  - "pages/pre-okf-original/14-packet-path-and-nat-semantics"
+stale_after: "2027-12-04"
+x-content-sha256: "23ce24268ff4d02d34b82c98890a8286cf464351f384137552bae5e2d8a6c118"
+x-requires: [pages/pre-okf-original/14-packet-path-and-nat-semantics]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "450-491"
 x-topic: "pre-okf-original"
 ---
 ## 15. Minimum path acceptance
+
+### Distributed FiveOS mode (primary)
+
+Distributed minimum-path acceptance covers five clients across single and double NAT with labeled results.
+
+- Five clients: macOS ARM64, Windows ARM64, Windows AMD64 userland, Ubuntu ARM64, and Ubuntu AMD64 container.
+- Single NAT for A, B, C, E; double NAT for D.
+- Use EXEC_ASSETS/scripts/probe.py from each client and observers .20 and .21 on the WAN.
+- Pass: UDP and TCP exchange, selective client cut, OOB intact, and recovery.
+- Label native and emulated results separately.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Copy scripts/probe.py to each native node. Start infrastructure captures before traffic. A:
 ```sh
@@ -66,4 +82,3 @@ Result schema: run_id, scope, OS, binary revision, variant, assertion array{name
 [^pre-okf-original-17]
 
 [^pre-okf-original-17]: 15. Minimum path acceptance — sources/pre-okf-original.md, lines 450-491.
-

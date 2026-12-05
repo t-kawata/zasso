@@ -1,0 +1,22 @@
+{
+  "schema": "okf-input-ledger/v1",
+  "roots": [
+    "sources"
+  ],
+  "inputs": [
+    {
+      "path": "sources/pjsip-build-guide.md",
+      "status": "included",
+      "reason": "markdown with claim-bearing blocks"
+    },
+    {
+      "path": "sources/revision-input.md",
+      "status": "included",
+      "reason": "revision input"
+    }
+  ],
+  "counts": {
+    "included": 2,
+    "excluded": 0
+  }
+}

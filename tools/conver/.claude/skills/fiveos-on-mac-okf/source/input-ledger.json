@@ -31,6 +31,21 @@
       "reason": "discovered execution asset"
     },
     {
+      "path": "payload/ubuntu/Dockerfile",
+      "status": "included",
+      "reason": "discovered execution asset"
+    },
+    {
+      "path": "payload/ubuntu/bootstrap.sh",
+      "status": "included",
+      "reason": "discovered execution asset"
+    },
+    {
+      "path": "payload/windows/toolchain.ps1",
+      "status": "included",
+      "reason": "discovered execution asset"
+    },
+    {
       "path": "tests/run-tests.sh",
       "status": "included",
       "reason": "discovered execution asset"
@@ -57,8 +72,8 @@
     }
   ],
   "counts": {
-    "included": 6,
+    "included": 9,
     "excluded": 4,
-    "weakCandidates": 912
+    "weakCandidates": 914
   }
 }

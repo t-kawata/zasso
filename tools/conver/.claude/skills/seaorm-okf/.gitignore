@@ -1,0 +1,3 @@
+# The built CLI is part of the portable skill. A host repository's generic
+# `**/dist` rule must not make it untrackable after install.
+!dist/

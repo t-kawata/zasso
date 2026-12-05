@@ -14,9 +14,9 @@ verified:
     at: "2026-12-04"
 status: "stable"
 stale_after: "2027-12-04"
-x-content-sha256: "b795703857cff549e67004f60a00a2ee3a53bd7ed58dee6fcd9724316aedd089"
+x-content-sha256: "2e67c3ccdc975533312191369a0f5d0d9386a403eb0079821914d42e8ba768cb"
 x-requires: [pages/fiveos-readme/start-stop-repair]
-x-source-span: "499-541"
+x-source-span: "515-557"
 x-topic: "fiveos-readme"
 ---
 ## Verification
@@ -32,12 +32,12 @@ Verification combines a local suite, live readiness gates, and a focused audio t
 
 The local suite covers shell syntax, state/lock/timeout, MIP prompt UX,
 redaction, report rendering, SSH config, fake Fusion/Docker/SSH, shutdown
-non-destructiveness, stdout discipline, payload static safety, and the WAV
-microphone feeder. On 2026-12-04 it ran 140 tests in 19 files, all passing, and
-the live run verified S00–S15, G01–G14, all four SSH entry points, and
-non-silent microphone input in all five contexts; see `TEST-REPORT.md`. Tests
-create their own temporary state and remove it; they do not modify the real
-environment.
+non-destructiveness, stdout discipline, payload static safety, the WAV
+microphone feeder, and the optional native build prerequisites. On 2026-12-04 it
+ran 191 tests in 28 files, all passing, and the live run verified S00–S15,
+G01–G14, all four SSH entry points, and non-silent microphone input in all five
+contexts; see `TEST-REPORT.md`. Tests create their own temporary state and
+remove it; they do not modify the real environment.
 
 Readiness gates:
 

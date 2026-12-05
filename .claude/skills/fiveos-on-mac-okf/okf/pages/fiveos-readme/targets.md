@@ -14,9 +14,9 @@ verified:
     at: "2026-12-04"
 status: "stable"
 stale_after: "2027-12-04"
-x-content-sha256: "c3a7a0327350856e1c88fc42a36d6adc9a4005d0d7cc214bc888e49dd7cc7fb7"
+x-content-sha256: "06c0593c2b526454883870b524ac6a0066682d51c209a37846b2b0b628472b14"
 x-requires: [pages/fiveos-readme/measured-environment-2026-11-20-this-mac-studio]
-x-source-span: "82-92"
+x-source-span: "82-98"
 x-topic: "fiveos-readme"
 ---
 ## Targets
@@ -30,3 +30,9 @@ Each target has one identity, one shell, and one default toolchain.
 | `windows-amd64` | Windows AMD64 userland | same VM, x64 translation | PowerShell 7 AMD64 | `x86_64-pc-windows-msvc` |
 | `ubuntu-arm64` | Ubuntu 26.04 ARM64 | Fusion VM | Bash | `aarch64-unknown-linux-gnu` |
 | `ubuntu-amd64` | Ubuntu 26.04 AMD64 | persistent container in Ubuntu VM | Bash | `x86_64-unknown-linux-gnu` |
+
+Readiness is independent of the optional native build toolchain. S11 installs
+LLVM/`libclang` for both Windows architectures, and the Ubuntu contexts install
+`libssl-dev`, `uuid-dev`, and `libclang-dev`; the separate build gate in
+[Native build prerequisites](#native-build-prerequisites-optional) checks those
+artifacts without changing G01-G14.

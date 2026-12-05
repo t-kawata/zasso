@@ -91,6 +91,12 @@ Each target has one identity, one shell, and one default toolchain.
 | `ubuntu-arm64` | Ubuntu 26.04 ARM64 | Fusion VM | Bash | `aarch64-unknown-linux-gnu` |
 | `ubuntu-amd64` | Ubuntu 26.04 AMD64 | persistent container in Ubuntu VM | Bash | `x86_64-unknown-linux-gnu` |
 
+Readiness is independent of the optional native build toolchain. S11 installs
+LLVM/`libclang` for both Windows architectures, and the Ubuntu contexts install
+`libssl-dev`, `uuid-dev`, and `libclang-dev`; the separate build gate in
+[Native build prerequisites](#native-build-prerequisites-optional) checks those
+artifacts without changing G01-G14.
+
 ## Prerequisites
 
 The host must satisfy these requirements before the first run.
@@ -192,7 +198,7 @@ the logs.
 | S08 | Ubuntu install: autoinstall complete, SSH reachable |
 | S09 | Windows bootstrap: dispatcher, broker, key, firewall, users |
 | S10 | Ubuntu bootstrap: packages, locale, Docker, binfmt, static address, SSH |
-| S11 | Windows toolchain: PowerShell, Git, Node, Rust, MSVC, CMake, Ninja, Japanese |
+| S11 | Windows toolchain: PowerShell, Git, Node, Rust, MSVC, LLVM/libclang, CMake, Ninja, Japanese |
 | S12 | Container: image, running container, sshd reachable |
 | S13 | Audio: devices enumerated, capture path verified |
 | S14 | Validation: G01–G14, plus the persistence round-trip on first provisioning |
@@ -205,6 +211,7 @@ the logs.
 ```
 --state-dir DIR   --vm-dir DIR   --config FILE
 --noninteractive  --plan  --check  --persistence-check
+--build-check
 --adopt-windows PATH  --adopt-ubuntu PATH
 --alias-prefix P  --upgrade  --json  --verbose
 --lang en|ja  --help
@@ -389,6 +396,7 @@ The addresses are static inside Fusion’s private NAT.
 |---|---|
 | Private network | Fusion NAT, 192.168.83.0/24, gateway 192.168.83.1 (`bridge101` on this Mac) |
 | Windows VM | 192.168.83.10:22 |
+| Windows lab alias | 192.168.83.12 (second address; idempotent and reversible) |
 | Ubuntu VM | 192.168.83.11:22 |
 | AMD64 container | 127.0.0.1:2222 inside the Ubuntu VM, reached through `ProxyJump` |
 
@@ -401,6 +409,14 @@ The addresses are static inside Fusion’s private NAT.
   addresses (M17). Denial is blocked, not success.
 - Windows Firewall blocks ICMP by default, so `ping 192.168.83.10` can fail
   while `ssh fiveos-win-arm64` works. Test TCP port 22, not ping.
+- The Windows lab alias `192.168.83.12` is a second address on the same VM.
+  Alias and route changes are idempotent and reversible, and the primary
+  management address stays `192.168.83.10`.
+- Lab firewall rules for SIP/RTP/TURN/P2P are limited to the lab prefixes and
+  the two Windows client aliases (`.10` and `.12`). The Ubuntu VM enables IPv4
+  forwarding for AMD64 container lab traffic and does not masquerade
+  `10.0.0.0/8`. These are lab prerequisites; normal readiness does not require
+  the lab services to run.
 
 ## Persistence
 
@@ -509,12 +525,12 @@ Verification combines a local suite, live readiness gates, and a focused audio t
 
 The local suite covers shell syntax, state/lock/timeout, MIP prompt UX,
 redaction, report rendering, SSH config, fake Fusion/Docker/SSH, shutdown
-non-destructiveness, stdout discipline, payload static safety, and the WAV
-microphone feeder. On 2026-12-04 it ran 140 tests in 19 files, all passing, and
-the live run verified S00–S15, G01–G14, all four SSH entry points, and
-non-silent microphone input in all five contexts; see `TEST-REPORT.md`. Tests
-create their own temporary state and remove it; they do not modify the real
-environment.
+non-destructiveness, stdout discipline, payload static safety, the WAV
+microphone feeder, and the optional native build prerequisites. On 2026-12-04 it
+ran 191 tests in 28 files, all passing, and the live run verified S00–S15,
+G01–G14, all four SSH entry points, and non-silent microphone input in all five
+contexts; see `TEST-REPORT.md`. Tests create their own temporary state and
+remove it; they do not modify the real environment.
 
 Readiness gates:
 
@@ -539,6 +555,50 @@ Readiness gates:
 `--check` reports and writes no success document. The success document
 `~/.fiveos/state/FIVEOS_USAGE.md` (or `.ja.md` with `--lang ja`) is written only
 after a passing run.
+
+## Native build prerequisites (optional)
+
+Normal readiness G01-G14 does not require a native build toolchain. These
+artifacts let bindgen and native build systems work on every target; the
+separate gate reports a missing item and never changes readiness.
+
+| Target | Installed by | Required for a native build |
+|---|---|---|
+| `windows-arm64` | `payload/windows/toolchain.ps1` | MSVC `cl.exe`, ARM64 `libclang.dll`, Rust target `aarch64-pc-windows-msvc` |
+| `windows-amd64` | same toolchain | MSVC `cl.exe`, x64 `libclang.dll`, Rust target `x86_64-pc-windows-msvc` |
+| `ubuntu-arm64` | `payload/ubuntu/bootstrap.sh` | `build-essential`, `cmake`, `ninja-build`, `pkg-config`, `libssl-dev`, `uuid-dev`, `libclang-dev`, `libasound2-dev` |
+| `ubuntu-amd64` | `payload/ubuntu/Dockerfile` | the same package set |
+| `macos-arm64` | host | at least 16 GiB RAM and 40 GiB free disk |
+
+Windows LLVM comes from the official LLVM release (`woa64` and `win64` MSIs),
+verified by pinned SHA-256 and the Sigstore attestation digest. The release
+MSIs are not Authenticode-signed; the script records the status and rejects a
+signature that is invalid or untrusted. The VS component
+`Microsoft.VisualStudio.Component.VC.Llvm.Clang` is only a fallback, and only
+when it carries a `libclang.dll` whose PE machine matches the target
+architecture.
+
+Install paths and environment:
+
+```text
+C:\fiveos\tools\llvm-arm64\...\bin\libclang.dll
+C:\fiveos\tools\llvm-amd64\...\bin\libclang.dll
+C:\fiveos\state\env-arm64.env   LIBCLANG_PATH=<ARM64 bin directory>
+C:\fiveos\state\env-amd64.env   LIBCLANG_PATH=<x64 bin directory>
+C:\fiveos\state\toolchain.json  both libclang paths and LLVM versions
+```
+
+Run the optional gate (read-only, idempotent):
+
+```sh
+./5os-up.sh --build-check          # text result on stderr
+./5os-up.sh --build-check --json   # fiveos-build-gate/v1 payload on stdout
+```
+
+A stopped target reports its prerequisites as missing. The command changes no
+state and does not block `--check` or a normal `5os-up.sh` run. The registry
+entry `buildGate` in `gates.json` marks it `optional` and
+`blocksReadiness: false`.
 
 ## Troubleshooting
 

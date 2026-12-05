@@ -1,27 +1,44 @@
 ---
 type: "Page"
 title: "27. Diagnostic decision tree"
-description: "27. Diagnostic decision tree"
+description: "Distributed diagnostics branch on target identity, emulation label, routes, NAT profile, and protocol."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-29"
     title: "27. Diagnostic decision tree"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-27-diagnostic-decision-tree"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "836a2073ed0a1eedf0b356fff68d6da275593c65f2f29dfd3bff64573b98a0c9"
-x-requires: 
-  - "pages/pre-okf-original/26-packet-capture-state-observation"
+stale_after: "2027-12-04"
+x-content-sha256: "598132eb1e7e4178fb5e8419dcc7aef0c1d109e08cd3ea2964267aece743fcde"
+x-requires: [pages/pre-okf-original/26-packet-capture-state-observation]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "739-759"
 x-topic: "pre-okf-original"
 ---
 ## 27. Diagnostic decision tree
+
+### Distributed FiveOS mode (primary)
+
+Distributed diagnostics branch on target identity, emulation label, routes, NAT profile, and protocol.
+
+- Identify the FiveOS target and its native or emulated label.
+- Check OOB and target reachability.
+- Check the client route to 192.168.83.20.
+- Check the namespace router and NAT profile.
+- Check the product protocol, then media quality.
+- Use natenv status and natenv-okf pages for each branch.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 |Observed boundary|Next investigation|
 |---|---|
@@ -45,4 +62,3 @@ Mac startup errors: inspect keychain and Virtualization log. `tart ip` failure: 
 [^pre-okf-original-29]
 
 [^pre-okf-original-29]: 27. Diagnostic decision tree — sources/pre-okf-original.md, lines 739-759.
-

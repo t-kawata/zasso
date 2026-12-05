@@ -14,9 +14,9 @@ verified:
     at: "2026-12-04"
 status: "stable"
 stale_after: "2027-12-04"
-x-content-sha256: "42bd502179154500c4863e6c303176f5552632ed0dee755deb6af7e9aeb51f72"
+x-content-sha256: "b1b00b5ef610604e5a60340e35f624d72b5b0dab51b1575033dbca43529ba441"
 x-requires: [pages/fiveos-readme/manual-steps-mip]
-x-source-span: "176-199"
+x-source-span: "182-205"
 x-topic: "fiveos-readme"
 ---
 ## Provisioning stages
@@ -38,7 +38,7 @@ the logs.
 | S08 | Ubuntu install: autoinstall complete, SSH reachable |
 | S09 | Windows bootstrap: dispatcher, broker, key, firewall, users |
 | S10 | Ubuntu bootstrap: packages, locale, Docker, binfmt, static address, SSH |
-| S11 | Windows toolchain: PowerShell, Git, Node, Rust, MSVC, CMake, Ninja, Japanese |
+| S11 | Windows toolchain: PowerShell, Git, Node, Rust, MSVC, LLVM/libclang, CMake, Ninja, Japanese |
 | S12 | Container: image, running container, sshd reachable |
 | S13 | Audio: devices enumerated, capture path verified |
 | S14 | Validation: G01–G14, plus the persistence round-trip on first provisioning |

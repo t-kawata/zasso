@@ -1,0 +1,23 @@
+{
+  "schema": "okf-source-coverage/v1",
+  "records": [
+    {
+      "source": "sources/pjsip-build-guide.md",
+      "lines": 632,
+      "concepts": 30,
+      "preamble": 1,
+      "unmappedHeadings": 0,
+      "unmappedPreamble": 0,
+      "unmappedLines": 0,
+      "revision_source": "sources/revision-input.md"
+    }
+  ],
+  "counts": {
+    "lines": 632,
+    "concepts": 30,
+    "preamble": 1,
+    "unmappedHeadings": 0,
+    "unmappedPreamble": 0,
+    "unmappedLines": 0
+  }
+}

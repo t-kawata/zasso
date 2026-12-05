@@ -4,7 +4,7 @@ title: "Troubleshooting"
 description: "Start with the gate result and the log, then change one thing at a time."
 sources: 
   - resource: "sources/fiveos-readme.md"
-    id: "fiveos-readme-23"
+    id: "fiveos-readme-24"
     title: "Troubleshooting"
 generated: 
   by: "build-okf-skill"
@@ -15,8 +15,8 @@ verified:
 status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "5067e9700dcf04976e78531827e8748485e71eff3a3891976edec562f3e36434"
-x-requires: [pages/fiveos-readme/verification]
-x-source-span: "543-559"
+x-requires: [pages/fiveos-readme/native-build-prerequisites-optional]
+x-source-span: "603-619"
 x-topic: "fiveos-readme"
 ---
 ## Troubleshooting

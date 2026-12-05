@@ -1,0 +1,18 @@
+# Double-NAT reference template. The inner router translates to 10.77.11.2;
+# the outer cgd namespace translates 10.77.11.0/24 to the WAN address.
+define SRC = 192.168.83.10
+define INNER_IF = vt-d
+define OUTER_IF = vwl-d
+define OUTER_WAN_IP = 10.77.0.4
+table inet lab {
+  chain forward {
+    type filter hook forward priority 0; policy drop;
+    ct state invalid counter drop
+    ct state established,related counter accept
+    iifname "vn-d" oifname $INNER_IF ip saddr $SRC counter accept
+  }
+  chain post {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname $INNER_IF ip saddr $SRC counter snat to 10.77.11.2
+  }
+}

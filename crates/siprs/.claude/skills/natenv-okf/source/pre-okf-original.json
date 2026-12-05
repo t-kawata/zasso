@@ -1,6 +1,20 @@
 {
-  "schema": "pre-okf-original/v1",
-  "source": "sources/pre-okf-original.md",
-  "sha256": "c8c727d8a1ef24049b979271998ac2ad1f2f0af137b2b56c320745bc836c5648",
-  "bytes": 68693
+  "schema": "pre-okf-original/v2",
+  "sources": [
+    {
+      "role": "baseline",
+      "alias": "sources/pre-okf-original.md",
+      "sha256": "c8c727d8a1ef24049b979271998ac2ad1f2f0af137b2b56c320745bc836c5648",
+      "bytes": 68693
+    },
+    {
+      "role": "revision",
+      "alias": "sources/fiveos.md",
+      "sha256": "d2e1e2d9403b960e59fc777c1d0eb163efae1c0d43425a3332cbfdd69075109b",
+      "bytes": 22139,
+      "date": "2026-12-04"
+    }
+  ],
+  "sha256": "e0144ba2361efbf23c130ec8610f4e903f44c0cbe40593ab785f7f24f96a4b38",
+  "bytes": 91116
 }

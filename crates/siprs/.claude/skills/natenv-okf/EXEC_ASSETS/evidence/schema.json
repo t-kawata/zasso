@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "natenv five-target evidence",
+  "type": "object",
+  "required": ["run_id", "scenario", "targets", "status", "assertions"],
+  "properties": {
+    "run_id": {"type": "string"},
+    "scenario": {"type": "string"},
+    "seed": {"type": ["integer", "null"]},
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "rust_triple", "pjsip_triple", "emulation"],
+        "properties": {
+          "id": {"type": "string"},
+          "rust_triple": {"type": "string"},
+          "pjsip_triple": {"type": "string"},
+          "emulation": {"type": "string"},
+          "source_address": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "topology": {"type": "string"},
+    "nat_profile_id": {"type": "string"},
+    "qualification_hash": {"type": ["string", "null"]},
+    "link_profile": {"type": ["string", "null"]},
+    "expected_path": {"type": ["string", "null"]},
+    "observed_path": {"type": ["string", "null"]},
+    "assertions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "status", "expected", "observed"],
+        "properties": {
+          "name": {"type": "string"},
+          "status": {"enum": ["PASS", "FAIL", "NOT_RUN"]},
+          "expected": {},
+          "observed": {},
+          "threshold": {},
+          "evidence": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "artifacts": {"type": "array", "items": {"type": "string"}},
+    "status": {"enum": ["PASS", "FAIL", "NOT_RUN"]},
+    "exit_code": {"type": "integer"}
+  }
+}

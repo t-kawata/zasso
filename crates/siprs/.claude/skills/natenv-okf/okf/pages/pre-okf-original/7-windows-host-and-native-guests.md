@@ -1,29 +1,46 @@
 ---
 type: "Page"
 title: "7. Windows host and native guests"
-description: "7. Windows host and native guests"
+description: "The distributed Windows target is the Windows 11 ARM64 VM at 192.168.83.10 with an AMD64 userland lane."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-9"
     title: "7. Windows host and native guests"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-7-windows-host-and-native-guests"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "129700b361d9e7af617e5d66f2a3689a8004f4da1e194130147d04a401cf049b"
-x-requires: 
-  - "pages/pre-okf-original/6-ubuntu-infrastructure-bootstrap"
+stale_after: "2027-12-04"
+x-content-sha256: "8bd27807d6748bc2009b1d5b238bf59ad081635221757e4a5017a641eff00f52"
+x-requires: [pages/pre-okf-original/6-ubuntu-infrastructure-bootstrap]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "161-225"
 x-topic: "pre-okf-original"
 ---
 ## 7. Windows host and native guests
 
-### 7.1 Host preparation
+### Distributed FiveOS mode (primary)
+
+The distributed Windows target is the Windows 11 ARM64 VM at 192.168.83.10 with an AMD64 userland lane.
+
+- The Windows 11 ARM64 VM at 192.168.83.10 is the native Windows target.
+- Windows AMD64 runs as userland on the same VM; alias 192.168.83.12 gives the independent Windows pair.
+- Toolchain: MSVC Build Tools with ARM64 and x86.x64 tools, Windows 11 SDK 26100, CMake, Ninja, Rust aarch64-pc-windows-msvc and x86_64-pc-windows-msvc, and LLVM/libclang.
+- OOB: PowerShell Direct or WinRM.
+- No Windows host is required in distributed mode.
+- Build artifacts are staged per triple and hashed before transfer.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
+
+#### 7.1 Host preparation
 
 Elevated PowerShell:
 ```powershell
@@ -34,7 +51,7 @@ Checks/enables Hyper-V, creates WanTransport Internal switch, host 192.168.240.1
 
 Hyper-V Internal switch connects host and VMs, not physical LAN by itself. Ubuntu VM .2; Windows B .11; S .12. IP management is separate from inner 10.77/78/79 ranges. External connectivity used only during preparation or by explicitly restricted management.
 
-### 7.2 Native guest template
+#### 7.2 Native guest template
 
 Fast path: approved powered-off prepared Gen2 Windows VHDX. Template includes supported guest OS, lab administrator, updates, Python, WireGuard, product native runtime, optional compiler, event logging. For independent identities/general distribution use Sysprep/generalize under OS requirements. Do not copy an active writable VHDX.
 
@@ -55,7 +72,7 @@ Set-VMFirmware -VMName wan-infra -SecureBootTemplate MicrosoftUEFICertificateAut
 ```
 Only apply to compatible actual image. VM disk copy script does not install guest OS or invent credentials.
 
-### 7.3 Guest addressing and transfer
+#### 7.3 Guest addressing and transfer
 
 Via Direct, on dedicated fresh B guest:
 ```powershell
@@ -76,7 +93,7 @@ Remove-PSSession $s
 ```
 Resolve local/remote path direction before transfer. Capture binary file SHA256 after copy. Host artifacts must not accidentally overwrite base templates.
 
-### 7.4 Dependency installation
+#### 7.4 Dependency installation
 
 Use official signed WireGuard MSI and Python package matching architecture. `bootstrap/verified-download.ps1` requires resolved approved URL and expected SHA256; inspect Authenticode signer/status. Hash from same compromised channel is not independent authenticity. Record source/hash/version.
 
@@ -89,4 +106,3 @@ Python installer unattended options depend on chosen distribution; official CPyt
 [^pre-okf-original-9]
 
 [^pre-okf-original-9]: 7. Windows host and native guests — sources/pre-okf-original.md, lines 161-225.
-

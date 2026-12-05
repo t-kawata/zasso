@@ -11,6 +11,9 @@ make_fake_vmrun() {
   cat > "$fake" <<'EOF'
 #!/bin/bash
 state=${FAKE_VMRUN_STATE:?}
+if [ -n "${FAKE_VMRUN_LOG:-}" ]; then
+  printf '%s\n' "$*" >> "$FAKE_VMRUN_LOG"
+fi
 touch "$state"
 if [ "$1" = "-T" ] && [ "$2" = "fusion" ]; then shift 2; fi
 case "$1" in
@@ -163,6 +166,48 @@ fi
 kill "$payload_pid" 2>/dev/null || true
 wait "$payload_pid" 2>/dev/null
 assert_eq "" "$(state_get "$home" '.windows.payload_server_pid')" "pid cleared"
+cleanup_test_home "$fake_dir"
+cleanup_test_home "$home"
+
+begin_test "fast down hard-stops VMs without SSH probing"
+home=$(down_fixture)
+fake_dir=$(new_test_home)
+vmrun=$(make_fake_vmrun "$fake_dir")
+state_file="$fake_dir/running"
+printf '%s\n' "$home/vms/win.vmwarevm/win.vmx" "$home/vms/ubuntu.vmwarevm/ubuntu.vmx" > "$state_file"
+state_set "$home" '.ssh.aliases.win_arm64' 'fiveos-win-arm64' >/dev/null
+state_set "$home" '.ssh.aliases.ubuntu_arm64' 'fiveos-ubuntu-arm64' >/dev/null
+fake_ssh="$fake_dir/ssh"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s"\nexit 1\n' "$fake_dir/ssh.log" > "$fake_ssh"
+chmod +x "$fake_ssh"
+FIVEOS_VMRUN="$vmrun"; FAKE_VMRUN_STATE="$state_file"
+FIVEOS_SSH="$fake_ssh"; FAKE_VMRUN_LOG="$fake_dir/vmrun.log"
+export FIVEOS_VMRUN FAKE_VMRUN_STATE FIVEOS_SSH FAKE_VMRUN_LOG
+"$PROJECT_DIR/5os-down.sh" --state-dir "$home" --noninteractive --fast >/dev/null 2>&1
+assert_status 0 $? "fast down status"
+assert_eq "0" "$(wc -l < "$state_file" | tr -d ' ')" "both powered off"
+assert_contains "$(cat "$fake_dir/vmrun.log")" "hard" "hard stop requested"
+assert_eq "0" "$(grep -c 'fiveos-win-arm64' "$fake_dir/ssh.log" 2>/dev/null || true)" "no windows ssh probe"
+cleanup_test_home "$fake_dir"
+cleanup_test_home "$home"
+
+begin_test "fast down skips the container probe when the Ubuntu VM is off"
+home=$(down_fixture)
+fake_dir=$(new_test_home)
+vmrun=$(make_fake_vmrun "$fake_dir")
+state_file="$fake_dir/running"
+printf '%s\n' "$home/vms/win.vmwarevm/win.vmx" > "$state_file"
+state_set "$home" '.ssh.aliases.ubuntu_arm64' 'fiveos-ubuntu-arm64' >/dev/null
+fake_ssh="$fake_dir/ssh"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s"\nexit 1\n' "$fake_dir/ssh.log" > "$fake_ssh"
+chmod +x "$fake_ssh"
+FIVEOS_VMRUN="$vmrun"; FAKE_VMRUN_STATE="$state_file"; FIVEOS_SSH="$fake_ssh"
+export FIVEOS_VMRUN FAKE_VMRUN_STATE FIVEOS_SSH
+"$PROJECT_DIR/5os-down.sh" --state-dir "$home" --noninteractive --fast >/dev/null 2>&1
+assert_status 0 $? "fast down status"
+if [ -f "$fake_dir/ssh.log" ]; then
+  assert_eq "0" "$(wc -l < "$fake_dir/ssh.log" | tr -d ' ')" "no ssh probe"
+fi
 cleanup_test_home "$fake_dir"
 cleanup_test_home "$home"
 

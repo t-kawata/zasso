@@ -1,0 +1,235 @@
+{
+  "schema": "okf-concept-identity/v1",
+  "concepts": {
+    "pages/pre-okf-original/preamble": {
+      "path": "pages/pre-okf-original/preamble.md",
+      "status": "added",
+      "new_body_sha256": "5fe15e5b4715250a40e8564d14d344f14f5003055414abc644d52f9b29ac4a74"
+    },
+    "pages/pre-okf-original/0-execution-contract": {
+      "path": "pages/pre-okf-original/0-execution-contract.md",
+      "status": "added",
+      "new_body_sha256": "8da83c75663764bfb17d7f4354b34a9b812c74383e0ed8a93bde80d35fce8f44"
+    },
+    "pages/pre-okf-original/1-terms-layers-fidelity": {
+      "path": "pages/pre-okf-original/1-terms-layers-fidelity.md",
+      "status": "added",
+      "new_body_sha256": "dab0a9878e4376054b25d0ece2e5c92b79b95af68ec5e79dbdabcd79ab78b496"
+    },
+    "pages/pre-okf-original/2-architecture-and-placement": {
+      "path": "pages/pre-okf-original/2-architecture-and-placement.md",
+      "status": "added",
+      "new_body_sha256": "c1a0360ddc1caa6293593508a3641f10061cadefd1cab4f00754d2ff89346ee1"
+    },
+    "pages/pre-okf-original/3-address-plan-single-source-of-truth": {
+      "path": "pages/pre-okf-original/3-address-plan-single-source-of-truth.md",
+      "status": "added",
+      "new_body_sha256": "ff7f0453e1522c239cf779e368b4a28cad7fb93ab1d36effa699a443c77d0225"
+    },
+    "pages/pre-okf-original/4-workspaces-inputs-phase-model": {
+      "path": "pages/pre-okf-original/4-workspaces-inputs-phase-model.md",
+      "status": "added",
+      "new_body_sha256": "28b6e5242df9696e0f8dfd30cc26e8bce53cbdd14f6999ada9e971c89f2a0372"
+    },
+    "pages/pre-okf-original/5-control-plane-and-agent-execution": {
+      "path": "pages/pre-okf-original/5-control-plane-and-agent-execution.md",
+      "status": "added",
+      "new_body_sha256": "9cbbf3f986928f41f2d6760f026cfb736270be7cbfb5a52c78c4eba017128712"
+    },
+    "pages/pre-okf-original/6-ubuntu-infrastructure-bootstrap": {
+      "path": "pages/pre-okf-original/6-ubuntu-infrastructure-bootstrap.md",
+      "status": "added",
+      "new_body_sha256": "becc177b6575a4d4d1adee0e0c72db3693156225643e1cc8d96f42e8c9d90a9c"
+    },
+    "pages/pre-okf-original/7-windows-host-and-native-guests": {
+      "path": "pages/pre-okf-original/7-windows-host-and-native-guests.md",
+      "status": "added",
+      "new_body_sha256": "95d6d6b5f223edd3e521ef9517cdf0cc916cb58a375dc8932d8a0953ede8ebf0"
+    },
+    "pages/pre-okf-original/8-mac-host-native-guests-oob-readiness": {
+      "path": "pages/pre-okf-original/8-mac-host-native-guests-oob-readiness.md",
+      "status": "added",
+      "new_body_sha256": "24df7255f31c1d004ebde9b4158ef21fb3cb76adae2900fdf4e86e0e9ec360ef"
+    },
+    "pages/pre-okf-original/9-mac-infrastructure-and-capacity-selection": {
+      "path": "pages/pre-okf-original/9-mac-infrastructure-and-capacity-selection.md",
+      "status": "added",
+      "new_body_sha256": "fe1295d5adad32fce6a6197b2b724d15076e35c8eab0fa00acd0ddfcded7429d"
+    },
+    "pages/pre-okf-original/10-mac-underlay-host-ciphertext-relay": {
+      "path": "pages/pre-okf-original/10-mac-underlay-host-ciphertext-relay.md",
+      "status": "added",
+      "new_body_sha256": "514aef1466dfcaadfc431471d9c862882566175c0e87d1fe53295c114788db84"
+    },
+    "pages/pre-okf-original/11-generate-build-start-infrastructure": {
+      "path": "pages/pre-okf-original/11-generate-build-start-infrastructure.md",
+      "status": "added",
+      "new_body_sha256": "a9b32689bff3f2be0256e24c9a1f98bfd35349be2e1d5c34bab4b6860c224077"
+    },
+    "pages/pre-okf-original/12-native-tunnels": {
+      "path": "pages/pre-okf-original/12-native-tunnels.md",
+      "status": "added",
+      "new_body_sha256": "439b143a342745077be6eb03fd55de5dcb7b23d195f999743e86bd9be873a657"
+    },
+    "pages/pre-okf-original/13-native-firewall-and-cooperative-routing-contract": {
+      "path": "pages/pre-okf-original/13-native-firewall-and-cooperative-routing-contract.md",
+      "status": "added",
+      "new_body_sha256": "ccfb333e804670990f4ed5e161da89b97a52113d9abdaa4f2132d8f1b6458029"
+    },
+    "pages/pre-okf-original/14-packet-path-and-nat-semantics": {
+      "path": "pages/pre-okf-original/14-packet-path-and-nat-semantics.md",
+      "status": "added",
+      "new_body_sha256": "613fe2afd0a534f462608dfad7757b7b5f36250179ceccd09f6391a049316616"
+    },
+    "pages/pre-okf-original/15-minimum-path-acceptance": {
+      "path": "pages/pre-okf-original/15-minimum-path-acceptance.md",
+      "status": "added",
+      "new_body_sha256": "e4249003d53607d26d47073ef15bc44fb839dad6792b866a848b9b55d5e838f5"
+    },
+    "pages/pre-okf-original/16-topology-switching-extra-nodes-dnat": {
+      "path": "pages/pre-okf-original/16-topology-switching-extra-nodes-dnat.md",
+      "status": "added",
+      "new_body_sha256": "c72cd7b32d28a66c231232ca95fc8f7971850c9560dde792379a5e7669180de9"
+    },
+    "pages/pre-okf-original/17-product-build-native-dependencies-adapter-contract": {
+      "path": "pages/pre-okf-original/17-product-build-native-dependencies-adapter-contract.md",
+      "status": "added",
+      "new_body_sha256": "30a9a9faf51185b1ef2bfe7c3c4ede8442a181bfb6bd9823946a94934a5ba175"
+    },
+    "pages/pre-okf-original/18-native-bootstrap-discovery-server": {
+      "path": "pages/pre-okf-original/18-native-bootstrap-discovery-server.md",
+      "status": "added",
+      "new_body_sha256": "69ba5b6063d976b8013338586a86cbb50ed28b156faa8775cfcbfff26ae59b42"
+    },
+    "pages/pre-okf-original/19-native-relay-server-and-path-transition": {
+      "path": "pages/pre-okf-original/19-native-relay-server-and-path-transition.md",
+      "status": "added",
+      "new_body_sha256": "d82b82e224c53e8f34c9f0221ea1e81b2272c359c0678e00a85800e76253a56f"
+    },
+    "pages/pre-okf-original/20-asterisk-reference-service-and-sip": {
+      "path": "pages/pre-okf-original/20-asterisk-reference-service-and-sip.md",
+      "status": "added",
+      "new_body_sha256": "e6955b94410f49cb8747d71cdb4ef72b3f20fdb720757105d877986384e0b4ee"
+    },
+    "pages/pre-okf-original/21-headless-voip-identity-quality-surrogate-scope": {
+      "path": "pages/pre-okf-original/21-headless-voip-identity-quality-surrogate-scope.md",
+      "status": "added",
+      "new_body_sha256": "43f33d965e4803cbe93703f1f3deda834b906090ba56924ccaafa0d5029ca233"
+    },
+    "pages/pre-okf-original/22-coturn-stun-turn-tls": {
+      "path": "pages/pre-okf-original/22-coturn-stun-turn-tls.md",
+      "status": "added",
+      "new_body_sha256": "b71ffb433404d6a7d1864734709c9c9c13cdb1403a2a8044b4beae9c23a62764"
+    },
+    "pages/pre-okf-original/23-quic-iroh-custom-p2p-specifics": {
+      "path": "pages/pre-okf-original/23-quic-iroh-custom-p2p-specifics.md",
+      "status": "added",
+      "new_body_sha256": "13e5f2d86b2cf8dbd69eb30bc31939b9ab952af55e8970b6723ecf243b7f4415"
+    },
+    "pages/pre-okf-original/24-nat-qualification-and-finite-fixtures": {
+      "path": "pages/pre-okf-original/24-nat-qualification-and-finite-fixtures.md",
+      "status": "added",
+      "new_body_sha256": "d5f2611a5647b4be4256dd91fcb9225a2f9c9b9ce9f76ed96fa4970a82e675dc"
+    },
+    "pages/pre-okf-original/25-fault-injection-timeouts-recovery": {
+      "path": "pages/pre-okf-original/25-fault-injection-timeouts-recovery.md",
+      "status": "added",
+      "new_body_sha256": "923b0d38c403bbdbd2e73a63d51b8484c50e931df0cf40167b4c842433367518"
+    },
+    "pages/pre-okf-original/26-packet-capture-state-observation": {
+      "path": "pages/pre-okf-original/26-packet-capture-state-observation.md",
+      "status": "added",
+      "new_body_sha256": "393c2b0f2f919cc2d5557ad725a3b2b3daae269e30b043de371a60cc29d008ad"
+    },
+    "pages/pre-okf-original/27-diagnostic-decision-tree": {
+      "path": "pages/pre-okf-original/27-diagnostic-decision-tree.md",
+      "status": "added",
+      "new_body_sha256": "caea88e5d5463693a965a77bd3523fba59890b4748ec07eac84995ddd2e35e25"
+    },
+    "pages/pre-okf-original/28-result-schemas-quality-gates-repetitions": {
+      "path": "pages/pre-okf-original/28-result-schemas-quality-gates-repetitions.md",
+      "status": "added",
+      "new_body_sha256": "58b90f3fd6d8c3bc42793067e2367030621854ce3ee3ed2496852837eb922411"
+    },
+    "pages/pre-okf-original/29-security-provenance-cleanup": {
+      "path": "pages/pre-okf-original/29-security-provenance-cleanup.md",
+      "status": "added",
+      "new_body_sha256": "eb8bc78dcdbb65cf6957d544b2a022f903983448c68a755140296553602a1228"
+    },
+    "pages/pre-okf-original/30-template-sealing-and-automation-boundary": {
+      "path": "pages/pre-okf-original/30-template-sealing-and-automation-boundary.md",
+      "status": "added",
+      "new_body_sha256": "4e51e89a8579962f70e381acbcb1d1ba7135fb6fff2b937113306b14153cfb23"
+    },
+    "pages/pre-okf-original/31-asset-map-and-edit-discipline": {
+      "path": "pages/pre-okf-original/31-asset-map-and-edit-discipline.md",
+      "status": "added",
+      "new_body_sha256": "757065946de642c4e75fb4626497fc00088037da9bcc9bb7cbdf8dd75f9be2e6"
+    },
+    "pages/pre-okf-original/32-source-grounded-platform-facts-and-verification-scope": {
+      "path": "pages/pre-okf-original/32-source-grounded-platform-facts-and-verification-scope.md",
+      "status": "added",
+      "new_body_sha256": "db68f7de642d4bcae32107174d1efa7153dfed5c312371d4b651b0c222a49feb"
+    },
+    "pages/pre-okf-original/33-wiki-decomposition": {
+      "path": "pages/pre-okf-original/33-wiki-decomposition.md",
+      "status": "added",
+      "new_body_sha256": "2b3d5d05742c56c5acce31093158e00493b6ae6a61307d1025fdbd8d5f98965e"
+    },
+    "pages/fiveos/target-matrix": {
+      "path": "pages/fiveos/target-matrix.md",
+      "status": "added",
+      "new_body_sha256": "851a180a0e0ea1a62445dd61c104d256f7bf18604d1714aaddb168a23f26c416"
+    },
+    "pages/fiveos/wan-vm-topology": {
+      "path": "pages/fiveos/wan-vm-topology.md",
+      "status": "added",
+      "new_body_sha256": "a0e5b4453c612cfccc1f84c7bbf70a7a4670f8d54f45832a9b93c35967132d84"
+    },
+    "pages/fiveos/client-routes-and-aliases": {
+      "path": "pages/fiveos/client-routes-and-aliases.md",
+      "status": "added",
+      "new_body_sha256": "f94f003ea2fb8d41f86a43d7d0a1910c1bb2f3c2022eb3ddaa352fca58e53482"
+    },
+    "pages/fiveos/pjsip-five-triple-build": {
+      "path": "pages/fiveos/pjsip-five-triple-build.md",
+      "status": "added",
+      "new_body_sha256": "8534b90287e906e6f2061f7727ed2d6bd014ab2dbd8e8256f0ad2a1dc4acdef9"
+    },
+    "pages/fiveos/bindgen-libclang": {
+      "path": "pages/fiveos/bindgen-libclang.md",
+      "status": "added",
+      "new_body_sha256": "d287e04ea0df1ca663fd1638e22dcbe12d1fba6ddf08f569d5c75eace33cae60"
+    },
+    "pages/fiveos/media-oracle": {
+      "path": "pages/fiveos/media-oracle.md",
+      "status": "added",
+      "new_body_sha256": "8efe69aecf0ae5fcfd1dfce5d54f746b76426aeceb3cbcb28a3db7a677c9c7af"
+    },
+    "pages/fiveos/nat-qualification": {
+      "path": "pages/fiveos/nat-qualification.md",
+      "status": "added",
+      "new_body_sha256": "fcd6600cf7f3909c2dcce1c08c1ef3e8767d70be3b05dc900d7ea88e45d8cc85"
+    },
+    "pages/fiveos/cross-os-acceptance": {
+      "path": "pages/fiveos/cross-os-acceptance.md",
+      "status": "added",
+      "new_body_sha256": "2d32663c3b5a2aa20f5e6b46027860f4a1f666c5a1e594d8ebcd1bd4d9bafa3b"
+    },
+    "pages/fiveos/natenv-control": {
+      "path": "pages/fiveos/natenv-control.md",
+      "status": "added",
+      "new_body_sha256": "ebf4d38db8c48b6106d2cfad052b8ffa1ce600256ce8434967652f7785334340"
+    },
+    "pages/fiveos/evidence-schema": {
+      "path": "pages/fiveos/evidence-schema.md",
+      "status": "added",
+      "new_body_sha256": "bd82321f6f2e8e9f140f0c7ef4613ac595048aa22b357dd9143633429baf10cd"
+    },
+    "pages/fiveos/defect-ledger": {
+      "path": "pages/fiveos/defect-ledger.md",
+      "status": "added",
+      "new_body_sha256": "d5d8ae7b9a452cc9ce4a710ccc03bb39620c0d6dd2913463e81f98ceaf92b4cf"
+    }
+  }
+}

@@ -27,6 +27,7 @@ export FIVEOS_PROJECT_DIR="$PROJECT_DIR"
 . "$PROJECT_DIR/lib/gate.sh"
 . "$PROJECT_DIR/lib/validate.sh"
 . "$PROJECT_DIR/lib/report.sh"
+. "$PROJECT_DIR/lib/build-gate.sh"
 . "$PROJECT_DIR/lib/stages.sh"
 
 LOCK_HELD=0
@@ -365,6 +366,22 @@ _run_check() {
   return 6
 }
 
+# The native build gate is intentionally outside validate_all. It answers a
+# different question from readiness, and a stopped target must not turn into a
+# readiness regression. It is read-only.
+# Exact command: ./5os-up.sh --build-check
+_run_build_check() {
+  log_info "Native build prerequisite check (no changes)"
+  if [ "$CLI_JSON" = "1" ]; then
+    build_gate_run "$FIVEOS_HOME" >/dev/null 2>&1
+    status=$?
+    build_gate_targets_json
+    return "$status"
+  fi
+  build_gate_run "$FIVEOS_HOME"
+  return $?
+}
+
 _run_persistence() {
   if [ "$(state_get "$FIVEOS_HOME" '.gates.overall' 2>/dev/null || true)" != "ready" ]; then
     log_error "Persistence check requires an installation that has passed all gates."
@@ -613,7 +630,7 @@ main() {
 
   # Read-only modes must not stop a payload listener left for a human step.
   case "$CLI_MODE" in
-    plan|check|gate-check|pending|resume|auto-step) KEEP_PAYLOAD_SERVER=1 ;;
+    plan|check|build-check|gate-check|pending|resume|auto-step) KEEP_PAYLOAD_SERVER=1 ;;
   esac
 
   if [ "$CLI_MODE" = "plan" ]; then
@@ -628,6 +645,10 @@ main() {
   case "$CLI_MODE" in
     gate-check)
       _run_gate_check
+      exit $?
+      ;;
+    build-check)
+      _run_build_check
       exit $?
       ;;
     pending)

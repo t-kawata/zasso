@@ -1,0 +1,215 @@
+{
+  "schema": "okf-atoms/v2",
+  "concepts": [
+    {
+      "id": "pages/pjsip-build-guide/0-read-first-correctness-safety-version-boundaries",
+      "path": "pages/pjsip-build-guide/0-read-first-correctness-safety-version-boundaries.md",
+      "title": "0. Read-first: correctness/safety/version boundaries",
+      "type": "Page",
+      "body_sha256": "8552ba44fe6847b239f5588d750f1348455e2e76e0b010660189bcab8a8f022d"
+    },
+    {
+      "id": "pages/pjsip-build-guide/1-contract-and-filesystem",
+      "path": "pages/pjsip-build-guide/1-contract-and-filesystem.md",
+      "title": "1. Contract and filesystem",
+      "type": "Page",
+      "body_sha256": "8d5420d3e3aa3034d716fa4e5a94a9a6a33bdb6d57a1dcf5b94bb46c0c297b1b"
+    },
+    {
+      "id": "pages/pjsip-build-guide/10-threading-callbacks-ownership-non-negotiable-ffi-rules",
+      "path": "pages/pjsip-build-guide/10-threading-callbacks-ownership-non-negotiable-ffi-rules.md",
+      "title": "10. Threading, callbacks, ownership: non-negotiable FFI rules",
+      "type": "Page",
+      "body_sha256": "ceddcce54e350c9826b185e017f39094ad9629f3ac9b93ebb4d7d97ad48b9c02"
+    },
+    {
+      "id": "pages/pjsip-build-guide/11-native-and-end-to-end-integration-beyond-abi-smoke",
+      "path": "pages/pjsip-build-guide/11-native-and-end-to-end-integration-beyond-abi-smoke.md",
+      "title": "11. Native and end-to-end integration beyond ABI smoke",
+      "type": "Page",
+      "body_sha256": "1ce578b00e45f1d1e92a41882637004a3d7cb54e9ba63f103bc3beb0552c2a0b"
+    },
+    {
+      "id": "pages/pjsip-build-guide/12-diagnose-wrong-libraries-abi-cache",
+      "path": "pages/pjsip-build-guide/12-diagnose-wrong-libraries-abi-cache.md",
+      "title": "12. Diagnose wrong libraries/ABI/cache",
+      "type": "Page",
+      "body_sha256": "88e71785d921b272fd69a7b19f26bf6882599cd6f2e849272c4859ceb7797770"
+    },
+    {
+      "id": "pages/pjsip-build-guide/13-relocation-system-dependencies-and-runtime-packaging",
+      "path": "pages/pjsip-build-guide/13-relocation-system-dependencies-and-runtime-packaging.md",
+      "title": "13. Relocation/system dependencies and runtime packaging",
+      "type": "Page",
+      "body_sha256": "ef73a069d204bcdefe0ec467e5560c1e91dc8ace2d2088a9581ecf3e6d4e67ef"
+    },
+    {
+      "id": "pages/pjsip-build-guide/14-reproducibility-release-gate-record",
+      "path": "pages/pjsip-build-guide/14-reproducibility-release-gate-record.md",
+      "title": "14. Reproducibility/release gate record",
+      "type": "Page",
+      "body_sha256": "56f489107a6d27036a0959cdd0419ca43568c10cb3c0076e998eb344eeca0618"
+    },
+    {
+      "id": "pages/pjsip-build-guide/15-primary-review-sources",
+      "path": "pages/pjsip-build-guide/15-primary-review-sources.md",
+      "title": "15. Primary review sources",
+      "type": "Page",
+      "body_sha256": "4e81eb3cb1140b1ab76d6ccd7be0a69ad841ae74ab0bde9f4788eb63a487a7e9"
+    },
+    {
+      "id": "pages/pjsip-build-guide/16-implementation-appendix-convention",
+      "path": "pages/pjsip-build-guide/16-implementation-appendix-convention.md",
+      "title": "16. Implementation appendix convention",
+      "type": "Page",
+      "body_sha256": "966610a4e38f9d485fd4332f8ef8d640042f4558357e72e0f0bc1c68264ccd82"
+    },
+    {
+      "id": "pages/pjsip-build-guide/2-host-guest-prerequisite-verification-not-vm-rebuild",
+      "path": "pages/pjsip-build-guide/2-host-guest-prerequisite-verification-not-vm-rebuild.md",
+      "title": "2. Host/guest prerequisite verification (not VM rebuild)",
+      "type": "Page",
+      "body_sha256": "8ed4a17e0fcb5f615e4fa9c31df77605f18798327906bad12fd7f75d6e3ec1e1"
+    },
+    {
+      "id": "pages/pjsip-build-guide/3-source-acquisition-freeze-once-identical-per-lane",
+      "path": "pages/pjsip-build-guide/3-source-acquisition-freeze-once-identical-per-lane.md",
+      "title": "3. Source acquisition: freeze once, identical per lane",
+      "type": "Page",
+      "body_sha256": "4944215edc6bba7794ce33c33a4bf75ce8fd8a6e35b960bb8036c2748a82a182"
+    },
+    {
+      "id": "pages/pjsip-build-guide/4-transport-inputs-to-original-local-lab",
+      "path": "pages/pjsip-build-guide/4-transport-inputs-to-original-local-lab.md",
+      "title": "4. Transport inputs to original local lab",
+      "type": "Page",
+      "body_sha256": "918d2273d605221e40f83c13191cf6d131254fb891993b9f7dc01625bbf0a006"
+    },
+    {
+      "id": "pages/pjsip-build-guide/5-exact-posix-build-linux-x64-mac-arm64",
+      "path": "pages/pjsip-build-guide/5-exact-posix-build-linux-x64-mac-arm64.md",
+      "title": "5. Exact POSIX build: Linux/x64, Mac/ARM64",
+      "type": "Page",
+      "body_sha256": "d0ad0d635b104d4fb049e33e0ec3810e55997cc2bfa86227aba991ede6b83bf1"
+    },
+    {
+      "id": "pages/pjsip-build-guide/6-exact-windows-x64-msvc-build",
+      "path": "pages/pjsip-build-guide/6-exact-windows-x64-msvc-build.md",
+      "title": "6. Exact Windows/x64 MSVC build",
+      "type": "Page",
+      "body_sha256": "71dc6610446b6e8975733c912aa905c9261abae0101e175cfd74c540f394adcb"
+    },
+    {
+      "id": "pages/pjsip-build-guide/7-stage-audit-and-normalized-bundle-creation-on-mac",
+      "path": "pages/pjsip-build-guide/7-stage-audit-and-normalized-bundle-creation-on-mac.md",
+      "title": "7. Stage audit and normalized bundle creation on Mac",
+      "type": "Page",
+      "body_sha256": "2075279e8b5fee2522829383330330bea51906e1c91ad4c8fd06f519856fbc95"
+    },
+    {
+      "id": "pages/pjsip-build-guide/8-import-artifacts-into-rust-project-no-installation-into-usr-local",
+      "path": "pages/pjsip-build-guide/8-import-artifacts-into-rust-project-no-installation-into-usr-local.md",
+      "title": "8. Import artifacts into Rust project (no installation into /usr/local)",
+      "type": "Page",
+      "body_sha256": "5d84b1056bfee44038bdf44575b48f03f78300044a9e28a09cfd890071e0bfea"
+    },
+    {
+      "id": "pages/pjsip-build-guide/9-build-and-execute-rust-ffi-tests-in-each-actual-os",
+      "path": "pages/pjsip-build-guide/9-build-and-execute-rust-ffi-tests-in-each-actual-os.md",
+      "title": "9. Build and execute Rust FFI tests in each actual OS",
+      "type": "Page",
+      "body_sha256": "f35e6dcc74f66025f814a1b1d9d7424f29e64b7bb49844c9c2d307022830c6ce"
+    },
+    {
+      "id": "pages/pjsip-build-guide/local-only-companion-native-guest-builds-raw-static-library-bundles-reproducible",
+      "path": "pages/pjsip-build-guide/local-only-companion-native-guest-builds-raw-static-library-bundles-reproducible.md",
+      "title": "Local-only companion; native guest builds; raw static-library bundles; reproducible import/ABI/runtime gates",
+      "type": "Page",
+      "body_sha256": "11826d53a9c0b704d19b443a5484101940bc97be2940c077d8d3c42d4151a956"
+    },
+    {
+      "id": "pages/pjsip-build-guide/preamble",
+      "path": "pages/pjsip-build-guide/preamble.md",
+      "title": "PJSIP 2.17 → Windows/x64 · Linux/x64 · macOS/ARM64 → Rust FFI",
+      "type": "Page",
+      "body_sha256": "c252db802b39f8e9ef0b25f8a2faacfb220449aee00c4cc350f8e11193afde39"
+    },
+    {
+      "id": "pages/revision-input/0-reading-contract",
+      "path": "pages/revision-input/0-reading-contract.md",
+      "title": "0. Reading contract",
+      "type": "Page",
+      "body_sha256": "ff6498aec161f38154b0b37f3d87c9823caa484cdc10d66a96dff9e56cd0d838"
+    },
+    {
+      "id": "pages/revision-input/1-goal",
+      "path": "pages/revision-input/1-goal.md",
+      "title": "1. Goal",
+      "type": "Page",
+      "body_sha256": "04413dc8801041421e9470274351f2597193a469fd95443de7a6a4bf037c38a4"
+    },
+    {
+      "id": "pages/revision-input/2-source-verified-facts",
+      "path": "pages/revision-input/2-source-verified-facts.md",
+      "title": "2. Source-verified facts",
+      "type": "Page",
+      "body_sha256": "9b2fd17324c3129aa4ef5e9b6d78b9909a8fb0eb793289f0995f0c0a2645b21b"
+    },
+    {
+      "id": "pages/revision-input/3-lane-matrix",
+      "path": "pages/revision-input/3-lane-matrix.md",
+      "title": "3. Lane matrix",
+      "type": "Page",
+      "body_sha256": "37d356adbb917dac714ee6c85aa1918eae4863a5ecf743215532f6902c705e4e"
+    },
+    {
+      "id": "pages/revision-input/4-requirements",
+      "path": "pages/revision-input/4-requirements.md",
+      "title": "4. Requirements",
+      "type": "Page",
+      "body_sha256": "745ab95c6cb223aa24e6016f0bed30b0f32b9e2c4d4816aa87d67a56241e58b1"
+    },
+    {
+      "id": "pages/revision-input/5-file-operations",
+      "path": "pages/revision-input/5-file-operations.md",
+      "title": "5. File operations",
+      "type": "Page",
+      "body_sha256": "5de2979555537f31c7be944abfdceb94f4004c35296fd8b31b06c530271720d0"
+    },
+    {
+      "id": "pages/revision-input/6-acceptance",
+      "path": "pages/revision-input/6-acceptance.md",
+      "title": "6. Acceptance",
+      "type": "Page",
+      "body_sha256": "a3e57fc908d687639c091114518b01c4fcb21721662cd9eb362c4b50df717f60"
+    },
+    {
+      "id": "pages/revision-input/7-execution-order",
+      "path": "pages/revision-input/7-execution-order.md",
+      "title": "7. Execution order",
+      "type": "Page",
+      "body_sha256": "2c5faeada972163a93a2c3f1c7c3f6ca254627fb931ab64888256e98fec90a7d"
+    },
+    {
+      "id": "pages/revision-input/8-traceability",
+      "path": "pages/revision-input/8-traceability.md",
+      "title": "8. Traceability",
+      "type": "Page",
+      "body_sha256": "178947f2301902462dbd96875136e2e657bdaa946c1853060f2118bfa77dbfb6"
+    },
+    {
+      "id": "pages/revision-input/9-final-disposition",
+      "path": "pages/revision-input/9-final-disposition.md",
+      "title": "9. Final disposition",
+      "type": "Page",
+      "body_sha256": "5a588539008a5f31d36e8b86f851277ff91dd3f0ad7037390049bc56fd017073"
+    },
+    {
+      "id": "pages/revision-input/preamble",
+      "path": "pages/revision-input/preamble.md",
+      "title": "EVOLVE-PJSIP-BUILD-WITH-ARM64",
+      "type": "Page",
+      "body_sha256": "657a23e1ffb5b680216d4a26b780d2e33932396d818e6d3b60f974102036b057"
+    }
+  ]
+}

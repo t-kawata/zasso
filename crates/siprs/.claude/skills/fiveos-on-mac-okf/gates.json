@@ -313,6 +313,36 @@
       "safety": ["Never disable the firewall globally."]
     }
   ],
+  "buildGate": {
+    "id": "B01",
+    "optional": true,
+    "blocksReadiness": false,
+    "title": { "en": "Native build prerequisites" },
+    "command": "./5os-up.sh --build-check",
+    "checks": [
+      {
+        "target": "windows-arm64",
+        "requires": ["cl.exe", "libclang.dll", "Rust target aarch64-pc-windows-msvc", "LIBCLANG_PATH in env-arm64.env"]
+      },
+      {
+        "target": "windows-amd64",
+        "requires": ["cl.exe", "libclang.dll", "Rust target x86_64-pc-windows-msvc", "LIBCLANG_PATH in env-amd64.env"]
+      },
+      {
+        "target": "ubuntu-arm64",
+        "requires": ["libssl-dev", "uuid-dev", "libclang-dev", "libasound2-dev", "build-essential", "cmake", "ninja-build", "pkg-config"]
+      },
+      {
+        "target": "ubuntu-amd64",
+        "requires": ["libssl-dev", "uuid-dev", "libclang-dev", "libasound2-dev", "build-essential", "cmake", "ninja-build", "pkg-config"]
+      },
+      {
+        "target": "macos-arm64",
+        "requires": ["host RAM", "free disk"]
+      }
+    ],
+    "note": { "en": "Optional. A missing item is reported by --build-check and does not block G01-G14 readiness." }
+  },
   "prerequisites": [
     {
       "id": "P-HOST-TOOLS",

@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "354cc5da09b01c1c529ffb79325631afd6e9cf0c663602a4ac0b6394c37e5daf"
 x-requires: [pages/fiveos-readme/state]
-x-source-span: "260-274"
+x-source-span: "267-281"
 x-topic: "fiveos-readme"
 ---
 ## Logs and diagnostics

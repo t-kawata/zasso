@@ -1,27 +1,39 @@
 ---
 type: "Page"
 title: "10. Mac underlay: host ciphertext relay"
-description: "Default Tart NAT: guests can reach host service at their default-router address; host services should bind 0.0.0.0 per upstream FAQ. Guest-to-guest direct reachability is not required by this carrier"
+description: "The distributed path is routed NAT through the WAN VM at 192.168.83.20."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-12"
     title: "10. Mac underlay: host ciphertext relay"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-10-mac-underlay-host-ciphertext-relay"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "86ede440c65229d0d4aadbf184c3056d4f3c42ece783faf2e902c151830c39ab"
-x-requires: 
-  - "pages/pre-okf-original/9-mac-infrastructure-and-capacity-selection"
+stale_after: "2027-12-04"
+x-content-sha256: "0b4dec1d1df85ea95c5aadb6ef3f78af40fe7de92071ab9cf9770f385b1ab1f1"
+x-requires: [pages/pre-okf-original/9-mac-infrastructure-and-capacity-selection]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "300-327"
 x-topic: "pre-okf-original"
 ---
 ## 10. Mac underlay: host ciphertext relay
+
+### Distributed FiveOS mode (primary)
+
+The distributed path is routed NAT through the WAN VM at 192.168.83.20.
+
+Distributed FiveOS mode does not use the Mac underlay host or ciphertext relay. Each client routes to 192.168.83.20, and the WAN VM namespace router forwards to the destination.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Default Tart NAT: guests can reach host service at their default-router address; host services should bind 0.0.0.0 per upstream FAQ. Guest-to-guest direct reachability is not required by this carrier design. Host Python relay forwards encrypted WireGuard datagrams only; inner packets remain untouched until Ubuntu ingress.
 
@@ -52,4 +64,3 @@ Relay is a carrier, not performance-neutral magic: record CPU, socket errors, th
 [^pre-okf-original-12]
 
 [^pre-okf-original-12]: 10. Mac underlay: host ciphertext relay — sources/pre-okf-original.md, lines 300-327.
-

@@ -6,18 +6,19 @@
     "5os-down.sh",
     "TRACEABILITY.md",
     "gates.json",
+    "payload",
     "tests"
   ],
   "counts": {
-    "included": 5,
-    "excluded": 916,
-    "ambiguous": 11,
-    "bytes": 39785
+    "included": 8,
+    "excluded": 918,
+    "ambiguous": 12,
+    "bytes": 72470
   },
   "included": [
     {
       "path": "5os-audio-test.sh",
-      "sha256": "3ee84f4eb74b5bbc3ce8ab3e0914e55ef5c22017b4c785ad9917b530f72b07e4",
+      "sha256": "841cfa20828504c806f086ce8f7e9e8580d7918951cef825b5b03caf146c1a32",
       "bytes": 5066,
       "lines": 159,
       "type": "Procedure",
@@ -25,26 +26,50 @@
     },
     {
       "path": "5os-down.sh",
-      "sha256": "6f86fabe612f701b50eade50fdb3cd54aba3400b42d685a6a662b23ffc266214",
-      "bytes": 8390,
-      "lines": 272,
+      "sha256": "f4d6dc37e8f2df8ee3d0f015fc5d08574485f09f68f2a27b0ab6195ac50ac92f",
+      "bytes": 9115,
+      "lines": 290,
       "type": "Procedure",
       "selectedBy": "spec-reference"
     },
     {
       "path": "TRACEABILITY.md",
-      "sha256": "dd7ae9fef6b1b7178db907ad185ed76ef115fc8d1dac54e21cf1fa01d36a79be",
-      "bytes": 11995,
-      "lines": 210,
+      "sha256": "60ba73398598f94e2461147489d4b1dae1886d997a3d0642e5c9afaf36091389",
+      "bytes": 14003,
+      "lines": 231,
       "type": "Reference",
       "selectedBy": "spec-reference"
     },
     {
       "path": "gates.json",
-      "sha256": "79d1769e53f5fb70e993dc254bdf8c2b353dd22b2ec95d612937f2109584ea15",
-      "bytes": 12900,
-      "lines": 348,
+      "sha256": "ba5fc4a776d4f1747f93c0191c4828e9cf422fb49b329a47e4f30540a65beba2",
+      "bytes": 14043,
+      "lines": 378,
       "type": "Reference",
+      "selectedBy": "spec-reference"
+    },
+    {
+      "path": "payload/ubuntu/Dockerfile",
+      "sha256": "b0f61c0f6ebbba296d17ab287f1f7b54e1694d9afecb99e16ef7247847f22aca",
+      "bytes": 3130,
+      "lines": 65,
+      "type": "Procedure",
+      "selectedBy": "spec-reference"
+    },
+    {
+      "path": "payload/ubuntu/bootstrap.sh",
+      "sha256": "0bbe6bd6dddd26b518cd7d792afd75de7ef45d7ad09ac80f1e810d2334b68124",
+      "bytes": 8353,
+      "lines": 187,
+      "type": "Procedure",
+      "selectedBy": "spec-reference"
+    },
+    {
+      "path": "payload/windows/toolchain.ps1",
+      "sha256": "9c87978c45ba2faa033cabb2e926ddd33ddf283b9ce0b2d05edcd219b78a13ac",
+      "bytes": 17326,
+      "lines": 397,
+      "type": "Procedure",
       "selectedBy": "spec-reference"
     },
     {
@@ -78,7 +103,7 @@
       "reason": "CJK text"
     }
   ],
-  "weakCandidates": 912,
+  "weakCandidates": 914,
   "ambiguous": [
     {
       "path": ".ja.md",
@@ -117,6 +142,11 @@
     },
     {
       "path": "readiness.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "toolchain.json",
       "code": "ASSET_REFERENCE_MISSING",
       "reason": "reference does not resolve"
     },

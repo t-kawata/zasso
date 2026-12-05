@@ -1,0 +1,7 @@
+{
+  "schema": "revision-policy/v1",
+  "id_policy": "append",
+  "allow_rename_rule": false,
+  "directives": [],
+  "completion_criteria": []
+}

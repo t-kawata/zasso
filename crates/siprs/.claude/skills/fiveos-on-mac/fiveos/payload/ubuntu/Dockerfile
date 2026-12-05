@@ -18,6 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         openssh-server sudo build-essential git curl ca-certificates \
         cmake ninja-build pkg-config locales fonts-noto-cjk \
         rustc cargo rustfmt rust-clippy \
+        libssl-dev uuid-dev libclang-dev \
         pulseaudio-utils alsa-utils libasound2-plugins libasound2-dev \
         xz-utils ca-certificates && \
     locale-gen ja_JP.UTF-8 && \

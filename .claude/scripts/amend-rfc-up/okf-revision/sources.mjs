@@ -21,14 +21,14 @@ export function applySourceOperations({
       continue;
     }
     if (!['add-source', 'update-source'].includes(operation.op)) continue;
-    const extracted = extractConcepts({
+    const extracted = applyPerConceptRequires(extractConcepts({
       text: sourceText,
       sourceAlias: operation.source_alias ?? sourceAlias,
       prefix: operation.concept_prefix ?? 'pages',
       date,
       requires: operation.requires ?? [],
       spanOffset,
-    });
+    }), operation.requires_by_concept);
     if (operation.op === 'update-source' && existingInventory?.entries) {
       const sourceSlug = slugify((operation.source_alias ?? sourceAlias).replace(/^sources\//, '').replace(/\.md$/, ''));
       const prefix = `${operation.concept_prefix ?? 'pages'}/${sourceSlug}/`;
@@ -50,9 +50,32 @@ export function applySourceOperations({
   return { concepts, retired, citations };
 }
 
+/**
+ * A shared `requires` list cannot describe independent new pages. When an
+ * operation carries `requires_by_concept`, each extracted concept takes its
+ * own prerequisite list; concepts without a key keep the extraction default.
+ */
+// [::TICKET::] PX-445 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-445 --for-spec --no-implementation-order`.
+function applyPerConceptRequires(concepts, requiresByConcept) {
+  if (!requiresByConcept || typeof requiresByConcept !== 'object') return concepts;
+  return concepts.map((concept) => {
+    if (!Object.hasOwn(requiresByConcept, concept.id)) return concept;
+    return {
+      ...concept,
+      frontmatter: {
+        ...concept.frontmatter,
+        'x-requires': [...requiresByConcept[concept.id]],
+      },
+    };
+  });
+}
+
 export function extractConcepts({ text, sourceAlias, prefix = 'pages', date, requires = [], spanOffset = 0 }) {
   const sourceSlug = slugify(sourceAlias.replace(/^sources\//, '').replace(/\.md$/, ''));
-  const lines = String(text ?? '').split('\n');
+  // A trailing newline must not become an extra source line: the combined
+  // source trims it, so an unnormalized split would push the last span past
+  // the end of the source partition.
+  const lines = String(text ?? '').replace(/\n+$/, '').split('\n');
   const headings = [];
   lines.forEach((line, index) => {
     if (/^##\s+\S/.test(line)) headings.push({ index, title: line.replace(/^##\s+/, '').trim() });

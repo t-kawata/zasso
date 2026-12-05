@@ -4,7 +4,7 @@ title: "Glossary"
 description: "The documentation uses these terms consistently."
 sources: 
   - resource: "sources/fiveos-readme.md"
-    id: "fiveos-readme-27"
+    id: "fiveos-readme-28"
     title: "Glossary"
 generated: 
   by: "build-okf-skill"
@@ -16,7 +16,7 @@ status: "stable"
 stale_after: "2027-12-04"
 x-content-sha256: "43ad755682c1c94dde98ff2a154757cc36cdecb3aecb2ff267cfbfa7bca7bdcd"
 x-requires: [pages/fiveos-readme/limitations]
-x-source-span: "616-632"
+x-source-span: "676-692"
 x-topic: "fiveos-readme"
 ---
 ## Glossary

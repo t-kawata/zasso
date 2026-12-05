@@ -1,27 +1,42 @@
 ---
 type: "Page"
 title: "19. Native relay server and path transition"
-description: "Default S, separate process/port/log from bootstrap. Actual product relay, not coturn unless product implements TURN. Authentication/identity/ALPN, session lifecycle, per-direction bytes"
+description: "The distributed P2P relay runs in the WAN namespace and records direct and relayed path transitions."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-21"
     title: "19. Native relay server and path transition"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-19-native-relay-server-and-path-transition"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "32ebea8ea9231734496ab683b6ef2a103e24ae801861fb6bd935f6bcc5b53138"
-x-requires: 
-  - "pages/pre-okf-original/18-native-bootstrap-discovery-server"
+stale_after: "2027-12-04"
+x-content-sha256: "3c1e1d9cb87a590ccc726f1ea46622d015e5a4c5c2511032269a84f03c2ff5dd"
+x-requires: [pages/pre-okf-original/18-native-bootstrap-discovery-server]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "537-552"
 x-topic: "pre-okf-original"
 ---
 ## 19. Native relay server and path transition
+
+### Distributed FiveOS mode (primary)
+
+The distributed P2P relay runs in the WAN namespace and records direct and relayed path transitions.
+
+- The relay runs in the wan namespace on the WAN VM, separate from bootstrap.
+- Direct and relayed path transitions are observed per client.
+- Relay identity, ALPN, session lifecycle, and per-direction bytes are recorded.
+- The product relay is not Coturn.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Default S, separate process/port/log from bootstrap. Actual product relay, not coturn unless product implements TURN. Authentication/identity/ALPN, session lifecycle, per-direction bytes, queue/backpressure, reconnect reason. Co-location does not imply protocol interchangeability.
 
@@ -40,4 +55,3 @@ Native relay behind NAT: forward control AND data/allocation range; preserve por
 [^pre-okf-original-21]
 
 [^pre-okf-original-21]: 19. Native relay server and path transition — sources/pre-okf-original.md, lines 537-552.
-

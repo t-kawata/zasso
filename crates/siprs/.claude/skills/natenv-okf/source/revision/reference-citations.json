@@ -1,0 +1,19 @@
+{
+  "schema": "revision-reference-citations/v1",
+  "citations": [
+    {
+      "source_alias": "sources/fiveos.md",
+      "evidence": {
+        "line": 292,
+        "line_sha256": "4e519151b095ca614e13ac76efaa158ecdb6b54c6a5c3ddc6e2e7df847356b93"
+      }
+    },
+    {
+      "source_alias": "sources/fiveos.md",
+      "evidence": {
+        "line": 820,
+        "line_sha256": "becbd2fc94267b49e9f10b9f523014bdbe3782640490ee9f222b42e796e0f8ad"
+      }
+    }
+  ]
+}

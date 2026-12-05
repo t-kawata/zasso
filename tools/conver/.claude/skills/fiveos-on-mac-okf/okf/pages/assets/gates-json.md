@@ -16,10 +16,10 @@ status: "stable"
 stale_after: "2027-12-04"
 x-asset-kind: "text"
 x-asset-path: "gates.json"
-x-asset-sha256: "79d1769e53f5fb70e993dc254bdf8c2b353dd22b2ec95d612937f2109584ea15"
-x-content-sha256: "35fd5625eccc0c6803cfe95c52d5b3ff979ad11de2711d55a1083eab73536e39"
+x-asset-sha256: "ba5fc4a776d4f1747f93c0191c4828e9cf422fb49b329a47e4f30540a65beba2"
+x-content-sha256: "8121feebd6153812bf49c7b493ed66ed1a6501b717ec4ebf011721a921cda5ab"
 x-requires: [pages/fiveos-readme/files]
-x-source-span: "1-348"
+x-source-span: "1-378"
 x-topic: "assets"
 ---
 ## gates.json
@@ -28,8 +28,8 @@ Execution asset shipped with the FiveOS bundle: gates.json.
 
 - role: Reference
 - governing concept: [Files](../fiveos-readme/files.md) (pages/fiveos-readme/files)
-- asset hash: `79d1769e53f5fb70e993dc254bdf8c2b353dd22b2ec95d612937f2109584ea15`
-- source span: lines 1-348
+- asset hash: `ba5fc4a776d4f1747f93c0191c4828e9cf422fb49b329a47e4f30540a65beba2`
+- source span: lines 1-378
 
 ```json
 {
@@ -347,6 +347,36 @@ Execution asset shipped with the FiveOS bundle: gates.json.
       "safety": ["Never disable the firewall globally."]
     }
   ],
+  "buildGate": {
+    "id": "B01",
+    "optional": true,
+    "blocksReadiness": false,
+    "title": { "en": "Native build prerequisites" },
+    "command": "./5os-up.sh --build-check",
+    "checks": [
+      {
+        "target": "windows-arm64",
+        "requires": ["cl.exe", "libclang.dll", "Rust target aarch64-pc-windows-msvc", "LIBCLANG_PATH in env-arm64.env"]
+      },
+      {
+        "target": "windows-amd64",
+        "requires": ["cl.exe", "libclang.dll", "Rust target x86_64-pc-windows-msvc", "LIBCLANG_PATH in env-amd64.env"]
+      },
+      {
+        "target": "ubuntu-arm64",
+        "requires": ["libssl-dev", "uuid-dev", "libclang-dev", "libasound2-dev", "build-essential", "cmake", "ninja-build", "pkg-config"]
+      },
+      {
+        "target": "ubuntu-amd64",
+        "requires": ["libssl-dev", "uuid-dev", "libclang-dev", "libasound2-dev", "build-essential", "cmake", "ninja-build", "pkg-config"]
+      },
+      {
+        "target": "macos-arm64",
+        "requires": ["host RAM", "free disk"]
+      }
+    ],
+    "note": { "en": "Optional. A missing item is reported by --build-check and does not block G01-G14 readiness." }
+  },
   "prerequisites": [
     {
       "id": "P-HOST-TOOLS",
@@ -384,4 +414,4 @@ Execution asset shipped with the FiveOS bundle: gates.json.
 
 [^exec-asset-gates-json]
 
-[^exec-asset-gates-json]: gates.json — lines 1-348.
+[^exec-asset-gates-json]: gates.json — lines 1-378.

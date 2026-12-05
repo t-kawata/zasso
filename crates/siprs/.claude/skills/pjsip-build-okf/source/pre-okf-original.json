@@ -1,0 +1,20 @@
+{
+  "schema": "pre-okf-original/v2",
+  "sources": [
+    {
+      "role": "baseline",
+      "alias": "sources/pjsip-build-guide.md",
+      "sha256": "598534fdcf10578ee9bec6e886ae72af32fa8265d414d48bd8eee2b302325d33",
+      "bytes": 53736
+    },
+    {
+      "role": "revision",
+      "alias": "sources/revision-input.md",
+      "sha256": "450595e3f9a485ed85584cc59f0ac52199a68eb1d581877379dbcd7e8a7165c8",
+      "bytes": 12054,
+      "date": "2026-12-04"
+    }
+  ],
+  "sha256": "b6fa9d14b119f94422510bb497047365e99d832fe5748206a1c90751746ee342",
+  "bytes": 66083
+}

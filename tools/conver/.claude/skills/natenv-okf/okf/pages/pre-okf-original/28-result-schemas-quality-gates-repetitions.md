@@ -1,27 +1,43 @@
 ---
 type: "Page"
 title: "28. Result schemas, quality gates, repetitions"
-description: "Per-run fields: ```text run_id,scenario,seed,host_os,guest_os,arch,vm/image_ids,source_shas,lock_hash, topology,nat_profile_id,qualification_hash,link_profile,resources"
+description: "The distributed result schema records target, emulation, NAT profile, topology, gates, and evidence hashes."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-30"
     title: "28. Result schemas, quality gates, repetitions"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-28-result-schemas-quality-gates-repetitions"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "a5b20582cce9e5cb2ab42926dcd5018499ccd8d63ff8a7df25610d6071b798da"
-x-requires: 
-  - "pages/pre-okf-original/27-diagnostic-decision-tree"
+stale_after: "2027-12-04"
+x-content-sha256: "a02e7148cc65a6ed86f018add94eb4ddf91a23d521e8dbc7b5132da5d0b5d61a"
+x-requires: [pages/pre-okf-original/27-diagnostic-decision-tree, pages/fiveos/cross-os-acceptance, pages/fiveos/defect-ledger]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "760-778"
 x-topic: "pre-okf-original"
 ---
 ## 28. Result schemas, quality gates, repetitions
+
+### Distributed FiveOS mode (primary)
+
+The distributed result schema records target, emulation, NAT profile, topology, gates, and evidence hashes.
+
+- Fields: run_id, target, native or emulated label, NAT profile, topology, qualification hash, link profile, resources, and evidence hashes.
+- P2P gates: discovery, direct or relayed exchange, NAT traversal, recovery.
+- VoIP gates: registration, call setup, RTP media, correlation, loss, and jitter.
+- NOT_RUN is explicit; a missing required result cannot become PASS.
+- Repeat runs record the same schema.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
 
 Per-run fields:
 ```text
@@ -43,4 +59,3 @@ Release scopes: topology/path; required NAT properties; actual native SIP/decode
 [^pre-okf-original-30]
 
 [^pre-okf-original-30]: 28. Result schemas, quality gates, repetitions — sources/pre-okf-original.md, lines 760-778.
-

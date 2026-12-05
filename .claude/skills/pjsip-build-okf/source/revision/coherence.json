@@ -1,0 +1,41 @@
+{
+  "schema": "revision-coherence/v1",
+  "profile": "okf",
+  "required": [
+    "body",
+    "source",
+    "graph",
+    "index",
+    "log",
+    "freshness",
+    "trust",
+    "asset"
+  ],
+  "dispositions": {
+    "body": {
+      "op": "update-concept"
+    },
+    "source": {
+      "unchanged": "the update adapter rewrites the combined source, manifest, and coverage from the baseline plus revision"
+    },
+    "graph": {
+      "op": "update-concept"
+    },
+    "index": {
+      "unchanged": "directory indexes are regenerated from the updated bundle"
+    },
+    "log": {
+      "unchanged": "the dated update entry is appended to the log"
+    },
+    "freshness": {
+      "op": "update-concept"
+    },
+    "trust": {
+      "op": "update-concept"
+    },
+    "asset": {
+      "unchanged": "the skill ships no executable assets"
+    }
+  },
+  "gaps": []
+}

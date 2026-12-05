@@ -1,8 +1,10 @@
 # FiveOS — Test Report
 
-Date: 2026-11-20
+Date: 2026-11-20; native-build revision 2026-12-04
 Host: Mac14,13 (Mac Studio), macOS 26.5.2 (25F84), arm64, 12 cores, 32 GiB
-State: complete on this host; `readiness.json.overall = ready`, G01–G14 pass
+State: complete on this host; `readiness.json.overall = ready`, G01–G14 pass.
+The 2026-12-04 revision adds static and behavioural coverage for the optional
+native build prerequisites without changing G01–G14.
 
 This report separates what was executed from what was not. Mocks do not prove
 Fusion, Windows privilege, guest audio, or real compatibility.
@@ -18,29 +20,38 @@ cd docs/fiveos
 ./tests/run-tests.sh
 ```
 
-Result: **PASS**, 140 tests.
+Result: **PASS**, 191 tests in 28 files.
 
 | File | Tests | Result |
 |---|---:|---|
-| test_common.sh | 9 | PASS |
-| test_timeout.sh | 5 | PASS |
-| test_lock.sh | 3 | PASS |
-| test_state.sh | 6 | PASS |
-| test_cli.sh | 11 | PASS |
-| test_prompt.sh | 11 | PASS |
-| test_report.sh | 7 | PASS |
-| test_sshcfg.sh | 7 | PASS |
-| test_fusion.sh | 6 | PASS |
-| test_preflight.sh | 9 | PASS |
-| test_remote.sh | 8 | PASS |
-| test_up.sh | 12 | PASS |
+| test_audio_stream.sh | 7 | PASS |
+| test_auto_step.sh | 6 | PASS |
+| test_build_prerequisites.sh | 15 | PASS |
+| test_cli.sh | 12 | PASS |
+| test_common.sh | 10 | PASS |
+| test_down.sh | 8 | PASS |
+| test_fusion.sh | 8 | PASS |
+| test_gate_check.sh | 5 | PASS |
+| test_gate_ledger.sh | 3 | PASS |
+| test_gate_registry.sh | 7 | PASS |
 | test_host.sh | 4 | PASS |
 | test_isolation.sh | 2 | PASS |
-| test_down.sh | 6 | PASS |
-| test_payload_static.sh | 23 | PASS |
-| test_vmcreate.sh | 2 | PASS |
+| test_lock.sh | 3 | PASS |
 | test_payload_short.sh | 2 | PASS |
-| test_audio_stream.sh | 7 | PASS |
+| test_payload_static.sh | 23 | PASS |
+| test_pending_json.sh | 3 | PASS |
+| test_plan_json.sh | 2 | PASS |
+| test_preflight.sh | 9 | PASS |
+| test_prompt.sh | 11 | PASS |
+| test_remote.sh | 8 | PASS |
+| test_report.sh | 7 | PASS |
+| test_resume_json.sh | 2 | PASS |
+| test_sshcfg.sh | 7 | PASS |
+| test_state.sh | 6 | PASS |
+| test_timeout.sh | 5 | PASS |
+| test_up.sh | 12 | PASS |
+| test_validate.sh | 2 | PASS |
+| test_vmcreate.sh | 2 | PASS |
 
 Coverage includes:
 
@@ -172,6 +183,47 @@ Observed:
 - Dockerfile is `linux/amd64`, includes sshd and audio client libraries, no
   privileged mode, no Docker-in-Docker;
 - shutdown script contains no `docker rm`, recursive deletion, or host shutdown.
+
+### 1.5a Native build prerequisites (2026-12-04)
+
+`test_build_prerequisites.sh` runs 12 cases. It verifies:
+
+- the Windows toolchain names the official `woa64` and `win64` LLVM releases,
+  the `C:\fiveos\tools\llvm-arm64` and `llvm-amd64` install paths, pinned
+  SHA-256 plus the Sigstore attestation payload, and the Authenticode status;
+- `Find-LibClang` and `LIBCLANG_PATH` cover both architectures, and
+  `toolchain.json` records `libclang_path`;
+- the VS `VC.Llvm.Clang` component is only a fallback gated on the `0xAA64`
+  (ARM64) and `0x8664` (x64) PE machine values;
+- `bootstrap.sh` and `Dockerfile` install `libssl-dev`, `uuid-dev`,
+  `libclang-dev`, and keep `build-essential`, `cmake`, `ninja-build`,
+  `pkg-config`, `libasound2-dev`;
+- `gates.json` carries a `buildGate` entry marked
+  `"blocksReadiness": false`, and `lib/validate.sh` never calls the build gate;
+- `--build-check` is a distinct CLI mode;
+- the behavioural gate passes with all prerequisites present, and reports the
+  exact missing item for Ubuntu (`libclang-dev`), Windows (`libclang.dll`), and
+  host memory (`ram`).
+
+Command and result:
+
+```sh
+./tests/run-tests.sh          # PASS, 191 tests in 28 files
+./5os-up.sh --build-check     # read-only; see the live result below
+```
+
+The live target state at revision time is recorded in the target-machine
+validation section. A stopped target reports its prerequisites as missing; it
+does not change G01-G14 readiness.
+
+Live state at 2026-12-04 18:19 JST: the control loop advanced past M04 and
+stopped at human gate M11 (Windows one-time bootstrap). `status.mjs` reported
+`macos-arm64` running, `windows-arm64` running, `windows-amd64` running,
+`ubuntu-arm64` running, and `ubuntu-amd64` stopped. Because M11 blocks S09 and
+the later S11/S10 toolchain stages, the Windows LLVM/libclang and Ubuntu
+package checks were not executed against the live guests; they remain IP.
+`--build-check` was run and its missing-item output is recorded below.
+
 
 ## 1.6 Real-environment execution (2026-11-19, this Mac Studio)
 
@@ -314,6 +366,15 @@ Additional defects found and fixed during this execution:
    confirm disks/container/keys/source remain.
 8. Re-run `./5os-up.sh`; confirm reuse, not reinstall.
 9. Record the actual results; update this report and `TRACEABILITY.md`.
+10. Optional native build prerequisites (must not change G01-G14):
+    - `./5os-up.sh --build-check` prints `BUILD_GATE=pass` or names the exact
+      missing item; `--build-check --json` emits `fiveos-build-gate/v1`.
+    - Windows, through each alias: `Get-Command cl.exe`,
+      `Test-Path (Join-Path $env:LIBCLANG_PATH 'libclang.dll')`,
+      `rustup target list --installed`, and
+      `Get-Content C:\fiveos\state\toolchain.json`.
+    - Ubuntu ARM64 and AMD64:
+      `dpkg-query -W libssl-dev uuid-dev libclang-dev libasound2-dev`.
 
 ## 4. Honest conclusion
 

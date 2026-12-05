@@ -1,29 +1,45 @@
 ---
 type: "Page"
 title: "8. Mac host, native guests, OOB readiness"
-description: "8. Mac host, native guests, OOB readiness"
+description: "The macOS ARM64 host is a native client and the OOB orchestrator for the FiveOS laboratory."
 sources: 
   - resource: "sources/pre-okf-original.md"
     id: "pre-okf-original-10"
     title: "8. Mac host, native guests, OOB readiness"
+  - resource: "sources/evolve-natenv-with-5os.md"
+    id: "revision-8-mac-host-native-guests-oob-readiness"
+    title: "EVOLVE-NATENV-WITH-5OS"
 generated: 
   by: "build-okf-skill"
-  at: "2026-11-17"
+  at: "2026-12-04"
 verified: 
   - by: "machine"
-    at: "2026-11-17"
+    at: "2026-12-04"
 status: "stable"
-stale_after: "2027-11-17"
-x-content-sha256: "b54a156ed976ba7b8adebb13aca0de4c7525ad285a028a0993ad85d49a60dadc"
-x-requires: 
-  - "pages/pre-okf-original/7-windows-host-and-native-guests"
+stale_after: "2027-12-04"
+x-content-sha256: "fceffb892188f32e7a089cd1fffe55eb476fd0397c7961711f145a2593676c9a"
+x-requires: [pages/pre-okf-original/7-windows-host-and-native-guests]
 x-source-alias: "sources/pre-okf-original.md"
 x-source-span: "226-280"
 x-topic: "pre-okf-original"
 ---
 ## 8. Mac host, native guests, OOB readiness
 
-### 8.1 Tools and templates
+### Distributed FiveOS mode (primary)
+
+The macOS ARM64 host is a native client and the OOB orchestrator for the FiveOS laboratory.
+
+- The macOS ARM64 host is a native client and the OOB orchestrator.
+- macOS guests are native targets and use the Tart guest agent.
+- OOB SSH reaches the host and guests on 192.168.83.0/24.
+- The host has a static route to the WAN VM at 192.168.83.20.
+- BlackHole and WAV capture supply the OS input path; they do not replace the media oracle.
+
+### Single-PC mode (secondary, retained)
+
+The material below is retained only for the single-PC laboratory and is not used in distributed FiveOS mode.
+
+#### 8.1 Tools and templates
 
 Baseline: Apple Silicon. Host:
 ```sh
@@ -58,7 +74,7 @@ tart run --no-graphics --dir=lab:$HOME/wan-share:ro --dir=results:$HOME/wan-resu
 ```
 Confirm flags with pinned `tart run --help`. Guest share path commonly `/Volumes/My Shared Files/lab`; enumerate actual mounted shares. Use per-node key share; read-only product inputs, separate writable results. B must not read A/S private keys.
 
-### 8.2 Keychain/privacy prerequisites
+#### 8.2 Keychain/privacy prerequisites
 
 Headless VM startup on recent macOS may require existing unlocked login keychain. Diagnose `SecKeyCreateRandomKey_ios`, `Failed to generate keypair`, `Interaction is not allowed with the Security Server` before changing network configuration. Use existing approved keychain/session; `security unlock-keychain login.keychain` supports automation with protected secret input. Do not replace personal keychain or create empty-password keychains as a default. First permission/credential enrollment is preparation; repeated tests remain CLI-driven.
 
@@ -79,4 +95,3 @@ Ubuntu DHCP DUID issue: configure `dhcp-identifier: mac`; do not delete global h
 [^pre-okf-original-10]
 
 [^pre-okf-original-10]: 8. Mac host, native guests, OOB readiness — sources/pre-okf-original.md, lines 226-280.
-
