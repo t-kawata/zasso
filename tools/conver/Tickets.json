@@ -77792,6 +77792,559 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-05",
           "reviewed_at": "2026-12-05T01:50:16.229Z"
+        },
+        {
+          "id": 487,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Absorb post-2026-12-04 host-workspace fixes into conver ticket, proof and RFC harness as workspace-generic behavior",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-487.md",
+          "background": "### Goal\nAbsorb into conver, as workspace-generic behavior, every post-2026-12-04 fix made under .claude/scripts in gaia, crystal, doors, rtx and loom that conver does not already carry.\n\n### Purpose\nThe five host workspaces independently repaired the same conver tooling defects. conver must ship the general behavior so every present and future project receives it without a local patch.\n\n### Motivation\nThe same defect was fixed independently in two or three workspaces: the ticket-key union and stdout flush in rtx and loom, the zero-unit Distribution Obligations section in gaia and loom, source-element accounting in rtx and loom, boundary projection in gaia and doors, heading resolution in rtx and loom, proof workspace declarations and omission project contracts in doors, and src/build enumeration in rtx and loom. crystal has only version bumps and pjsip-build-okf is byte-identical, so both are acceptance targets rather than change targets.\n\n### Constraints\nNo workspace identifier, host path or host ticket key may enter conver. No workspace-specific branch. Tests are written first and must fail for absence of implementation. Skill trees are PX-488. Existing behavior not named in the scope is unchanged. The proof workspace config is fail-closed. The NAT laboratory edge that doors hardcoded is replaced by the generic inventory edge index.",
+          "scope": [
+            "**Scope of changes (describe each change comprehensively):**\n  - .claude/scripts/hooks/run-with-flags.js: add getLocalRoot() and resolveHookRoot(relativeScriptPath); a script that exists under the project .claude root wins over CLAUDE_PLUGIN_ROOT, and an absent local script still resolves against the plugin root.\n  - .claude/scripts/tickets/show-ticket-context.js: add expandTicketKeys(ticketKey) for `(KEY1|KEY2)`; split main into loadContextSources, renderTicketContext and appendImplementationLocations; render every key; keep renderDistributionObligations but emit the heading with a zero-unit notice when the distribution record exists and emit nothing when the field is absent; set process.exitCode instead of calling process.exit.\n  - .claude/scripts/tickets/annotate-ticket-context-by-git-diff.js: buildMultiAnnotation emits `--ticket-key='(A|B)'`; detectAnnotationLine accepts quoted and bare unions; verifyAnnotations calls detectAnnotationInCommentBlock so a doc comment or attribute between the annotation and the definition does not report a missing annotation.\n  - .claude/scripts/tickets/bulk-add-tickets.js: import pruneEmptyPhases and prune after applying the batches and before validateTickets.\n  - .claude/scripts/tickets/enumerate-ticket-targets.js: remove build from SKIP_DIRS so src/build modules are scanned; target and dist remain skipped.\n  - .claude/scripts/pickup-conver-update-candidates/schema.js: when status is omitted validate the value create assigns, and when secondaryCriteria is omitted emit no finding while an explicit non-array still fails.\n  - .claude/scripts/tickets/lib/proof-workspace.js: add PROOF_WORKSPACE_CONFIG_FILE, readProofWorkspaceDeclaration({cwd}) returning {ok, files, digest, problem}, merge declared files into planProofWorkspace externalPaths, fail closed on an unreadable or non-object declaration, and pass externalPaths through createProofWorkspacePool.\n  - .claude/scripts/tickets/lib/proof-inputs.js: add proofWorkspaceConfigDigest to the input tuple only when a declaration exists and report a mismatch through invalidationReasonOf.\n  - .claude/scripts/tickets/lib/proof-plan.js: keep a PROVEN recorded experiment authoritative; when the recorded experiment is not PROVEN, take the disposition mutation and command first.\n  - .claude/scripts/tickets/lib/inventory.js: buildEdgeIndex(sources) maps each contract id to `from→to`; buildInventory exposes edgeIndex; reconcileSource accounts each source element by identity or source locator and reports only genuinely dropped elements.\n  - .claude/scripts/tickets/lib/project-ticket-notes.js: loadProjectTicketDocument returns {notes, contracts} and validates an id-bearing contract list; loadProjectTicketNotes remains the string-only wrapper.\n  - .claude/scripts/tickets/apply-omission-findings.js: mergeContractList(atoms, projectContracts) appends package contracts, materializeOmissionTicket carries projectContracts and prerequisites, planWorkUnitTickets derives the single measured prerequisite set, and the helpers are exported.\n  - .claude/scripts/tickets/lib/omission-work-unit.js: sourceEdgeOf(clauses, scope, contractId, edgeIndex) prefers the indexed live edge; no hardcoded NAT edge exists.\n  - .claude/scripts/tickets/add-tickets-for-phase.js and .claude/scripts/sequences-slice/verify-chain.mjs: add isGateReferenceUnit(unit) and distributedTicketUnitIds(tickets); a kind gate unit with obligation mode reference is not an invented or distributed unit.\n  - .claude/scripts/rfc-graph/project-boundary-contracts.js: add MEASURE_ONLY_LIMIT, contractIdUsage(graph) and projectedContractId({edge, row, preferred, usage}); choose the sidecar by the composed note.\n  - .claude/scripts/rfc-graph/resolve-by-heading.js: findAmendmentContainerStart stops the scan before `## Design Amendments`; an exact title match wins over a substring match.\n  - .claude/scripts/tickets/merge-formulas-to-tickets.js: clear every sidecar formula from every ticket before assigning the one owner.\n  - .claude/scripts/tickets/detect-unfinished-find.js: resetTransient receives path.resolve(options.cwd ?? '.').\n  - .claude/tests: port the regression tests from the five workspaces and add tests/skills/genericity-gate.test.cjs for PX-487. The gate rejects host workspace names, host absolute paths and host ticket keys outside an explicit allowlist.\n  - Before -> After: the behavior exists only in host copies; conver ships it once and every project receives it.\n  - API contract change: expandTicketKeys, readProofWorkspaceDeclaration, buildEdgeIndex, loadProjectTicketDocument, isGateReferenceUnit, distributedTicketUnitIds, projectedContractId, findAmendmentContainerStart and materializeOmissionTicket are new or newly exported; reconcileSource returns clauses alongside emitted.\n  - Data schema change: PROOF-WORKSPACE-CONFIG.json is a new package-owned declaration; the omission notes document may carry a contracts array.\n  - Config/env change: none. Dependency added/removed: none.",
+            "**Out of scope (items intentionally excluded, with justification):**\n  - Skill trees fiveos-on-mac, fiveos-on-mac-okf, natenv, natenv-okf and rust-interface-law: owned by PX-488.\n  - crystal and pjsip-build-okf: crystal has only version bumps and pjsip-build-okf is byte-identical, so both are acceptance targets.\n  - Workspace artifacts OMISSION-CONVERGENCE.json, OMISSION-JUDGMENT-LEDGER.json, TEST-INDEX.json, Tickets.json and specs: project data, not conver behavior.\n  - The hardcoded NAT laboratory prefix and edge in the doors omission-work-unit fix: workspace-specific, replaced by the generic inventory edge index.\n  - Distribution to the five workspaces: an operational step after review, not implementation.",
+            "**Affected areas (components/systems impacted, even without direct modification):**\n  - Affected components: hook runner, ticket context and annotation, bulk add, target enumeration, update-candidate schema, proof inputs, proof workspace, proof plan, inventory, omission planning, chain verification, boundary projection, heading resolution, formula projection, unfinished-find recovery.\n  - Nature of impact: read-modify-write ticket boundaries, proof input digests, omission ticket generation, RFC graph projection and annotation output.\n  - Corresponding change needed: yes; every named script and its regression test are changed, and unchanged callers keep their contract."
+          ],
+          "testUnit": [
+            "UT: run-with-flags resolves a local hook script under the project .claude root when the same relative path also exists under CLAUDE_PLUGIN_ROOT. (C001)",
+            "UT: run-with-flags resolves a plugin-relative script against CLAUDE_PLUGIN_ROOT when no local script exists. (C001)",
+            "UT: show-ticket-context renders every ticket named by a parenthesized union and exits zero. (C002)",
+            "UT: show-ticket-context sets process.exitCode instead of calling process.exit so a captured union output is complete. (C002)",
+            "UT: show-ticket-context renders the Distribution Obligations heading when the ticket carries a distribution record with zero units. (C004)",
+            "UT: show-ticket-context renders no Distribution Obligations heading when the distribution field is absent. (C004)",
+            "UT: buildMultiAnnotation emits a single-quoted union and detectAnnotationLine parses the emitted line back into the same keys. (C003)",
+            "UT: detectAnnotationLine still parses a pre-existing bare union. (C003)",
+            "UT: verifyAnnotations finds an annotation separated from the definition by a doc comment or attribute. (C003)",
+            "UT: bulk-add-tickets removes a pre-existing zero-ticket phase and keeps the phase its batch filled. (C011)",
+            "UT: enumerate-ticket-targets enumerates a STUB marker under src/build and still skips target and dist output. (C012)",
+            "UT: validateCandidate accepts a documented candidate that omits status and secondaryCriteria, and rejects an explicit invalid status or non-array secondaryCriteria. (C013)",
+            "UT: computeProofInputs records a workspace declaration digest only when PROOF-WORKSPACE-CONFIG.json exists and invalidationReasonOf reports closure when it changes. (C005)",
+            "UT: createProofWorkspacePool copies a declared project input, and fails closed for an escaped path, a missing path and an unreadable config. (C005)",
+            "UT: resolveProofPlan reuses a PROVEN experiment and replaces a failed experiment with the disposition revision. (C005)",
+            "UT: buildInventory records an edge index and reconcileSource reports zero unaccounted for duplicated source copies. (C006)",
+            "UT: reconcileSource still reports a source element that no clause and no exclusion accounts for. (C006)",
+            "UT: loadProjectTicketDocument accepts a contracts list and mergeContractList appends project contracts to every generated omission ticket. (C007)",
+            "UT: planWorkUnitTickets inherits the single measured prerequisite set and rejects disagreeing contract copies with DUPLICATE_CONTRACT_ID. (C007)",
+            "UT: projectContract reads sourceEdge from the inventory edge index instead of a synthetic scope label. (C007)",
+            "UT: projectBoundaryContracts takes the next free contract id when an authored edge already holds the preferred id and reuses its own projection on a re-run. (C008)",
+            "UT: projectBoundaryContracts chooses the sidecar by the composed note, not by the registry part alone. (C008)",
+            "UT: resolveByHeading ignores the Design Amendments container and prefers the exact heading title when a substring is ambiguous. (C009)",
+            "UT: mergeFormulasToTickets leaves exactly one ticket owning each sidecar formula after a handover. (C010)",
+            "UT: detectUnfinishedFind reset removes transient artifacts under the real working directory, not the display path. (C014)",
+            "UT: the genericity gate rejects a workspace identifier, a host absolute path or a host ticket key outside the explicit allowlist. (C015)",
+            "UT: C001 precondition — a relative hook script path exists under the project .claude scripts hooks directory (C001)",
+            "UT: C001 postcondition — the runner resolves the script against the project-local root (C001)",
+            "UT: C001 invariant — an absent local script still resolves against CLAUDE_PLUGIN_ROOT (C001)",
+            "UT: C002 precondition — the ticket-key argument is a parenthesized union of valid ticket keys (C002)",
+            "UT: C002 postcondition — every named ticket renders and the process exits zero (C002)",
+            "UT: C002 invariant — stdout is fully drained because the exit code is set instead of terminating the process (C002)",
+            "UT: C003 precondition — a line is changed by more than one ticket key (C003)",
+            "UT: C003 postcondition — the emitted annotation carries a single-quoted union that the detector parses back (C003)",
+            "UT: C003 invariant — a pre-existing bare union remains readable (C003)",
+            "UT: C004 precondition — the ticket carries a distribution record whose units array is empty (C004)",
+            "UT: C004 postcondition — the rendered spec contains the Distribution Obligations heading (C004)",
+            "UT: C004 invariant — an absent distribution field renders no heading (C004)",
+            "UT: C005 precondition — a package carries PROOF-WORKSPACE-CONFIG.json with proofWorkspaceFiles (C005)",
+            "UT: C005 postcondition — the declared inputs are copied into the workspace and their digest participates in the proof inputs (C005)",
+            "UT: C005 invariant — an unreadable, escaped or missing declaration fails the proof closed (C005)",
+            "UT: C006 precondition — several source elements state the same contract text and merge into one canonical clause (C006)",
+            "UT: C006 postcondition — reconcileSource reports zero unaccounted elements (C006)",
+            "UT: C006 invariant — a source element that no clause and no exclusion accounts for is still reported (C006)",
+            "UT: C007 precondition — the package omission notes document carries a contracts list and the measured tickets share one prerequisite set (C007)",
+            "UT: C007 postcondition — every generated omission ticket carries the project contracts and that prerequisite set (C007)",
+            "UT: C007 invariant — two different clause bodies for one contract id raise DUPLICATE_CONTRACT_ID (C007)",
+            "UT: C008 precondition — an authored edge already holds the preferred registry contract id, or a descriptive note makes the composed note overflow (C008)",
+            "UT: C008 postcondition — the projection takes the next free contract id and writes the short sidecar reference (C008)",
+            "UT: C008 invariant — a re-run reuses the projection it wrote and the id set stays unique (C008)",
+            "UT: C009 precondition — a document contains a Design heading and a Design Amendments container, or two headings share a substring (C009)",
+            "UT: C009 postcondition — the exact title resolves and the amendment container is never scanned (C009)",
+            "UT: C009 invariant — pre-amendment bytes resolve exactly as before (C009)",
+            "UT: C010 precondition — a source ticket released its implementation file to a clone (C010)",
+            "UT: C010 postcondition — exactly one ticket carries each sidecar formula after the projection (C010)",
+            "UT: C010 invariant — no ticket key is removed and no duplicate owner survives (C010)",
+            "UT: C011 precondition — the document already carries a zero-ticket non-excluded phase (C011)",
+            "UT: C011 postcondition — the written document no longer carries it (C011)",
+            "UT: C011 invariant — the phase a batch filled keeps its tickets (C011)",
+            "UT: C012 precondition — a Rust source module lives at src/build and contains a STUB marker (C012)",
+            "UT: C012 postcondition — the marker is enumerated as a target stub (C012)",
+            "UT: C012 invariant — compiled output under target and dist remains skipped (C012)",
+            "UT: C013 precondition — the documented candidate omits status and secondaryCriteria (C013)",
+            "UT: C013 postcondition — validation accepts the candidate (C013)",
+            "UT: C013 invariant — an explicit status outside the enum and an explicit non-array secondaryCriteria are rejected (C013)",
+            "UT: C014 precondition — the report displays its working directory in home-relative form (C014)",
+            "UT: C014 postcondition — reset removes transient artifacts through the real working directory (C014)",
+            "UT: C014 invariant — no path outside the working directory is removed (C014)",
+            "UT: C015 precondition — a conver file names a host workspace, a host path or a host ticket key (C015)",
+            "UT: C015 postcondition — the gate fails and names the file (C015)",
+            "UT: C015 invariant — canonical upstream source declarations and conver ticket keys pass (C015)",
+            "UT: acceptance criterion 0 — Happy path: every ported regression test fails before implementation and passes after it; the genericity gate passes on the conver tree; make check-conventions passes.",
+            "UT: acceptance criterion 1 — Error case: an unreadable proof workspace declaration fails closed, a duplicate contract id raises, and a workspace identifier outside the allowlist fails the genericity gate.",
+            "UT: acceptance criterion 2 — Edge case: a second boundary projection or prune is idempotent, an absent distribution field renders no section, and the excluded PX phase is never pruned."
+          ],
+          "testIntegration": [
+            "IT: the shipped ticket tools run against a synthetic Tickets.json in a temporary directory without any workspace identifier; union rendering, bulk-add pruning and candidate validation complete through their CLIs. (C002, C011, C013)",
+            "IT: a proof run with a declared proof workspace input builds in the mirror and invalidates when the declaration changes; the same run fails closed when the declaration is unreadable. (C005)",
+            "IT: an omission plan generated from a contract inventory produces tickets carrying the package contract and prerequisite set and passes the closure gate. (C007)",
+            "IT: graphify plus project-boundary-contracts on a graph whose authored edge already holds the preferred id yields a unique contract id set, and a second run is idempotent. (C008)"
+          ],
+          "default_files": [
+            ".claude/scripts/hooks/run-with-flags.js",
+            ".claude/scripts/tickets/show-ticket-context.js",
+            ".claude/scripts/tickets/annotate-ticket-context-by-git-diff.js",
+            ".claude/scripts/tickets/bulk-add-tickets.js",
+            ".claude/scripts/tickets/enumerate-ticket-targets.js",
+            ".claude/scripts/tickets/detect-unfinished-find.js",
+            ".claude/scripts/tickets/merge-formulas-to-tickets.js",
+            ".claude/scripts/tickets/add-tickets-for-phase.js",
+            ".claude/scripts/tickets/apply-omission-findings.js",
+            ".claude/scripts/tickets/lib/inventory.js",
+            ".claude/scripts/tickets/lib/omission-work-unit.js",
+            ".claude/scripts/tickets/lib/project-ticket-notes.js",
+            ".claude/scripts/tickets/lib/proof-inputs.js",
+            ".claude/scripts/tickets/lib/proof-plan.js",
+            ".claude/scripts/tickets/lib/proof-workspace.js",
+            ".claude/scripts/pickup-conver-update-candidates/schema.js",
+            ".claude/scripts/rfc-graph/project-boundary-contracts.js",
+            ".claude/scripts/rfc-graph/resolve-by-heading.js",
+            ".claude/scripts/sequences-slice/verify-chain.mjs",
+            ".claude/tests/**"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: every ported regression test fails before implementation and passes after it; the genericity gate passes on the conver tree; make check-conventions passes.",
+            "Error case: an unreadable proof workspace declaration fails closed, a duplicate contract id raises, and a workspace identifier outside the allowlist fails the genericity gate.",
+            "Edge case: a second boundary projection or prune is idempotent, an absent distribution field renders no section, and the excluded PX phase is never pruned."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "hook runner -> hook script resolution",
+              "precondition": "a relative hook script path exists under the project .claude scripts hooks directory",
+              "postcondition": "the runner resolves the script against the project-local root",
+              "invariant": "an absent local script still resolves against CLAUDE_PLUGIN_ROOT"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "ticket context -> union key rendering",
+              "precondition": "the ticket-key argument is a parenthesized union of valid ticket keys",
+              "postcondition": "every named ticket renders and the process exits zero",
+              "invariant": "stdout is fully drained because the exit code is set instead of terminating the process"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "git diff annotation -> emitted command",
+              "precondition": "a line is changed by more than one ticket key",
+              "postcondition": "the emitted annotation carries a single-quoted union that the detector parses back",
+              "invariant": "a pre-existing bare union remains readable"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "ticket distribution -> spec section",
+              "precondition": "the ticket carries a distribution record whose units array is empty",
+              "postcondition": "the rendered spec contains the Distribution Obligations heading",
+              "invariant": "an absent distribution field renders no heading"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "proof workspace declaration -> proof inputs",
+              "precondition": "a package carries PROOF-WORKSPACE-CONFIG.json with proofWorkspaceFiles",
+              "postcondition": "the declared inputs are copied into the workspace and their digest participates in the proof inputs",
+              "invariant": "an unreadable, escaped or missing declaration fails the proof closed"
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "contract inventory -> source reconciliation",
+              "precondition": "several source elements state the same contract text and merge into one canonical clause",
+              "postcondition": "reconcileSource reports zero unaccounted elements",
+              "invariant": "a source element that no clause and no exclusion accounts for is still reported"
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "omission notes -> generated ticket contracts",
+              "precondition": "the package omission notes document carries a contracts list and the measured tickets share one prerequisite set",
+              "postcondition": "every generated omission ticket carries the project contracts and that prerequisite set",
+              "invariant": "two different clause bodies for one contract id raise DUPLICATE_CONTRACT_ID"
+            },
+            {
+              "id": "C008",
+              "sourceEdge": "boundary projection -> contract id and sidecar",
+              "precondition": "an authored edge already holds the preferred registry contract id, or a descriptive note makes the composed note overflow",
+              "postcondition": "the projection takes the next free contract id and writes the short sidecar reference",
+              "invariant": "a re-run reuses the projection it wrote and the id set stays unique"
+            },
+            {
+              "id": "C009",
+              "sourceEdge": "heading reference -> resolved line",
+              "precondition": "a document contains a Design heading and a Design Amendments container, or two headings share a substring",
+              "postcondition": "the exact title resolves and the amendment container is never scanned",
+              "invariant": "pre-amendment bytes resolve exactly as before"
+            },
+            {
+              "id": "C010",
+              "sourceEdge": "formula handover -> single owner",
+              "precondition": "a source ticket released its implementation file to a clone",
+              "postcondition": "exactly one ticket carries each sidecar formula after the projection",
+              "invariant": "no ticket key is removed and no duplicate owner survives"
+            },
+            {
+              "id": "C011",
+              "sourceEdge": "bulk add -> Tickets.json write boundary",
+              "precondition": "the document already carries a zero-ticket non-excluded phase",
+              "postcondition": "the written document no longer carries it",
+              "invariant": "the phase a batch filled keeps its tickets"
+            },
+            {
+              "id": "C012",
+              "sourceEdge": "target enumeration -> STUB set",
+              "precondition": "a Rust source module lives at src/build and contains a STUB marker",
+              "postcondition": "the marker is enumerated as a target stub",
+              "invariant": "compiled output under target and dist remains skipped"
+            },
+            {
+              "id": "C013",
+              "sourceEdge": "candidate input -> schema validation",
+              "precondition": "the documented candidate omits status and secondaryCriteria",
+              "postcondition": "validation accepts the candidate",
+              "invariant": "an explicit status outside the enum and an explicit non-array secondaryCriteria are rejected"
+            },
+            {
+              "id": "C014",
+              "sourceEdge": "unfinished find -> reset paths",
+              "precondition": "the report displays its working directory in home-relative form",
+              "postcondition": "reset removes transient artifacts through the real working directory",
+              "invariant": "no path outside the working directory is removed"
+            },
+            {
+              "id": "C015",
+              "sourceEdge": "genericity gate -> conver tree",
+              "precondition": "a conver file names a host workspace, a host path or a host ticket key",
+              "postcondition": "the gate fails and names the file",
+              "invariant": "canonical upstream source declarations and conver ticket keys pass"
+            }
+          ],
+          "notes": "### Implementation steps\n1. Port every regression test from gaia, doors, rtx and loom; confirm each fails for absence of implementation.\n2. Implement the hook runner, ticket context and annotation groups.\n3. Implement the proof workspace and proof input groups.\n4. Implement inventory, omission notes, omission work unit and chain verification.\n5. Implement the boundary and heading RFC graph groups and the formula handover.\n6. Add the genericity gate and run the impacted suites with node --test.\n\n### Risks\n- The rtx and loom inventory fixes disagree on the meaning of emitted; the implementation must satisfy both shipped tests without weakening either.\n- The gaia and doors boundary fixes touch different functions; their tests share a filename and must be placed under distinct names.\n- A union render can exceed the pipe buffer; the exitCode change is required for correctness, not style.\n\n### Caveats\nThe proof workspace declaration is package-owned and fail-closed; a project without the file keeps its previous digest.\n\n### Open items\nNone; the NAT laboratory edge is deliberately not absorbed.\n\n### Future improvements\nIf a package needs a contract edge that its graph does not carry, declare it in package data rather than adding a workspace branch.\nImplementation summary:\n- Changed files: .claude/scripts/hooks/run-with-flags.js; .claude/scripts/tickets/{show-ticket-context.js,annotate-ticket-context-by-git-diff.js,bulk-add-tickets.js,enumerate-ticket-targets.js,detect-unfinished-find.js,merge-formulas-to-tickets.js,add-tickets-for-phase.js,apply-omission-findings.js,resolve-ambiguous-markers.js}; .claude/scripts/tickets/lib/{inventory.js,omission-work-unit.js,project-ticket-notes.js,proof-inputs.js,proof-plan.js,proof-workspace.js,genericity-check.js}; .claude/scripts/pickup-conver-update-candidates/schema.js; .claude/scripts/rfc-graph/{project-boundary-contracts.js,resolve-by-heading.js}; .claude/scripts/sequences-slice/verify-chain.mjs.\n- Tests: 24 ticket test files pass; impacted ticket, rfc-graph, scripts and enumerator suites pass; make check-conventions passes; run-quality-checks reports 0 issues.\n- Boy Scout: the ambiguous resolver now removes only marker-shaped lines; a code line that mentions the token was being deleted, and a regression test pins the behavior.\n- Generic: no host workspace path, host-only constant or foreign ticket key was absorbed; the NAT laboratory edge was replaced by the inventory edge index.\nReview report:\n- Static quality check: passed (0 issues on 45 changed files)\n- Translatability: no generic variable names; console.log occurrences are the CLI product and the existing test harness output\n- Dependencies: consistency verified; no new dependency\n- Issues found and fixes applied: added the missing PX-487 annotation on detectAnnotationLine below its doc comment; extracted CONTRACT_ID_SLOT_COUNT for the three-digit contract id space\n- Cross-ticket state: the working tree also carries the PX-488 skill absorption. The PX-487 annotation verification was scoped to PX-487-owned files because the PX-488 assets are hash-protected; the remaining verify findings belong to PX-488 and are not PX-487 defects.\n- Formula obligations: no Dirs-Tree or Formula sidecar exists in this project; G7c is not applicable.",
+          "invariants": "- Normal establishment: after implementation, every ported regression test exists in conver, each failed before the implementation existed, and each passes; the behavior is reproduced without any workspace identifier.\n- Invariant on error: an unreadable, escaped or missing PROOF-WORKSPACE-CONFIG.json fails the proof closed with PROOF_WORKSPACE_INCOMPLETE; two different clause bodies for one contract id raise DUPLICATE_CONTRACT_ID; an explicit invalid status or non-array secondaryCriteria is rejected by validateCandidate.\n- Internal invariant: no host workspace name, host absolute path or host ticket key exists in the changed scripts or tests; renderers are deterministic; a render that exceeds the pipe buffer is fully drained because process.exitCode is set instead of process.exit.\n- Boundary invariant: an absent distribution field renders no Distribution Obligations section; the excluded PX phase is never pruned; a second boundary projection or a second prune is idempotent; the phase a bulk batch filled keeps its tickets.",
+          "testExceptions": [],
+          "instrumentation": "- Logging: no new runtime log line is added; the changed tools keep their existing report channels (stdout Markdown, gate-report findings, JSON sidecars).\n- Metrics: none.\n- Error tracking: the new failure modes are named codes: PROOF_WORKSPACE_INCOMPLETE, DUPLICATE_CONTRACT_ID, CONTRACT_ID_COLLISION, PHASE_EMPTY and SPEC_FIELD_MISSING.\n- Health check: the ported regression tests and tests/skills/genericity-gate.test.cjs are the health check; a mismatch names the file, contract id or phase.\nStatic quality check: passed\nTranslatability: no issues\nTests: 24 ticket test files pass; impacted ticket, rfc-graph, scripts and enumerator suites pass; make check-conventions passes",
+          "investigation": "Post-2026-12-04 host commits were read with git log --since=2026-12-04 -- .claude and compared byte-for-byte with the conver tree at ~/shyme/zasso/tools/conver/.claude.\n\ngaia: 60327ffc changes show-ticket-context.js to emit a zero-unit Distribution Obligations section. cb746c29 changes project-boundary-contracts.js (contract id collision) and detect-unfinished-find.js (reset through the real cwd). 1b51bc2e changes amend-rfc-up files that conver already carries byte-identically. 140d4906 and aece39b3 change project artifacts only.\n\ndoors: 248445f6 fixes run-with-flags.js local-root preference. 2d3f1947, c2fe001c, 93d21dfa and 8a0f826b fix project-boundary-contracts.js, proof-inputs.js, proof-workspace.js, run-detection-proofs.js and omission-work-unit.js. 8c23ed82 fixes apply-omission-findings.js, inventory.js, omission-work-unit.js and project-ticket-notes.js. ddc996ff fixes sequences-slice/verify-chain.mjs. 9507a739 fixes add-tickets-for-phase.js. Files that conver already carried byte-identically include proof-plan.js, run-detection-proofs.js and hooks/run-with-flags.js at their later state.\n\nrtx: 44d015e fixes annotate-ticket-context-by-git-diff.js, bulk-add-tickets.js and show-ticket-context.js plus the empty-phase writer test. 4c2b9ef fixes pickup schema.js and show-ticket-context.js. 94cf58a fixes annotation lookback. da7678e fixes resolve-by-heading.js. fec4c4e fixes the phase-pruning set; conver already carries every file except bulk-add-tickets.js. e02b90f fixes inventory.js. 64a191c fixes enumerate-ticket-targets.js.\n\nloom: 3255a2e and da7678e fix resolve-by-heading.js from opposite directions. 0d996b2 removes build from the enumerator skip set. c2c254b fixes merge-formulas-to-tickets.js. b565cf1 fixes inventory.js. d934de5 fixes show-ticket-context.js. 09a905d is a skill change owned by PX-488.\n\ncrystal has version-bump commits only and its final .claude tree equals conver. pjsip-build-okf is byte-identical. The workspace-specific artifacts OMISSION-CONVERGENCE.json, OMISSION-JUDGMENT-LEDGER.json and TEST-INDEX.json are excluded.\n\nThe doors omission-work-unit change hardcodes contract-natlab- and N0040 to N0001; those constants are workspace-specific. The generic part is the inventory edge index, and only that part is absorbed.",
+          "boyScoutPlan": "- Function names are verb phrases: expandTicketKeys, readProofWorkspaceDeclaration, buildEdgeIndex, resolveHookRoot, findAmendmentContainerStart, projectedContractId.\n- Variables name domain concepts: contractUsage, edgeIndex, projectContracts, omissionPrerequisites, workspaceDeclaration.\n- One function carries one responsibility: renderTicketContext renders, loadContextSources loads, appendImplementationLocations appends; readProofWorkspaceDeclaration reads and planProofWorkspace plans.\n- Hardcoded values become named constants: MEASURE_ONLY_LIMIT, PROOF_WORKSPACE_CONFIG_FILE, NOTE_LIMIT, CONTRACT_ID_BASE.\n- No swallowed errors: the proof workspace declaration returns a named problem and fails closed; the duplicate contract id throws a coded error.\n- Existing violations touched: the NUL join in the loom inventory fix becomes an escaped separator, and workspace-specific comments in the ported tests become general statements.",
+          "created_at": "2026-12-07",
+          "updated_at": "2026-12-07",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-07T07:19:18.885Z",
+          "planTestCode": [
+            "UT: [C001] run-with-flags prefers the project-local hook over CLAUDE_PLUGIN_ROOT\n```js\nconst fs = require('node:fs');\nconst { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync } = fs;\nconst { spawnSync } = require('node:child_process');\nconst { join } = require('node:path');\nconst { tmpdir } = require('node:os');\nconst RUNNER = join(__dirname, '../../scripts/hooks/run-with-flags.js');\nconst project = mkdtempSync(join(tmpdir(), 'hook-root-'));\nconst hookDir = join(project, '.claude', 'scripts', 'hooks');\nmkdirSync(hookDir, { recursive: true });\ncopyFileSync(RUNNER, join(hookDir, 'run-with-flags.js'));\nwriteFileSync(join(hookDir, 'probe.js'), \"require('fs').writeFileSync(process.env.PROBE, 'local')\\n\");\nconst foreign = join(project, 'foreign');\nmkdirSync(join(foreign, '.claude', 'scripts', 'hooks'), { recursive: true });\nwriteFileSync(join(foreign, '.claude', 'scripts', 'hooks', 'probe.js'), \"require('fs').writeFileSync(process.env.PROBE, 'plugin')\\n\");\nconst marker = join(project, 'marker.txt');\nconst run = spawnSync(process.execPath, [join(hookDir, 'run-with-flags.js'), 'probe', '.claude/scripts/hooks/probe.js', ''], {\n  env: { ...process.env, CLAUDE_PLUGIN_ROOT: foreign, PROBE: marker },\n  input: '{}',\n  encoding: 'utf8',\n});\nassert.equal(run.status, 0);\nassert.equal(readFileSync(marker, 'utf8'), 'local');\n```\n",
+            "UT: [C002] show-ticket-context renders a union and flushes the last ticket\n```js\nconst fs = require('node:fs');\nconst { mkdtempSync, writeFileSync } = fs;\nconst { spawnSync } = require('node:child_process');\nconst { join } = require('node:path');\nconst { tmpdir } = require('node:os');\nconst SHOW = join(__dirname, '../../scripts/tickets/show-ticket-context.js');\nconst dir = mkdtempSync(join(tmpdir(), 'union-'));\nconst ticketsPath = join(dir, 'Tickets.json');\nwriteFileSync(ticketsPath, JSON.stringify({ phases: [{ id: -1, name: 'PX', tickets: [\n  { id: 1, phaseId: -1, status: 'todo', title: 'First ticket' },\n  { id: 2, phaseId: -1, status: 'todo', title: 'Second ticket' },\n] }] }, null, 2));\nconst run = spawnSync(process.execPath, [SHOW, '--ticket-key=(PX-1|PX-2)', `--tickets=${ticketsPath}`], { encoding: 'utf8' });\nassert.equal(run.status, 0);\nassert.match(run.stdout, /First ticket/);\nassert.match(run.stdout, /Second ticket/);\nassert.ok(run.stdout.trimEnd().includes('PX-2'), 'the last ticket must be flushed');\n```\n",
+            "UT: [C003] buildMultiAnnotation quotes the union and round-trips\n```js\nconst { buildMultiAnnotation, detectAnnotationLine } = require('../../scripts/tickets/annotate-ticket-context-by-git-diff.js');\nconst line = buildMultiAnnotation(['PX-61', 'PX-63']);\nassert.match(line, /--ticket-key='\\(PX-61\\|PX-63\\)'/);\nassert.deepStrictEqual(detectAnnotationLine(line).ticketKeys, ['PX-61', 'PX-63']);\nconst bare = \"// [::TICKET::] PX-61, PX-63 changes. Details: `node x --ticket-key=(PX-61|PX-63)`.\";\nassert.deepStrictEqual(detectAnnotationLine(bare).ticketKeys, ['PX-61', 'PX-63']);\n```\n",
+            "UT: [C004] a zero-unit distribution record renders the section, an absent record does not\n```js\nconst { renderDistributionObligations } = require('../../scripts/tickets/show-ticket-context.js');\nconst rendered = renderDistributionObligations({ distribution: { units: [] } });\nassert.match(rendered, /## Distribution Obligations/);\nassert.match(rendered, /no-distribution/);\nassert.equal(renderDistributionObligations({}), null);\n```\n",
+            "UT: [C005] declared workspace inputs are copied, digest-bound and fail closed\n```js\nconst fs = require('node:fs');\nconst { mkdtempSync, mkdirSync, writeFileSync, existsSync } = fs;\nconst { join } = require('node:path');\nconst { tmpdir } = require('node:os');\nconst { readProofWorkspaceDeclaration, createProofWorkspacePool } = require('../../scripts/tickets/lib/proof-workspace.js');\nconst root = mkdtempSync(join(tmpdir(), 'proof-ws-'));\nfs.mkdirSync(join(root, '.git'));\nconst pkg = join(root, 'crates', 'pkg');\nfs.mkdirSync(join(pkg, 'src'), { recursive: true });\nfs.writeFileSync(join(pkg, 'src', 'lib.rs'), 'fn works() {}\\n');\nfs.mkdirSync(join(root, 'crates', 'prebuilt'), { recursive: true });\nfs.writeFileSync(join(root, 'crates', 'prebuilt', 'artifact.bin'), 'artifact');\nfs.writeFileSync(join(pkg, 'PROOF-WORKSPACE-CONFIG.json'), JSON.stringify({ version: 1, proofWorkspaceFiles: ['crates/prebuilt'] }));\nconst declaration = readProofWorkspaceDeclaration({ cwd: pkg });\nassert.match(declaration.digest, /^sha256:/);\nconst pool = createProofWorkspacePool({ cwd: pkg });\nconst workspace = pool.workspaceFor({ mutationFiles: [], includeFiles: [] });\nassert.equal(workspace.ok, true, JSON.stringify(workspace.findings));\nassert.ok(existsSync(join(workspace.root, 'crates', 'prebuilt', 'artifact.bin')));\npool.cleanupAll();\nfs.writeFileSync(join(pkg, 'PROOF-WORKSPACE-CONFIG.json'), '{ not json');\nassert.equal(createProofWorkspacePool({ cwd: pkg }).workspaceFor({}).ok, false);\n```\n",
+            "UT: [C006] duplicate source copies are accounted and a dropped element is reported\n```js\nconst { buildInventory, reconcileSource } = require('../../scripts/tickets/lib/inventory.js');\nconst inventory = buildInventory({\n  adapter: { id: 'test', version: 1, scope: 'pkg', contractIdScope: 'global', elements: ['precondition', 'postcondition', 'invariant'] },\n  sources: [{ kind: 'graph', artifact: 'G.json', edges: [\n    { id: 'E1', contracts: [{ id: 'C1', precondition: 'p', postcondition: 'q', invariant: 'r' }] },\n    { id: 'E2', contracts: [{ id: 'C1', precondition: 'p', postcondition: 'q', invariant: 'r' }] },\n  ] }],\n});\nassert.equal(inventory.reconciliation.sourceElements, 6);\nassert.equal(inventory.reconciliation.unaccounted, 0);\nconst dropped = reconcileSource({\n  sourceElements: [{ contractId: 'C1', element: 'precondition' }, { contractId: 'C1', element: 'postcondition' }],\n  clauses: [{ key: 'k', source: [{ artifact: 'A', locator: 'C1/precondition' }] }],\n  exclusions: [],\n});\nassert.equal(dropped.unaccounted, 1);\n```\n",
+            "UT: [C007] project contracts are validated, appended and single-sourced\n```js\nconst fs = require('node:fs');\nconst { mkdtempSync, writeFileSync } = fs;\nconst { join } = require('node:path');\nconst { tmpdir } = require('node:os');\nconst { loadProjectTicketDocument } = require('../../scripts/tickets/lib/project-ticket-notes.js');\nconst { mergeContractList } = require('../../scripts/tickets/apply-omission-findings.js');\nconst dir = mkdtempSync(join(tmpdir(), 'notes-'));\nwriteFileSync(join(dir, 'OMISSION-TICKET-NOTES.json'), JSON.stringify({\n  version: 1,\n  notes: 'package note',\n  contracts: [{ id: 'C900', precondition: 'p', postcondition: 'q', invariant: 'r' }],\n}));\nconst document = loadProjectTicketDocument(dir);\nassert.equal(document.contracts.length, 1);\nassert.equal(mergeContractList([], document.contracts).length, 1);\nassert.throws(\n  () => mergeContractList([{ contract: { id: 'C900', precondition: 'p' } }], [{ id: 'C900', precondition: 'x' }]),\n  /DUPLICATE_CONTRACT_ID/,\n);\n```\n",
+            "UT: [C008] boundary projection avoids an authored id and chooses the sidecar\n```js\nconst { projectBoundaryContracts } = require('../../scripts/rfc-graph/project-boundary-contracts.js');\nconst registry = Array.from({ length: 74 }, (_, index) => registryRow(`filler-${index}`)).concat(registryRow('boundary-091'));\nconst first = projectBoundaryContracts({ graph: graphWithAuthoredCollision(), registry });\nconst ids = first.edges.flatMap((edge) => edge.contracts.map((contract) => contract.id));\nassert.equal(new Set(ids).size, ids.length);\nassert.ok(ids.includes('C075'), 'the projection takes the next free id');\nconst second = projectBoundaryContracts({ graph: first, registry });\nassert.deepStrictEqual(second, first);\nconst withSidecar = projectBoundaryContracts({\n  graph: graphWithLongNote(),\n  registry,\n  sidecarPath: join(dir, 'RFC-BOUNDARY-CONTRACTS.json'),\n});\nassert.match(withSidecar.edges[0].attributes.note, /RFC-BOUNDARY-CONTRACTS\\.json/);\n```\n",
+            "UT: [C009] the exact title wins and the amendment container is not scanned\n```js\nconst { resolveByHeading } = require('../../scripts/rfc-graph/resolve-by-heading.js');\nconst lines = ['## Design', '', '## Design Amendments', '', 'amended text'];\nassert.deepStrictEqual(resolveByHeading(lines, 2, ['Design']), { line: 1, confidence: 'exact' });\nassert.equal(resolveByHeading(['## Design Amendments', 'x'], 2, ['Amendments']), null);\n```\n",
+            "UT: [C010] the handover leaves exactly one formula owner\n```js\nconst { mergeFormulasToTickets } = require('../../scripts/tickets/merge-formulas-to-tickets.js');\nconst result = mergeFormulasToTickets({ ticketsDocument, dirsTreePath, sidecarPath, write: false });\nconst owners = result.obligations.filter((row) => row.id === 'F001').map((row) => row.ticket);\nassert.deepStrictEqual(owners, ['P0-2']);\nconst source = ticketsDocument.phases.flatMap((phase) => phase.tickets).find((ticket) => ticket.id === 1);\nassert.ok(!(source.formulaObligations ?? []).some((row) => row.id === 'F001'));\n```\n",
+            "UT: [C011] bulk add prunes an inherited empty phase and keeps the filled one\n```js\nconst { bulkAddTickets } = require('../../scripts/tickets/bulk-add-tickets.js');\nconst data = { phases: [\n  { id: 0, tickets: [{ id: 1, phaseId: 0, status: 'reviewed', title: 'kept' }] },\n  { id: 1, tickets: [] },\n] };\nconst result = bulkAddTickets(data, [{ phaseName: 'P2', tickets: [{ title: 'Bulk added' }] }]);\nassert.equal(result.success, true);\nassert.deepStrictEqual(data.phases.map((phase) => phase.id), [0, 2]);\nassert.equal(data.phases[1].tickets[0].title, 'Bulk added');\n```\n",
+            "UT: [C012] a source module under src/build is enumerated\n```js\nconst fs = require('node:fs');\nconst { mkdtempSync, mkdirSync, writeFileSync } = fs;\nconst { join } = require('node:path');\nconst { tmpdir } = require('node:os');\nconst { enumerateTargets } = require('../../scripts/tickets/enumerate-ticket-targets.js');\nconst dir = mkdtempSync(join(tmpdir(), 'build-src-'));\nfs.mkdirSync(join(dir, 'src', 'build'), { recursive: true });\nfs.writeFileSync(join(dir, 'src', 'build', 'build_commands.rs'), '// [::STUB::] PX-77: implement build commands\\n');\nconst ticketsData = { phases: [{ id: -1, tickets: [{ id: 77, phaseId: -1, status: 'todo' }] }] };\nconst result = enumerateTargets(dir, 'PX-77', ticketsData);\nassert.ok(result.targetStubs.some((stub) => stub.file.endsWith('src/build/build_commands.rs')));\n```\n",
+            "UT: [C013] documented defaults are valid and explicit invalid values are rejected\n```js\nconst { validateCandidate } = require('../../scripts/pickup-conver-update-candidates/schema.js');\nconst candidate = documentedCandidate();\nassert.deepStrictEqual(validateCandidate(candidate, OPTIONS), { ok: true });\nassert.equal(validateCandidate({ ...candidate, status: 'invented' }, OPTIONS).ok, false);\nassert.equal(validateCandidate({ ...candidate, secondaryCriteria: 'safety' }, OPTIONS).ok, false);\nassert.equal(validateCandidate({ ...candidate, secondaryCriteria: ['safety'] }, OPTIONS).ok, true);\n```\n",
+            "UT: [C014] reset removes the transient file through the real working directory\n```js\nconst fs = require('node:fs');\nconst { mkdtempSync, writeFileSync, existsSync } = fs;\nconst { spawnSync } = require('node:child_process');\nconst { join } = require('node:path');\nconst { tmpdir } = require('node:os');\nconst DETECT = join(__dirname, '../../scripts/tickets/detect-unfinished-find.js');\nconst dir = mkdtempSync(join(tmpdir(), 'unfinished-'));\nconst transient = join(dir, '_tmp-omissions-20260101000000.json');\nwriteFileSync(transient, '[]');\nconst run = spawnSync(process.execPath, [DETECT, `--cwd=${dir}`, '--reset', '--format=json'], { encoding: 'utf8' });\nassert.equal(run.status, 0);\nassert.equal(existsSync(transient), false);\nassert.match(run.stdout, /_tmp-omissions-20260101000000\\.json/);\n```\n",
+            "UT: [C015] the genericity gate rejects a host path and accepts the canonical source\n```js\nconst { findWorkspaceLeaks } = require('../../scripts/tickets/lib/genericity-check.js');\nconst leaks = findWorkspaceLeaks({\n  files: ['scripts/example.js'],\n  read: () => \"const root = '~/shyme/doors/.claude';\",\n  allow: [],\n});\nassert.equal(leaks.length, 1);\nassert.match(leaks[0].problem, /doors/);\nconst allowed = findWorkspaceLeaks({\n  files: ['skills/fiveos-on-mac/fiveos.manifest.json'],\n  read: () => '{\"source\":\"~/shyme/gaia/docs/fiveos\"}',\n  allow: ['~/shyme/gaia/docs/fiveos'],\n});\nassert.deepStrictEqual(allowed, []);\n```\n"
+          ],
+          "planned_at": "2026-12-07T07:21:21.445Z",
+          "startedAt": "2026-12-07",
+          "changes": [
+            {
+              "before": "a local hook was resolved against a foreign CLAUDE_PLUGIN_ROOT",
+              "after": "a hook beside the runner wins and a plugin-relative hook still resolves",
+              "description": "run-with-flags root preference"
+            },
+            {
+              "before": "a parenthesized ticket-key union was rejected and stdout could be truncated",
+              "after": "every named ticket renders and process.exitCode drains stdout",
+              "description": "show-ticket-context union rendering"
+            },
+            {
+              "before": "a zero-unit distribution record rendered no section",
+              "after": "the section renders with the no-distribution notice while an absent field renders nothing",
+              "description": "distribution section"
+            },
+            {
+              "before": "emitted annotations carried a bare union that the shell split",
+              "after": "the union is single-quoted and both quoted and bare forms parse",
+              "description": "annotation command"
+            },
+            {
+              "before": "annotation verification read only the line above a definition",
+              "after": "the whole comment block is searched",
+              "description": "annotation lookback"
+            },
+            {
+              "before": "bulk-add could persist an inherited empty phase",
+              "after": "bulk-add prunes the empty phase and keeps the phase it filled",
+              "description": "bulk-add prune"
+            },
+            {
+              "before": "a directory named build was skipped, hiding src/build STUB markers",
+              "after": "build is scanned while target and dist stay skipped",
+              "description": "target enumeration"
+            },
+            {
+              "before": "an omitted status and secondaryCriteria failed candidate validation",
+              "after": "the create defaults validate and explicit invalid values still fail",
+              "description": "candidate schema"
+            },
+            {
+              "before": "a proof workspace copied only discovered inputs",
+              "after": "a package-declared input set is copied, digest-bound and fail-closed",
+              "description": "proof workspace declaration"
+            },
+            {
+              "before": "a failed proof experiment stayed authoritative",
+              "after": "a PROVEN experiment is reused and a revision replaces a failed one",
+              "description": "proof plan"
+            },
+            {
+              "before": "merged duplicate source copies were reported unaccounted",
+              "after": "identity and source-locator accounting report only dropped elements",
+              "description": "inventory reconciliation"
+            },
+            {
+              "before": "omission contracts had no live graph edge and no package contract",
+              "after": "the edge index supplies the label and package contracts and prerequisites reach every generated ticket",
+              "description": "omission projection"
+            },
+            {
+              "before": "a gate reference was an invented unit",
+              "after": "a kind gate reference is exempt in the ticket and chain gates",
+              "description": "gate reference units"
+            },
+            {
+              "before": "a boundary projection could collide with an authored contract id and measured only the registry note",
+              "after": "the next free id is used and the sidecar is chosen by the composed note",
+              "description": "boundary projection"
+            },
+            {
+              "before": "an amendment container was scanned and an ambiguous substring failed",
+              "after": "the container is excluded and an exact title wins",
+              "description": "heading resolution"
+            },
+            {
+              "before": "a handover left a formula on the source ticket",
+              "after": "exactly one ticket owns each sidecar formula",
+              "description": "formula handover"
+            },
+            {
+              "before": "reset used the display path and removed nothing",
+              "after": "reset uses the real working directory",
+              "description": "unfinished-find reset"
+            },
+            {
+              "before": "the resolver deleted any line that mentioned the ambiguous token",
+              "after": "only marker-shaped comment lines are removed and a regression test pins it",
+              "description": "ambiguous resolver data loss"
+            },
+            {
+              "before": "no generic guard existed against workspace residue",
+              "after": "findWorkspaceLeaks reports host paths, host constants and foreign ticket keys",
+              "description": "genericity gate"
+            }
+          ],
+          "done_at": "2026-12-07T07:30:38.422Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-07",
+          "reviewed_at": "2026-12-07T07:44:50.673Z"
+        },
+        {
+          "id": 488,
+          "phaseId": -1,
+          "status": "done",
+          "title": "Absorb post-2026-12-04 host-workspace skill updates (FiveOS, NAT environment, Rust interface law) as workspace-generic behavior",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-488.md",
+          "background": "### Goal\nAbsorb into conver, as workspace-generic skills, the post-2026-12-04 updates to fiveos-on-mac, fiveos-on-mac-okf, natenv, natenv-okf and rust-interface-law that gaia and doors produced on another machine, while keeping crystal and pjsip-build-okf unchanged and valid.\n\n### Purpose\nThe host workspaces repaired FiveOS lifecycle and gate handling and added the natenv control skill that natenv-okf already documents. conver must ship the general skill behavior to every present and future project without a local patch.\n\n### Motivation\nfiveos-on-mac gained suspend-first bounded shutdown, exact human gates, stage budgets and OKF baseline freshness in four reviewed tickets. natenv is a new control skill whose 76 assets must mirror natenv-okf. natenv-okf gained a policy route via address and namespace-local veth creation. rust-interface-law must not scan test modules as implementation. pjsip-build-okf and crystal carry no delta.\n\n### Constraints\nNo workspace identifier, host path, host alias or host ticket key may enter conver. The fiveos-on-mac-okf path alias keeps the conver canonical source and never points at a host workspace. Every skill test suite and the OKF hash verification must pass. Tests are written first and must fail for absence of implementation. Distribution to the host workspaces is a post-review operational step.",
+          "scope": [
+            "**Scope of changes (describe each change comprehensively):**\n  - .claude/skills/fiveos-on-mac: absorb the doors tree for PX-1 through PX-4. PX-1 adds mutable-root asset handling, K01/G01/X01/G02 gates, fiveos/gates.ja.json with the Japanese catalog, a bounded Keychain read, SSH TOFU, a state-derived bootstrap URL, exit-class 5 repair, progress wait, evidence filtering, Japanese gate rendering and the isolation/preservation tests. PX-2 adds suspend-first encrypted VM stop, canonical VMX keychain reads, fusion_vm_suspend, local keychain variables and OKF freshness from the preserved baseline original. PX-3 splits host authorization into authorized/denied/unavailable, adds the FIVEOS_SUDO_TTY seam, records the exact gate in manual state and pending_steps, maps S13 to M08/M09, adds gate-state.mjs, terminates the process group on timeout and applies stage budgets. PX-4 adds --max-seconds, _down_wait_cap, FIVEOS_SOFT_STOP_SECONDS, FIVEOS_SUSPEND_SECONDS and the shared 900-second down budget. fiveos.manifest.json is copied with the tree so every hash matches.\n  - .claude/skills/fiveos-on-mac-okf: absorb the 0.4.0 bundle, PRE-OKF-ORIGINAL.md, baseline ledgers, revision-001 pages, source ledgers, atoms.lock.json, okf/log.md and the bundle and source-rederivation tests. The path alias keeps the conver canonical source and adds no host workspace path.\n  - .claude/skills/natenv: add SKILL.md, CONTRACTS.md, DESIGN.md, IMPLEMENTATION-PLAN.md, gates.json, lab manifests, schemas, bin/natenv, scripts (preflight, mode, verify, install, status, gate, gate-answer, evidence, capture, endpoints, services, routes, target-routes, netns, up-step, down-step, cleanup, diagnose, qualify, session, state, operate, build, okf, sync-assets, verify-assets), the 76-file natenv asset mirror and the 31 node:test suites. Fix bin/natenv so the shebang is the first line. Replace the gaia absolute fallback in media/fiveos-audio-bridge.sh with a generic discovery path.\n  - .claude/skills/natenv-okf: update EXEC_ASSETS/netns/policy-routing.sh with the optional --via address and EXEC_ASSETS/netns/create-client-router.sh with namespace-local veth creation, the wan /32 route and the --via pass-through; regenerate source/asset-manifest.toml, source/asset-inventory.json, source/asset-coverage.json and the affected pages/exec-assets concept pages so every sha256, byte count and line span matches the shipped file.\n  - .claude/skills/rust-interface-law: add isTestPath(path) and implementationSource(text) to scripts/lib/implementation-scan.mjs; scanFiles skips a path under tests and scans only the bytes before the first cfg(test) marker.\n  - .claude/skills/pjsip-build-okf: no change; record a byte-identity check in the test plan.\n  - Before -> After: the updated skills and the control skill exist only in host copies; conver ships them once with consistent ledgers.\n  - API contract change: natenv adds a CLI surface (up, down, test, status, operate, build, qualify, install, verify, diagnose) and a bin wrapper; rust-interface-law exports implementationSource and isTestPath.\n  - Data schema change: natenv adds state, session and lock files under ~/.natenv and the natenv.manifest.json asset snapshot.\n  - Config/env change: natenv installs to the home directory and requires node and the FiveOS skill; no conver dependency is added.",
+            "**Out of scope (items intentionally excluded, with justification):**\n  - The ticket, proof and RFC harness scripts: owned by PX-487.\n  - crystal: post-2026-12-04 changes are version bumps only and the final tree equals conver.\n  - The doors fiveos-on-mac-okf path alias that points at the doors workspace: workspace-specific and prohibited.\n  - The natenv hardcoded gaia fallback path in the audio bridge: replaced by a generic discovery path.\n  - Host ticket annotations inside absorbed files: re-keyed to conver ticket keys after absorption.\n  - Distribution to the host workspaces: an operational step after review, not implementation.",
+            "**Affected areas (components/systems impacted, even without direct modification):**\n  - Affected components: FiveOS lifecycle and gates, FiveOS OKF companion, NAT environment control and knowledge bundle, Rust interface law implementation scan.\n  - Nature of impact: skill behavior, generated OKF ledgers and concept pages, asset hash verification, test suites, installed-shape verification.\n  - Corresponding change needed: yes; every named skill is updated in this ticket, and pjsip-build-okf remains byte-identical."
+          ],
+          "testUnit": [
+            "UT: fiveos-on-mac exit status and gate tests pass after absorption, including test_host.sh, test_prompt.sh, test_pending_json.sh, test_gate_check.sh, test_gate_registry.sh, test_stages_s13.sh and test_up.sh. (C001)",
+            "UT: fiveos-on-mac down stops an encrypted VM by state-preserving suspend first, caps every wait with the shared max-seconds budget and reports the residual on timeout. (C001)",
+            "UT: fiveos-on-mac OKF freshness resolves from the preserved baseline original before the baseline role and the legacy manifest. (C001)",
+            "UT: fiveos-on-mac asset manifest hashes match every shipped file and the mutable-root files are excluded across platforms. (C001)",
+            "UT: fiveos-on-mac-okf bundle, coverage and source-rederivation tests pass for the revision-001 pages and the baseline ledger. (C002)",
+            "UT: the fiveos-on-mac-okf path alias keeps the conver canonical source and names no host workspace. (C002)",
+            "UT: every natenv node:test suite passes and install followed by verify produces the four gate facts. (C003)",
+            "UT: the natenv asset mirror contains exactly the 76 files and hashes of the natenv-okf EXEC_ASSETS tree. (C003)",
+            "UT: natenv bin wrapper starts through its shebang and the audio bridge resolves the FiveOS root without a host absolute path. (C003)",
+            "UT: natenv-okf asset manifest, inventory and coverage hashes match the two updated netns scripts and the concept pages embed the same bytes. (C004)",
+            "UT: rust-interface-law scans a finding before a cfg(test) module, ignores a finding inside it, and ignores an integration test binary under tests. (C005)",
+            "UT: the genericity gate rejects a host workspace name, a host absolute path or a host ticket key outside the explicit allowlist. (C006)",
+            "UT: pjsip-build-okf is byte-identical before and after the ticket. (C007)",
+            "UT: C001 precondition — the doors fiveos-on-mac tree carries the PX-1 through PX-4 lifecycle and gate behavior (C001)",
+            "UT: C001 postcondition — the conver tree carries the same behavior and every shipped asset hash matches (C001)",
+            "UT: C001 invariant — no host workspace identifier or host ticket key enters the skill (C001)",
+            "UT: C002 precondition — the fiveos-on-mac-okf 0.4.0 bundle carries the revision-001 pages and baseline ledger (C002)",
+            "UT: C002 postcondition — the conver bundle loads, its coverage matches and its path alias names the canonical source (C002)",
+            "UT: C002 invariant — the path alias never names a host workspace (C002)",
+            "UT: C003 precondition — the natenv skill directory is installed with its scripts, tests and asset mirror (C003)",
+            "UT: C003 postcondition — its node:test suites pass and install followed by verify produces the four gate facts (C003)",
+            "UT: C003 invariant — the asset mirror equals the natenv-okf EXEC_ASSETS tree (C003)",
+            "UT: C004 precondition — the two netns EXEC_ASSETS scripts carry the via address and namespace-local veth behavior (C004)",
+            "UT: C004 postcondition — the asset manifest, inventory, coverage and concept pages record the new hashes and bytes (C004)",
+            "UT: C004 invariant — verify-assets passes with zero mismatches (C004)",
+            "UT: C005 precondition — a Rust file carries a cfg(test) module or lives under a tests directory (C005)",
+            "UT: C005 postcondition — the scanner reports no finding from the test half (C005)",
+            "UT: C005 invariant — a violation in the production half is still reported (C005)",
+            "UT: C006 precondition — an absorbed skill file names a host workspace, a host path or a host ticket key (C006)",
+            "UT: C006 postcondition — the gate fails and names the file (C006)",
+            "UT: C006 invariant — canonical upstream source declarations and conver ticket keys pass (C006)",
+            "UT: C007 precondition — the conver tree carries pjsip-build-okf before this ticket (C007)",
+            "UT: C007 postcondition — the same bytes are present after this ticket (C007)",
+            "UT: C007 invariant — no pjsip file is added, removed or modified (C007)",
+            "UT: acceptance criterion 0 — Happy path: every absorbed skill test suite passes in dev and installed shape, OKF ledgers and concept pages match every asset hash, and pjsip-build-okf is byte-identical.",
+            "UT: acceptance criterion 1 — Error case: an unreadable or mismatched OKF ledger fails verification, a host workspace path fails the genericity gate, and a production violation before a cfg(test) module still fails the law scan.",
+            "UT: acceptance criterion 2 — Edge case: the fiveos down budget caps every wait, the natenv asset mirror is exactly 76 files, and the path alias keeps the canonical source."
+          ],
+          "testIntegration": [
+            "IT: a complete fiveos-on-mac and fiveos-on-mac-okf verification runs in installed shape and reports every required check as machine verified. (C002)",
+            "IT: natenv install followed by verify produces the four external gate facts and the mirrored assets match the knowledge bundle. (C003)",
+            "IT: rust-interface-law applies against a synthetic crate and excludes the test module while still failing a production manual JSON-RPC frame. (C005)"
+          ],
+          "default_files": [
+            ".claude/skills/fiveos-on-mac/**",
+            ".claude/skills/fiveos-on-mac-okf/**",
+            ".claude/skills/fiveos-on-mac-okf.path-alias.json",
+            ".claude/skills/natenv/**",
+            ".claude/skills/natenv-okf/**",
+            ".claude/skills/rust-interface-law/scripts/lib/implementation-scan.mjs",
+            ".claude/skills/rust-interface-law/tests/implementation-scan.test.mjs",
+            ".claude/tests/skills/genericity-gate.test.cjs"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: every absorbed skill test suite passes in dev and installed shape, OKF ledgers and concept pages match every asset hash, and pjsip-build-okf is byte-identical.",
+            "Error case: an unreadable or mismatched OKF ledger fails verification, a host workspace path fails the genericity gate, and a production violation before a cfg(test) module still fails the law scan.",
+            "Edge case: the fiveos down budget caps every wait, the natenv asset mirror is exactly 76 files, and the path alias keeps the canonical source."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "fiveos-on-mac skill -> lifecycle and gate behavior",
+              "precondition": "the doors fiveos-on-mac tree carries the PX-1 through PX-4 lifecycle and gate behavior",
+              "postcondition": "the conver tree carries the same behavior and every shipped asset hash matches",
+              "invariant": "no host workspace identifier or host ticket key enters the skill"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "fiveos-on-mac-okf -> knowledge bundle",
+              "precondition": "the fiveos-on-mac-okf 0.4.0 bundle carries the revision-001 pages and baseline ledger",
+              "postcondition": "the conver bundle loads, its coverage matches and its path alias names the canonical source",
+              "invariant": "the path alias never names a host workspace"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "natenv control skill -> lab operation",
+              "precondition": "the natenv skill directory is installed with its scripts, tests and asset mirror",
+              "postcondition": "its node:test suites pass and install followed by verify produces the four gate facts",
+              "invariant": "the asset mirror equals the natenv-okf EXEC_ASSETS tree"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "natenv-okf assets -> ledgers",
+              "precondition": "the two netns EXEC_ASSETS scripts carry the via address and namespace-local veth behavior",
+              "postcondition": "the asset manifest, inventory, coverage and concept pages record the new hashes and bytes",
+              "invariant": "verify-assets passes with zero mismatches"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "rust-interface-law -> implementation scan",
+              "precondition": "a Rust file carries a cfg(test) module or lives under a tests directory",
+              "postcondition": "the scanner reports no finding from the test half",
+              "invariant": "a violation in the production half is still reported"
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "genericity gate -> skill tree",
+              "precondition": "an absorbed skill file names a host workspace, a host path or a host ticket key",
+              "postcondition": "the gate fails and names the file",
+              "invariant": "canonical upstream source declarations and conver ticket keys pass"
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "pjsip-build-okf -> unchanged tree",
+              "precondition": "the conver tree carries pjsip-build-okf before this ticket",
+              "postcondition": "the same bytes are present after this ticket",
+              "invariant": "no pjsip file is added, removed or modified"
+            }
+          ],
+          "notes": "### Implementation steps\n1. Port the FiveOS, natenv and rust-interface-law tests and confirm they fail for absence of implementation.\n2. Copy the fiveos-on-mac and fiveos-on-mac-okf trees from doors, keeping the conver path alias.\n3. Add the natenv skill, fix the bin shebang and the audio bridge path, and run its suites.\n4. Update the two natenv-okf assets and regenerate the ledgers and concept pages.\n5. Apply the rust-interface-law implementationSource and isTestPath change.\n6. Run the genericity gate and the byte-identity check for pjsip-build-okf.\n\n### Risks\n- The natenv skill is new architecture with 31 suites; a failure in install or verify blocks the skill.\n- The natenv-okf ledgers must be regenerated deterministically; a manual hash edit is prohibited.\n- The fiveos OKF revision bundle is generated; copying it without the matching skill tree would break source rederivation.\n\n### Caveats\nThe fiveos asset manifest declares the canonical source at ~/shyme/gaia/docs/fiveos; that is the upstream declaration, not a workspace optimization, and the genericity allowlist records it.\n\n### Open items\nThe doors path alias for fiveos-on-mac-okf is not absorbed; the conver alias stays.\n\n### Future improvements\nWhen a new host fixes a skill, regenerate the OKF ledgers in the same change rather than editing hashes.\nImplementation summary:\n- Changed files: .claude/skills/fiveos-on-mac/** (PX-1..PX-4 source, scripts, tests and regenerated fiveos.manifest.json); .claude/skills/fiveos-on-mac-okf/** (0.4.0 bundle and revision-001, conver path-alias kept); .claude/skills/natenv/** (new control skill, 76-asset mirror, 105 tests); .claude/skills/natenv-okf/** (two netns assets, audio bridge path, regenerated ledgers and pages); .claude/skills/rust-interface-law/** (implementationSource/isTestPath); .claude/tests/skills/skill-genericity.test.cjs.\n- Tests: fiveos 100 node tests, 191-case shell suite PASS, fiveos-okf 55, natenv 105, natenv-okf 82, law 6, genericity 2. make check-conventions passes. run-quality-checks reports 0 issues on 41 changed JS files.\n- Generic: host ticket annotations were removed from the absorbed skills; the fiveos manifest was regenerated to match the shipped 90-file tree; no host path, host-only constant or foreign ticket key remains. pjsip-build-okf and crystal are byte-identical.\n- Distribution to the five workspaces remains a post-review operational step.",
+          "invariants": "- Normal establishment: after implementation, every absorbed skill test suite passes in dev and installed shape; fiveos-on-mac and its OKF companion agree; natenv install followed by verify produces the four gate facts; rust-interface-law still fails a production violation.\n- Invariant on error: a mismatched OKF asset hash fails verify-assets; a host workspace path or host ticket key outside the allowlist fails the genericity gate; a production finding before a cfg(test) module still fails the law scan.\n- Internal invariant: the fiveos asset manifest hash matches every shipped file; the natenv mirror is exactly the 76 files of the natenv-okf EXEC_ASSETS tree; no host absolute path remains in the absorbed skills.\n- Boundary invariant: the fiveos-on-mac-okf path alias keeps the conver canonical source; pjsip-build-okf stays byte-identical; crystal receives no change.",
+          "testExceptions": [],
+          "instrumentation": "- Logging: the absorbed skills keep their existing English runtime logs; no new conver log line is added.\n- Metrics: natenv run logs and the status report carry the same fields the skill already defines.\n- Error tracking: the named codes are the existing skill codes (exit classes 0 through 10 for natenv, the FiveOS gate codes, and the law scan finding kinds).\n- Health check: each skill test suite plus verify-assets and the genericity gate; a mismatch names the asset, concept page or file.",
+          "investigation": "Post-2026-12-04 host commits were read with git log --since=2026-12-04 -- .claude and compared byte-for-byte with the conver tree at ~/shyme/zasso/tools/conver/.claude.\n\ndoors: f767d527 (PX-1) changes 26 files: mutable-root assets, the K01/G01/X01/G02 gates, gates.ja.json, bounded Keychain read, SSH TOFU, bootstrap URL, exit-class 5 repair, progress wait, evidence filtering and the remediation tests. c1174fb2 (PX-2) changes the fiveos-on-mac-okf 0.4.0 bundle, okf.mjs freshness from the baseline original, verify.mjs, 5os-down.sh, fusion.sh and the down-stop-suspend tests. 3c6055ce (PX-3) changes host.sh authorization outcomes, prompt.sh exact gate recording, manual.sh M09, stages.sh S13 mapping and budgets, gate.sh denied reporting, gates.json M08, gate-state.mjs and up-step.mjs. 06b07bbf (PX-4) changes 5os-down.sh suspend-first stop, cli.sh --max-seconds, fusion.sh configurable timeouts and down-step.mjs shared budget.\n\ngaia: b07afeb2 (PX-3) adds the natenv control skill, 157 files with 31 node:test suites, and mirrors the 76 natenv-okf EXEC_ASSETS files with a hash manifest.\n\nloom: 09a905d changes rust-interface-law implementation-scan.mjs and its test to exclude cfg(test) bytes and tests paths.\n\nnatenv-okf: the gaia EXEC_ASSETS copies of netns/policy-routing.sh and netns/create-client-router.sh differ from conver by the --via address, namespace-local veth creation and the wan /32 route. The gaia ledgers were not regenerated: the recorded sha256 still names the old bytes, so conver must regenerate source/asset-manifest.toml, source/asset-inventory.json, source/asset-coverage.json and the pages/exec-assets concept pages.\n\nThe doors fiveos-on-mac-okf.path-alias.json points at ~/shyme/doors and a doors docs file; that is a workspace optimization and is not absorbed. The natenv media/fiveos-audio-bridge.sh contains a $HOME/shyme/gaia fallback; it is replaced by a generic discovery path. bin/natenv carries its ticket annotation before the shebang, which disables the shebang.\n\npjsip-build-okf and crystal are byte-identical to conver and receive no change.",
+          "boyScoutPlan": "- Function names are verb phrases: implementationSource, isTestPath, verifyGateFacts, syncAssets, isUnderMutableRoot.\n- Variables name domain concepts: mutableRoots, suspendTimeout, softStopSeconds, gateFacts, assetRoots.\n- One function carries one responsibility: implementationSource slices, isTestPath classifies, scanFiles scans; install installs, verify verifies.\n- Hardcoded values become named constants: DEFAULT_MUTABLE_ROOTS, EXECUTABLE_FILE_MODE, PRIVATE_FILE_MODE, NAT_LAB does not exist here.\n- No swallowed errors: an unreadable asset or gate fact is a named failure, not a silent skip.\n- Existing violations touched: the natenv shebang order and the audio bridge absolute host path are corrected rather than documented.",
+          "created_at": "2026-12-07",
+          "updated_at": "2026-12-07",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-07T07:19:19.223Z",
+          "planTestCode": [
+            "UT: [C001] FiveOS lifecycle, gate and asset parity\n```js\nconst { spawnSync } = require('node:child_process');\nconst { createHash } = require('node:crypto');\nconst { readFileSync } = require('node:fs');\nconst SKILL = '.claude/skills/fiveos-on-mac';\nconst suite = spawnSync('bash', [`${SKILL}/fiveos/tests/run-tests.sh`], { encoding: 'utf8' });\nassert.equal(suite.status, 0, suite.stderr);\nconst node = spawnSync(process.execPath, ['--test', `${SKILL}/tests/down-step.test.mjs`], { encoding: 'utf8' });\nassert.equal(node.status, 0, node.stderr);\nconst manifest = JSON.parse(readFileSync(`${SKILL}/fiveos.manifest.json`, 'utf8'));\nconst down = manifest.entries.find((entry) => entry.path === '5os-down.sh');\nconst text = readFileSync(`${SKILL}/fiveos/5os-down.sh`, 'utf8').replace(/\\r\\n?/g, '\\n');\nassert.equal(down.sha256, createHash('sha256').update(text, 'utf8').digest('hex'));\n```\n",
+            "UT: [C002] FiveOS OKF bundle and revision parity\n```js\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport { loadBundle } from '../okf-core/index.mjs';\nconst SKILL = '.claude/skills/fiveos-on-mac-okf';\nconst bundle = await loadBundle(`${SKILL}/okf`);\nassert.ok(bundle.directories.includes('pages/fiveos-okf-revision-001'));\nconst coverage = JSON.parse(readFileSync(`${SKILL}/source/coverage.json`, 'utf8'));\nconst sourceConcepts = bundle.concepts.filter((concept) => concept.id.startsWith('pages/') && !concept.id.startsWith('pages/assets/'));\nassert.equal(sourceConcepts.length, coverage.counts.concepts);\n```\n",
+            "UT: [C003] natenv modes, install facts and asset mirror\n```js\nimport assert from 'node:assert/strict';\nimport { readdirSync, readFileSync, statSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { MODES, parseInvocation } from '../scripts/mode.mjs';\nimport { installSkill, verifyGateFacts } from '../scripts/install.mjs';\nassert.deepEqual(MODES, ['status', 'up', 'down', 'test', 'operate', 'build', 'qualify', 'install', 'verify', 'diagnose']);\nassert.deepEqual(parseInvocation('up\\nbring the lab up'), { mode: 'up', request: 'bring the lab up' });\nconst home = tempDir('natenv-home-');\nconst prefix = join(home, 'bin');\ninstallSkill({ skillRoot, targetHome: home, sources: { repoRoot: '/repo', okfSource: '/repo/.claude/skills/natenv-okf', fiveosSource: '/repo/.claude/skills/fiveos-on-mac' }, prefix });\nconst facts = verifyGateFacts({ targetHome: home, prefix });\nassert.equal(facts.skillManifest, true);\nassert.equal(facts.assetMirror, true);\nconst mirror = listFiles(join('natenv', 'natenv'));\nassert.equal(mirror.length, 76);\n```\n",
+            "UT: [C004] natenv-okf asset ledgers and concept hashes\n```js\nimport assert from 'node:assert/strict';\nimport { createHash } from 'node:crypto';\nimport { readFileSync } from 'node:fs';\nimport { loadBundle } from '../okf-core/index.mjs';\nimport { conceptBody } from '../okf-core/context/assemble.mjs';\nconst SKILL = '.claude/skills/natenv-okf';\nconst sha = (text) => createHash('sha256').update(text, 'utf8').digest('hex');\nconst inventory = JSON.parse(readFileSync(`${SKILL}/source/asset-inventory.json`, 'utf8'));\nconst entry = inventory.entries.find((row) => row.asset === 'EXEC_ASSETS/netns/policy-routing.sh');\nconst text = readFileSync(`${SKILL}/EXEC_ASSETS/netns/policy-routing.sh`, 'utf8').replace(/\\r\\n?/g, '\\n');\nassert.equal(entry.sha256, sha(text));\nconst bundle = await loadBundle(`${SKILL}/okf`);\nconst concept = bundle.byId.get(entry.concept);\nassert.equal(concept.frontmatter['x-asset-sha256'], sha(text));\nassert.equal(concept.frontmatter['x-content-sha256'], sha(conceptBody(concept)));\n```\n",
+            "UT: [C005] rust-interface-law excludes test bytes\n```js\nconst root = mkdtempSync(join(tmpdir(), 'law-scan-'));\nwriteFileSync(join(root, 'adapter.rs'), 'pub fn run() {}\\n\\n#[cfg(test)]\\nmod tests {\\n  fn request() -> String { r#\"{\"jsonrpc\":\"2.0\"}\"#.to_owned() }\\n}\\n');\nconst testHalf = scanFiles({ root, paths: ['adapter.rs'] });\nassert.equal(testHalf.ok, true);\nwriteFileSync(join(root, 'production.rs'), 'pub fn run() -> String { r#\"{\"jsonrpc\":\"2.0\"}\"#.to_owned() }\\n');\nconst production = scanFiles({ root, paths: ['production.rs'] });\nassert.equal(production.ok, false);\nassert.equal(production.findings[0].kind, 'manual-jsonrpc');\n```\n",
+            "UT: [C006] the genericity gate passes over the absorbed skill files\n```js\nconst { findWorkspaceLeaks } = require('../../scripts/tickets/lib/genericity-check.js');\nconst files = listFiles('.claude/skills/natenv').filter((file) => /\\/(scripts|tests)\\//.test(file) && /\\.(mjs|sh|ps1|py)$/.test(file));\nconst findings = findWorkspaceLeaks({\n  files,\n  read: (file) => readFileSync(file, 'utf8'),\n  ticketKeys: converTicketKeys(),\n  allow: ['~/shyme/gaia/docs/fiveos'],\n});\nassert.deepStrictEqual(findings, []);\n```\n",
+            "UT: [C007] pjsip-build-okf is byte-identical to the committed tree\n```js\nconst { spawnSync } = require('node:child_process');\nconst diff = spawnSync('git', ['diff', '--quiet', 'HEAD', '--', '.claude/skills/pjsip-build-okf'], { encoding: 'utf8' });\nassert.equal(diff.status, 0, 'pjsip-build-okf changed');\n```\n"
+          ],
+          "planned_at": "2026-12-07T07:33:18.038Z",
+          "startedAt": "2026-12-07",
+          "changes": [
+            {
+              "before": "conver lacked the FiveOS PX-1..PX-4 lifecycle and gate behavior",
+              "after": "fiveos-on-mac carries mutable-root assets, exact gates, stage budgets and suspend-first bounded down",
+              "description": "FiveOS skill absorption"
+            },
+            {
+              "before": "the FiveOS OKF companion was 0.3.0 without the revision-001 bundle",
+              "after": "0.4.0 with baseline ledgers, revision pages and passing bundle tests",
+              "description": "FiveOS OKF absorption"
+            },
+            {
+              "before": "no natenv control skill existed",
+              "after": "the ten-mode control skill with install, verify, gates and 76 mirrored assets ships",
+              "description": "natenv skill addition"
+            },
+            {
+              "before": "natenv-okf shipped stale netns assets and ledgers",
+              "after": "policy-routing and create-client-router carry the via address and namespace-local veth behavior, with regenerated ledgers and pages",
+              "description": "natenv-okf asset refresh"
+            },
+            {
+              "before": "the audio bridge named a host project path",
+              "after": "it resolves the installed FiveOS skill under $HOME/.claude",
+              "description": "audio bridge path"
+            },
+            {
+              "before": "natenv bin carried its annotation before the shebang",
+              "after": "the shebang is line 1",
+              "description": "natenv bin shebang"
+            },
+            {
+              "before": "rust-interface-law scanned test modules as implementation",
+              "after": "cfg(test) bytes and tests paths are excluded while production findings remain",
+              "description": "law scan exclusion"
+            },
+            {
+              "before": "no skill-scoped genericity guard existed",
+              "after": "skill code is scanned for host paths, host constants and foreign ticket keys",
+              "description": "skill genericity gate"
+            },
+            {
+              "before": "pjsip-build-okf had to stay untouched",
+              "after": "git diff confirms byte identity",
+              "description": "pjsip invariant"
+            }
+          ],
+          "done_at": "2026-12-07T07:42:25.587Z"
         }
       ]
     },

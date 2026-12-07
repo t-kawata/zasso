@@ -13,8 +13,10 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 
 const CONFIG_FILE_NAME = 'CONTRACT-INVENTORY-CONFIG.json';
+const PROOF_WORKSPACE_CONFIG_FILE = 'PROOF-WORKSPACE-CONFIG.json';
 const INCLUDE_PATTERN = /\binclude_(?:str|bytes)!\s*\(\s*"([^"]+)"\s*\)/g;
 const CARGO_PATH_DEP_PATTERN = /^\s*[A-Za-z0-9_-]+\s*=\s*\{[^}]*\bpath\s*=\s*"([^"]+)"/gm;
 const COPY_SKIP = new Set(['node_modules', '.git', 'target', 'dist', 'build', '.next', 'vendor']);
@@ -25,19 +27,16 @@ const PROOF_WORKSPACE_INCOMPLETE = 'PROOF_WORKSPACE_INCOMPLETE';
 const PROOF_WORKSPACE_ESCAPE = 'PROOF_WORKSPACE_ESCAPE';
 
 /** Whether a value is a non-empty string. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.length > 0;
 }
 
 /** A path in the portable form the workspace reports. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
 function toPosix(relativePath) {
   return String(relativePath ?? '').split(path.sep).join('/');
 }
 
 /** Whether `target` is `base` or below it. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
 function isInside(base, target) {
   const relative = path.relative(path.resolve(base), path.resolve(target));
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
@@ -50,7 +49,6 @@ function isInside(base, target) {
  * module. Dropping it from the mirror breaks the crate's compilation, so the
  * name only excludes the generated location.
  */
-// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
 function shouldSkipEntry(sourcePath, root) {
   const name = path.basename(sourcePath);
   if (!COPY_SKIP.has(name)) return false;
@@ -62,7 +60,6 @@ function shouldSkipEntry(sourcePath, root) {
 }
 
 /** The configured workspace roots, resolved to absolute paths. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
 function workspaceRootsOf({ cwd, workspaceRoots = undefined }) {
   if (Array.isArray(workspaceRoots) && workspaceRoots.length > 0) {
     return workspaceRoots.filter(isNonEmptyString).map((root) => path.resolve(cwd, root));
@@ -80,8 +77,57 @@ function workspaceRootsOf({ cwd, workspaceRoots = undefined }) {
   }
 }
 
+/**
+ * Read the project inputs a package declares for its proof workspaces.
+ *
+ * The proof tree excludes `vendor`, so a package whose build script reads a
+ * sibling project input cannot build in the mirror unless that input is copied
+ * at the same project-root-relative path. The declaration is the package's only
+ * durable record of those inputs; a proof must fail for the mutation, never for
+ * a missing build input. An unreadable declaration fails closed.
+ *
+ * @returns {{ok:boolean, files:string[], digest:string|null, problem?:string}}
+ */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function readProofWorkspaceDeclaration({ cwd }) {
+  const configPath = path.join(cwd, PROOF_WORKSPACE_CONFIG_FILE);
+  let text;
+  try {
+    text = fs.readFileSync(configPath, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return { ok: true, files: [], digest: null };
+    return {
+      ok: false,
+      files: [],
+      digest: null,
+      problem: 'the proof workspace config is unreadable: ' + error.message,
+    };
+  }
+
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  let config;
+  try {
+    config = JSON.parse(text);
+  } catch (error) {
+    return {
+      ok: false,
+      files: [],
+      digest,
+      problem: 'the proof workspace config is not valid JSON: ' + error.message,
+    };
+  }
+  if (config === null || typeof config !== 'object' || Array.isArray(config)) {
+    return { ok: false, files: [], digest, problem: 'the proof workspace config must be a JSON object' };
+  }
+  const declared = config.proofWorkspaceFiles;
+  if (declared === undefined) return { ok: true, files: [], digest };
+  if (!Array.isArray(declared)) {
+    return { ok: false, files: [], digest, problem: 'proofWorkspaceFiles must be an array' };
+  }
+  return { ok: true, files: declared.filter(isNonEmptyString), digest };
+}
+
 /** The ancestor that contains both the package and its external inputs. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
 function discoverProjectRoot({ cwd, workspaceRoots = undefined }) {
   const roots = workspaceRootsOf({ cwd, workspaceRoots })
     .filter((root) => isInside(root, cwd))
@@ -98,7 +144,6 @@ function discoverProjectRoot({ cwd, workspaceRoots = undefined }) {
 }
 
 /** Every module specifier an include macro names. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
 function includeSpecifiersOf(text) {
   const specifiers = [];
   INCLUDE_PATTERN.lastIndex = 0;
@@ -111,7 +156,6 @@ function includeSpecifiersOf(text) {
 }
 
 /** Add one path to a set and its finding. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
 function addFinding({ findings, code, target }) {
   findings.push({ code, path: target });
 }
@@ -122,7 +166,6 @@ function addFinding({ findings, code, target }) {
  * A mirrored package cannot compile without them, and the manifests name them
  * directly, so the closure is walked transitively instead of guessed.
  */
-// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
 function cargoPathDependencies({ cwd, projectRoot }) {
   const external = new Set();
   const missing = new Set();
@@ -164,7 +207,6 @@ function cargoPathDependencies({ cwd, projectRoot }) {
  * @param {{cwd:string, files:string[], workspaceRoots?:string[]}} input
  * @returns {{ok:boolean, projectRoot:string, packageRelative:string, externalPaths:string[], missing:string[], escaped:string[], findings:object[]}}
  */
-// [::TICKET::] PX-442, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-442|PX-476) --for-spec --no-implementation-order`.
 function discoverExternalInputs({ cwd, files = [], workspaceRoots = undefined }) {
   let projectRoot = discoverProjectRoot({ cwd, workspaceRoots });
   let packageRelative = toPosix(path.relative(projectRoot, path.resolve(cwd)));
@@ -235,7 +277,6 @@ function discoverExternalInputs({ cwd, files = [], workspaceRoots = undefined })
 }
 
 /** Add explicitly required paths to a discovery result. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
 function withExplicitPaths({ discovery, projectRoot, externalPaths }) {
   const external = new Set(discovery.externalPaths);
   const missing = new Set(discovery.missing);
@@ -270,19 +311,34 @@ function withExplicitPaths({ discovery, projectRoot, externalPaths }) {
 }
 
 /** Plan a workspace without copying anything. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function planProofWorkspace({ cwd, mutationFiles = [], includeFiles = [], externalPaths = [], workspaceRoots = undefined }) {
   const discovery = discoverExternalInputs({
     cwd,
     files: [...mutationFiles, ...includeFiles],
     workspaceRoots,
   });
-  const planned = withExplicitPaths({ discovery, projectRoot: discovery.projectRoot, externalPaths });
+  const declaration = readProofWorkspaceDeclaration({ cwd });
+  if (!declaration.ok) {
+    return {
+      ...discovery,
+      ok: false,
+      code: PROOF_WORKSPACE_INCOMPLETE,
+      findings: [
+        ...discovery.findings,
+        { code: PROOF_WORKSPACE_INCOMPLETE, target: PROOF_WORKSPACE_CONFIG_FILE, problem: declaration.problem },
+      ],
+    };
+  }
+  const planned = withExplicitPaths({
+    discovery,
+    projectRoot: discovery.projectRoot,
+    externalPaths: [...declaration.files, ...(externalPaths ?? [])],
+  });
   return { ...planned, code: planned.ok ? null : PROOF_WORKSPACE_INCOMPLETE };
 }
 
 /** Copy the package and every required external path into the isolated root. */
-// [::TICKET::] PX-442, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-442|PX-476) --for-spec --no-implementation-order`.
 function copyRequiredPaths({ projectRoot, root, paths }) {
   const ordered = [...new Set(paths)].sort((left, right) => left.length - right.length || (left < right ? -1 : 1));
   const copied = [];
@@ -302,13 +358,11 @@ function copyRequiredPaths({ projectRoot, root, paths }) {
 }
 
 /** Remove one isolated tree. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
 function cleanupWorkspace(root) {
   fs.rmSync(root, { recursive: true, force: true });
 }
 
 /** Materialize a planned workspace. */
-// [::TICKET::] PX-442, PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-442|PX-476) --for-spec --no-implementation-order`.
 function materializeWorkspace({ cwd, plan }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), TEMP_PREFIX));
   const packageRoot = plan.packageRelative === '' ? root : path.join(root, plan.packageRelative);
@@ -341,7 +395,6 @@ function materializeWorkspace({ cwd, plan }) {
  *
  * @returns {{ok:boolean, root?:string, packageRoot?:string, workspaceRoots?:string[], code?:string, missing?:string[], escaped?:string[], findings?:object[], cleanup?:Function}}
  */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
 function resolveProofWorkspace({ cwd, mutationFiles = [], includeFiles = [], externalPaths = [], workspaceRoots = undefined }) {
   const plan = planProofWorkspace({ cwd, mutationFiles, includeFiles, externalPaths, workspaceRoots });
   if (!plan.ok) return plan;
@@ -355,14 +408,14 @@ function resolveProofWorkspace({ cwd, mutationFiles = [], includeFiles = [], ext
  * cannot restore its source evicts its tree, so a dirty copy cannot leak into
  * the next proof.
  */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
-function createProofWorkspacePool({ cwd, workspaceRoots = undefined }) {
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function createProofWorkspacePool({ cwd, workspaceRoots = undefined, externalPaths = [] }) {
   const cache = new Map();
 
   return {
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
     workspaceFor({ mutationFiles = [], includeFiles = [] }) {
-      const plan = planProofWorkspace({ cwd, mutationFiles, includeFiles, workspaceRoots });
+      const plan = planProofWorkspace({ cwd, mutationFiles, includeFiles, workspaceRoots, externalPaths });
       if (!plan.ok) return plan;
       const key = [plan.packageRelative, ...plan.externalPaths].join('|');
       const cached = cache.get(key);
@@ -373,14 +426,12 @@ function createProofWorkspacePool({ cwd, workspaceRoots = undefined }) {
       cache.set(key, shared);
       return shared;
     },
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
     evict(key) {
       const workspace = cache.get(key);
       if (workspace === undefined) return;
       workspace.cleanup();
       cache.delete(key);
     },
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
     cleanupAll() {
       for (const workspace of cache.values()) workspace.cleanup();
       cache.clear();
@@ -390,6 +441,7 @@ function createProofWorkspacePool({ cwd, workspaceRoots = undefined }) {
 
 module.exports = {
   COPY_SKIP,
+  PROOF_WORKSPACE_CONFIG_FILE,
   PROOF_WORKSPACE_ESCAPE,
   PROOF_WORKSPACE_INCOMPLETE,
   cleanupWorkspace,
@@ -399,6 +451,7 @@ module.exports = {
   discoverProjectRoot,
   includeSpecifiersOf,
   planProofWorkspace,
+  readProofWorkspaceDeclaration,
   resolveProofWorkspace,
   shouldSkipEntry,
   workspaceRootsOf,

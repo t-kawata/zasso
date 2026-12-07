@@ -1,0 +1,233 @@
+{
+  "schema": "okf-concept-inventory/v1",
+  "entries": [
+    {
+      "id": "pages/assets/5os-audio-test-sh",
+      "path": "pages/assets/5os-audio-test-sh.md",
+      "source": "5os-audio-test.sh",
+      "span": "1-159"
+    },
+    {
+      "id": "pages/assets/5os-down-sh",
+      "path": "pages/assets/5os-down-sh.md",
+      "source": "5os-down.sh",
+      "span": "1-290"
+    },
+    {
+      "id": "pages/assets/gates-json",
+      "path": "pages/assets/gates-json.md",
+      "source": "gates.json",
+      "span": "1-378"
+    },
+    {
+      "id": "pages/assets/run-tests-sh",
+      "path": "pages/assets/run-tests-sh.md",
+      "source": "tests/run-tests.sh",
+      "span": "1-56"
+    },
+    {
+      "id": "pages/assets/traceability-md",
+      "path": "pages/assets/traceability-md.md",
+      "source": "TRACEABILITY.md",
+      "span": "1-231"
+    },
+    {
+      "id": "pages/assets/ubuntu-bootstrap-sh",
+      "path": "pages/assets/ubuntu-bootstrap-sh.md",
+      "source": "payload/ubuntu/bootstrap.sh",
+      "span": "1-187"
+    },
+    {
+      "id": "pages/assets/ubuntu-dockerfile",
+      "path": "pages/assets/ubuntu-dockerfile.md",
+      "source": "payload/ubuntu/Dockerfile",
+      "span": "1-65"
+    },
+    {
+      "id": "pages/assets/windows-toolchain-ps1",
+      "path": "pages/assets/windows-toolchain-ps1.md",
+      "source": "payload/windows/toolchain.ps1",
+      "span": "1-397"
+    },
+    {
+      "id": "pages/fiveos-readme/accounts-and-administrator-access",
+      "path": "pages/fiveos-readme/accounts-and-administrator-access.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "337-389"
+    },
+    {
+      "id": "pages/fiveos-readme/agent-integration",
+      "path": "pages/fiveos-readme/agent-integration.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "716-734"
+    },
+    {
+      "id": "pages/fiveos-readme/audio",
+      "path": "pages/fiveos-readme/audio.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "433-460"
+    },
+    {
+      "id": "pages/fiveos-readme/cli",
+      "path": "pages/fiveos-readme/cli.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "207-226"
+    },
+    {
+      "id": "pages/fiveos-readme/exit-status",
+      "path": "pages/fiveos-readme/exit-status.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "228-243"
+    },
+    {
+      "id": "pages/fiveos-readme/files",
+      "path": "pages/fiveos-readme/files.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "694-714"
+    },
+    {
+      "id": "pages/fiveos-readme/first-run",
+      "path": "pages/fiveos-readme/first-run.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "122-152"
+    },
+    {
+      "id": "pages/fiveos-readme/glossary",
+      "path": "pages/fiveos-readme/glossary.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "676-692"
+    },
+    {
+      "id": "pages/fiveos-readme/how-it-works",
+      "path": "pages/fiveos-readme/how-it-works.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "37-64"
+    },
+    {
+      "id": "pages/fiveos-readme/limitations",
+      "path": "pages/fiveos-readme/limitations.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "660-674"
+    },
+    {
+      "id": "pages/fiveos-readme/logs-and-diagnostics",
+      "path": "pages/fiveos-readme/logs-and-diagnostics.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "267-281"
+    },
+    {
+      "id": "pages/fiveos-readme/manual-steps-mip",
+      "path": "pages/fiveos-readme/manual-steps-mip.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "154-180"
+    },
+    {
+      "id": "pages/fiveos-readme/measured-environment-2026-11-20-this-mac-studio",
+      "path": "pages/fiveos-readme/measured-environment-2026-11-20-this-mac-studio.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "66-79"
+    },
+    {
+      "id": "pages/fiveos-readme/native-build-prerequisites-optional",
+      "path": "pages/fiveos-readme/native-build-prerequisites-optional.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "559-601"
+    },
+    {
+      "id": "pages/fiveos-readme/network-and-ports",
+      "path": "pages/fiveos-readme/network-and-ports.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "391-419"
+    },
+    {
+      "id": "pages/fiveos-readme/performance-expectations",
+      "path": "pages/fiveos-readme/performance-expectations.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "621-637"
+    },
+    {
+      "id": "pages/fiveos-readme/persistence",
+      "path": "pages/fiveos-readme/persistence.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "421-431"
+    },
+    {
+      "id": "pages/fiveos-readme/preamble",
+      "path": "pages/fiveos-readme/preamble.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "1-9"
+    },
+    {
+      "id": "pages/fiveos-readme/prerequisites",
+      "path": "pages/fiveos-readme/prerequisites.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "100-120"
+    },
+    {
+      "id": "pages/fiveos-readme/provisioning-stages",
+      "path": "pages/fiveos-readme/provisioning-stages.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "182-205"
+    },
+    {
+      "id": "pages/fiveos-readme/removal-and-reset",
+      "path": "pages/fiveos-readme/removal-and-reset.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "477-497"
+    },
+    {
+      "id": "pages/fiveos-readme/security-model",
+      "path": "pages/fiveos-readme/security-model.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "639-658"
+    },
+    {
+      "id": "pages/fiveos-readme/shutdown",
+      "path": "pages/fiveos-readme/shutdown.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "462-475"
+    },
+    {
+      "id": "pages/fiveos-readme/ssh",
+      "path": "pages/fiveos-readme/ssh.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "283-335"
+    },
+    {
+      "id": "pages/fiveos-readme/start-stop-repair",
+      "path": "pages/fiveos-readme/start-stop-repair.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "499-513"
+    },
+    {
+      "id": "pages/fiveos-readme/state",
+      "path": "pages/fiveos-readme/state.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "245-265"
+    },
+    {
+      "id": "pages/fiveos-readme/targets",
+      "path": "pages/fiveos-readme/targets.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "82-98"
+    },
+    {
+      "id": "pages/fiveos-readme/troubleshooting",
+      "path": "pages/fiveos-readme/troubleshooting.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "603-619"
+    },
+    {
+      "id": "pages/fiveos-readme/verification",
+      "path": "pages/fiveos-readme/verification.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "515-557"
+    },
+    {
+      "id": "pages/fiveos-readme/what-you-can-do",
+      "path": "pages/fiveos-readme/what-you-can-do.md",
+      "source": "sources/fiveos-readme.md",
+      "span": "11-35"
+    }
+  ]
+}

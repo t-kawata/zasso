@@ -9,7 +9,6 @@ const session = {
 };
 
 test('a human message enters VERIFY and fails into REINSTRUCT', async () => {
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
   const next = await onHumanMessage(session, 'done', { verify: async () => 3 });
   assert.equal(next.state, 'REINSTRUCT');
   assert.equal(next.gate.id, 'M11');

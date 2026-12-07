@@ -268,9 +268,9 @@
     {
       "asset": "EXEC_ASSETS/media/fiveos-audio-bridge.sh",
       "concept": "pages/exec-assets/media-fiveos-audio-bridge-sh",
-      "sha256": "03b5a0e0c21190ef43271d74a5b0121eddb829d7d1cc39358caf879418836416",
-      "lines": 16,
-      "bytes": 795,
+      "sha256": "ca382109a3aeb987b8a5bb0f05a57cb97e4fe9b26eccdf9a6c9efb99df6b30ed",
+      "lines": 15,
+      "bytes": 714,
       "type": "Procedure"
     },
     {
@@ -292,9 +292,9 @@
     {
       "asset": "EXEC_ASSETS/netns/create-client-router.sh",
       "concept": "pages/exec-assets/netns-create-client-router-sh",
-      "sha256": "9b18570cb65d17e88157283488b938e80b84d1f76d54c06927fe8c18a65408ef",
-      "lines": 151,
-      "bytes": 5921,
+      "sha256": "da3ada4cb75e2b012e8bdc7ff812c7b98f0d4bc72e93a1b79c40d4361135dc2f",
+      "lines": 153,
+      "bytes": 6204,
       "type": "Procedure"
     },
     {
@@ -340,9 +340,9 @@
     {
       "asset": "EXEC_ASSETS/netns/policy-routing.sh",
       "concept": "pages/exec-assets/netns-policy-routing-sh",
-      "sha256": "a2bbc7e81305c32be528ffdb8f7cfcfc88ba788b3c860f11f5cbec6b18e8ce1c",
-      "lines": 29,
-      "bytes": 1164,
+      "sha256": "49f9f81a6ab6cb8ba934e0bb7f205dbb580148de69d11d54cd47acb8dda59484",
+      "lines": 30,
+      "bytes": 1275,
       "type": "Procedure"
     },
     {

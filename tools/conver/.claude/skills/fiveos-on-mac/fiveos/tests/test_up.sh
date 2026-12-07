@@ -76,7 +76,8 @@ assert_not_contains "$text" 'container_run_persistent "$alias_name" "fiveos-amd6
 # A recreated container generates new host keys; the old pinned entry would
 # make StrictHostKeyChecking refuse the alias forever.
 assert_contains "$text" 'ssh_known_hosts_reset_host "$home" 127.0.0.1 2222' "host key refresh"
-assert_contains "$(cat "$LIB_DIR/container.sh")" "flags:.*C" "credentials flag required"
+assert_contains "$(cat "$LIB_DIR/container.sh")" "flags:.*F" "fixed-binary flag required"
+assert_contains "$(cat "$LIB_DIR/container.sh")" "credentials flag (C) is not" "C flag rationale"
 # The Windows dispatcher redirects cargo into a per-architecture target tree;
 # the default src/audio-probe/target path never contains the probe.
 assert_contains "$text" 'CARGO_TARGET_DIR' "per-architecture target"
@@ -155,5 +156,17 @@ assert_status 7 "$status" "lock conflict"
 rm -f "$home/run/lifecycle.lock"
 unset FIVEOS_FUSION_APP
 cleanup_test_home "$home"
+
+begin_test "known human-action stages never return 3 without a gate"
+text=$(cat "$LIB_DIR/stages.sh")
+# S01: a denied DMG install must fall through to the manual M02 gate.
+assert_not_contains "$text" 'install_status" -eq 3' "S01 bare return removed"
+# S05: a missing xorriso is an auto gate; a remaster failure is infrastructure.
+assert_contains "$text" 'stage_gate_pending X01' "S05 X01 gate"
+assert_contains "$text" 'Ubuntu remastering failed' "S05 infrastructure message"
+# S07: a failed VM start records M02 when Fusion is not queryable.
+assert_contains "$text" 'stage_gate_pending M02' "S07 M02 gate"
+# S13: the old bare return is gone.
+assert_not_contains "$text" 'blackhole_status" -eq 3' "S13 bare return removed"
 
 finish_tests

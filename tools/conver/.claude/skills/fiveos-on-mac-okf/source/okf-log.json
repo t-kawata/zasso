@@ -2,6 +2,10 @@
   "schema": "okf-log/v1",
   "entries": [
     {
+      "date": "2026-12-07",
+      "text": "Applied update 0.4.0."
+    },
+    {
       "date": "2026-12-04",
       "text": "Built 30 source concepts and 8 execution assets from 1 source."
     },

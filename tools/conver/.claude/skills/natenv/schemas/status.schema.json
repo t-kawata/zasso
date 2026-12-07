@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "natenv status",
+  "type": "object",
+  "required": ["schema", "status", "targets", "wanVm"],
+  "properties": {
+    "schema": { "const": "natenv-status/v1" },
+    "generatedAt": { "type": "string" },
+    "status": { "type": "string" },
+    "targets": { "type": "array" },
+    "wanVm": {
+      "type": "object",
+      "required": ["running", "adminSsh"],
+      "properties": {
+        "running": { "type": "boolean" },
+        "adminSsh": { "type": "string" }
+      }
+    },
+    "labNetworks": { "type": "array" },
+    "routes": { "type": "array" },
+    "services": { "type": "array" },
+    "capture": { "type": "object" },
+    "lastRun": { "type": "object" }
+  }
+}

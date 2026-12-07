@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // PX-362 @verifies C001
-// [::TICKET::] PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-362 --for-spec --no-implementation-order`.
 /**
  * merge-formulas-to-tickets.js --tickets=<Tickets.json> --dirs-tree=<Dirs-Tree.json>
  *   --sidecar=<RFC-FORMULAS.json> --spec=<original specification>
@@ -18,7 +17,6 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { emitDiagnostic } = require('../lib/diagnostic');
 
-// [::TICKET::] PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362) --for-spec --no-implementation-order`.
 function argumentFor(argv, name) {
   const inline = argv.find((entry) => entry.startsWith(`--${name}=`));
   if (inline !== undefined) return inline.slice(`--${name}=`.length);
@@ -26,13 +24,11 @@ function argumentFor(argv, name) {
   return index === -1 ? null : argv[index + 1] ?? null;
 }
 
-// [::TICKET::] PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362) --for-spec --no-implementation-order`.
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
 /** Whether a path is a readable file, not a directory or an absent path. */
-// [::TICKET::] PX-390 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-390 --for-spec --no-implementation-order`.
 function isFile(filePath) {
   if (typeof filePath !== 'string' || filePath.length === 0) return false;
   if (!fs.existsSync(filePath)) return false;
@@ -40,7 +36,6 @@ function isFile(filePath) {
 }
 
 /** The nearest ancestor holding both workspace manifests, or null. */
-// [::TICKET::] PX-390 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-390 --for-spec --no-implementation-order`.
 function findWorkspaceRoot(startDirectory) {
   let directory = path.resolve(startDirectory);
   for (;;) {
@@ -55,7 +50,6 @@ function findWorkspaceRoot(startDirectory) {
 }
 
 /** The source_spec.path a seed records, or null. */
-// [::TICKET::] PX-390 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-390 --for-spec --no-implementation-order`.
 function seedSourceSpecPath(seedPath) {
   if (!isFile(seedPath)) return null;
   const text = fs.readFileSync(seedPath, 'utf8');
@@ -75,7 +69,6 @@ function seedSourceSpecPath(seedPath) {
 }
 
 /** Resolve one input: the explicit readable file wins, otherwise the canonical path. */
-// [::TICKET::] PX-390 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-390 --for-spec --no-implementation-order`.
 function resolveInput(requested, canonical, field, substitutions) {
   if (isFile(requested)) return requested;
   if (isFile(canonical)) {
@@ -91,7 +84,6 @@ function resolveInput(requested, canonical, field, substitutions) {
 }
 
 /** The five input paths, filled from the invocation directory when a caller omits them. */
-// [::TICKET::] PX-390 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-390 --for-spec --no-implementation-order`.
 function resolveMergeInputs(input) {
   const cwd = path.resolve(input.cwd ?? process.cwd());
   const workspaceRoot = findWorkspaceRoot(cwd) ?? cwd;
@@ -111,24 +103,20 @@ function resolveMergeInputs(input) {
   return { cwd, workspaceRoot, ticketsPath, dirsTreePath, sidecarPath, specPath, treeManifestPath, substitutions };
 }
 
-// [::TICKET::] PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362) --for-spec --no-implementation-order`.
 function allTickets(tickets) {
   return (tickets?.phases ?? []).flatMap((phase) => phase?.tickets ?? []);
 }
 
-// [::TICKET::] PX-362, PX-365 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362|PX-365) --for-spec --no-implementation-order`.
 function finding(code, subject, message) {
   return { code, subject, message, severity: 'blocking' };
 }
 
 /** A ticket whose workflow is already complete still accepts an obligation, without a status change. */
-// [::TICKET::] PX-365 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-365 --for-spec --no-implementation-order`.
 function isCompletedStatus(status) {
   return status === 'reviewed' || status === 'done' || /^R\d+$/.test(status ?? '');
 }
 
 /** An advisory for an obligation that lands on a completed ticket. */
-// [::TICKET::] PX-365 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-365 --for-spec --no-implementation-order`.
 function completedTicketAdvisory(ticket, formulaId) {
   const ticketKey = `${ticket.phaseId}-${ticket.id}`;
   return {
@@ -144,13 +132,11 @@ function completedTicketAdvisory(ticket, formulaId) {
   };
 }
 
-// [::TICKET::] PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362) --for-spec --no-implementation-order`.
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
 /** The ticket that owns the formula's node or file. */
-// [::TICKET::] PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362) --for-spec --no-implementation-order`.
 function ticketCarries(ticket, entry) {
   const nodeIds = new Set(ticket?.nodeIds ?? []);
   if ((entry.nodeIds ?? []).some((nodeId) => nodeIds.has(nodeId))) return true;
@@ -159,7 +145,6 @@ function ticketCarries(ticket, entry) {
 }
 
 /** The segment id whose line range contains the formula line. */
-// [::TICKET::] PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362) --for-spec --no-implementation-order`.
 function segmentAt(treeManifest, line) {
   const segment = (treeManifest?.structure?.segments ?? [])
     .find((candidate) => candidate.line_start <= line && line <= candidate.line_end);
@@ -174,7 +159,6 @@ function segmentAt(treeManifest, line) {
  * pointer is the truthful path; a generated sidecar may carry it only in the
  * symbol list, which is the second source for the same path.
  */
-// [::TICKET::] PX-485 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-485 --for-spec --no-implementation-order`.
 function transcribedImplementationPath(formula) {
   const location = formula.implementation?.location;
   if (typeof location === 'string' && location.length > 0) {
@@ -188,7 +172,6 @@ function transcribedImplementationPath(formula) {
 }
 
 /** Build one obligation, or the findings that make it impossible. */
-// [::TICKET::] PX-362, PX-485 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362|PX-485) --for-spec --no-implementation-order`.
 function buildObligation({ formula, entry, specText, specRelative, treeManifest }) {
   const findings = [];
   if (specRelative.endsWith('RFC.md') || path.basename(specRelative) === 'RFC.md') {
@@ -255,7 +238,7 @@ function buildObligation({ formula, entry, specText, specRelative, treeManifest 
  *   treeManifestPath?: string|null, write?: boolean}} input
  * @returns {{ok: boolean, findings: Array<object>, obligations: Array<object>}}
  */
-// [::TICKET::] PX-362, PX-365, PX-390 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362|PX-365|PX-390) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function mergeFormulasToTickets(input) {
   const { write = false, ticketsDocument = null } = input;
   const resolved = resolveMergeInputs(input);
@@ -385,16 +368,24 @@ function mergeFormulasToTickets(input) {
     rows.push(entry.obligation);
     byTicket.set(entry.ticket, rows);
   }
+  // A formula has exactly one implementing ticket. The move-the-files-and-nodes
+  // handover that precedes this projection leaves the obligation on the source
+  // ticket even after the source released the implementation file, so clear every
+  // sidecar formula from every ticket before assigning the one owner. Otherwise
+  // the source and the clone both claim the formula and verify-chain reports
+  // FORMULA_DUPLICATE_TICKET.
+  for (const ticket of allTickets(tickets)) {
+    ticket.formulaObligations = (ticket.formulaObligations ?? []).filter((existing) => !sidecarIds.has(existing.id));
+  }
   for (const [ticket, rows] of byTicket) {
-    const kept = (ticket.formulaObligations ?? []).filter((existing) => !sidecarIds.has(existing.id));
-    ticket.formulaObligations = [...kept, ...rows].sort((left, right) => left.id.localeCompare(right.id));
+    ticket.formulaObligations = [...(ticket.formulaObligations ?? []), ...rows]
+      .sort((left, right) => left.id.localeCompare(right.id));
   }
   if (write) fs.writeFileSync(ticketsPath, `${JSON.stringify(tickets, null, 2)}\n`);
 
   return done({ ok: true, findings: [], advisories, obligations: obligations.map((entry) => entry.obligation) });
 }
 
-// [::TICKET::] PX-362, PX-365, PX-390, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362|PX-365|PX-390|PX-484) --for-spec --no-implementation-order`.
 function main(argv = process.argv.slice(2)) {
   try {
     const result = mergeFormulasToTickets({

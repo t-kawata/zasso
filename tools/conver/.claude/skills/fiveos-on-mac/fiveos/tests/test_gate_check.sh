@@ -109,4 +109,14 @@ assert_eq "$before" "$after" "state must not change"
 assert_file_absent "$home/run/lifecycle.lock"
 cleanup_test_home "$home"
 
+begin_test "a recorded denial is denied even when the predicate reports pending"
+home=$(new_test_home)
+state_init "$home" "1.0.0" >/dev/null 2>&1
+state_manual_set "$home" M18 denied "user denied"
+out=$(run_up "$home" --gate-check M18 --json 2>/dev/null)
+status=$?
+assert_status 2 "$status" "denied status"
+assert_contains "$out" '"status":"denied"' "denied JSON"
+cleanup_test_home "$home"
+
 finish_tests

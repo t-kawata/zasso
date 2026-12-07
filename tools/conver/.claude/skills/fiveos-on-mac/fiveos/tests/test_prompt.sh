@@ -215,4 +215,22 @@ assert_status 0 "$status" "resume status"
 assert_contains "$out" "already complete" "resume wording"
 cleanup_test_home "$FIVEOS_HOME"
 
+begin_test "stage_gate_pending records awaiting_user in the pending queue"
+prompt_home
+FIVEOS_INTERACTIVE=0
+stage_gate_pending M08 "no terminal"
+assert_status 3 $? "pending status"
+assert_eq "awaiting_user" "$(state_manual_get "$FIVEOS_HOME" M08)" "state"
+assert_contains "$(mip_pending_ids)" "M08" "pending list"
+cleanup_test_home "$FIVEOS_HOME"
+
+begin_test "stage_gate_denied records a denial, not a pending step"
+prompt_home
+FIVEOS_INTERACTIVE=0
+stage_gate_denied M08 "denied"
+assert_status 3 $? "denied status"
+assert_eq "denied" "$(state_manual_get "$FIVEOS_HOME" M08)" "state"
+assert_contains "$(mip_pending_ids)" "M08" "pending list"
+cleanup_test_home "$FIVEOS_HOME"
+
 finish_tests

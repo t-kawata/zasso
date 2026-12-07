@@ -16,11 +16,17 @@ assert_file_exists "$GATE_REGISTRY"
 assert_status 0 "$(jq -e '.schema == "fiveos-gates/v1"' "$GATE_REGISTRY" >/dev/null 2>&1; echo $?)" "schema"
 
 begin_test "M01 through M18 are present exactly once"
-ids=$(jq -r '.steps[].id' "$GATE_REGISTRY" | sort)
+ids=$(jq -r '.steps[] | select(.id | startswith("M")) | .id' "$GATE_REGISTRY" | sort)
 expected=$(for n in $(seq -w 1 18); do printf 'M%s\n' "$n"; done)
 assert_eq "$expected" "$ids" "gate ids"
-count=$(jq '.steps | length' "$GATE_REGISTRY")
-assert_eq "18" "$count" "gate count"
+count=$(jq '[.steps[] | select(.id | startswith("M"))] | length' "$GATE_REGISTRY")
+assert_eq "18" "$count" "manual gate count"
+
+begin_test "the auxiliary keychain, console, remaster, and installer gates are present once"
+for auxiliary_id in K01 G01 G02 X01; do
+  auxiliary_count=$(jq --arg id "$auxiliary_id" '[.steps[] | select(.id == $id)] | length' "$GATE_REGISTRY")
+  assert_eq "1" "$auxiliary_count" "gate $auxiliary_id"
+done
 
 begin_test "every step carries the fields the skill consumes"
 for id in $(jq -r '.steps[].id' "$GATE_REGISTRY"); do

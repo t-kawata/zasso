@@ -2,6 +2,7 @@
 # Command-line contract for the two lifecycle scripts.
 #
 # Parsing only sets globals and validates syntax. It never touches the host.
+#
 
 set -u
 
@@ -41,6 +42,8 @@ _cli_reset() {
   CLI_ALIAS_PREFIX="fiveos"
   CLI_GATE_ID=""
   CLI_LANG=${FIVEOS_LANG:-en}
+  CLI_MAX_SECONDS=240
+  CLI_PROGRESS_JSON=""
 }
 
 _cli_missing_value() {
@@ -126,6 +129,16 @@ cli_parse_up() {
         CLI_GATE_ID=$2
         shift 2
         ;;
+      --max-seconds)
+        [ "$#" -ge 2 ] || { _cli_missing_value "$1"; return 2; }
+        CLI_MAX_SECONDS=$2
+        shift 2
+        ;;
+      --progress-json)
+        [ "$#" -ge 2 ] || { _cli_missing_value "$1"; return 2; }
+        CLI_PROGRESS_JSON=$2
+        shift 2
+        ;;
       --upgrade)
         CLI_UPGRADE=1
         shift
@@ -157,6 +170,7 @@ cli_parse_up() {
 
 cli_parse_down() {
   _cli_reset
+  CLI_MAX_SECONDS=${FIVEOS_DOWN_MAX_SECONDS:-600}
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --help|-h)
@@ -184,6 +198,11 @@ cli_parse_down() {
       --fast)
         CLI_FAST=1
         shift
+        ;;
+      --max-seconds)
+        [ "$#" -ge 2 ] || { _cli_missing_value "$1"; return 2; }
+        CLI_MAX_SECONDS=$2
+        shift 2
         ;;
       --status)
         CLI_MODE="status"

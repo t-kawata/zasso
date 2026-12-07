@@ -1,0 +1,229 @@
+{
+  "schema": "revision-ledger/v1",
+  "baseline": {
+    "version": "0.3.0",
+    "digest": "4542d726ee2352f2a50c2e67e0e00aaa755665487b8c6efdf4a39d5caf73af78"
+  },
+  "revision": {
+    "sha256": "2940275265e161e3063704ede07148fbaba661e9ceda758888e70057a9c8fae8",
+    "plan_sha256": null
+  },
+  "rules": {
+    "pages/assets/5os-audio-test-sh": {
+      "concept_id": "pages/assets/5os-audio-test-sh",
+      "status": "unchanged"
+    },
+    "pages/assets/5os-down-sh": {
+      "concept_id": "pages/assets/5os-down-sh",
+      "status": "unchanged"
+    },
+    "pages/assets/gates-json": {
+      "concept_id": "pages/assets/gates-json",
+      "status": "unchanged"
+    },
+    "pages/assets/run-tests-sh": {
+      "concept_id": "pages/assets/run-tests-sh",
+      "status": "unchanged"
+    },
+    "pages/assets/traceability-md": {
+      "concept_id": "pages/assets/traceability-md",
+      "status": "unchanged"
+    },
+    "pages/assets/ubuntu-bootstrap-sh": {
+      "concept_id": "pages/assets/ubuntu-bootstrap-sh",
+      "status": "unchanged"
+    },
+    "pages/assets/ubuntu-dockerfile": {
+      "concept_id": "pages/assets/ubuntu-dockerfile",
+      "status": "unchanged"
+    },
+    "pages/assets/windows-toolchain-ps1": {
+      "concept_id": "pages/assets/windows-toolchain-ps1",
+      "status": "unchanged"
+    },
+    "pages/fiveos-okf-revision-001/bootstrap-short-url": {
+      "concept_id": "pages/fiveos-okf-revision-001/bootstrap-short-url",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/encryption-keychain-consent": {
+      "concept_id": "pages/fiveos-okf-revision-001/encryption-keychain-consent",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/evidence-and-diagnostics": {
+      "concept_id": "pages/fiveos-okf-revision-001/evidence-and-diagnostics",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/fusion-license-and-first-launch": {
+      "concept_id": "pages/fiveos-okf-revision-001/fusion-license-and-first-launch",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/headless-virtual-machine-and-gui-console": {
+      "concept_id": "pages/fiveos-okf-revision-001/headless-virtual-machine-and-gui-console",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/human-language-contract": {
+      "concept_id": "pages/fiveos-okf-revision-001/human-language-contract",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/installer-remaster-prerequisite": {
+      "concept_id": "pages/fiveos-okf-revision-001/installer-remaster-prerequisite",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/long-running-stages": {
+      "concept_id": "pages/fiveos-okf-revision-001/long-running-stages",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/mutable-build-output": {
+      "concept_id": "pages/fiveos-okf-revision-001/mutable-build-output",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/preamble": {
+      "concept_id": "pages/fiveos-okf-revision-001/preamble",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/private-network-address-model": {
+      "concept_id": "pages/fiveos-okf-revision-001/private-network-address-model",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/recovery-matrix": {
+      "concept_id": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/ssh-host-key-trust": {
+      "concept_id": "pages/fiveos-okf-revision-001/ssh-host-key-trust",
+      "status": "added"
+    },
+    "pages/fiveos-okf-revision-001/verification-predicates": {
+      "concept_id": "pages/fiveos-okf-revision-001/verification-predicates",
+      "status": "added"
+    },
+    "pages/fiveos-readme/accounts-and-administrator-access": {
+      "concept_id": "pages/fiveos-readme/accounts-and-administrator-access",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/agent-integration": {
+      "concept_id": "pages/fiveos-readme/agent-integration",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/audio": {
+      "concept_id": "pages/fiveos-readme/audio",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/cli": {
+      "concept_id": "pages/fiveos-readme/cli",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/exit-status": {
+      "concept_id": "pages/fiveos-readme/exit-status",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/files": {
+      "concept_id": "pages/fiveos-readme/files",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/first-run": {
+      "concept_id": "pages/fiveos-readme/first-run",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/glossary": {
+      "concept_id": "pages/fiveos-readme/glossary",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/how-it-works": {
+      "concept_id": "pages/fiveos-readme/how-it-works",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/limitations": {
+      "concept_id": "pages/fiveos-readme/limitations",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/logs-and-diagnostics": {
+      "concept_id": "pages/fiveos-readme/logs-and-diagnostics",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/manual-steps-mip": {
+      "concept_id": "pages/fiveos-readme/manual-steps-mip",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/measured-environment-2026-11-20-this-mac-studio": {
+      "concept_id": "pages/fiveos-readme/measured-environment-2026-11-20-this-mac-studio",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/native-build-prerequisites-optional": {
+      "concept_id": "pages/fiveos-readme/native-build-prerequisites-optional",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/network-and-ports": {
+      "concept_id": "pages/fiveos-readme/network-and-ports",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/performance-expectations": {
+      "concept_id": "pages/fiveos-readme/performance-expectations",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/persistence": {
+      "concept_id": "pages/fiveos-readme/persistence",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/preamble": {
+      "concept_id": "pages/fiveos-readme/preamble",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/prerequisites": {
+      "concept_id": "pages/fiveos-readme/prerequisites",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/provisioning-stages": {
+      "concept_id": "pages/fiveos-readme/provisioning-stages",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/removal-and-reset": {
+      "concept_id": "pages/fiveos-readme/removal-and-reset",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/security-model": {
+      "concept_id": "pages/fiveos-readme/security-model",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/shutdown": {
+      "concept_id": "pages/fiveos-readme/shutdown",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/ssh": {
+      "concept_id": "pages/fiveos-readme/ssh",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/start-stop-repair": {
+      "concept_id": "pages/fiveos-readme/start-stop-repair",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/state": {
+      "concept_id": "pages/fiveos-readme/state",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/targets": {
+      "concept_id": "pages/fiveos-readme/targets",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/troubleshooting": {
+      "concept_id": "pages/fiveos-readme/troubleshooting",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/verification": {
+      "concept_id": "pages/fiveos-readme/verification",
+      "status": "unchanged"
+    },
+    "pages/fiveos-readme/what-you-can-do": {
+      "concept_id": "pages/fiveos-readme/what-you-can-do",
+      "status": "unchanged"
+    }
+  },
+  "authorizations": [],
+  "counts": {
+    "unchanged": 38,
+    "updated": 0,
+    "added": 14,
+    "retired": 0
+  },
+  "ledger_sha256": "0b6a117954515100e0f53115a6f192c4386e1c389d84b118a36a405cfe539c27"
+}

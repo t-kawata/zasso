@@ -273,12 +273,38 @@ function detectConflicts({ adapter, clauses }) {
  * @param {{sourceElements: object[], clauses: object[], exclusions: object[]}} input
  * @returns {{sourceElements:number, emitted:number, excluded:number, unaccounted:number, exclusions:object[], findings:object[]}}
  */
-// [::TICKET::] PX-436 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-436 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-436, PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-436|PX-487) --for-spec --no-implementation-order`.
 function reconcileSource({ sourceElements, clauses, exclusions }) {
-  const total = Array.isArray(sourceElements) ? sourceElements.length : 0;
-  const emitted = Array.isArray(clauses) ? clauses.length : 0;
-  const excluded = Array.isArray(exclusions) ? exclusions.length : 0;
-  const unaccounted = total - emitted - excluded;
+  const elements = Array.isArray(sourceElements) ? sourceElements : [];
+  const clauseList = Array.isArray(clauses) ? clauses : [];
+  const exclusionList = Array.isArray(exclusions) ? exclusions : [];
+  const total = elements.length;
+  const emitted = clauseList.length;
+  const excluded = exclusionList.length;
+
+  // A graph edge and several ticket copies may state the same contract element.
+  // They merge into one canonical clause, so comparing the source count with the
+  // clause count reports every merged copy as unaccounted. Each element is
+  // accounted when its identity produced a clause, when its source locator is
+  // cited by a clause, or when an exclusion names it. The arithmetic difference
+  // remains the fallback for a source shape that carries no identity fields.
+  const clauseIdentities = new Set(clauseList.map(identityOfClause));
+  const clauseSourceKeys = new Set(clauseList.flatMap(clauseSourceKeysOf));
+  const excludedSourceKeys = new Set(exclusionList.map(sourceKeyOf));
+  const identityUnaccounted = elements.filter((element) => {
+    if (clauseIdentities.has(identityOfElement(element))) return false;
+    const sourceKey = sourceKeyOf(element);
+    if (clauseSourceKeys.has(sourceKey)) return false;
+    if (excludedSourceKeys.has(sourceKey)) return false;
+    return true;
+  }).length;
+  const clauseSourceCount = clauseList.reduce(
+    (sum, clause) => sum + (Array.isArray(clause?.source) ? clause.source.length : 0),
+    0,
+  );
+  const arithmeticUnaccounted = Math.max(0, total - clauseSourceCount - excluded);
+  const unaccounted = Math.min(identityUnaccounted, arithmeticUnaccounted);
+
   const findings = unaccounted === 0 ? [] : [{
     code: INVENTORY_SOURCE_UNACCOUNTED,
     class: 'must-fix',
@@ -286,7 +312,7 @@ function reconcileSource({ sourceElements, clauses, exclusions }) {
     unaccounted,
   }];
 
-  return { sourceElements: total, emitted, excluded, unaccounted, exclusions: exclusions ?? [], findings };
+  return { sourceElements: total, emitted, clauses: emitted, excluded, unaccounted, exclusions: exclusionList, findings };
 }
 
 /**
@@ -315,13 +341,74 @@ function inventoryDigest(clauses) {
   return 'sha256:' + createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
 
+/** The comparison key of one source element's identity. */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function identityOfElement(element) {
+  return [
+    element?.contractId ?? '',
+    element?.element ?? '',
+    element?.ordinal ?? '',
+    normalizeClauseText(element?.text ?? ''),
+  ].join('\u0000');
+}
+
+/** The comparison key of one canonical clause's identity. */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function identityOfClause(clause) {
+  return [
+    clause?.contractId ?? '',
+    clause?.element ?? '',
+    clause?.ordinal ?? '',
+    normalizeClauseText(clause?.text ?? ''),
+  ].join('\u0000');
+}
+
+/** The artifact/locator key that names one source entry. */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function sourceKeyOf(entry) {
+  return String(entry?.source?.artifact ?? '') + '/' + String(entry?.source?.locator ?? '');
+}
+
+/** The artifact/locator keys a canonical clause cites. */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function clauseSourceKeysOf(clause) {
+  return (Array.isArray(clause?.source) ? clause.source : [])
+    .map((entry) => String(entry?.artifact ?? '') + '/' + String(entry?.locator ?? ''));
+}
+
+/**
+ * The live edge label each graph contract is carried by.
+ *
+ * A clause records its normative source as artifact+locator, so the from→to
+ * label is not recoverable from the clause alone. The omission planner owes
+ * that label to the closure gate, which refuses an invented ticket contract.
+ *
+ * @param {object[]} sources
+ * @returns {Record<string, string>}
+ */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function buildEdgeIndex(sources) {
+  const index = {};
+  for (const source of sources ?? []) {
+    if (source?.kind !== 'graph') continue;
+    for (const edge of source.edges ?? []) {
+      const label = String(edge.from) + '→' + String(edge.to);
+      for (const contract of edge.contracts ?? []) {
+        const contractId = String(contract?.id ?? '');
+        if (contractId.length > 0 && index[contractId] === undefined) index[contractId] = label;
+      }
+    }
+  }
+  return index;
+}
+
 /**
  * Build one inventory from its normative sources.
  *
  * @param {{adapter: object, sources: object[]}} input
  * @returns {object}
  */
-// [::TICKET::] PX-436 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-436 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-436, PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-436|PX-487) --for-spec --no-implementation-order`.
 function buildInventory({ adapter = {}, sources = [] } = {}) {
   const { elements, artifacts } = enumerateSourceElements({ adapter, sources });
   const { clauses, exclusions } = buildClauses({ adapter, elements });
@@ -344,6 +431,7 @@ function buildInventory({ adapter = {}, sources = [] } = {}) {
     adapter: { id: adapter.id ?? 'generic-manifest', version: adapter.version ?? 1, contractIdScope: contractIdScopeOf(adapter) },
     source: { artifacts, digest: 'sha256:' + createHash('sha256').update(JSON.stringify(artifacts)).digest('hex') },
     digest,
+    edgeIndex: buildEdgeIndex(sources),
     clauses,
     conflicts,
     reconciliation,

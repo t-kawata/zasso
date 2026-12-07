@@ -3,6 +3,7 @@
 #
 # Only the managed .vmx paths are ever started or stopped. vmrun guest
 # credentials are never used; guest operations go through SSH.
+#
 
 set -u
 
@@ -55,7 +56,7 @@ fusion_start() {
     return 0
   fi
   if fusion_vm_is_encrypted "$vmx"; then
-    fusion_vm_password_ensure || return 3
+    fusion_vm_password_ensure "$vmx" || return $?
   fi
   fusion_run_privileged 300 start "$vmx" nogui >/dev/null 2>&1 || return 1
   attempt=0
@@ -67,12 +68,54 @@ fusion_start() {
   return 1
 }
 
-fusion_stop_soft() {
+FIVEOS_VM_START_MODE=${FIVEOS_VM_START_MODE:-auto}
+FIVEOS_VM_GUI_TIMEOUT=${FIVEOS_VM_GUI_TIMEOUT:-60}
+
+# A state-preserving suspend followed by the graphical application is the only
+# recovery from a headless start. A hard power-off is never used.
+fusion_vm_show_console() {
   vmx=$1
-  if fusion_vm_is_encrypted "$vmx"; then
-    fusion_vm_password_ensure || return 3
+  if fusion_running "$vmx"; then
+    fusion_vm_password_ensure "$vmx" || return $?
+    fusion_run_privileged 300 suspend "$vmx" >/dev/null 2>&1 || true
   fi
-  fusion_run_privileged 300 stop "$vmx" soft >/dev/null 2>&1
+  open -a "VMware Fusion" "$vmx" >/dev/null 2>&1 || return 1
+  elapsed=0
+  while [ "$elapsed" -lt "$FIVEOS_VM_GUI_TIMEOUT" ]; do
+    fusion_running "$vmx" && return 0
+    elapsed=$((elapsed + 1))
+    [ "${FIVEOS_NO_SLEEP:-0}" = "1" ] || sleep 1
+  done
+  return 1
+}
+
+fusion_vm_start_gui() {
+  vmx=$1
+  if fusion_running "$vmx"; then
+    fusion_vm_show_console "$vmx"
+    return $?
+  fi
+  fusion_run_privileged 300 start "$vmx" gui >/dev/null 2>&1
+  run_status=$?
+  if [ "$run_status" -ne 0 ]; then
+    open -a "VMware Fusion" "$vmx" >/dev/null 2>&1 || return "$run_status"
+  fi
+  elapsed=0
+  while [ "$elapsed" -lt "$FIVEOS_VM_GUI_TIMEOUT" ]; do
+    fusion_running "$vmx" && return 0
+    elapsed=$((elapsed + 1))
+    [ "${FIVEOS_NO_SLEEP:-0}" = "1" ] || sleep 1
+  done
+  return 1
+}
+
+fusion_stop_soft() {
+  local vmx=$1
+  local soft_timeout=${FIVEOS_SOFT_STOP_SECONDS:-${FIVEOS_STOP_WAIT_SECONDS:-60}}
+  if fusion_vm_is_encrypted "$vmx"; then
+    fusion_vm_password_ensure "$vmx" || return $?
+  fi
+  fusion_run_privileged "$soft_timeout" stop "$vmx" soft >/dev/null 2>&1
 }
 
 # Explicit alias used by the lifecycle scripts and tests.
@@ -92,10 +135,22 @@ fusion_wait_powered_off() {
   return 124
 }
 
+# A state-preserving stop for a VM whose guest tools cannot shut it down.
+# Encrypted VMs need the keychain password on the vmrun command line.
+fusion_vm_suspend() {
+  local vmx=$1
+  local suspend_timeout=${FIVEOS_SUSPEND_SECONDS:-60}
+  if fusion_vm_is_encrypted "$vmx"; then
+    fusion_vm_password_ensure "$vmx" || return $?
+  fi
+  fusion_run_privileged "$suspend_timeout" suspend "$vmx" >/dev/null 2>&1 || return 1
+  fusion_wait_powered_off "$vmx" "${FIVEOS_SUSPEND_WAIT_SECONDS:-60}"
+}
+
 fusion_get_ip() {
   vmx=$1
   if fusion_vm_is_encrypted "$vmx"; then
-    fusion_vm_password_ensure || return 3
+    fusion_vm_password_ensure "$vmx" || return $?
   fi
   fusion_run_privileged 300 getGuestIPAddress "$vmx" -wait 2>/dev/null
 }
@@ -219,34 +274,87 @@ FUSION_VM_PASSWORD=${FUSION_VM_PASSWORD:-}
 
 # Reads the login Keychain without a terminal. The bounded wait keeps an
 # unattended run from hanging behind a hidden Keychain dialog.
+FIVEOS_KEYCHAIN_TIMEOUT_SECONDS=${FIVEOS_KEYCHAIN_TIMEOUT_SECONDS:-180}
+
+fusion_keychain_service() {
+  local vmx=${1:-}
+  [ -n "$vmx" ] || vmx=$(fusion_find_windows_vm 2>/dev/null || true)
+  printf '%s' "$vmx"
+}
+
+# Reads the encrypted VM password into a mode-0600 file. The value is never
+# logged, echoed, or placed in argv. Returns 0 value, 2 denied, 3 pending, 5
+# infrastructure. The service attribute is the canonical VMX path; the vendor
+# label is only a fallback.
 fusion_keychain_password() {
+  service=$(fusion_keychain_service "${1:-}")
   security_command=${FIVEOS_KEYCHAIN_SECURITY:-security}
-  password_file=$(mktemp "${TMPDIR:-/tmp}/fiveos-keychain.XXXXXX") || return 1
-  "$security_command" find-generic-password -l "VMware Fusion encryption" -a "$USER" -w >"$password_file" 2>/dev/null &
-  reader_pid=$!
-  waited=0
-  while [ "$waited" -lt 30 ] && kill -0 "$reader_pid" 2>/dev/null; do
-    sleep 0.1
-    waited=$((waited + 1))
-  done
-  if kill -0 "$reader_pid" 2>/dev/null; then
-    kill "$reader_pid" 2>/dev/null || true
-    wait "$reader_pid" 2>/dev/null || true
-    rm -f "$password_file"
-    return 1
+  command -v "$security_command" >/dev/null 2>&1 || return 5
+  password_file=$(mktemp "${TMPDIR:-/tmp}/fiveos-keychain.XXXXXX") || return 5
+  error_file=$(mktemp "${TMPDIR:-/tmp}/fiveos-keychain-err.XXXXXX") || { rm -f "$password_file"; return 5; }
+  chmod 600 "$password_file" "$error_file" 2>/dev/null || true
+
+  _keychain_read() {
+    "$security_command" "$@" -w >"$password_file" 2>"$error_file" &
+    reader_pid=$!
+    waited=0
+    limit=$(( FIVEOS_KEYCHAIN_TIMEOUT_SECONDS * 10 ))
+    while [ "$waited" -lt "$limit" ] && kill -0 "$reader_pid" 2>/dev/null; do
+      sleep 0.1
+      waited=$((waited + 1))
+    done
+    if kill -0 "$reader_pid" 2>/dev/null; then
+      kill "$reader_pid" 2>/dev/null || true
+      wait "$reader_pid" 2>/dev/null || true
+      return 3
+    fi
+    wait "$reader_pid" 2>/dev/null
+    return $?
+  }
+
+  if [ -n "$service" ]; then
+    _keychain_read find-generic-password -s "$service" -a "$USER"
+    reader_status=$?
+    if [ "$reader_status" -eq 0 ] && [ -s "$password_file" ]; then
+      cat "$password_file"
+      rm -f "$password_file" "$error_file"
+      return 0
+    fi
+    if [ "$reader_status" -eq 3 ]; then rm -f "$password_file" "$error_file"; return 3; fi
+    if grep -qiE 'denied|cancel|not allowed' "$error_file" 2>/dev/null; then
+      rm -f "$password_file" "$error_file"
+      return 2
+    fi
   fi
-  wait "$reader_pid" 2>/dev/null
+
+  _keychain_read find-generic-password -l "VMware Fusion encryption" -a "$USER"
   reader_status=$?
-  if [ "$reader_status" -ne 0 ] || [ ! -s "$password_file" ]; then
-    rm -f "$password_file"
-    return 1
+  if [ "$reader_status" -eq 0 ] && [ -s "$password_file" ]; then
+    cat "$password_file"
+    rm -f "$password_file" "$error_file"
+    return 0
   fi
-  cat "$password_file"
-  rm -f "$password_file"
-  return 0
+  if [ "$reader_status" -eq 3 ]; then rm -f "$password_file" "$error_file"; return 3; fi
+  if grep -qiE 'denied|cancel|not allowed' "$error_file" 2>/dev/null; then
+    rm -f "$password_file" "$error_file"
+    return 2
+  fi
+  rm -f "$password_file" "$error_file"
+  # Both lookups ran and found no item. That is a human consent step, not an
+  # infrastructure failure: the human supplies the password once.
+  return 3
+}
+
+_fusion_keychain_state_set() {
+  value=$1
+  [ -n "${FIVEOS_HOME:-}" ] || return 0
+  command -v state_set >/dev/null 2>&1 || return 0
+  state_set "$FIVEOS_HOME" '.windows.keychain_consent' "$value" >/dev/null 2>&1 || true
 }
 
 fusion_vm_password_ensure() {
+  local vmx=${1:-}
+  local password status
   if [ -n "${FIVEOS_VM_PASSWORD:-}" ]; then
     FUSION_VM_PASSWORD=$FIVEOS_VM_PASSWORD
     return 0
@@ -254,24 +362,20 @@ fusion_vm_password_ensure() {
   if [ -n "$FUSION_VM_PASSWORD" ]; then
     return 0
   fi
-  if [ "${FIVEOS_INTERACTIVE:-1}" = "1" ] && [ -r /dev/tty ]; then
-    log_info "macOS may ask to allow access to the VMware Fusion encryption password."
-    log_info "Choose Always Allow. The password is used for vmrun and is never logged."
-    security_command=${FIVEOS_KEYCHAIN_SECURITY:-security}
-    password=$("$security_command" find-generic-password -l "VMware Fusion encryption" -a "$USER" -w 2>/dev/null) || {
-      log_error "The Fusion VM encryption password is not accessible."
-      return 3
-    }
+  password=$(fusion_keychain_password "$vmx")
+  status=$?
+  if [ "$status" -eq 0 ] && [ -n "$password" ]; then
     FUSION_VM_PASSWORD=$password
+    _fusion_keychain_state_set granted
     return 0
   fi
-  password=$(fusion_keychain_password) || password=""
-  if [ -n "$password" ]; then
-    FUSION_VM_PASSWORD=$password
-    return 0
+  if [ "$status" -eq 2 ] || [ "$status" -eq 3 ]; then
+    _fusion_keychain_state_set pending
+    log_error "The Fusion VM encryption password needs consent. Approve it, then resume."
+    return 3
   fi
-  log_error "The Fusion VM encryption password is required for vmrun and no terminal is available."
-  return 3
+  log_error "The Fusion VM encryption password is not accessible."
+  return 5
 }
 
 # vmrun requires -vp for encrypted VMs. The password stays in this shell only.

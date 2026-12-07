@@ -18,30 +18,37 @@ const {
 const { createProofWorkspacePool } = require('./proof-workspace.js');
 
 /** The adapter that produced one mapped test. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function adapterForTest({ testEntry, adapters, defaultAdapter = null }) {
   const id = testEntry?.adapter?.id;
   return (adapters ?? []).find((adapter) => adapter?.id === id) ?? defaultAdapter;
 }
 
 /** The current mapped test for one clause. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function mappedTestFor({ clause, testIndex, coverageEntry }) {
   const mapped = resolveMappedTests({ clause, testIndex, coverageEntry }).filter((test) => test.missing !== true);
   return mapped.find((test) => test.ignored !== true) ?? mapped[0] ?? null;
 }
 
 /** The mutation and command a clause may use. */
-// [::TICKET::] PX-441, PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-441|PX-442) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function resolveProofPlan({ coverageEntry, disposition, adapter }) {
-  const mutation = coverageEntry?.proof?.mutation
+  const recorded = coverageEntry?.proof ?? null;
+  // A PROVEN experiment is part of the input tuple and stays authoritative, so
+  // a fresh proof is reused. A failed experiment is not reusable: the operator
+  // revises it through the disposition, and the revised plan must take effect.
+  // Otherwise a mutation that cannot break the test stays authoritative forever.
+  const recordedUsable = recorded?.status === 'PROVEN';
+  const revised = recordedUsable ? null : disposition?.proof ?? null;
+  const mutation = revised?.mutation
+    ?? recorded?.mutation
     ?? disposition?.proof?.mutation
     ?? coverageEntry?.mutation
     ?? null;
   // The recorded template is part of the input tuple. Using the resolved
   // command instead would change inputsDigest and invalidate a valid proof.
-  const commandTemplate = coverageEntry?.proof?.inputs?.commandTemplate
-    ?? coverageEntry?.proof?.command
+  const commandTemplate = revised?.command
+    ?? recorded?.inputs?.commandTemplate
+    ?? recorded?.command
     ?? disposition?.proof?.command
     ?? adapter?.runner
     ?? null;
@@ -49,7 +56,6 @@ function resolveProofPlan({ coverageEntry, disposition, adapter }) {
 }
 
 /** The dispositions indexed by clause key. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function dispositionsByKeyOf(dispositions) {
   return new Map((dispositions ?? []).map((entry) => [entry.key, entry]));
 }
@@ -59,7 +65,6 @@ function dispositionsByKeyOf(dispositions) {
  *
  * @returns {{byKey:Map<string,object>, missing:object[], findings:object[]}}
  */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function buildProofInputsByKey({ cwd, inventory, testIndex, coverage, dispositions = [], adapters = [] }) {
   const entries = new Map((coverage?.clauses ?? []).map((entry) => [entry.key, entry]));
   const byDispositionKey = dispositionsByKeyOf(dispositions);
@@ -95,7 +100,6 @@ function buildProofInputsByKey({ cwd, inventory, testIndex, coverage, dispositio
 }
 
 /** A runnable proof entry, or the reason the clause has no runnable plan. */
-// [::TICKET::] PX-441, PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-441|PX-442) --for-spec --no-implementation-order`.
 function proofEntryFor({ cwd, clause, coverageEntry, testIndex, disposition, adapters, defaultAdapter }) {
   const testEntry = mappedTestFor({ clause, testIndex, coverageEntry });
   const adapter = adapterForTest({ testEntry, adapters, defaultAdapter });
@@ -133,7 +137,6 @@ function proofEntryFor({ cwd, clause, coverageEntry, testIndex, disposition, ada
 }
 
 /** Build every runnable TESTABLE entry and the clauses without a plan. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function buildProofEntries({ cwd, inventory, testIndex, coverage, dispositions = [], adapters = [] }) {
   const entries = new Map((coverage?.clauses ?? []).map((entry) => [entry.key, entry]));
   const byDispositionKey = dispositionsByKeyOf(dispositions);
@@ -161,7 +164,6 @@ function buildProofEntries({ cwd, inventory, testIndex, coverage, dispositions =
 }
 
 /** Execute the stale or missing entries. */
-// [::TICKET::] PX-441, PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-441|PX-442) --for-spec --no-implementation-order`.
 function runProofEntries({ entries, mode = 'changed', budget = 0, timeoutMs, cwd = process.cwd(), workspaceRoots = undefined }) {
   const pool = createProofWorkspacePool({ cwd, workspaceRoots });
   try {
@@ -194,7 +196,6 @@ function runProofEntries({ entries, mode = 'changed', budget = 0, timeoutMs, cwd
 }
 
 /** Count reuse, reruns and invalidation reasons for one run. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function proofCacheOf({ total, entries, run, missing }) {
   const invalidatedBy = {
     fresh: 0,

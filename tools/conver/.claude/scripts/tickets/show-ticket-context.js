@@ -9,8 +9,13 @@
  * With --for-spec flag, outputs in a format suitable for writing to a spec file
  * (omits IMPORTANT banner / Pipeline Context, prepends Implementation Order).
  *
- * CLI: show-ticket-context.js --ticket-key=<P{id}-{id}|PX-{id}>
+ * CLI: show-ticket-context.js --ticket-key=<P{id}-{id}|PX-{id}|'(KEY1|KEY2)'>
  *       [--tickets=<Tickets.json>] [--for-spec]
+ *
+ * A parenthesized union is the form annotate-ticket-context-by-git-diff.js
+ * writes, shell-quoted, for a line several tickets touched. The quotes belong
+ * to the shell; the argument this program receives is the bare union, and each
+ * named ticket renders in turn.
  */
 
 const fs = require('fs');
@@ -76,6 +81,23 @@ function parseArgs(testArgs) {
 /** Validate that ticketKey matches P{phaseId}-{ticketId} or PX-{id} format */
 function isValidTicketKey(ticketKey) {
   return /^P([Xx]|-?\d+)-(\d+)$/.test(ticketKey);
+}
+
+/**
+ * Expand the --ticket-key argument into the tickets it names.
+ *
+ * annotate-ticket-context-by-git-diff.js writes a line touched by several
+ * tickets as `--ticket-key=(P0-1|P0-3)` so the generated comment points at
+ * every ticket that changed it. Accepting that form here keeps every emitted
+ * annotation command runnable; a single key expands to itself.
+ */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function expandTicketKeys(ticketKey) {
+  const union = /^\(([^)]+)\)$/.exec(ticketKey || '');
+  if (!union) {
+    return ticketKey ? [ticketKey] : [];
+  }
+  return union[1].split('|').map((key) => key.trim()).filter(Boolean);
 }
 
 /** Parse ticketKey into phaseId / ticketId */
@@ -159,7 +181,6 @@ function resolveRfcPaths(rawSource, ticketsDir, resolvedPaths) {
  *   3. If the path lives under the user's home directory, prefix it with `~`.
  *   4. Otherwise keep the absolute path unchanged.
  */
-// [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
 function makeRelative(absPath, base) {
   try {
     const fromSrc = keepFromSrcDir(absPath);
@@ -206,7 +227,6 @@ function keepFromSrcDir(absPath) {
  * the result with the input is what tells the two cases apart — and having one converter
  * rather than a second copy of the rule beside it is what stops the two from drifting.
  */
-// [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
 function homeRelativeOrNull(absPath) {
   const converted = toHomeRelative(absPath);
   return converted === absPath ? null : converted;
@@ -482,7 +502,6 @@ function formatGraphFilePaths(ticketNodeIds, dirsTree) {
 }
 
 /** Generate Markdown when ticket is not found */
-// [::TICKET::] PX-341 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-341 --for-spec --no-implementation-order`.
 function buildTicketNotFoundMarkdown(ticketKey, plan, review) {
   if (plan) {
     return [
@@ -548,9 +567,6 @@ function renderObligationElement(element) {
  * {boundary, direction} records. Joining the raw array would print "[object Object]"
  * and erase the only contract the implementer can plan against.
  */
-// [::TICKET::] PX-72, PX-75, PX-87, PX-231, PX-318 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-72|PX-75|PX-87|PX-231|PX-318) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-321 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-321 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-326 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-326 --for-spec --no-implementation-order`.
 function renderObligationValue(value) {
   if (Array.isArray(value)) {
     const rendered = value.map(renderObligationElement).filter((text) => text.length > 0);
@@ -565,7 +581,6 @@ function renderObligationValue(value) {
 }
 
 /** The prose of one typed fact array, or an empty string. */
-// [::TICKET::] PX-321, PX-322 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-321|PX-322) --for-spec --no-implementation-order`.
 function renderFactText(facts) {
   return (Array.isArray(facts) ? facts : [])
     .map((fact) => (typeof fact === 'string' ? fact : (fact?.text ?? fact?.factId ?? '')))
@@ -574,19 +589,15 @@ function renderFactText(facts) {
 }
 
 /** The four axes the prose pre/post/invariant labels do not cover. */
-// [::TICKET::] PX-322 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-322 --for-spec --no-implementation-order`.
 const EXTRA_CONTRACT_AXES = CONTRACT_AXES;
 
 /** One contract axis as a Markdown line, or null when the axis is empty. */
-// [::TICKET::] PX-322 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-322 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-326 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-326 --for-spec --no-implementation-order`.
 function renderContractAxis(contract, axis) {
   const text = renderFactText(contract?.[axis]);
   return text.length > 0 ? `${axis}: ${text}` : null;
 }
 
 /** The typed axes of one Work Share step, in the vocabulary the delivery gate reads. */
-// [::TICKET::] PX-330 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-330 --for-spec --no-implementation-order`.
 function renderStepAxes(step) {
   const parts = EXTRA_CONTRACT_AXES
     .map((axis) => {
@@ -598,7 +609,6 @@ function renderStepAxes(step) {
 }
 
 /** The contract a ticket carries for one boundary, or undefined. */
-// [::TICKET::] PX-331 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-331 --for-spec --no-implementation-order`.
 function ticketBoundaryContract(ticket, boundaryId) {
   return (Array.isArray(ticket?.contracts) ? ticket.contracts : []).find((candidate) => candidate?.boundaryId === boundaryId
     || candidate?.registryContractId === `contract-${boundaryId}`
@@ -606,10 +616,6 @@ function ticketBoundaryContract(ticket, boundaryId) {
 }
 
 /** The Work Share block: own work, shared work, carried boundaries and crossed boundaries. */
-// [::TICKET::] PX-324, PX-325 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-324|PX-325) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-326 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-326 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-330 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-330 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-331 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-331 --for-spec --no-implementation-order`.
 function renderWorkShare(ticket, { ticketsDocument = null, view = null, registry = [] } = {}) {
   const units = Array.isArray(ticket?.distribution?.units) ? ticket.distribution.units : [];
   const sequenceUnits = units.filter((unit) => unit?.kind === 'sequence'
@@ -739,7 +745,6 @@ function renderImplementationPrerequisites(ticket, tickets) {
 }
 
 /** The distribution units of a ticket as a spec section, or null when the ticket has none. */
-// [::TICKET::] PX-321, PX-322, PX-324 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-321|PX-322|PX-324) --for-spec --no-implementation-order`.
 /**
  * The formula obligations this ticket implements.
  *
@@ -747,7 +752,6 @@ function renderImplementationPrerequisites(ticket, tickets) {
  * the test that proves the realization. The section is absent on a ticket written before
  * the formula ledger existed, which is not an error.
  */
-// [::TICKET::] PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362) --for-spec --no-implementation-order`.
 function renderFormulaObligations(ticket) {
   const obligations = Array.isArray(ticket.formulaObligations) ? ticket.formulaObligations : [];
   if (obligations.length === 0) return null;
@@ -775,9 +779,21 @@ function renderFormulaObligations(ticket) {
   return lines.join('\n');
 }
 
-// [::TICKET::] PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362) --for-spec --no-implementation-order`.
-function renderDistributionObligations(ticket, options = {}) {  const units = Array.isArray(ticket?.distribution?.units) ? ticket.distribution.units : [];
-  if (units.length === 0) return null;
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function renderDistributionObligations(ticket, options = {}) {
+  const units = Array.isArray(ticket?.distribution?.units) ? ticket.distribution.units : [];
+  // A ticket that carries a distribution record but no units still carries the field; the
+  // spec must show it, so verify-spec-completeness cannot report a hidden field. The gate
+  // itself self-skips on zero units, so the notice is informational and names the skip.
+  if (units.length === 0) {
+    if (ticket?.distribution === undefined || ticket?.distribution === null) return null;
+    return [
+      '## Distribution Obligations',
+      '',
+      '- Units: 0 — no distribution or step-contract units are attached; `verify-make-distribution` skips with `no-distribution`.',
+      '',
+    ].join('\n');
+  }
   const lines = ['## Distribution Obligations', ''];
   for (const unit of units) {
     lines.push(`### ${unit.unitId ?? '?'} — ${unit.kind ?? 'unit'} (${unit.role ?? 'role undeclared'})`);
@@ -859,7 +875,6 @@ function renderDistributionObligations(ticket, options = {}) {  const units = Ar
 }
 
 /** The one-line provenance banner shown below the ticket title. */
-// [::TICKET::] PX-396 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-396 --for-spec --no-implementation-order`.
 function renderCondensationBanner(ticket, ticketKey) {
   const condensed = ticket?.condensedFrom;
   const absorbed = Array.isArray(condensed?.tickets) ? condensed.tickets : [];
@@ -872,13 +887,11 @@ function renderCondensationBanner(ticket, ticketKey) {
 }
 
 /** Demote Markdown headings inside an absorbed record so it cannot open a top-level section. */
-// [::TICKET::] PX-396 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-396 --for-spec --no-implementation-order`.
 function demoteMarkdownHeadings(text, levels = 3) {
   return text.replace(/^(#{1,6})\s/gm, (match, hashes) => `${'#'.repeat(Math.min(6, hashes.length + levels))} `);
 }
 
 /** Append one prose field of an absorbed record. */
-// [::TICKET::] PX-396 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-396 --for-spec --no-implementation-order`.
 function appendCondensedProse(lines, heading, value) {
   if (typeof value !== 'string' || value.trim().length === 0) return;
   lines.push(`#### ${heading}`);
@@ -888,7 +901,6 @@ function appendCondensedProse(lines, heading, value) {
 }
 
 /** Append one list field of an absorbed record. */
-// [::TICKET::] PX-396 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-396 --for-spec --no-implementation-order`.
 function appendCondensedList(lines, heading, values) {
   if (!Array.isArray(values) || values.length === 0) return;
   lines.push(`#### ${heading}`);
@@ -898,7 +910,6 @@ function appendCondensedList(lines, heading, values) {
 }
 
 /** Append the contracts of an absorbed record. */
-// [::TICKET::] PX-396 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-396 --for-spec --no-implementation-order`.
 function appendCondensedContracts(lines, contracts) {
   if (!Array.isArray(contracts) || contracts.length === 0) return;
   lines.push('#### Contracts');
@@ -918,7 +929,6 @@ const CONDENSED_STANDARD_FIELDS = Object.freeze([
 ]);
 
 /** Whether a value carries information for the generic renderer. */
-// [::TICKET::] PX-396, PX-398 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-396|PX-398) --for-spec --no-implementation-order`.
 function hasRenderableValue(value) {
   if (value === undefined || value === null) return false;
   if (Array.isArray(value)) return value.length > 0;
@@ -927,7 +937,6 @@ function hasRenderableValue(value) {
 }
 
 /** Turn a field name into a Title Case heading. */
-// [::TICKET::] PX-398 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-398 --for-spec --no-implementation-order`.
 function titleCaseField(field) {
   return field
     .replace(/_/g, ' ')
@@ -944,7 +953,6 @@ function titleCaseField(field) {
  * @param {*} value
  * @param {number} level — heading depth
  */
-// [::TICKET::] PX-398 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-398 --for-spec --no-implementation-order`.
 function appendGenericValue(lines, field, value, level) {
   if (!hasRenderableValue(value)) return;
   lines.push(`${'#'.repeat(level)} ${titleCaseField(field)}`);
@@ -967,7 +975,6 @@ function appendGenericValue(lines, field, value, level) {
  * A field outside this list has no home in the standard Markdown, so it is
  * rendered under "## Additional Fields" rather than staying invisible.
  */
-// [::TICKET::] PX-398 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-398 --for-spec --no-implementation-order`.
 const RENDERED_TOP_LEVEL_FIELDS = Object.freeze([
   'id', 'phaseId', 'status', 'title', 'specPath', 'nodeIds',
   'referenceSection', 'background', 'scope', 'default_files', 'sourcePaths',
@@ -984,7 +991,6 @@ const RENDERED_TOP_LEVEL_FIELDS = Object.freeze([
  * @param {string[]} lines
  * @param {object} ticket
  */
-// [::TICKET::] PX-398 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-398 --for-spec --no-implementation-order`.
 function appendAdditionalTopLevelFields(lines, ticket) {
   const additional = Object.entries(ticket || {}).filter(([field, value]) => (
     !RENDERED_TOP_LEVEL_FIELDS.includes(field) && hasRenderableValue(value)
@@ -997,7 +1003,6 @@ function appendAdditionalTopLevelFields(lines, ticket) {
 }
 
 /** Render a field the absorbed-record standard order does not name. */
-// [::TICKET::] PX-396, PX-398 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-396|PX-398) --for-spec --no-implementation-order`.
 function appendCondensedValue(lines, field, value) {
   appendGenericValue(lines, field, value, 4);
 }
@@ -1011,9 +1016,7 @@ function appendCondensedValue(lines, field, value) {
  * standard order does not name is rendered afterwards, so no information in the
  * ledger can stay invisible.
  */
-// [::TICKET::] PX-396, PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-396|PX-402) --for-spec --no-implementation-order`.
 /** Qualify every historical key token with the generation it belongs to. */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
 function qualifyHistoricalText(text, generation) {
   if (typeof text !== 'string' || typeof generation !== 'number') return text;
   const pattern = /(^|[^A-Za-z0-9-])((?:PX|P-?\d+)-(\d+))(?![A-Za-z0-9-])/g;
@@ -1021,7 +1024,6 @@ function qualifyHistoricalText(text, generation) {
 }
 
 /** Qualify every string in a historical record without changing the stored data. */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
 function qualifyHistoricalValue(value, generation) {
   if (typeof value === 'string') return qualifyHistoricalText(value, generation);
   if (Array.isArray(value)) return value.map((entry) => qualifyHistoricalValue(entry, generation));
@@ -1035,7 +1037,6 @@ function qualifyHistoricalValue(value, generation) {
   return value;
 }
 
-// [::TICKET::] PX-402, PX-414, PX-417, PX-418, PX-419 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-402|PX-414|PX-417|PX-418|PX-419) --for-spec --no-implementation-order`.
 function renderCondensedFrom(ticket) {
   const condensed = ticket?.condensedFrom;
   if (!condensed || typeof condensed !== 'object') return null;
@@ -1077,7 +1078,6 @@ function renderCondensedFrom(ticket) {
   return lines.join('\n');
 }
 
-// [::TICKET::] PX-321, PX-322, PX-324, PX-341, PX-362, PX-396, PX-398, PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-321|PX-322|PX-324|PX-341|PX-362|PX-396|PX-398|PX-402) --for-spec --no-implementation-order`.
 function buildTicketMarkdown(ticketKey, ticket, tickets, ticketsDir, forSpec, noImplementationOrder, options = {}) {
   const lines = [];
 
@@ -1467,7 +1467,6 @@ function buildTicketMarkdown(ticketKey, ticket, tickets, ticketsDir, forSpec, no
   }
 
   // Reference URLs
-  // [::TICKET::] PX-72, PX-75, PX-87 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-72|PX-75|PX-87) --for-spec --no-implementation-order`.
   if (ticket.referenceUrls && ticket.referenceUrls.length > 0) {
     lines.push('## Reference URLs');
     lines.push('');
@@ -1530,30 +1529,65 @@ function buildTicketMarkdown(ticketKey, ticket, tickets, ticketsDir, forSpec, no
   return toHomeRelativeText(lines.join('\n'));
 }
 
-// [::TICKET::] PX-324 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-324 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-331 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-331 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function main() {
-  const { ticketsPath, ticketKey, forSpec, noImplementationOrder, plan, review } = parseArgs();
+  const options = parseArgs();
+  const ticketKeys = expandTicketKeys(options.ticketKey);
+  const hasInvalidKey = ticketKeys.some((key) => !isValidTicketKey(key));
 
-  if (!ticketKey || !isValidTicketKey(ticketKey)) {
+  if (ticketKeys.length === 0 || hasInvalidKey) {
     console.error('Error: --ticket-key must be specified in P{phaseId}-{ticketId} format (e.g., P0-1, PX-53).');
-    process.exit(EXIT_FAILURE);
+    process.exitCode = EXIT_FAILURE;
+    return;
   }
 
-  if (!fs.existsSync(ticketsPath)) {
-    console.error(`Error: Tickets.json not found: ${ticketsPath}`);
-    process.exit(EXIT_FAILURE);
+  if (!fs.existsSync(options.ticketsPath)) {
+    console.error(`Error: Tickets.json not found: ${options.ticketsPath}`);
+    process.exitCode = EXIT_FAILURE;
+    return;
   }
 
-  const tickets = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));
-  const parsed = parseTicketKey(ticketKey);
-  const ticket = findTicket(tickets, parsed);
+  const tickets = JSON.parse(fs.readFileSync(options.ticketsPath, 'utf8'));
+  const context = loadContextSources(options.ticketsPath);
+  ticketKeys.forEach((ticketKey, index) => {
+    if (index > 0) console.log('');
+    renderTicketContext(ticketKey, options, tickets, context);
+  });
+  // A union key renders several tickets, so the output routinely exceeds the
+  // pipe buffer. `process.exit()` would drop the buffered tail before Node
+  // flushes it, cutting the last ticket out of a captured run; setting the exit
+  // code lets the event loop drain stdout first.
+  process.exitCode = EXIT_SUCCESS;
+}
+
+/** Render one ticket's context, then its implementation locations. */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function renderTicketContext(ticketKey, options, tickets, context) {
+  const { forSpec, noImplementationOrder, plan, review } = options;
+  const ticket = findTicket(tickets, parseTicketKey(ticketKey));
 
   if (!ticket) {
     console.log(buildTicketNotFoundMarkdown(ticketKey, plan, review));
-    process.exit(EXIT_SUCCESS);
+    return;
   }
 
+  const { view, registry } = context;
+  const output = buildTicketMarkdown(
+    ticketKey,
+    ticket,
+    tickets,
+    path.dirname(options.ticketsPath),
+    forSpec,
+    noImplementationOrder,
+    { view, ticketsDocument: tickets, registry },
+  );
+  console.log(output);
+  appendImplementationLocations(ticketKey);
+}
+
+/** The SEQUENCES view and the crossed-boundary registry, when present. */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function loadContextSources(ticketsPath) {
   const ticketsDir = path.dirname(ticketsPath);
   const viewPath = path.join(ticketsDir, 'SEQUENCES.json');
   let view = null;
@@ -1575,10 +1609,12 @@ function main() {
   } catch {
     registry = [];
   }
-  const output = buildTicketMarkdown(ticketKey, ticket, tickets, ticketsDir, forSpec, noImplementationOrder, { view, ticketsDocument: tickets, registry });
-  console.log(output);
+  return { view, registry };
+}
 
-  // Append implementation locations from show-ticket-locations.js (read-only)
+/** Append implementation locations from show-ticket-locations.js (read-only). */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function appendImplementationLocations(ticketKey) {
   try {
     const scriptPath = path.join(path.dirname(process.argv[1]), 'show-ticket-locations.js');
     if (fs.existsSync(scriptPath)) {
@@ -1590,8 +1626,6 @@ function main() {
   } catch (_) {
     // Silently skip — locations is a best-effort supplement
   }
-
-  process.exit(EXIT_SUCCESS);
 }
 
 if (require.main === module) {
@@ -1608,6 +1642,7 @@ module.exports = {
   resolveRfcPaths,
   makeRelative,
   isValidTicketKey,
+  expandTicketKeys,
   parseTicketKey,
   findTicket,
   renderDistributionObligations,

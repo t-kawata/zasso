@@ -1,0 +1,43 @@
+#cloud-config
+# Ubuntu Server 26.04 autoinstall template for the NAT laboratory WAN VM.
+# The provisioning tool replaces __NATENV_*__ placeholders. No secret is stored.
+autoinstall:
+  version: 1
+  identity:
+    hostname: natenv-wan
+    username: natenv
+    lock_passwd: true
+  user-data:
+    ssh_authorized_keys:
+      - __NATENV_SSH_PUBLIC_KEY__
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  network:
+    version: 2
+    ethernets:
+      __NATENV_OOB_IFACE__:
+        dhcp4: false
+        dhcp6: false
+        addresses: [192.168.83.20/24]
+        routes:
+          - to: default
+            via: 192.168.83.1
+        nameservers:
+          addresses: [1.1.1.1]
+  packages:
+    - openssh-server
+    - nftables
+    - conntrack
+    - iproute2
+    - tcpdump
+    - tshark
+    - python3
+    - python3-pip
+    - curl
+    - ca-certificates
+    - jq
+    - rsync
+  late-commands:
+    - curtin in-target --target=/target -- systemctl enable ssh
+    - curtin in-target --target=/target -- systemctl enable nftables

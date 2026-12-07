@@ -20,7 +20,6 @@ const gate = {
 };
 
 test('the card carries every field the human needs', () => {
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
   const card = renderGateCard({ gate });
   for (const word of ['why', 'do this', 'expected', 'i will check', 'time', 'safety', 'done']) {
     assert.match(card.toLowerCase(), new RegExp(word));

@@ -12,7 +12,6 @@ export const MODES = Object.freeze(['up', 'down', 'test', 'status', 'operate']);
  * @returns {{mode?: string, request: string, error?: string}}
  */
 export function parseInvocation(raw) {
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
   const [firstLine = '', ...rest] = String(raw ?? '').split('\n');
   const tokens = firstLine.trim().split(/\s+/).filter(Boolean);
   const request = rest.join('\n').trim();

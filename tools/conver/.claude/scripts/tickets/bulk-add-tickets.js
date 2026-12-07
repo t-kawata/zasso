@@ -1,5 +1,6 @@
 const fs = require('fs'), path = require('path');
 const { validateTickets } = require('../lib/validate-tickets');
+const { pruneEmptyPhases } = require('./lib/phase-consolidation.js');
 const { toHomeRelativeDeep } = require('../lib/path-utils.js');
 
 /**
@@ -9,7 +10,7 @@ const { toHomeRelativeDeep } = require('../lib/path-utils.js');
  * @param {Array} batches — array of batches to add. Each batch is { phaseId?, phaseName?, tickets: [...] }
  * @returns {{ success: boolean, added: number, tickets?: Array, error?: string, errors?: Array }}
  */
-// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function bulkAddTickets(data, batches) {
   // A committed ticket names no machine, including a path embedded in prose.
   batches = toHomeRelativeDeep(batches);
@@ -50,6 +51,9 @@ function bulkAddTickets(data, batches) {
       added.push({ ticketKey: (phase.id === -1 ? 'PX' : 'P' + phase.id) + '-' + ticketId });
     }
   }
+  // The batches are applied first, so a phase they filled keeps its tickets; an
+  // inherited zero-ticket phase leaves at this read-modify-write boundary.
+  data.phases = pruneEmptyPhases(data, { excludedPhases: data.identity?.excludedPhases }).document.phases;
   const validationResult = validateTickets(data);
   if (!validationResult.valid) {
     return { success: false, error: 'Validation failed', errors: validationResult.errors };

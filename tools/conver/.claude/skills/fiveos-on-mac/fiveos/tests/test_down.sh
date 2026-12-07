@@ -1,5 +1,9 @@
 #!/bin/bash
 # Behavioural contracts for non-destructive shutdown.
+# @verifies C001
+# @verifies C008
+# @verifies C010
+#
 
 . "$(dirname "$0")/lib.sh"
 . "$LIB_DIR/common.sh"
@@ -16,11 +20,16 @@ if [ -n "${FAKE_VMRUN_LOG:-}" ]; then
 fi
 touch "$state"
 if [ "$1" = "-T" ] && [ "$2" = "fusion" ]; then shift 2; fi
+if [ "$1" = "-vp" ]; then shift 2; fi
 case "$1" in
   list)
     count=$(grep -c . "$state" 2>/dev/null) || count=0
     echo "Total running VMs: $count"
     cat "$state" 2>/dev/null
+    ;;
+  suspend)
+    grep -vxF "$2" "$state" > "$state.tmp" 2>/dev/null || true
+    mv -f "$state.tmp" "$state"
     ;;
   stop)
     grep -vxF "$2" "$state" > "$state.tmp" 2>/dev/null || true
@@ -208,6 +217,37 @@ assert_status 0 $? "fast down status"
 if [ -f "$fake_dir/ssh.log" ]; then
   assert_eq "0" "$(wc -l < "$fake_dir/ssh.log" | tr -d ' ')" "no ssh probe"
 fi
+cleanup_test_home "$fake_dir"
+cleanup_test_home "$home"
+
+begin_test "encrypted VM with a keychain password suspends first"
+home=$(down_fixture)
+fake_dir=$(new_test_home)
+vmrun=$(make_fake_vmrun "$fake_dir")
+state_file="$fake_dir/running"
+win_vmx="$home/vms/win.vmwarevm/win.vmx"
+printf '%s\n' "$win_vmx" > "$state_file"
+printf 'encryption.keySafe = "dmfvsafe"\n' >> "$win_vmx"
+fake_security="$fake_dir/security"
+cat > "$fake_security" <<'EOF'
+#!/bin/bash
+echo fake-password
+exit 0
+EOF
+chmod +x "$fake_security"
+FIVEOS_VMRUN="$vmrun"
+FAKE_VMRUN_STATE="$state_file"
+FIVEOS_KEYCHAIN_SECURITY="$fake_security"
+FAKE_VMRUN_LOG="$fake_dir/vmrun.log"
+unset FIVEOS_VM_PASSWORD
+export FIVEOS_VMRUN FAKE_VMRUN_STATE FIVEOS_KEYCHAIN_SECURITY FAKE_VMRUN_LOG
+"$PROJECT_DIR/5os-down.sh" --state-dir "$home" --noninteractive --graceful-stop >/dev/null 2>&1
+assert_status 0 $? "down status"
+assert_contains "$(cat "$fake_dir/vmrun.log")" "suspend" "suspend requested"
+assert_eq "0" "$(grep -c ' stop ' "$fake_dir/vmrun.log" 2>/dev/null || true)" "no soft stop"
+assert_eq "0" "$(wc -l < "$state_file" | tr -d ' ')" "VM stopped"
+assert_file_exists "$win_vmx"
+unset FIVEOS_KEYCHAIN_SECURITY FAKE_VMRUN_LOG
 cleanup_test_home "$fake_dir"
 cleanup_test_home "$home"
 

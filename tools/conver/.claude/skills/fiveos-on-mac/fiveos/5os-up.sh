@@ -628,6 +628,16 @@ main() {
   _resolve_home
   _source_config
 
+  # A bounded step writes an atomic progress record. The agent reads it when
+  # the budget expires instead of guessing from silence.
+  if [ -n "$CLI_PROGRESS_JSON" ]; then
+    mkdir -p "$(dirname "$CLI_PROGRESS_JSON")" 2>/dev/null || true
+    printf '{"schema":"fiveos-progress/v1","stage":"%s","step":0,"elapsed":0,"last_line":"starting","updated_at":"%s"}\n' \
+      "$(_first_incomplete_stage 2>/dev/null || echo S00)" \
+      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$CLI_PROGRESS_JSON" 2>/dev/null || true
+    chmod 600 "$CLI_PROGRESS_JSON" 2>/dev/null || true
+  fi
+
   # Read-only modes must not stop a payload listener left for a human step.
   case "$CLI_MODE" in
     plan|check|build-check|gate-check|pending|resume|auto-step) KEEP_PAYLOAD_SERVER=1 ;;

@@ -228,6 +228,76 @@
       "path": "pages/fiveos-readme/what-you-can-do.md",
       "source": "sources/fiveos-readme.md",
       "span": "11-35"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/preamble",
+      "path": "pages/fiveos-okf-revision-001/preamble.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/human-language-contract",
+      "path": "pages/fiveos-okf-revision-001/human-language-contract.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/fusion-license-and-first-launch",
+      "path": "pages/fiveos-okf-revision-001/fusion-license-and-first-launch.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/encryption-keychain-consent",
+      "path": "pages/fiveos-okf-revision-001/encryption-keychain-consent.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/headless-virtual-machine-and-gui-console",
+      "path": "pages/fiveos-okf-revision-001/headless-virtual-machine-and-gui-console.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/installer-remaster-prerequisite",
+      "path": "pages/fiveos-okf-revision-001/installer-remaster-prerequisite.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/bootstrap-short-url",
+      "path": "pages/fiveos-okf-revision-001/bootstrap-short-url.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/ssh-host-key-trust",
+      "path": "pages/fiveos-okf-revision-001/ssh-host-key-trust.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/private-network-address-model",
+      "path": "pages/fiveos-okf-revision-001/private-network-address-model.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/long-running-stages",
+      "path": "pages/fiveos-okf-revision-001/long-running-stages.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/mutable-build-output",
+      "path": "pages/fiveos-okf-revision-001/mutable-build-output.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/evidence-and-diagnostics",
+      "path": "pages/fiveos-okf-revision-001/evidence-and-diagnostics.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "path": "pages/fiveos-okf-revision-001/recovery-matrix.md",
+      "source": "sources/fiveos-okf-revision-001.md"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/verification-predicates",
+      "path": "pages/fiveos-okf-revision-001/verification-predicates.md",
+      "source": "sources/fiveos-okf-revision-001.md"
     }
   ]
 }

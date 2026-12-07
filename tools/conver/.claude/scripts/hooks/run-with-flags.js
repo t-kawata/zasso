@@ -12,7 +12,6 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { isHookEnabled } = require('../lib/hook-flags');
-// [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
 const { toHomeRelative } = require('../lib/path-utils');
 
 const MAX_STDIN = 1024 * 1024;
@@ -80,11 +79,34 @@ function writeLegacySpawnOutput(raw, result) {
   }
 }
 
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function getLocalRoot() {
+  return path.resolve(__dirname, '..', '..');
+}
+
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function getPluginRoot() {
   if (process.env.CLAUDE_PLUGIN_ROOT && process.env.CLAUDE_PLUGIN_ROOT.trim()) {
     return process.env.CLAUDE_PLUGIN_ROOT;
   }
-  return path.resolve(__dirname, '..', '..');
+  return getLocalRoot();
+}
+
+/**
+ * Choose the root a hook script resolves against.
+ *
+ * The hook runner lives in the project's own `.claude/scripts/hooks`, so a script
+ * that exists beside it is the project's hook and must win over an ambient
+ * `CLAUDE_PLUGIN_ROOT`. That variable is set whenever another plugin is active,
+ * and without this preference a project hook would resolve inside the foreign
+ * plugin root, be reported as missing, and silently fail open. A plugin-relative
+ * script that is absent locally still resolves against `CLAUDE_PLUGIN_ROOT`.
+ */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function resolveHookRoot(relativeScriptPath) {
+  const localRoot = getLocalRoot();
+  const localScript = resolveScriptPath(localRoot, relativeScriptPath);
+  return fs.existsSync(localScript) ? localRoot : getPluginRoot();
 }
 
 /**
@@ -108,7 +130,7 @@ function resolveScriptPath(pluginRoot, relativeScriptPath) {
   return path.resolve(resolvedRoot, normalized);
 }
 
-// [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 async function main() {
   const [, , hookId, relScriptPath, profilesCsv] = process.argv;
   const { raw, truncated } = await readStdinRaw();
@@ -123,7 +145,7 @@ async function main() {
     process.exit(0);
   }
 
-  const pluginRoot = getPluginRoot();
+  const pluginRoot = resolveHookRoot(relScriptPath);
   const resolvedRoot = path.resolve(pluginRoot);
   const scriptPath = resolveScriptPath(pluginRoot, relScriptPath);
 

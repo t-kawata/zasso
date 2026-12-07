@@ -1,6 +1,6 @@
 {
   "name": "fiveos-on-mac-okf",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "commonjs",
   "description": "OKF v0.2 wiki skill for the FiveOS five-target macOS development environment: traversal CLI, bundle, sources, and verification ledgers.",

@@ -87,37 +87,57 @@ export const CHAIN_CODES = Object.freeze({
 });
 
 /** One named chain finding. */
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function finding(code, subject, message) {
   return { code, subject: subject ?? null, message };
 }
 
 /** The unit ids a ticket's distribution carries. */
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function ticketUnitIds(ticket) {
   return (ticket?.distribution?.units ?? []).map((unit) => unit.unitId).filter((unitId) => typeof unitId === 'string');
 }
 
 /** Every ticket in the aggregate, in phase order. */
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function allTickets(tickets) {
   return (tickets?.phases ?? []).flatMap((phase) => phase?.tickets ?? []);
 }
 
+/**
+ * Whether a distribution unit is a gate reference rather than a distributed artifact unit.
+ *
+ * A gate reference names the readiness ticket a work ticket waits for. It shares the
+ * schema-native `distribution.units` array, but the graph distributes nothing for it, so
+ * comparing it against the graph unit set would report every readiness gate as invented.
+ * The ticket authoring gate applies the same exemption.
+ *
+ */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function isGateReferenceUnit(unit) {
+  return unit?.kind === 'gate' && unit?.obligation?.mode === 'reference';
+}
+
+/** The graph-distributed unit ids every ticket carries, gate references excluded. */
+export function distributedTicketUnitIds(tickets) {
+  const unitIds = new Set();
+  for (const ticket of allTickets(tickets)) {
+    for (const unit of ticket?.distribution?.units ?? []) {
+      if (isGateReferenceUnit(unit)) continue;
+      if (typeof unit?.unitId === 'string') unitIds.add(unit.unitId);
+    }
+  }
+  return unitIds;
+}
+
 /** The step-bearing records a view carries, keyed by sequence id. */
-// [::TICKET::] PX-312, PX-313, PX-314 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313|PX-314) --for-spec --no-implementation-order`.
 function viewStepBearing(view) {
   return stepBearingRecords(view);
 }
 
 /** The ordered artifact steps of the sequences this view declares. */
-// [::TICKET::] PX-312, PX-313, PX-314 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313|PX-314) --for-spec --no-implementation-order`.
 function artifactStepsBySequence(artifact, sequenceIds) {
   return artifactStepsForSequences(artifact, sequenceIds);
 }
 
 /** The step ids a sequence declares when no root artifact is supplied. */
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function declaredStepsFromView(view) {
   const bySequence = new Map();
   for (const [sequenceId, records] of viewStepBearing(view)) {
@@ -137,7 +157,6 @@ function declaredStepsFromView(view) {
 }
 
 /** Compare the unit sets of two layers. */
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function compareUnitSets(actual, expected, layer, findings) {
   const missing = [...expected].filter((unitId) => !actual.has(unitId));
   const invented = [...actual].filter((unitId) => !expected.has(unitId));
@@ -147,7 +166,6 @@ function compareUnitSets(actual, expected, layer, findings) {
 }
 
 /** The direction records a ctr unit carries in the view, in view order. */
-// [::TICKET::] PX-315 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-315 --for-spec --no-implementation-order`.
 function directionsFor(view, ctrUnit) {
   return (collectViewUnits(view).get(ctrUnit)?.records ?? [])
     .map((record) => record.direction)
@@ -155,7 +173,6 @@ function directionsFor(view, ctrUnit) {
 }
 
 /** The registry rows a note resolves to, including a sidecar note, or null. */
-// [::TICKET::] PX-314 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-314 --for-spec --no-implementation-order`.
 function boundaryRowsFromNote(note, registry, sidecarPath, edgeKey = null) {
   if (note.sidecar === null) {
     const rows = note.ids.map((id) => (registry ?? []).find((row) => row.boundary_id === id));
@@ -184,7 +201,6 @@ function boundaryRowsFromNote(note, registry, sidecarPath, edgeKey = null) {
 }
 
 /** The registry boundary contract a ticket carries, or undefined. */
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function ticketBoundaryContract(ticket, row) {
   const boundaryId = row.boundary_id;
   const registryId = `contract-${boundaryId}`;
@@ -194,7 +210,6 @@ function ticketBoundaryContract(ticket, row) {
 }
 
 /** The role the package map, or the view candidate, gives one operation unit. */
-// [::TICKET::] PX-320 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-320 --for-spec --no-implementation-order`.
 function resolveUnitRole({ map, view, unitId }) {
   const mapRole = (map?.units ?? []).find((unit) => unit.unitId === unitId)?.role ?? null;
   const viewRole = collectViewUnits(view).get(unitId)?.record?.roleCandidate ?? null;
@@ -202,7 +217,6 @@ function resolveUnitRole({ map, view, unitId }) {
 }
 
 /** Require an implementing ticket only for the package that declares the operation. */
-// [::TICKET::] PX-320 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-320 --for-spec --no-implementation-order`.
 function requireImplementerForRole({ unitId, map, view, implementersByUnit, findings }) {
   if (resolveUnitRole({ map, view, unitId }) !== UNIT_ROLE_IMPLEMENTER) return;
   if (implementersByUnit.has(unitId)) return;
@@ -214,7 +228,6 @@ function requireImplementerForRole({ unitId, map, view, implementersByUnit, find
 }
 
 /** Compare the formula sets of two layers. */
-// [::TICKET::] PX-361, PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-361|PX-362) --for-spec --no-implementation-order`.
 function compareFormulaSets(actual, expected, layer, findings) {
   const missing = [...expected].filter((formulaId) => !actual.has(formulaId));
   const invented = [...actual].filter((formulaId) => !expected.has(formulaId));
@@ -224,7 +237,6 @@ function compareFormulaSets(actual, expected, layer, findings) {
 }
 
 /** Order-insensitive symbol representation for ticket/sidecar parity. */
-// [::TICKET::] PX-365 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-365 --for-spec --no-implementation-order`.
 function normalizeFormulaSymbols(entries) {
   return (Array.isArray(entries) ? entries : [])
     .map((entry) => `${String(entry?.symbol ?? '').trim()}=${String(entry?.definition ?? '').trim()}`)
@@ -233,7 +245,6 @@ function normalizeFormulaSymbols(entries) {
 }
 
 /** Order-insensitive string list for ticket/sidecar parity. */
-// [::TICKET::] PX-365 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-365 --for-spec --no-implementation-order`.
 function normalizeFormulaStrings(entries) {
   return (Array.isArray(entries) ? entries : [])
     .map((entry) => String(entry).trim())
@@ -242,13 +253,11 @@ function normalizeFormulaStrings(entries) {
 }
 
 /** The file part of a path#symbol anchor. */
-// [::TICKET::] PX-365 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-365 --for-spec --no-implementation-order`.
 function anchorPath(value) {
   return typeof value === 'string' ? value.split('#')[0] : '';
 }
 
 /** Compare the formula set and digest at the graph and Dirs-Tree layers. */
-// [::TICKET::] PX-361, PX-362 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-361|PX-362) --for-spec --no-implementation-order`.
 export function verifyFormulaChain(input) {
   const { graph, dirsTree, tickets, checkDirs, checkTickets, graphPath, specText = null, specPath = null, findings } = input;
   if (typeof graphPath !== 'string' || graphPath.length === 0) return;
@@ -297,7 +306,6 @@ export function verifyFormulaChain(input) {
 }
 
 /** Compare the ticket obligations with the graph formula set and the sidecar digests. */
-// [::TICKET::] PX-362, PX-365 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-362|PX-365) --for-spec --no-implementation-order`.
 function verifyTicketFormulaObligations(input) {
   const { tickets, sidecar, graphIds, dirsTree, specText, specPath, findings } = input;
   const obligations = (tickets?.phases ?? [])
@@ -380,11 +388,6 @@ function verifyTicketFormulaObligations(input) {
  * @param {{ view: object, map: object, graph: object, dirsTree: object, tickets: object, registry?: Array<object>, artifact?: object|null }} input
  * @returns {{ ok: boolean, findings: Array<{ code: string, subject: string|null, message: string }> }}
  */
-// [::TICKET::] PX-312, PX-313, PX-315 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313|PX-315) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-317 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-317 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-321 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-321 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-322 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-322 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-348 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-348 --for-spec --no-implementation-order`.
 export function verifyChain(input = {}) {
   const {
     view,
@@ -464,7 +467,7 @@ export function verifyChain(input = {}) {
   }
 
   if (checkTickets) {
-    const ticketUnits = new Set(allTickets(tickets).flatMap((ticket) => ticketUnitIds(ticket)));
+    const ticketUnits = distributedTicketUnitIds(tickets);
     compareUnitSets(ticketUnits, graphUnits, 'tickets', findings);
 
     // Exactly one ticket implements an operation, across every phase. The per-phase check
@@ -777,7 +780,6 @@ export function verifyChain(input = {}) {
 }
 
 /** Parse `--name=value` or `--name value`. */
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function argumentFor(argv, name) {
   const inline = argv.find((entry) => entry.startsWith(`--${name}=`));
   if (inline !== undefined) return inline.slice(`--${name}=`.length);
@@ -785,14 +787,11 @@ function argumentFor(argv, name) {
   return index === -1 ? null : argv[index + 1] ?? null;
 }
 
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function readJson(filePath) {
   return filePath !== null && existsSync(filePath) ? JSON.parse(readFileSync(filePath, 'utf8')) : null;
 }
 
 /** The single root `*-sequences.json`, or null when absent or ambiguous. */
-// [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function findRootArtifact(packagePath) {
   const allocateManifest = findAllocateManifest(packagePath);
   return allocateManifest === null ? null : findSingleSiblingPath(dirname(allocateManifest), '-sequences.json');
@@ -803,8 +802,6 @@ function findRootArtifact(packagePath) {
  * graph, boundify adds the Dirs-Tree, split adds the tickets. `--require-tickets` turns a
  * missing Tickets.json into a failure at the post-5-2 gate.
  */
-// [::TICKET::] PX-312, PX-313, PX-315, PX-316 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313|PX-315|PX-316) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-334 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-334 --for-spec --no-implementation-order`.
 export function main(argv = process.argv.slice(2)) {
   const stage = argumentFor(argv, 'stage') ?? 'split';
   const packagePath = argumentFor(argv, 'package') ?? '.';

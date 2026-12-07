@@ -23,6 +23,28 @@ const fs = require('fs');
 const path = require('path');
 const { findFencedBlocks, isFencedLine } = require('./lib/markdown-headings.js');
 
+/**
+ * The append-only container `design-amendment.js` owns.
+ *
+ * Its heading is provenance, not design: verify.js never counts it as a coverage
+ * obligation, and the owner rederive is what brings amended text into the graph.
+ * The writer always appends the container at end of file, so everything from the
+ * first such level-2 heading onward is amendment text and never a headingRef
+ * target. Scanning it would make a generic `## Design` section ambiguous.
+ */
+const AMENDMENT_CONTAINER_PATTERN = /^##\s+Design Amendments\s*$/;
+
+/** The 0-based line index where the amendment container begins, or the line count. */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function findAmendmentContainerStart(sourceLines, blocks) {
+  for (let index = 0; index < sourceLines.length; index += 1) {
+    if (isFencedLine(blocks, index)) continue;
+    if (AMENDMENT_CONTAINER_PATTERN.test(sourceLines[index])) return index;
+  }
+  return sourceLines.length;
+}
+
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function exitWithError(summary, cause, action) {
   process.stderr.write(`[ERROR] ${summary}\nCause: ${cause}\nAction: ${action}\n`);
   process.exit(1);
@@ -38,11 +60,12 @@ function exitWithError(summary, cause, action) {
  *   line: 1-based line number. null if unresolvable
  *   confidence: "exact" | "partial" | null
  */
-// [::TICKET::] PX-335 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-335 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-335, PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-335|PX-487) --for-spec --no-implementation-order`.
 function resolveByHeading(sourceLines, heading, texts) {
   if (!Array.isArray(texts) || texts.length === 0) return null;
 
   const { blocks } = findFencedBlocks(sourceLines);
+  const amendmentStart = findAmendmentContainerStart(sourceLines, blocks);
 
   // Build heading level pattern (heading=0 is special: near file top)
   let headingPattern;
@@ -58,6 +81,7 @@ function resolveByHeading(sourceLines, heading, texts) {
     const matchingLines = [];
 
     for (let i = 0; i < sourceLines.length; i++) {
+      if (i >= amendmentStart) break;
       if (isFencedLine(blocks, i)) continue;
       const line = sourceLines[i];
       // Filter by heading level
@@ -82,6 +106,16 @@ function resolveByHeading(sourceLines, heading, texts) {
       const joinedMatches = matchingLines.filter(m => m.text.includes(joined));
       if (joinedMatches.length === 1) {
         return { line: joinedMatches[0].line, confidence: 'partial' };
+      }
+      // Same heading → prefer the line whose title is exactly the reference.
+      // An amendment appends `## Design Amendments`, which a substring search for
+      // `Design` also matches; only the exact title identifies the node's heading.
+      const exactTitle = texts.join(' ');
+      const exactMatches = matchingLines.filter(
+        (match) => match.text.slice(heading + 1).trim() === exactTitle,
+      );
+      if (exactMatches.length === 1) {
+        return { line: exactMatches[0].line, confidence: 'exact' };
       }
       // Still multiple → error
       return null;

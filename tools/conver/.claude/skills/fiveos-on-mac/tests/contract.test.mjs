@@ -9,7 +9,6 @@ const skillRoot = join(fileURLToPath(new URL('..', import.meta.url)));
 const text = readFileSync(join(skillRoot, 'SKILL.md'), 'utf8');
 
 test('the manual teaches the five modes and the human gate protocol', () => {
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
   for (const section of ['Non-interactive', 'Human Gate Protocol', 'Modes', 'OKF', 'Execution Assets', 'Safety']) {
     assert.match(text, new RegExp(section, 'i'));
   }

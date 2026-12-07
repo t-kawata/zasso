@@ -5,7 +5,6 @@ import { parseInvocation } from '../scripts/mode.mjs';
 
 // @verifies C010/precondition
 test('accepts the five coarse modes', () => {
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
   for (const mode of ['up', 'down', 'test', 'status', 'operate']) {
     assert.equal(parseInvocation(mode).mode, mode);
   }

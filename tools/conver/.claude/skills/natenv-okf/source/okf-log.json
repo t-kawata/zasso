@@ -2,6 +2,10 @@
   "schema": "okf-log/v1",
   "entries": [
     {
+      "date": "2026-12-07",
+      "text": "Refreshed 2 execution assets."
+    },
+    {
       "date": "2026-12-04",
       "text": "Applied update 0.2.0."
     },

@@ -168,11 +168,14 @@ function listDefinitions(filePath, ticketKey) {
  * Returns a new array of lines (immutable).
  */
 // [::TICKET::] PX-147 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-147 --for-spec --no-implementation-order`.
+const AMBIGUOUS_MARKER_PATTERN = /^\s*(?:\/\/|#)\s*\[::AMBIGUOUS::\]/;
+
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function cleanAmbiguousArtifacts(lines) {
   const result = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (line.includes("[::AMBIGUOUS::]")) {
+    if (AMBIGUOUS_MARKER_PATTERN.test(line)) {
       // Skip the marker and one immediately-following blank line artifact.
       if (i + 1 < lines.length && lines[i + 1].trim() === "") i++;
       continue;

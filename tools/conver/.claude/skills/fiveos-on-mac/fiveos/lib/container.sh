@@ -56,8 +56,11 @@ container_digest() {
 
 container_binfmt_ok() {
   alias_name=$1
+  # The fixed-binary flag (F) is the Docker requirement. The standard Ubuntu
+  # qemu-user-static registration uses POF; the credentials flag (C) is not
+  # part of that registration and is not required for Docker emulation.
   ssh_run "$alias_name" \
-    "test -f /proc/sys/fs/binfmt_misc/qemu-x86_64 && grep -q '^enabled' /proc/sys/fs/binfmt_misc/qemu-x86_64 && grep -q 'flags:.*F' /proc/sys/fs/binfmt_misc/qemu-x86_64 && grep -q 'flags:.*C' /proc/sys/fs/binfmt_misc/qemu-x86_64" \
+    "test -f /proc/sys/fs/binfmt_misc/qemu-x86_64 && grep -q '^enabled' /proc/sys/fs/binfmt_misc/qemu-x86_64 && grep -q 'flags:.*F' /proc/sys/fs/binfmt_misc/qemu-x86_64" \
     >/dev/null 2>&1
 }
 
