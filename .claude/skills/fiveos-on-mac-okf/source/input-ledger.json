@@ -69,10 +69,15 @@
       "path": "TEST-REPORT.md",
       "status": "excluded",
       "reason": "ASSET_NOT_ENGLISH"
+    },
+    {
+      "path": "sources/fiveos-okf-revision-001.md",
+      "status": "included",
+      "reason": "revision input"
     }
   ],
   "counts": {
-    "included": 9,
+    "included": 10,
     "excluded": 4,
     "weakCandidates": 914
   }

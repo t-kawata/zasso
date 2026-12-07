@@ -1,12 +1,10 @@
 #!/usr/bin/env node
-
 /**
  * enumerate-ticket-targets.js — Scan source files for [::STUB::] markers
  * and classify them as targetStubs (own ticket) or targetCrimes (other tickets).
  *
  * Output: Writes targetStubs/targetCrimes to Tickets.json for the given ticket.
  *
- * [::TICKET::] PX-77: Core Validation Scripts — enumerate-ticket-targets (C002, C003, C004)
  */
 
 const fs = require('fs');
@@ -14,10 +12,8 @@ const path = require('path');
 const { findTicket, ticketExists, ticketIsDone } = require('../lib/find-ticket');
 const { syncMalfeasance } = require('../lib/malfeasance-utils');
 const { containsStubMarker, isStubInQuotes, FIXTURE_STORAGE_DIR } = require('../lib/stub-marker-scan');
-// [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
 const { toHomeRelative } = require('../lib/path-utils');
 
-// [::TICKET::] PX-90: Extensions to scan for STUB markers
 // Only programming-language source file extensions.
 // Non-programming extensions excluded to prevent self-referential cascade.
 // Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-90 --for-spec --no-implementation-order`
@@ -32,21 +28,22 @@ const TARGET_EXTENSIONS = new Set([
 // Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-90 --for-spec --no-implementation-order`
 const EXCLUDED_FILENAMES = new Set(['Tickets.json', 'Malfeasance.json']);
 
-// [::TICKET::] PX-77: Directories to skip during scan
 // `.claude` is excluded to avoid a self-referencing loop: scanning the pipeline's
 // own scripts would detect the pipeline's own [::STUB::] markers, causing infinite
 // cross-ticket dependency chains. Pipeline internals are tracked by design-time
 // RFC analysis, not by runtime STUB scanning.
-// [::TICKET::] PX-139: `fixtures` is skipped EXCEPTIONALLY — it is the storage
 // directory for test fixture files (test INPUTS), not production code. This matches
 // review/find-all-stubs.js so both scanners agree; it is NOT a blanket tests/ exclusion.
 // Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-139 --for-spec --no-implementation-order`.
-const SKIP_DIRS = new Set(['node_modules', 'target', '.git', '.claude', 'dist', 'build', FIXTURE_STORAGE_DIR]);
+// `build` is NOT skipped: Rust packages keep a normal source module at `src/build`
+// (for example the package's src/build/build_commands.rs), so skipping the name hid that
+// module's own [::STUB::] markers. Generated-output directories remain covered by
+// `target` and `dist`; no package in this workspace uses a top-level `build` output dir.
+// Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P0-2 --for-spec --no-implementation-order`.
+const SKIP_DIRS = new Set(['node_modules', 'target', '.git', '.claude', 'dist', FIXTURE_STORAGE_DIR]);
 
 // Generate a unique STUB id
 let stubCounter = 0;
-// [::TICKET::] PX-77, PX-78, PX-79 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-77|PX-78|PX-79) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-88, PX-89 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-88|PX-89) --for-spec --no-implementation-order`.
 function generateStubId() {
   stubCounter++;
   return 'TS-' + String(stubCounter).padStart(3, '0');
@@ -60,8 +57,6 @@ function generateStubId() {
  * @param {string} ownTicketKey — The ticket key of the current ticket
  * @returns {{category: string, ticketRef: string, crimeType?: string}}
  */
-// [::TICKET::] PX-77, PX-78, PX-79 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-77|PX-78|PX-79) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-93: Changed final else to return null instead of targetStub.
 // Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-93 --for-spec --no-implementation-order`.
 function classifyStubs(targetRef, ticketsData, ownTicketKey) {
   // Normalize: handle "MUST RESOLVE" as "own ticket"
@@ -94,7 +89,6 @@ function classifyStubs(targetRef, ticketsData, ownTicketKey) {
  * @param {string} line — The source line containing [::STUB::]
  * @returns {string|null} — The ticket key, e.g. "PX-77" or "MUST RESOLVE", or null
  */
-// [::TICKET::] PX-77, PX-78, PX-79 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-77|PX-78|PX-79) --for-spec --no-implementation-order`.
 function extractTicketRef(line) {
   const m = line.match(/\[::STUB::\]\s+((?:P[A-Z0-9]+-\d+|MUST\s+RESOLVE))/);
   return m ? m[1] : null;
@@ -107,12 +101,11 @@ function extractTicketRef(line) {
  * @param {string} ownTicketKey — Current ticket key
  * @returns {{targetStubs: Array, targetCrimes: Array}}
  */
-// [::TICKET::] PX-77, PX-78, PX-79 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-77|PX-78|PX-79) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function scanDirectory(dirPath, ticketsData, ownTicketKey) {
   const targetStubs = [];
   const targetCrimes = [];
 
-// [::TICKET::] PX-77, PX-78, PX-79 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-77|PX-78|PX-79) --for-spec --no-implementation-order`.
   function walk(currentPath) {
     let entries;
     try {
@@ -152,10 +145,7 @@ function scanDirectory(dirPath, ticketsData, ownTicketKey) {
  * @param {Array} targetStubs — Accumulator
  * @param {Array} targetCrimes — Accumulator
  */
-// [::TICKET::] PX-77, PX-78, PX-79 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-77|PX-78|PX-79) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-93: Added null guard for classifyStubs returning null.
 // Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-93 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-139, PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-139|PX-231) --for-spec --no-implementation-order`.
 function scanFile(filePath, ticketsData, ownTicketKey, targetStubs, targetCrimes) {
   let content;
   try {
@@ -214,7 +204,6 @@ function scanFile(filePath, ticketsData, ownTicketKey, targetStubs, targetCrimes
  * @param {Array} targetCrimes
  * @returns {boolean} — true if written successfully
  */
-// [::TICKET::] PX-77, PX-78, PX-79 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-77|PX-78|PX-79) --for-spec --no-implementation-order`.
 function writeTargetsToTickets(ticketsPath, ticketKey, targetStubs, targetCrimes) {
   const data = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));
   const ticket = findTicket(data, ticketKey);
@@ -236,7 +225,6 @@ function writeTargetsToTickets(ticketsPath, ticketKey, targetStubs, targetCrimes
  * @param {string} [ticketsPath] — Path to Tickets.json (for writing). If omitted, skip writing.
  * @returns {object|null} — {targetStubs, targetCrimes, isEmpty, verifiedEmpty} or null on error
  */
-// [::TICKET::] PX-77, PX-78, PX-79 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-77|PX-78|PX-79) --for-spec --no-implementation-order`.
 function enumerateTargets(dirPath, ownTicketKey, ticketsData, ticketsPath) {
   if (!dirPath || !ownTicketKey || !ticketsData) {
     return null;
@@ -272,7 +260,6 @@ function enumerateTargets(dirPath, ownTicketKey, ticketsData, ticketsPath) {
   return result;
 }
 
-// [::TICKET::] PX-77, PX-78, PX-79, PX-80, PX-81, PX-82, PX-83, PX-341 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-77|PX-78|PX-79|PX-80|PX-81|PX-82|PX-83|PX-341) --for-spec --no-implementation-order`.
 function main() {
   const args = process.argv.slice(2);
   let dirPath, ticketKey, ticketsPath;
@@ -323,7 +310,6 @@ function main() {
   }
 
   // Sync targetCrimes to Malfeasance.json for cross-store consistency
-  // [::TICKET::] PX-82: syncMalfeasance — automatic crime sync
   if (result.writtenToTickets) {
     const malfeasanceDir = path.dirname(ticketsPath);
     syncMalfeasance(ticketsData, ticketKey, malfeasanceDir);

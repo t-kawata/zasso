@@ -1,7 +1,8 @@
 spec_version = "okf-source-manifest/v1"
-source_set_sha256 = "98812f8b5b317d233282852c63130515fb287416bd77dcf43536256a64b8965d"
+source_set_sha256 = "ba1100dd6cbda0a58ea4e9b772c0e1f5cf17155fef3337c445a150cd18de57b4"
+
 [[file]]
 path = "sources/fiveos-readme.md"
-sha256 = "4619342795fcc07106946c01ddbc5859bc1245a18f756e335456c16005adf37e"
-lines = "734"
-bytes = "35544"
+sha256 = "b8f0d9f0b381200b3e5602e973a3a7b3cac91273f4742b87d828d74be32ebc7c"
+lines = "799"
+bytes = "42893"

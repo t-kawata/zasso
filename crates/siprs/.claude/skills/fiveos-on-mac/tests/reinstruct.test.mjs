@@ -16,7 +16,6 @@ const gate = {
 };
 
 test('a re-instruction names the failed check and the corrected action', () => {
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
   const card = renderReinstruction({
     gate,
     attempt: 2,

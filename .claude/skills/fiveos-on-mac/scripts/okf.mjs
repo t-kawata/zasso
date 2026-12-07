@@ -5,15 +5,13 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const MAX_OKF_OUTPUT_BYTES = 32 * 1024 * 1024;
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 export class SkillError extends Error {
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
   constructor(code, detail = '') {
     super(detail ? `${code}: ${detail}` : code);
     this.code = code;
@@ -42,27 +40,79 @@ export function resolveOkfSkill({ env = process.env, skillRoot, exists = existsS
   throw new SkillError('OKF_UNAVAILABLE', 'fiveos-on-mac-okf was not found beside the skill');
 }
 
+const BASELINE_SOURCE_PATH = 'source/baseline/PRE-OKF-ORIGINAL.md';
+const BASELINE_ROLE = 'baseline';
+
+function sha256Text(text) {
+  return createHash('sha256').update(text).digest('hex');
+}
+
 /**
- * Compare the snapshot README with the OKF source manifest.
+ * Resolve the digest the snapshot README must match.
  *
- * @param {{snapshotReadmePath: string, okfManifestPath: string, read?: (path: string) => string}} input
- * @returns {{sha256: string}}
+ * Priority: the preserved pre-update original, then the baseline role recorded
+ * by the canonical OKF build, then the legacy single-source manifest. The
+ * combined source-set hash written by an update is never a freshness signal.
+ *
+ * @param {{okfRoot?: string|null, okfBuildRecordPath?: string|null, okfManifestPath?: string|null, read?: Function, exists?: Function}} input
+ * @returns {{source: string, path: string, sha256: string}}
  */
-export function assertKnowledgeFresh({ snapshotReadmePath, okfManifestPath, read = (path) => readFileSync(path, 'utf8') }) {
+export function resolveKnowledgeBaseline({
+  okfRoot = null,
+  okfBuildRecordPath = null,
+  okfManifestPath = null,
+  read = (path) => readFileSync(path, 'utf8'),
+  exists = existsSync,
+}) {
+  if (okfRoot) {
+    const baselinePath = join(okfRoot, BASELINE_SOURCE_PATH);
+    if (exists(baselinePath)) {
+      return { source: 'baseline-file', path: baselinePath, sha256: sha256Text(read(baselinePath)) };
+    }
+  }
+  if (okfBuildRecordPath && exists(okfBuildRecordPath)) {
+    const record = JSON.parse(read(okfBuildRecordPath));
+    const builds = Array.isArray(record.builds) ? record.builds : [];
+    const skill = okfRoot ? basename(okfRoot) : null;
+    const build = builds.find((entry) => entry.skill === skill)
+      ?? builds.find((entry) => (entry.sources ?? []).some((source) => source.role === BASELINE_ROLE));
+    const baseline = (build?.sources ?? []).find((source) => source.role === BASELINE_ROLE);
+    if (baseline?.sha256) {
+      return { source: 'build-record', path: okfBuildRecordPath, sha256: baseline.sha256 };
+    }
+  }
+  if (okfManifestPath && exists(okfManifestPath)) {
+    const manifest = read(okfManifestPath);
+    const fileSection = manifest.includes('[[file]]') ? manifest.slice(manifest.indexOf('[[file]]')) : manifest;
+    const match = fileSection.match(/sha256\s*=\s*"([0-9a-f]{64})"/);
+    if (match) {
+      return { source: 'manifest', path: okfManifestPath, sha256: match[1] };
+    }
+  }
+  throw new SkillError('OKF_BASELINE_MISSING', 'no preserved baseline, build-record baseline, or source manifest');
+}
+
+/**
+ * Compare the snapshot README with the freshness baseline.
+ *
+ * @param {{snapshotReadmePath: string, okfRoot?: string|null, okfBaselinePath?: string|null, okfBuildRecordPath?: string|null, okfManifestPath?: string|null, read?: Function, exists?: Function}} input
+ * @returns {{sha256: string, source: string, path: string}}
+ */
+export function assertKnowledgeFresh({
+  snapshotReadmePath,
+  okfRoot = null,
+  okfBuildRecordPath = null,
+  okfManifestPath = null,
+  read = (path) => readFileSync(path, 'utf8'),
+  exists = existsSync,
+}) {
   const readme = read(snapshotReadmePath);
-  const sha256 = createHash('sha256').update(readme).digest('hex');
-  const manifest = read(okfManifestPath);
-  // The manifest starts with source_set_sha256; the per-file digest is the one
-  // that must match the snapshot README.
-  const fileSection = manifest.includes('[[file]]') ? manifest.slice(manifest.indexOf('[[file]]')) : manifest;
-  const match = fileSection.match(/sha256\s*=\s*"([0-9a-f]{64})"/);
-  if (!match) {
-    throw new SkillError('OKF_UNAVAILABLE', `no source hash in ${okfManifestPath}`);
+  const sha256 = sha256Text(readme);
+  const baseline = resolveKnowledgeBaseline({ okfRoot, okfBuildRecordPath, okfManifestPath, read, exists });
+  if (baseline.sha256 !== sha256) {
+    throw new SkillError('KNOWLEDGE_STALE', `the snapshot README differs from the ${baseline.source} baseline`);
   }
-  if (match[1] !== sha256) {
-    throw new SkillError('KNOWLEDGE_STALE', 'the snapshot README differs from the OKF source manifest');
-  }
-  return { sha256 };
+  return { sha256, source: baseline.source, path: baseline.path };
 }
 
 /**

@@ -1,13 +1,14 @@
+// @verifies C011
 'use strict';
 
 /**
  * PX-486 — every ticket writer prunes a pre-existing empty phase before writing.
  *
  * The prune is not special to condense. add-ticket, patch-ticket,
- * bulk-update-tickets and update-ticket are read-modify-write boundaries, so a
- * document that already carries a zero-ticket phase leaves clean. add-ticket is
- * the exception that keeps its target phase: filling an empty draft in the same
- * write is the sanctioned transition.
+ * bulk-add-tickets, bulk-update-tickets and update-ticket are read-modify-write
+ * boundaries, so a document that already carries a zero-ticket phase leaves
+ * clean. add-ticket is the exception that keeps its target phase: filling an
+ * empty draft in the same write is the sanctioned transition.
  */
 
 const { describe, test } = require('node:test');
@@ -19,12 +20,10 @@ const path = require('node:path');
 
 const SCRIPTS = path.resolve(__dirname, '../../../scripts/tickets');
 
-// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
 function ticket(id, phaseId, status = 'todo') {
   return { id, phaseId, status, title: `Ticket ${id}` };
 }
 
-// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
 function documentWith(phases) {
   return {
     title: 'fixture',
@@ -34,19 +33,16 @@ function documentWith(phases) {
   };
 }
 
-// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
 function writeDocument(directory, document) {
   const ticketsPath = path.join(directory, 'Tickets.json');
   fs.writeFileSync(ticketsPath, `${JSON.stringify(document, null, 2)}\n`);
   return ticketsPath;
 }
 
-// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
 function readDocument(ticketsPath) {
   return JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));
 }
 
-// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
 function emptyP1Fixture() {
   return documentWith([
     { id: 0, name: 'P0', tickets: [ticket(1, 0)] },
@@ -54,6 +50,7 @@ function emptyP1Fixture() {
   ]);
 }
 
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 describe('writer prune at read-modify-write boundaries', () => {
   test('add-ticket prunes a pre-existing empty phase', () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'px486-writer-add-'));
@@ -135,5 +132,20 @@ describe('writer prune at read-modify-write boundaries', () => {
     const written = readDocument(ticketsPath);
     assert.deepEqual(written.phases.map((phase) => phase.id), [0]);
     assert.equal(written.phases[0].tickets[0].title, 'Updated');
+  });
+
+  test('bulk-add-tickets prunes a pre-existing empty phase', () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'px486-writer-bulk-add-'));
+    const ticketsPath = writeDocument(directory, emptyP1Fixture());
+
+    const run = spawnSync(process.execPath, [path.join(SCRIPTS, 'bulk-add-tickets.js'), ticketsPath], {
+      encoding: 'utf8',
+      input: JSON.stringify([{ phaseName: 'P2', tickets: [{ title: 'Bulk added' }] }]),
+    });
+
+    assert.equal(run.status, 0, run.stdout);
+    const written = readDocument(ticketsPath);
+    assert.deepEqual(written.phases.map((phase) => phase.id), [0, 2]);
+    assert.deepEqual(written.phases[1].tickets.map((entry) => entry.title), ['Bulk added']);
   });
 });

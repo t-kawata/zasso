@@ -13,7 +13,6 @@ import { verifyManifest } from './verify-assets.mjs';
 
 const skillRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 function check(id, run) {
   try {
     const detail = run();
@@ -21,6 +20,19 @@ function check(id, run) {
   } catch (error) {
     return { id, ok: false, detail: String(error?.message ?? error) };
   }
+}
+
+/**
+ * Repair is requested only for a real integrity failure. A mutable rebuild is
+ * already normalized by the asset verifier and must not block boot.
+ */
+export function summarizeSelfCheck(checks) {
+  const ok = checks.every((entry) => entry.ok);
+  return {
+    ok,
+    repair_required: checks.some((entry) => entry.id === 'assets' && !entry.ok),
+    checks,
+  };
 }
 
 export function runSelfCheck() {
@@ -40,6 +52,9 @@ export function runSelfCheck() {
     const okf = resolveOkfSkill({ env: process.env, skillRoot });
     const verdict = assertKnowledgeFresh({
       snapshotReadmePath: join(skillRoot, 'fiveos/README.md'),
+      okfRoot: okf.path,
+      okfBuildRecordPath: process.env.FIVEOS_OKF_BUILD_RECORD
+        ?? join(skillRoot, '..', '..', '..', 'target/okf/okf-builds.json'),
       okfManifestPath: join(okf.path, 'source/manifest.toml'),
     });
     return verdict.sha256;
@@ -62,8 +77,7 @@ export function runSelfCheck() {
       return 'ok';
     }));
   }
-  const ok = checks.every((entry) => entry.ok);
-  return { ok, checks };
+  return summarizeSelfCheck(checks);
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {

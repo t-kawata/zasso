@@ -6,6 +6,7 @@
 # approval. A denial is not retried. A timeout leaves a resumable step.
 #
 # All prompt output goes to stderr; stdout is reserved for the final Markdown.
+#
 
 set -u
 
@@ -204,6 +205,27 @@ _mip_mark_waiting() {
   _mip_state_set "$step" "awaiting_user" "$note"
   _mip_pending_add "$step"
   MIP_LAST_REASON="awaiting_user"
+}
+
+# A stage that cannot proceed without a human records the exact gate before it
+# returns 3. up-step renders the card from this record; an unrecorded return 3
+# is the defect this contract exists to prevent.
+stage_gate_pending() {
+  local gate_id=$1
+  local note=${2:-stage requires human action}
+  _mip_state_set "$gate_id" "awaiting_user" "$note"
+  _mip_pending_add "$gate_id"
+  return 3
+}
+
+# An explicit denial is a blocker, not a pending step. The id stays in the
+# queue so up-step can run the gate predicate and report GATE_DENIED.
+stage_gate_denied() {
+  local gate_id=$1
+  local note=${2:-user or OS denied the permission}
+  _mip_state_set "$gate_id" "denied" "$note"
+  _mip_pending_add "$gate_id"
+  return 3
 }
 
 # Evaluates a predicate. 0 = ready, 2 = denied, anything else = pending.

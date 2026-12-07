@@ -7,7 +7,6 @@ import test from 'node:test';
 import { createSession, readSession, writeSessionAtomic } from '../scripts/session.mjs';
 
 test('writes and reads a session atomically', () => {
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
   const root = mkdtempSync(join(tmpdir(), 'fiveos-session-'));
   const path = join(root, 'session.json');
   try {

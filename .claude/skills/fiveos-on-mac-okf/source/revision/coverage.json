@@ -1,0 +1,420 @@
+{
+  "schema": "revision-coverage/v1",
+  "document": "sources/fiveos-okf-revision-001.md",
+  "items": [
+    {
+      "kind": "heading",
+      "line": 1,
+      "line_sha256": "d8b735e3823f224e0164d31e53115f60ca46d51439959a9316e10191bdde406b",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 3,
+      "line_sha256": "ec40045db3d19750881aa125baa47146eff635ef85e1d58a7c9962316f54328f",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 5,
+      "line_sha256": "ee0db16c5e80f3a72df1328d16ceedcf32bdbb7c186539cde567151e5cf7ce57",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 7,
+      "line_sha256": "bd554d128ef2f53d981f03d2fccdea076b188de72d503deeadf7037e8a3a88f7",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 9,
+      "line_sha256": "126bbf1e1a0af6947bf2864f46fee6f622327f5275967e53a2d0339075aa37df",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 11,
+      "line_sha256": "a760f4dbe804ee903991daeebcf7a72bfee894efef46069dbaff0d7e2275fe5f",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 13,
+      "line_sha256": "e678bb573ee8cca703500271f7d200fe5341d2fe9f7c4e6922fe2a1395b0b683",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 15,
+      "line_sha256": "1fd9ee5cc3ea864317492d0f8bac5ac7094917b6dfe4fe5fb4cd7596de8c055d",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 17,
+      "line_sha256": "3daf1bdbe01e3cfdd290ec2bde92dfb7c507f55ba5d66e9a5283b26f52fd0a35",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 19,
+      "line_sha256": "b1793c24e3765cee9fc478f34b393258503660973d11ad5d6450dab799f65b66",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 21,
+      "line_sha256": "1520eef6e2f9eba68ad50179b0f6f6a8c0f675cbcd4e76fd968016cc55fdbf9b",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 23,
+      "line_sha256": "68c0e608402318118abd835dfc88075458b507bcf40565709bf0a37592ba8264",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 25,
+      "line_sha256": "b42ff83b31637a3ec95c7a5c248b4803b7fa465473012caebc88a1ac52501f77",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 27,
+      "line_sha256": "bf26975cf305e139dd2beecba2b23e236803732475b2f5b7af1d563bd203a8d0",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 29,
+      "line_sha256": "48102bae880ee8d21e790acea65283f2a7bbb8ff55ba9acf2608d4431247369c",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 31,
+      "line_sha256": "77ccbe8525d6d6feb229984705d13aff8fd1aa21f329d3613423c331558d78ad",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 33,
+      "line_sha256": "64e18e7cf4e65672ccb9860821d5c7db643d80991540d49c2a3fcfd7697f8e2e",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 35,
+      "line_sha256": "073fa611935d76d99b52b18b1723df909bf0d7e27ffa9c5a91a0429342c6de13",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 37,
+      "line_sha256": "b180d7f27acc423cf573f5da0e5c72494a347163202d62ef93fc3ab15a3eb485",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 39,
+      "line_sha256": "b40c332b3249ed67391db3b3cf225d3939ea7a2a03691e4ccb981d52439d0d25",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 41,
+      "line_sha256": "7a69cba09ec9c0e84c227ce425f5bd115a7d0a79abd234e781a955ed2119a347",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 43,
+      "line_sha256": "75685df6e711b8a0164c5571a70a0b415dd9bd32ea9752fc9f73049c1ddc8922",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 45,
+      "line_sha256": "a4b69bb3c404fb770e46693d2cd22676a30a92d7220e21469b14deec6315fbd2",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 47,
+      "line_sha256": "79412ef9ec5db5ac59d877866702502e2cca21bf8e50d5fd3958e5cc09ae110d",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 49,
+      "line_sha256": "2db2363b7ff1f2447c4b2d149e48f5665b4da2048b3e494b9af47cb121c51233",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 51,
+      "line_sha256": "9c580b61a155b72289c5df948686d6e3a116c576eba30314d8bf7fc1e1f48b2f",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 52,
+      "line_sha256": "4199ba454d6d3ae83657120c2bb6bd674eefc0dd7d3cd4cc844171dc6725135b",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 53,
+      "line_sha256": "98c35546326532bf4fe262d19a922cc31607b8d568ff99e769b85c17afc6007a",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 54,
+      "line_sha256": "06ef454520a00277ef704557bb0c4e9b9f42583a486921540be14f5783ab2bfc",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 55,
+      "line_sha256": "44f3a04df5ef0c913646af6222cda805b016342c153144fdd4b6faab4c69548f",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 56,
+      "line_sha256": "67a20a2805756fbf71a7a8f8eebd43af5036963546526f6e019359992ec70c27",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 57,
+      "line_sha256": "1b955b9f4639908ace2154b6033a036fcd883a085d8167b13e4940369234ae0e",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 58,
+      "line_sha256": "0ae106d2e1e74a267a620a0016effdc94a797e0e444b60691e9ba29dc4a30434",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 59,
+      "line_sha256": "f5ee91b1d6e8a6c76d066ee5ce371228e9622302de3715f6a1076a4b7edeca43",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "table-row",
+      "line": 60,
+      "line_sha256": "aa84e99dad05009cd4fc24ed5e0f2c64389937a6edd7db056e218bcd2f3dd690",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "line": 62,
+      "line_sha256": "50576fe75c780f741c7f984a378fd003cb0c601cbde52b15e28dff6c67421123",
+      "dispositions": [
+        {
+          "kind": "non-normative",
+          "ref": "heading"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "line": 64,
+      "line_sha256": "de9b690c04756fdcbeed26c5ab4f3fb1f5ea417e1553c4727e72daa023d70224",
+      "dispositions": [
+        {
+          "kind": "interpretation",
+          "ref": "incorporated"
+        }
+      ]
+    }
+  ],
+  "counts": {
+    "items": 37,
+    "unmapped": 0,
+    "unaccountedBaseline": 0,
+    "coherenceGaps": 0,
+    "interpretations": 23
+  }
+}

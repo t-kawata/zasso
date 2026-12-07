@@ -25,14 +25,13 @@ test('the bundle matches the source coverage and asset inventory', async () => {
   const bundle = await loadBundle(join(SKILL, 'okf'));
   const coverage = JSON.parse(readFileSync(join(SKILL, 'source/coverage.json'), 'utf8'));
   const inventory = JSON.parse(readFileSync(join(SKILL, 'source/concept-inventory.json'), 'utf8'));
-  assert.equal(
-    bundle.concepts.filter((concept) => concept.id.startsWith('pages/fiveos-readme/')).length,
-    coverage.counts.concepts,
-  );
+  const sourceConcepts = bundle.concepts.filter((concept) => concept.id.startsWith('pages/') && !concept.id.startsWith('pages/assets/'));
+  assert.equal(sourceConcepts.length, coverage.counts.concepts);
   assert.equal(
     bundle.concepts.filter((concept) => concept.id.startsWith('pages/assets/')).length,
     inventory.entries.filter((entry) => entry.id.startsWith('pages/assets/')).length,
   );
   assert.ok(bundle.directories.includes('pages/fiveos-readme'));
   assert.ok(bundle.directories.includes('pages/assets'));
+  assert.ok(bundle.directories.includes('pages/fiveos-okf-revision-001'));
 });

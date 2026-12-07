@@ -89,18 +89,38 @@ export function runRegisteredScan(id, input = {}) {
 export function scanFiles({ root, paths = [], detectors = detectorIds() }) {
   const findings = [];
   for (const path of paths) {
+    if (isTestPath(path)) continue;
     let text = '';
     try {
       text = readFileSync(join(root, path), 'utf8');
     } catch {
       continue;
     }
+    const implementation = implementationSource(text);
     for (const id of detectors) {
-      const result = runRegisteredScan(id, { text, path });
+      const result = runRegisteredScan(id, { text: implementation, path });
       findings.push(...result.findings);
     }
   }
   return { ok: findings.length === 0, findings };
+}
+
+/**
+ * The implementation half of a Rust file: everything before its test module.
+ *
+ * The law governs what the adapter ships. A request encoder in a `#[cfg(test)]`
+ * module and a `collect()` in a test are not the implementation, so they are not
+ * scanned as if they were.
+ */
+// [::TICKET::] PX-488 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-488 --for-spec --no-implementation-order`.
+export function implementationSource(text) {
+  const marker = String(text).indexOf('#[cfg(test)]');
+  return marker === -1 ? String(text) : String(text).slice(0, marker);
+}
+
+/** Whether a path is an integration-test binary rather than implementation source. */
+export function isTestPath(path) {
+  return /(^|\/)tests(\/|$)/.test(String(path).replace(/\\/g, '/'));
 }
 
 function sourcesFrom(input) {

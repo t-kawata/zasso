@@ -3,6 +3,7 @@
 #
 # Each function sets MIP_* for one step and delegates the waiting, denial
 # detection, and durable state to lib/prompt.sh.
+#
 
 set -u
 
@@ -73,7 +74,7 @@ _manual_windows_bootstrap() {
   [ -n "$alias_name" ] || return 1
   host=$(state_get "$home" '.network.windows_ip' 2>/dev/null || true)
   [ -n "$host" ] && ssh_known_hosts_add "$home" "$host" 22 >/dev/null 2>&1 || true
-  windows_bootstrap_marker "$alias_name"
+  windows_bootstrap_marker "$alias_name" "$home" "$host"
 }
 
 _manual_ubuntu_ssh() {
@@ -342,11 +343,13 @@ manual_reboot_required() {
     _mip_out "Nothing was deleted. Restart the Mac, then run the same command again."
     _mip_out "The script will resume at this step."
   fi
-  if command -v state_manual_set >/dev/null 2>&1; then
-    state_manual_set "$home" "M09" "awaiting_user" "$reason" >/dev/null 2>&1 || true
+  stage_gate_pending M09 "$reason"
+  if command -v state_set >/dev/null 2>&1 && [ -n "${home:-}" ]; then
+    state_set "$home" '.audio.reboot_required' "true" >/dev/null 2>&1 || true
   fi
   return 3
 }
+
 
 # --- Pure verification predicates for --gate-check -------------------------
 #
@@ -428,7 +431,8 @@ manual_check_M11() {
   home=${FIVEOS_HOME:-${1:-}}
   alias_name=$(_manual_alias "$home" win_arm64)
   [ -n "$alias_name" ] || return 1
-  windows_bootstrap_marker "$alias_name"
+  host=$(state_get "$home" '.network.windows_ip' 2>/dev/null || true)
+  windows_bootstrap_marker "$alias_name" "$home" "$host"
 }
 
 manual_check_M12() {
@@ -472,4 +476,39 @@ manual_check_M18() {
   pid=$(state_get "$home" '.windows.payload_server_pid' 2>/dev/null || true)
   port=$(state_get "$home" '.windows.payload_server_port' 2>/dev/null || true)
   [ -n "$pid" ] && [ -n "$port" ] && kill -0 "$pid" 2>/dev/null
+}
+
+manual_check_K01() {
+  home=${FIVEOS_HOME:-${1:-}}
+  vmx=$(state_get "$home" '.vms.windows.path' 2>/dev/null || true)
+  [ -n "$vmx" ] || vmx=$(fusion_find_windows_vm 2>/dev/null || true)
+  fusion_keychain_password "$vmx" >/dev/null
+  status=$?
+  case "$status" in
+    0) return 0 ;;
+    2) return 2 ;;
+    3) return 3 ;;
+    *) return 5 ;;
+  esac
+}
+
+manual_check_G01() {
+  [ "${FIVEOS_CONSOLE_VISIBLE:-}" = "1" ] && return 0
+  home=${FIVEOS_HOME:-${1:-}}
+  vmx=$(state_get "$home" '.vms.windows.path' 2>/dev/null || true)
+  [ -n "$vmx" ] || vmx=$(fusion_find_windows_vm 2>/dev/null || true)
+  [ -n "$vmx" ] && fusion_running "$vmx" && return 0
+  return 3
+}
+
+manual_check_X01() {
+  command -v xorriso >/dev/null 2>&1 && return 0
+  return 3
+}
+
+manual_check_G02() {
+  home=${FIVEOS_HOME:-${1:-}}
+  alias_name=$(state_get "$home" '.ssh.aliases.ubuntu_arm64' 2>/dev/null || true)
+  [ -n "$alias_name" ] || return 3
+  ssh_test "$alias_name"
 }

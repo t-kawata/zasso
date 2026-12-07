@@ -264,7 +264,7 @@ ssh_run() {
   command=$2
   bin=$(_ssh_binary)
   run_with_timeout "${FIVEOS_SSH_TIMEOUT:-120}" \
-    "$bin" -o BatchMode=yes -o ConnectTimeout=15 "$alias_name" -- "$command"
+    "$bin" -o BatchMode=yes -o ConnectTimeout=15 -o LogLevel=ERROR "$alias_name" -- "$command"
 }
 
 ssh_run_script() {
@@ -272,7 +272,7 @@ ssh_run_script() {
   shell=${2:-bash}
   bin=$(_ssh_binary)
   run_with_timeout "${FIVEOS_SSH_TIMEOUT:-900}" \
-    "$bin" -T -o BatchMode=yes -o ConnectTimeout=15 "$alias_name" -- "$shell -s"
+    "$bin" -T -o BatchMode=yes -o ConnectTimeout=15 -o LogLevel=ERROR "$alias_name" -- "$shell -s"
 }
 
 ssh_test() {

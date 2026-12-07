@@ -1,0 +1,23 @@
+{
+  "schema": "okf-source-coverage/v1",
+  "records": [
+    {
+      "source": "sources/fiveos-readme.md",
+      "lines": 799,
+      "concepts": 44,
+      "preamble": 1,
+      "unmappedHeadings": 0,
+      "unmappedPreamble": 0,
+      "unmappedLines": 0,
+      "revision_source": "sources/fiveos-okf-revision-001.md"
+    }
+  ],
+  "counts": {
+    "lines": 799,
+    "concepts": 44,
+    "preamble": 1,
+    "unmappedHeadings": 0,
+    "unmappedPreamble": 0,
+    "unmappedLines": 0
+  }
+}

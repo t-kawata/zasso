@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "natenv run",
+  "type": "object",
+  "required": ["schema", "run_id", "status"],
+  "properties": {
+    "schema": { "const": "natenv-run/v1" },
+    "run_id": { "type": "string" },
+    "scenario": { "type": ["string", "null"] },
+    "status": { "enum": ["PASS", "FAIL", "NOT_RUN"] },
+    "assertions": { "type": "array" },
+    "artifacts": { "type": "array" }
+  }
+}

@@ -1,0 +1,619 @@
+{
+  "schema": "natenv-asset-snapshot/v1",
+  "source": "../natenv-okf/EXEC_ASSETS",
+  "syncedAt": "2026-12-07T07:40:10.922Z",
+  "totals": {
+    "files": 76,
+    "bytes": 89527
+  },
+  "entries": [
+    {
+      "path": ".gitignore",
+      "size": 72,
+      "mode": 420,
+      "sha256": "afad7b57a0d686a610fee080e1b44fc31fcb6ec9a17480bea3a9307eee22a9e6",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "AGENTS.md",
+      "size": 1113,
+      "mode": 420,
+      "sha256": "ae54286acb93bdb1bd96e16da6c938ebdf6f0da522097584bf3c92c9f860a639",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "Dockerfile",
+      "size": 499,
+      "mode": 420,
+      "sha256": "067919c95656e8c8a4344975910bd4fd8e9dc9f5dfc071ae47602701156e73c9",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "MANIFEST.json",
+      "size": 6106,
+      "mode": 384,
+      "sha256": "2b05ac80e81f5ae2db6c9614aa659bade2ffe4774da5c3d33392443952e97f0f",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "README.md",
+      "size": 1214,
+      "mode": 420,
+      "sha256": "2fcd1d68ab9beecefcb2db55715f79a5436a615fba0a9bb980c826cc0ee472ca",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "adapters/adapter-contract.md",
+      "size": 1753,
+      "mode": 420,
+      "sha256": "5e1dc7c1026df803fc3423a27929a816e2bc8acdd7cdab929f85a4e5972febf6",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "agent-run.py",
+      "size": 2453,
+      "mode": 420,
+      "sha256": "caa830597ae8049cdcbfa7e6e69769a826378bedbb70ee3f28e504c4836ab036",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "bootstrap/freeze.sh",
+      "size": 466,
+      "mode": 493,
+      "sha256": "4b38887be93f702a3e47c0f7f99da4185b88cbaedc0feeb55f87fb2f24c0a69f",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "bootstrap/macos.sh",
+      "size": 564,
+      "mode": 493,
+      "sha256": "b6b9b1f5e6e935103def97609da2d3db675f3d66c4b949f4ce3400a4895336fe",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "bootstrap/ubuntu.sh",
+      "size": 1048,
+      "mode": 493,
+      "sha256": "e4756667bfdefb15aca0566238a41255537c27bf4916db74eb809c665f288a9a",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "bootstrap/verified-download.ps1",
+      "size": 491,
+      "mode": 420,
+      "sha256": "60841707cf9a01d2ed800fb9614ec998ed68247035b2e2bbbd9e089b3d2bce83",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "bootstrap/windows.ps1",
+      "size": 1366,
+      "mode": 420,
+      "sha256": "7fb5de0db4de841fb1ccc940110d1ac592558f57fa9bbfcab401c381373f2478",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "build/collect-artifacts.sh",
+      "size": 702,
+      "mode": 493,
+      "sha256": "4775715e89225a9de23d447eb482f50fb041c4f6974d8bf3ad529b6e38b34040",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "build/pjsip-linux-arm64.sh",
+      "size": 484,
+      "mode": 493,
+      "sha256": "b39c70c0899aa14e4b09cf1542e5e9625fab46613df3a07d927431fa9ab28c2c",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "build/pjsip-windows-arm64.ps1",
+      "size": 499,
+      "mode": 420,
+      "sha256": "2cf298a133efb0f989835444ad8da6f71f86e1f0c45ca7f075f6dd44e31324d2",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "compose.timeout.json",
+      "size": 187,
+      "mode": 420,
+      "sha256": "2328ad9d9d58218a0139cb4739d4abb155502418e5509afb14ae436cbf2b8111",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "compose.tls.json",
+      "size": 145,
+      "mode": 420,
+      "sha256": "60f3b844d9e6ece24187175b2292d71f49273770ea7a641b7fd17a538df6e33c",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "config/asterisk/extensions.conf",
+      "size": 170,
+      "mode": 420,
+      "sha256": "c224c793cf000cbaff674f8c5d84d47b96ce0c0bfde11993d66c541386cf5332",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "config/asterisk/pjsip.conf",
+      "size": 681,
+      "mode": 420,
+      "sha256": "eadbeccf641c59f2695ab473b5fd4d4d311e62a808e398f7aeb9fb8fcf2a0ad3",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "config/asterisk/rtp.conf",
+      "size": 52,
+      "mode": 420,
+      "sha256": "963a0c2e39150d3729e11eeff3643ff1c25933a7b4c448def6d5008ba7523a37",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "config/coturn.conf",
+      "size": 206,
+      "mode": 420,
+      "sha256": "11cb4673d4d77d9e561711ebf271228303596836e2b40c5e3725aeae65149b44",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "config/fixture.json",
+      "size": 402,
+      "mode": 420,
+      "sha256": "cd5d8a6d827aedf4a06828bc80c99a99c56e64b3c0e8a966a1b050ef8849dd2a",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "doctor.py",
+      "size": 1193,
+      "mode": 420,
+      "sha256": "b2afe4a784d1600333d07f275baaef301d3050bda19e61ddbec7dacebd36b511",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "evidence/collect.py",
+      "size": 1409,
+      "mode": 493,
+      "sha256": "7a8c25420acf47a3c63611b98a933c05f8aaa2844aa786ddbe99957cc92eefe7",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "evidence/report.py",
+      "size": 1029,
+      "mode": 493,
+      "sha256": "d6531e507e54fea9812a4a5dafa757b57bc6e32d3cf0870034231677b46120fa",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "evidence/schema.json",
+      "size": 1633,
+      "mode": 420,
+      "sha256": "5fe5081a505806f3131c9acf2e9141cd9e8f6ffdf52fe1946ec7ec8a636f1e4d",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "generate.py",
+      "size": 5408,
+      "mode": 420,
+      "sha256": "96e6dbc280eed6093aee405f535fad974bbed07f177af1681fa5bd5f3299090d",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "inventory.example.json",
+      "size": 407,
+      "mode": 420,
+      "sha256": "80f884e3798de11aba1b9e1e60a3f1af9d1b98ad676164dfc3ddf17cdcdb776a",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "jobs/infra-state.sh",
+      "size": 60,
+      "mode": 493,
+      "sha256": "906cb9aa1c70e2b3827ba0b09a5e3ccc6e2d01042e536105e6472b89c1326867",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "jobs/mac-state.sh",
+      "size": 53,
+      "mode": 493,
+      "sha256": "0b79cc171c4ba5d1d90e42e4637e5478e12c7485a7dcd0c0df95cb59053d0b1d",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "jobs/windows-state.ps1",
+      "size": 196,
+      "mode": 420,
+      "sha256": "1ec2eba3d9325b66d474e37a05e9242c866625f6536bb1f82efba66456043885",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "lab",
+      "size": 1264,
+      "mode": 493,
+      "sha256": "b4f7b6eea6da1b3795743f0da48addc44d5f50847961695ca64643c5fca6c1ac",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "media/analyze-rtp.py",
+      "size": 3231,
+      "mode": 493,
+      "sha256": "c21037971423ed7cf4ce87add681497306a298661c18eecf9ae32c5e911cd3f8",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "media/check-wav.py",
+      "size": 344,
+      "mode": 493,
+      "sha256": "a6766752377e6f8239e9db19bf645be14af04b94f248515eb94d4477641b74e1",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "media/fiveos-audio-bridge.sh",
+      "size": 714,
+      "mode": 493,
+      "sha256": "ca382109a3aeb987b8a5bb0f05a57cb97e4fe9b26eccdf9a6c9efb99df6b30ed",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "media/generate-wav.py",
+      "size": 353,
+      "mode": 493,
+      "sha256": "8b90f5a870c09db026277903f8e59ce52bae78989dfc00c1825822ee7dd35c55",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "metadata/source-locators.json",
+      "size": 805,
+      "mode": 384,
+      "sha256": "0c7950ce8801e31f299c00eb4fafc65f0430572dae847e83cec5445427a4233e",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "netns/create-client-router.sh",
+      "size": 6204,
+      "mode": 493,
+      "sha256": "da3ada4cb75e2b012e8bdc7ff812c7b98f0d4bc72e93a1b79c40d4361135dc2f",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "netns/destroy-client-router.sh",
+      "size": 1060,
+      "mode": 493,
+      "sha256": "e04e0146561429159a885b4cfb26afcecbb8089dc4b64612ea7b560bc2ca8428",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "netns/fixtures/apdm.nft",
+      "size": 885,
+      "mode": 420,
+      "sha256": "6cf974e97458d9fa4a4c8cdc6e91ae126b06153c306abd73867b390c26ac4ad8",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "netns/fixtures/double.nft",
+      "size": 640,
+      "mode": 420,
+      "sha256": "6bea1a90d61e9177983d798349515492eb2b02497da369755cdcc1b76bcda8d7",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "netns/fixtures/eim.nft",
+      "size": 667,
+      "mode": 420,
+      "sha256": "392b90e8ff7e1a60105c8ed74b246d6ffbfa3fef86b38558adb47842e6014639",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "netns/nftables-base.nft",
+      "size": 623,
+      "mode": 420,
+      "sha256": "fbb58f58613930ce0eb9835329c9847fbc33f72fd7ab1328a550aa5e5c7f7ec7",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "netns/policy-routing.sh",
+      "size": 1275,
+      "mode": 493,
+      "sha256": "49f9f81a6ab6cb8ba934e0bb7f205dbb580148de69d11d54cd47acb8dda59484",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "requirements-media.txt",
+      "size": 15,
+      "mode": 420,
+      "sha256": "99f43573522565d7c480efd1f954892948033915df6a4e685327e995d3396eb6",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "routes/container-lab-route.sh",
+      "size": 963,
+      "mode": 493,
+      "sha256": "a6189afd8f03444d98ab794d6c8c49bd6b898912d9365e0faac1e8f2befbed7f",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "routes/macos-lab-route.sh",
+      "size": 750,
+      "mode": 493,
+      "sha256": "477723b96b9746e36ce67397c9df11291d96fec83456505c0b1bcfd9b9f4d13d",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "routes/ubuntu-lab-route.sh",
+      "size": 857,
+      "mode": 493,
+      "sha256": "87aaa0dddd3b1caf20dded71478bc9ca3ebad49be44f1b4b18554e0f91c3d5c3",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "routes/windows-lab-route.ps1",
+      "size": 1452,
+      "mode": 420,
+      "sha256": "3883af795d76c81fcb68fdd7108623dc23cc213b5796cd830fe9b191b33d0649",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/capture.sh",
+      "size": 809,
+      "mode": 493,
+      "sha256": "22034030b74203d5efebef9d779f1bc09103016f22350a3fe5251691b0412566",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/fixture.py",
+      "size": 1335,
+      "mode": 420,
+      "sha256": "4faa80581efc790c4350c1a5c3c64f6ccdedad0ab5ff817a4c68872d80d3752a",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/inject.py",
+      "size": 527,
+      "mode": 420,
+      "sha256": "c665fd96de3b5846374d2f2fff41d354be12353d75e8f20d803f90e5c46ec5eb",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/link.sh",
+      "size": 251,
+      "mode": 493,
+      "sha256": "5b74124c49b6fe507c42b24c1f6448a32bde4862b3f4f0bf2cb142ec85cdf031",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/linux-endpoint.sh",
+      "size": 1288,
+      "mode": 493,
+      "sha256": "d6e63fbfbec755e3ac9981cf6456759f78a6e01ebaa0f7a1e786674ab96d58ff",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/media.py",
+      "size": 2693,
+      "mode": 420,
+      "sha256": "09199b8fafc2ceeb8e3b88de0c7dbfe55aa27063d22cb6ba675a76fb41e8f0db",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/nat-observe.py",
+      "size": 1127,
+      "mode": 420,
+      "sha256": "901f069be9072e9165e7f85655fb4284cb7222a5e83f0de7b500349c9712df0e",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/node.sh",
+      "size": 1961,
+      "mode": 493,
+      "sha256": "d98b2773c92807497fa78e0b419e394cc18b864244d86781404529f963170263",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/observer.py",
+      "size": 872,
+      "mode": 420,
+      "sha256": "e1024bb2879cd53ca32a49342388238a826614a947fce7ed091783bec48a2d94",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/outer-relay.py",
+      "size": 1326,
+      "mode": 420,
+      "sha256": "776e6ca02f1b976386caf9a43af69723f8e1397069b0b507bcc9730cbf3de2a5",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/policy.sh",
+      "size": 619,
+      "mode": 493,
+      "sha256": "4ae4b57c2aa3a6286ba317ee5058d2e5ba40db98a5e67d9086c13c55ef460b9d",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/probe.py",
+      "size": 2139,
+      "mode": 420,
+      "sha256": "4656d7aebea4d6617cb8047464ade22faf5665ee9fb2d994801a37c416e5685a",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/state.sh",
+      "size": 611,
+      "mode": 493,
+      "sha256": "faed8bce64da9766b2a7122386fb41288902f039452a37bac77bc821693d904c",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "scripts/tls.sh",
+      "size": 1136,
+      "mode": 493,
+      "sha256": "b0a42dbf6c458bd208c63dda0f2c843f91a958d4552605c15595af9d55bf5cfa",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "tests/fault.sh",
+      "size": 1056,
+      "mode": 493,
+      "sha256": "b44129ce39f1fa9e95a1418210a0bf4b9880391a8acfb0ce089dd31fb57e2293",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "tests/matrix.json",
+      "size": 1978,
+      "mode": 420,
+      "sha256": "b08abca8caca825e08f0c8bdf3f99968516852163708125b6f85b93a9e16b1ce",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "tests/nat-qualification.sh",
+      "size": 1355,
+      "mode": 493,
+      "sha256": "2159a4dfa804320f3c1ec67bf309b15f714334a8e69322746dd73e9cf558ac78",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "tests/run-acceptance.sh",
+      "size": 1641,
+      "mode": 493,
+      "sha256": "640e0000eda7e05bf280c00740f7a3cf6a417574f1f83d3a0581674a935ded6c",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "validate.py",
+      "size": 990,
+      "mode": 420,
+      "sha256": "50daf04150d21c30483c4cbd187509b45a7bf3b3e329b8be62ea211018b7ff88",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "validation/report.json",
+      "size": 6398,
+      "mode": 384,
+      "sha256": "a9050b17998cc60f59e96833caa53b627469217d60d803775ab70f72ac4acc2e",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "vm/macos-collect.sh",
+      "size": 402,
+      "mode": 493,
+      "sha256": "4036b889f8d887c1503970bd585e8b5356a12aa907454443d43dea9f397dc0fb",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "vm/windows-collect.ps1",
+      "size": 963,
+      "mode": 420,
+      "sha256": "82da17730f1d29e5505b9386a7a71903113e7c50b1ad272901dceed4411cc3c4",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "vm/windows-create.ps1",
+      "size": 833,
+      "mode": 420,
+      "sha256": "1845c209203606efe3cff7e2ab3d85e8e102f45ed8ffcb81ce4f79372fc27b7a",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "wan-vm/autoinstall.yaml",
+      "size": 1009,
+      "mode": 420,
+      "sha256": "7bace4edfa55791443f2c47750cb1d701fb7fe1af3d7304b58efabf6667488cf",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "wan-vm/bootstrap.sh",
+      "size": 1481,
+      "mode": 493,
+      "sha256": "7ba53c1998e147585b675244b3e6842a8cc7c9cd3c92aa838ee1aec8dd48bbb9",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "wan-vm/compose.yaml",
+      "size": 317,
+      "mode": 420,
+      "sha256": "554ae0a4a9bc44f5714dc26f9d06d9a2fc88a7fb768b8fd0d105ffade54c0d06",
+      "mutable": false,
+      "sensitive": false
+    },
+    {
+      "path": "wan-vm/netplan.yaml",
+      "size": 247,
+      "mode": 420,
+      "sha256": "cbecf1b380b8976bb9b92a380d38292af75eae3def231837129dbc629b4164fd",
+      "mutable": false,
+      "sensitive": false
+    }
+  ]
+}

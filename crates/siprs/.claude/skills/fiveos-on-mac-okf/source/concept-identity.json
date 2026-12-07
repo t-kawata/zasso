@@ -1,0 +1,75 @@
+{
+  "schema": "okf-concept-identity/v1",
+  "concepts": {
+    "pages/fiveos-okf-revision-001/preamble": {
+      "path": "pages/fiveos-okf-revision-001/preamble.md",
+      "status": "added",
+      "new_body_sha256": "dc1b3c56c67651f8f3513b98ade19f12027441e0ef9eb75b5ae17607421bcd78"
+    },
+    "pages/fiveos-okf-revision-001/human-language-contract": {
+      "path": "pages/fiveos-okf-revision-001/human-language-contract.md",
+      "status": "added",
+      "new_body_sha256": "b50586dcf093931ca99c74f775a01cc6214e67eae42919c7506ac3f174b0556a"
+    },
+    "pages/fiveos-okf-revision-001/fusion-license-and-first-launch": {
+      "path": "pages/fiveos-okf-revision-001/fusion-license-and-first-launch.md",
+      "status": "added",
+      "new_body_sha256": "2a7cf65fdb2b717e1567df4f5af297c9352fd5e1d937450c61c2f8a55e7b11a1"
+    },
+    "pages/fiveos-okf-revision-001/encryption-keychain-consent": {
+      "path": "pages/fiveos-okf-revision-001/encryption-keychain-consent.md",
+      "status": "added",
+      "new_body_sha256": "b7cfe7799fd4ef8e959764eb3bc7cd3b7dd6a73cb5e658d196fbf3689e5c44e8"
+    },
+    "pages/fiveos-okf-revision-001/headless-virtual-machine-and-gui-console": {
+      "path": "pages/fiveos-okf-revision-001/headless-virtual-machine-and-gui-console.md",
+      "status": "added",
+      "new_body_sha256": "815999a7c02886d370f531ff34a1d4bfcd48f644cdee1fde94e7c2c1b038d1fc"
+    },
+    "pages/fiveos-okf-revision-001/installer-remaster-prerequisite": {
+      "path": "pages/fiveos-okf-revision-001/installer-remaster-prerequisite.md",
+      "status": "added",
+      "new_body_sha256": "4181f290151dee21e1dc4a43c30f03429878d7a78f6cb0a84146f2553cfc498d"
+    },
+    "pages/fiveos-okf-revision-001/bootstrap-short-url": {
+      "path": "pages/fiveos-okf-revision-001/bootstrap-short-url.md",
+      "status": "added",
+      "new_body_sha256": "5386d2269ab8d2eaf9a06876f9218bfcbe14e5504b8eab284c1357dfc7a14fe6"
+    },
+    "pages/fiveos-okf-revision-001/ssh-host-key-trust": {
+      "path": "pages/fiveos-okf-revision-001/ssh-host-key-trust.md",
+      "status": "added",
+      "new_body_sha256": "8f206c19590256e7b3a5b39a00227e78f51cfe1987f84346b53ffb97a12cb9d5"
+    },
+    "pages/fiveos-okf-revision-001/private-network-address-model": {
+      "path": "pages/fiveos-okf-revision-001/private-network-address-model.md",
+      "status": "added",
+      "new_body_sha256": "0ded9a8f89160371949e0dd484011406c8d8e3955067dc9f6356f807ee3d8098"
+    },
+    "pages/fiveos-okf-revision-001/long-running-stages": {
+      "path": "pages/fiveos-okf-revision-001/long-running-stages.md",
+      "status": "added",
+      "new_body_sha256": "0e003ff5970292dd1315b6ab92ec05cc16ca8f8ff93a9f9544f935ac783ab69b"
+    },
+    "pages/fiveos-okf-revision-001/mutable-build-output": {
+      "path": "pages/fiveos-okf-revision-001/mutable-build-output.md",
+      "status": "added",
+      "new_body_sha256": "97140c03adc51782109076029f0f05618d843f0e55fdc24ca79b3aef603bcb9c"
+    },
+    "pages/fiveos-okf-revision-001/evidence-and-diagnostics": {
+      "path": "pages/fiveos-okf-revision-001/evidence-and-diagnostics.md",
+      "status": "added",
+      "new_body_sha256": "bd73c81a45d35edd6fefa28c5f1a7fdf0c65b6af886bfa599eac32c2abd2d290"
+    },
+    "pages/fiveos-okf-revision-001/recovery-matrix": {
+      "path": "pages/fiveos-okf-revision-001/recovery-matrix.md",
+      "status": "added",
+      "new_body_sha256": "759498a4d591b77543ec98ae4ade7a29390eaf57c75726ced9919f59a0add8a9"
+    },
+    "pages/fiveos-okf-revision-001/verification-predicates": {
+      "path": "pages/fiveos-okf-revision-001/verification-predicates.md",
+      "status": "added",
+      "new_body_sha256": "7cd710021b9d5aa133f33619ceafc3fb45298cb75712361f5eaeb44e12659ff6"
+    }
+  }
+}

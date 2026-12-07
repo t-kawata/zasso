@@ -75,7 +75,7 @@ assert_not_contains "$validate_text" "build_gate" "readiness does not call the b
 registry=$(cat "$PROJECT_DIR/gates.json")
 assert_contains "$registry" '"buildGate"' "registry entry"
 assert_contains "$registry" '"blocksReadiness": false' "non-blocking contract"
-assert_eq "18" "$(jq '.steps | length' "$PROJECT_DIR/gates.json")" "manual gate count unchanged"
+assert_eq "18" "$(jq '[.steps[] | select(.id | startswith("M"))] | length' "$PROJECT_DIR/gates.json")" "manual gate count unchanged"
 
 begin_test "the source documentation names the new prerequisites"
 readme=$(cat "$PROJECT_DIR/README.md")

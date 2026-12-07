@@ -15,10 +15,10 @@ verified:
 status: "stable"
 stale_after: "2027-12-04"
 x-asset-path: "EXEC_ASSETS/media/fiveos-audio-bridge.sh"
-x-asset-sha256: "03b5a0e0c21190ef43271d74a5b0121eddb829d7d1cc39358caf879418836416"
-x-content-sha256: "19706c71c839f49c5d01bec08f68eed00c8ff8da21706eafd2d3753bfce41d81"
+x-asset-sha256: "ca382109a3aeb987b8a5bb0f05a57cb97e4fe9b26eccdf9a6c9efb99df6b30ed"
+x-content-sha256: "fb7e37f9ed9a38cddee0b6c8fe9654eb8f79e1312eb5e6b27bdba715b64aedd9"
 x-requires: [pages/fiveos/media-oracle]
-x-source-span: "1-16"
+x-source-span: "1-15"
 x-topic: "exec-assets"
 ---
 ## EXEC_ASSETS/media/fiveos-audio-bridge.sh
@@ -27,16 +27,15 @@ BlackHole/WAV injection and five-context capture.
 
 - role: Procedure
 - governing concept: pages/fiveos/media-oracle
-- asset hash: `03b5a0e0c21190ef43271d74a5b0121eddb829d7d1cc39358caf879418836416`
-- source span: lines 1-16
+- asset hash: `ca382109a3aeb987b8a5bb0f05a57cb97e4fe9b26eccdf9a6c9efb99df6b30ed`
+- source span: lines 1-15
 
 ```bash
 #!/usr/bin/env bash
 # Bridge to the fiveos audio path: stream a WAV into BlackHole and capture the
 # five contexts, or invoke the fiveos audio probe directly.
 set -euo pipefail
-root=${FIVEOS_SKILL:-$HOME/gaia/.claude/skills/fiveos-on-mac/fiveos}
-[[ -d $root ]] || root=$HOME/shyme/gaia/.claude/skills/fiveos-on-mac/fiveos
+root=${FIVEOS_SKILL:-$HOME/.claude/skills/fiveos-on-mac/fiveos}
 [[ -d $root ]] || { echo 'fiveos skill not found; set FIVEOS_SKILL' >&2; exit 2; }
 case ${1:-test} in
   test) shift; exec "$root/5os-audio-test.sh" "$@" ;;
@@ -51,4 +50,4 @@ esac
 
 [^exec-asset-media-fiveos-audio-bridge-sh]
 
-[^exec-asset-media-fiveos-audio-bridge-sh]: EXEC_ASSETS/media/fiveos-audio-bridge.sh — lines 1-16.
+[^exec-asset-media-fiveos-audio-bridge-sh]: EXEC_ASSETS/media/fiveos-audio-bridge.sh — lines 1-15.

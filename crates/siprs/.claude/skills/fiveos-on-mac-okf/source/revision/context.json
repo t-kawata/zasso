@@ -1,0 +1,15 @@
+{
+  "schema": "revision-context/v1",
+  "skill": "fiveos-on-mac-okf",
+  "role": "okf-update",
+  "adapter": "okf",
+  "baseline_path": null,
+  "baseline_version": "0.3.0",
+  "version": "0.4.0",
+  "date": "2026-12-07",
+  "stale_after": "2027-12-07",
+  "language": "en",
+  "id_policy": "append",
+  "allow_rename_rule": false,
+  "external_approval": null
+}

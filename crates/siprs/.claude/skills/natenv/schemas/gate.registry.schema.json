@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "natenv gate registry",
+  "type": "object",
+  "required": ["schema", "steps"],
+  "properties": {
+    "schema": { "const": "natenv-gate-registry/v1" },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "class", "title", "why", "actions", "verify", "timeout_seconds"],
+        "properties": {
+          "id": { "type": "string" },
+          "class": { "enum": ["auto", "consent", "gui", "portal", "oobe", "reboot", "hardware", "external"] },
+          "title": { "type": "object" },
+          "why": { "type": "object" },
+          "actions": { "type": "array" },
+          "verify": {
+            "type": "object",
+            "required": ["kind", "name"],
+            "properties": {
+              "kind": { "enum": ["state", "internal", "fiveos"] },
+              "name": { "type": "string" }
+            }
+          },
+          "timeout_seconds": { "type": "number" },
+          "fallbacks": { "type": "array" },
+          "safety": { "type": "array" }
+        }
+      }
+    }
+  }
+}

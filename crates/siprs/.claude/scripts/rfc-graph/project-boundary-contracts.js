@@ -32,6 +32,8 @@ const { composeNote } = require('./lib/note-parts.mjs');
 const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
 const NOTE_LIMIT = 240;
+/** A limit that never rejects, so a composition can be measured before the limit is applied. */
+const MEASURE_ONLY_LIMIT = Number.MAX_SAFE_INTEGER;
 const CONTRACT_ID_BASE = 900;
 /** The id range for the second edge of a boundary a package holds on both sides. */
 const REVERSE_CONTRACT_ID_BASE = 700;
@@ -44,12 +46,13 @@ const CONTRACT_ID_SLOTS = 100;
  * violates the graph schema's C### contract id. The second hundred lands in
  * C800-C899, a range no other allocator uses.
  */
-// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
 const HIGH_CONTRACT_ID_BASE = 800;
 /** The reverse range for rows past the first hundred: C600-C699, disjoint from every other range. */
 const HIGH_REVERSE_CONTRACT_ID_BASE = 600;
 /** The rows the two hundred-wide forward and reverse spaces together can allocate. */
 const MAX_BOUNDARY_ROWS = 200;
+/** The three-digit contract id space: C001 through C999. */
+const CONTRACT_ID_SLOT_COUNT = 999;
 
 const MESSAGES = Object.freeze({
   MISSING_BOUNDARY_EDGE: 'MISSING_BOUNDARY_EDGE',
@@ -64,13 +67,10 @@ const MESSAGES = Object.freeze({
   MISSING_REGISTRY: 'MISSING_REGISTRY',
 });
 
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function finding(code, subject, message) {
   return { code, subject: subject ?? null, message };
 }
 
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
 function assertAllocatableRow(index) {
   if (!Number.isInteger(index) || index < 0 || index >= MAX_BOUNDARY_ROWS) {
     const error = new Error(`${MESSAGES.CONTRACT_ID_COLLISION}: no range has a slot for registry row ${index}`);
@@ -80,7 +80,6 @@ function assertAllocatableRow(index) {
 }
 
 /** The forward contract id of a registry row, kept three digits for every allocatable row. */
-// [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
 function contractIdFor(index) {
   assertAllocatableRow(index);
   const slot = index < CONTRACT_ID_SLOTS
@@ -90,7 +89,6 @@ function contractIdFor(index) {
 }
 
 /** The contract id of the second direction edge, or a named refusal when the range is full. */
-// [::TICKET::] PX-321, PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-321|PX-479) --for-spec --no-implementation-order`.
 function reverseContractIdFor(index) {
   assertAllocatableRow(index);
   const slot = index < CONTRACT_ID_SLOTS
@@ -99,8 +97,41 @@ function reverseContractIdFor(index) {
   return `C${String(slot).padStart(3, '0')}`;
 }
 
+/** The contract ids every edge in the graph already carries, with their use count. */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function contractIdUsage(graph) {
+  const usage = new Map();
+  for (const edge of graph?.edges ?? []) {
+    for (const contract of edge.contracts ?? []) {
+      usage.set(contract.id, (usage.get(contract.id) ?? 0) + 1);
+    }
+  }
+  return usage;
+}
+
+/**
+ * The contract id a projected row may take without colliding with an authored contract.
+ *
+ * The registry-index id is the stable preferred id. An authored edge may already use it,
+ * because step contracts and boundary projections share the three-digit space; taking the
+ * next free id keeps both chains unique. A contract that already projects this row on the
+ * target edge keeps its id, so a re-run is idempotent.
+ */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function projectedContractId({ edge, row, preferred, usage }) {
+  const existing = (edge.contracts ?? []).find((contract) => projectionMatches(contract, row));
+  if (existing !== undefined && usage.get(existing.id) === 1) return existing.id;
+  if (!usage.has(preferred)) return preferred;
+  const start = Number(preferred.slice(1));
+  for (let offset = 0; offset < CONTRACT_ID_SLOT_COUNT; offset += 1) {
+    const slot = ((start - 1 + offset) % CONTRACT_ID_SLOT_COUNT) + 1;
+    const candidate = `C${String(slot).padStart(3, '0')}`;
+    if (!usage.has(candidate)) return candidate;
+  }
+  return preferred;
+}
+
 /** The boundaries whose ctr unit is carried by either endpoint of an edge. */
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function rowsOfEdge(edge, graph, registry) {
   const endpointNodeIds = new Set([edge.from, edge.to]);
   return (registry ?? []).filter((row) => (graph.nodes ?? []).some((node) => endpointNodeIds.has(node.id)
@@ -114,7 +145,6 @@ function rowsOfEdge(edge, graph, registry) {
  * units its own nodes hold, so a foreign row has no edge here and must be skipped rather
  * than projected or refused.
  */
-// [::TICKET::] PX-315 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-315) --for-spec --no-implementation-order`.
 function localRegistryRows(graph, registry) {
   return (registry ?? []).filter((row) => (graph?.nodes ?? []).some(
     (node) => (node.unitIds ?? []).includes(`ctr-${row.boundary_id}`),
@@ -122,7 +152,6 @@ function localRegistryRows(graph, registry) {
 }
 
 /** The local rows with their global registry index, so a C9xx id is stable across packages. */
-// [::TICKET::] PX-315 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-315) --for-spec --no-implementation-order`.
 function indexedLocalRows(graph, registry) {
   const local = new Set(localRegistryRows(graph, registry));
   return (registry ?? [])
@@ -131,20 +160,17 @@ function indexedLocalRows(graph, registry) {
 }
 
 /** Every direction a view declares for a ctr unit, deduplicated. */
-// [::TICKET::] PX-321 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-321 --for-spec --no-implementation-order`.
 function directionsForUnit(view, ctrUnit) {
   const records = collectViewUnits(view).get(ctrUnit)?.records ?? [];
   return [...new Set(records.map((record) => record.direction).filter((direction) => typeof direction === 'string'))];
 }
 
 /** The note that binds every boundary the edge carries. */
-// [::TICKET::] PX-312, PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313) --for-spec --no-implementation-order`.
 function noteForRows(rows) {
   return boundaryNoteForRows(rows);
 }
 
 /** The registry rows a parsed note resolves to, or null when one does not resolve. */
-// [::TICKET::] PX-314 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-314 --for-spec --no-implementation-order`.
 function rowsFromBoundaryNote(parsed, registry, sidecarPath, edgeKey = null) {
   if (parsed.sidecar === null) {
     const rows = parsed.ids.map((id) => (registry ?? []).find((row) => row.boundary_id === id));
@@ -170,7 +196,6 @@ function rowsFromBoundaryNote(parsed, registry, sidecarPath, edgeKey = null) {
 }
 
 /** Write the full clause table that a too-long note can no longer carry inline. */
-// [::TICKET::] PX-314, PX-315 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-314|PX-315) --for-spec --no-implementation-order`.
 function writeBoundarySidecar(sidecarPath, indexedRows, rowsByEdge) {
   const boundaries = Object.fromEntries((indexedRows ?? []).map(({ row, index }) => [row.boundary_id, {
     contractId: contractIdFor(index),
@@ -190,11 +215,12 @@ function writeBoundarySidecar(sidecarPath, indexedRows, rowsByEdge) {
  * @param {{ graph: object, registry: Array<object>, sidecarPath?: string|null }} input
  * @returns {object} the projected graph
  */
-// [::TICKET::] PX-312, PX-313, PX-314, PX-315, PX-321, PX-322 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313|PX-314|PX-315|PX-321|PX-322) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function projectBoundaryContracts({ graph, registry = [], view = null, sidecarPath = null }) {
   const next = JSON.parse(JSON.stringify(graph));
   const indexedLocal = indexedLocalRows(next, registry);
   const localRows = indexedLocal.map((entry) => entry.row);
+  const contractUsage = contractIdUsage(next);
   const rowsByEdge = new Map();
   for (const edge of next.edges ?? []) {
     rowsByEdge.set(`${edge.from}→${edge.to}(${edge.type})`, rowsOfEdge(edge, next, localRows));
@@ -221,7 +247,8 @@ function projectBoundaryContracts({ graph, registry = [], view = null, sidecarPa
       const edgeKey = `${edge.from}→${edge.to}(${edge.type})`;
       if (projectedEdges.has(edgeKey)) continue;
       if (!Array.isArray(edge.contracts)) edge.contracts = [];
-      const contractId = projectedEdges.size === 0 ? contractIdFor(index) : reverseContractIdFor(index);
+      const preferred = projectedEdges.size === 0 ? contractIdFor(index) : reverseContractIdFor(index);
+      const contractId = projectedContractId({ edge, row, preferred, usage: contractUsage });
       const projected = boundaryContractProjection(row, contractId);
       const existing = edge.contracts.findIndex((contract) => contract.id === contractId);
       if (existing >= 0 && !projectionMatches(edge.contracts[existing], row)) {
@@ -229,8 +256,12 @@ function projectBoundaryContracts({ graph, registry = [], view = null, sidecarPa
         error.code = MESSAGES.CONTRACT_ID_COLLISION;
         throw error;
       }
-      if (existing >= 0) edge.contracts[existing] = projected;
-      else edge.contracts.push(projected);
+      if (existing >= 0) {
+        edge.contracts[existing] = projected;
+      } else {
+        edge.contracts.push(projected);
+        contractUsage.set(contractId, (contractUsage.get(contractId) ?? 0) + 1);
+      }
       projectedEdges.add(edgeKey);
     }
   }
@@ -239,7 +270,15 @@ function projectBoundaryContracts({ graph, registry = [], view = null, sidecarPa
     const rows = rowsByEdge.get(`${edge.from}→${edge.to}(${edge.type})`) ?? [];
     if (rows.length === 0) continue;
     const note = noteForRows(rows);
-    if (note.length > NOTE_LIMIT) {
+    // The sidecar is chosen by the note the edge will actually carry. An edge may already
+    // hold a descriptive part from another projection, so the registry list can fit on its
+    // own while the composed note does not; measuring only the registry part would throw
+    // here instead of writing the short sidecar reference.
+    const inlineNote = composeNote(edge.attributes?.note, note, {
+      limit: MEASURE_ONLY_LIMIT,
+      replacePrefixes: ['registry:'],
+    });
+    if (inlineNote.length > NOTE_LIMIT) {
       if (sidecarPath === null) {
         const error = new Error(`${MESSAGES.BOUNDARY_NOTE_TOO_LONG}: ${edge.from}→${edge.to} carries ${rows.length} boundaries and no sidecar path was supplied`);
         error.code = MESSAGES.BOUNDARY_NOTE_TOO_LONG;
@@ -257,7 +296,7 @@ function projectBoundaryContracts({ graph, registry = [], view = null, sidecarPa
     }
     edge.attributes = {
       ...(edge.attributes ?? {}),
-      note: composeNote(edge.attributes?.note, note, { limit: NOTE_LIMIT, replacePrefixes: ['registry:'] }),
+      note: inlineNote,
     };
   }
 
@@ -265,7 +304,6 @@ function projectBoundaryContracts({ graph, registry = [], view = null, sidecarPa
 }
 
 /** The sidecar document, or null when it is absent or unreadable. */
-// [::TICKET::] PX-314 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-314 --for-spec --no-implementation-order`.
 function readBoundarySidecar(sidecarPath) {
   if (sidecarPath === null || !fs.existsSync(sidecarPath)) return null;
   try {
@@ -283,7 +321,6 @@ function readBoundarySidecar(sidecarPath) {
  * @param {{ sidecarPath?: string|null }} [options]
  * @returns {Array<{ code: string, subject: string|null, message: string }>}
  */
-// [::TICKET::] PX-312, PX-313, PX-314, PX-315, PX-321 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313|PX-314|PX-315|PX-321) --for-spec --no-implementation-order`.
 function verifyBoundaryContracts(graph, registry = [], { sidecarPath = null, view = null } = {}) {
   const findings = [];
   for (const row of localRegistryRows(graph, registry)) {
@@ -334,7 +371,6 @@ function verifyBoundaryContracts(graph, registry = [], { sidecarPath = null, vie
 }
 
 /** Parse `--name=value` or `--name value`. */
-// [::TICKET::] PX-312, PX-313, PX-314 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313|PX-314) --for-spec --no-implementation-order`.
 function argumentFor(argv, name) {
   const inline = argv.find((entry) => entry.startsWith(`--${name}=`));
   if (inline !== undefined) return inline.slice(`--${name}=`.length);
@@ -343,7 +379,6 @@ function argumentFor(argv, name) {
 }
 
 /** Apply the projection through crud.js, one edge at a time. */
-// [::TICKET::] PX-312, PX-313, PX-314, PX-315 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313|PX-314|PX-315) --for-spec --no-implementation-order`.
 function attachThroughCrud(graphPath, graph, registry, sidecarPath = null, view = null) {
   const before = JSON.parse(fs.readFileSync(graphPath, 'utf8'));
   const projected = projectBoundaryContracts({ graph: before, registry, view, sidecarPath });
@@ -369,7 +404,6 @@ function attachThroughCrud(graphPath, graph, registry, sidecarPath = null, view 
   return projected;
 }
 
-// [::TICKET::] PX-312, PX-313, PX-314, PX-315 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313|PX-314|PX-315) --for-spec --no-implementation-order`.
 function refusal(error) {
   const code = error.code ?? 'BOUNDARY_PROJECTION_FAILED';
   console.error(`[ERROR] ${code}: ${error.message}`);
@@ -378,14 +412,12 @@ function refusal(error) {
   return EXIT_FAILURE;
 }
 
-// [::TICKET::] PX-315 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-315) --for-spec --no-implementation-order`.
 function codedError(code, message) {
   const error = new Error(message);
   error.code = code;
   return error;
 }
 
-// [::TICKET::] PX-315 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-315) --for-spec --no-implementation-order`.
 function main(argv = process.argv.slice(2)) {
   const graphPath = argumentFor(argv, 'graph');
   const registryPath = argumentFor(argv, 'registry');

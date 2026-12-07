@@ -1,0 +1,271 @@
+{
+  "schema": "okf-atoms/v2",
+  "concepts": [
+    {
+      "id": "pages/assets/5os-audio-test-sh",
+      "path": "pages/assets/5os-audio-test-sh.md",
+      "title": "5os-audio-test.sh",
+      "type": "Procedure",
+      "body_sha256": "9da086a0e4f19e7f048b6da06f4a94c97847fc78751f8dbf0e17b715b29c83e6"
+    },
+    {
+      "id": "pages/assets/5os-down-sh",
+      "path": "pages/assets/5os-down-sh.md",
+      "title": "5os-down.sh",
+      "type": "Procedure",
+      "body_sha256": "80d935b14e03d94f9f334758c55b1ae7c17aecae6e5cc596d95036c2f00369cb"
+    },
+    {
+      "id": "pages/assets/gates-json",
+      "path": "pages/assets/gates-json.md",
+      "title": "gates.json",
+      "type": "Reference",
+      "body_sha256": "921c5949d9072435df763907d7572e566a3617026fea5710272a81f4d574f745"
+    },
+    {
+      "id": "pages/assets/run-tests-sh",
+      "path": "pages/assets/run-tests-sh.md",
+      "title": "tests/run-tests.sh",
+      "type": "Procedure",
+      "body_sha256": "f1ac346682ade1e5a189116060ff16cc7d4c53cd9d500ffeca1337bc14eff48a"
+    },
+    {
+      "id": "pages/assets/traceability-md",
+      "path": "pages/assets/traceability-md.md",
+      "title": "TRACEABILITY.md",
+      "type": "Reference",
+      "body_sha256": "90e7254fac831c9c5382b28b2c15a07939c9d7ddb76235a310a74ec5ea408d32"
+    },
+    {
+      "id": "pages/assets/ubuntu-bootstrap-sh",
+      "path": "pages/assets/ubuntu-bootstrap-sh.md",
+      "title": "payload/ubuntu/bootstrap.sh",
+      "type": "Procedure",
+      "body_sha256": "70f7e862543816004527aee709cb3a9d1af37a7fab80042bc82447b7d2fbdf14"
+    },
+    {
+      "id": "pages/assets/ubuntu-dockerfile",
+      "path": "pages/assets/ubuntu-dockerfile.md",
+      "title": "payload/ubuntu/Dockerfile",
+      "type": "Procedure",
+      "body_sha256": "b364f38eaeccc2cab677df2d47f66732b1e895bde032c0ea201c11dbba8bd0c9"
+    },
+    {
+      "id": "pages/assets/windows-toolchain-ps1",
+      "path": "pages/assets/windows-toolchain-ps1.md",
+      "title": "payload/windows/toolchain.ps1",
+      "type": "Procedure",
+      "body_sha256": "fde720930e27c811cc5637016606ef6085de5262419fb9ff38052c2efc8f0ef2"
+    },
+    {
+      "id": "pages/fiveos-readme/accounts-and-administrator-access",
+      "path": "pages/fiveos-readme/accounts-and-administrator-access.md",
+      "title": "Accounts and administrator access",
+      "type": "Page",
+      "body_sha256": "d1061550d4c8efb36996c8946eff8852b6565c96c504edd19f476318e859f064"
+    },
+    {
+      "id": "pages/fiveos-readme/agent-integration",
+      "path": "pages/fiveos-readme/agent-integration.md",
+      "title": "Agent integration",
+      "type": "Page",
+      "body_sha256": "219996bf4f604c71009602c9877ee22c3491f51cff4f2ed1760f9db0b34bcaf8"
+    },
+    {
+      "id": "pages/fiveos-readme/audio",
+      "path": "pages/fiveos-readme/audio.md",
+      "title": "Audio",
+      "type": "Page",
+      "body_sha256": "562c76ff81a2da6924715fdd1888e76c4c355e84e216f8e0f390db8b7d3856cb"
+    },
+    {
+      "id": "pages/fiveos-readme/cli",
+      "path": "pages/fiveos-readme/cli.md",
+      "title": "CLI",
+      "type": "Page",
+      "body_sha256": "ed55d366b3f8318d247132f2426722b5aa490103dd7511e428d200210ce7039f"
+    },
+    {
+      "id": "pages/fiveos-readme/exit-status",
+      "path": "pages/fiveos-readme/exit-status.md",
+      "title": "Exit status",
+      "type": "Page",
+      "body_sha256": "01819c179dfcddaf3a5d8b4aae5774e2abb98e5355ba0fdab8b3dc35fa8fe379"
+    },
+    {
+      "id": "pages/fiveos-readme/files",
+      "path": "pages/fiveos-readme/files.md",
+      "title": "Files",
+      "type": "Page",
+      "body_sha256": "c63440cb5b1cdb9c7b2be55a900b962dece69f9cc7bdf2fcb9dfdd9f18d48aca"
+    },
+    {
+      "id": "pages/fiveos-readme/first-run",
+      "path": "pages/fiveos-readme/first-run.md",
+      "title": "First run",
+      "type": "Page",
+      "body_sha256": "d823df1b9b85e174ddc29d1c3e0c43ff2cc0a9bf5528ce9e4dc4c605a2cc4be6"
+    },
+    {
+      "id": "pages/fiveos-readme/glossary",
+      "path": "pages/fiveos-readme/glossary.md",
+      "title": "Glossary",
+      "type": "Page",
+      "body_sha256": "01b0a9cf9f7f007f58166b17179e8bdae70da7d21096e3cb2f3b75c7cfaeeeb7"
+    },
+    {
+      "id": "pages/fiveos-readme/how-it-works",
+      "path": "pages/fiveos-readme/how-it-works.md",
+      "title": "How it works",
+      "type": "Page",
+      "body_sha256": "47b5cd907320f645493412eab893ba03a0b79f52a32d6e9f039333ebe2aed1f2"
+    },
+    {
+      "id": "pages/fiveos-readme/limitations",
+      "path": "pages/fiveos-readme/limitations.md",
+      "title": "Limitations",
+      "type": "Page",
+      "body_sha256": "732efb1b737b99697f197c04598deb37b1f2493cafbc4839e065d4a5715c0926"
+    },
+    {
+      "id": "pages/fiveos-readme/logs-and-diagnostics",
+      "path": "pages/fiveos-readme/logs-and-diagnostics.md",
+      "title": "Logs and diagnostics",
+      "type": "Page",
+      "body_sha256": "a6b676c65ced68fed4aded3f7d3bbe2389c7827ab6306d43df82208b5c85d941"
+    },
+    {
+      "id": "pages/fiveos-readme/manual-steps-mip",
+      "path": "pages/fiveos-readme/manual-steps-mip.md",
+      "title": "Manual steps (MIP)",
+      "type": "Page",
+      "body_sha256": "5cbf4e3f149f296035185bbca35a61068f3f0f84d3c14b86d4df54e6cb1f1fa4"
+    },
+    {
+      "id": "pages/fiveos-readme/measured-environment-2026-11-20-this-mac-studio",
+      "path": "pages/fiveos-readme/measured-environment-2026-11-20-this-mac-studio.md",
+      "title": "Measured environment (2026-11-20, this Mac Studio)",
+      "type": "Page",
+      "body_sha256": "3fd7172c91a35e8fcb04e86873ccde259b045003aa05a83850b022483e5ad875"
+    },
+    {
+      "id": "pages/fiveos-readme/native-build-prerequisites-optional",
+      "path": "pages/fiveos-readme/native-build-prerequisites-optional.md",
+      "title": "Native build prerequisites (optional)",
+      "type": "Page",
+      "body_sha256": "2ef143690881ffb24757b08db20976ac64456d7d57774044841a1d4a69915efe"
+    },
+    {
+      "id": "pages/fiveos-readme/network-and-ports",
+      "path": "pages/fiveos-readme/network-and-ports.md",
+      "title": "Network and ports",
+      "type": "Page",
+      "body_sha256": "1901ad1632aa9b9a679ef23d9b119131e8fb974b06a2f4a420afed38e962ebcb"
+    },
+    {
+      "id": "pages/fiveos-readme/performance-expectations",
+      "path": "pages/fiveos-readme/performance-expectations.md",
+      "title": "Performance expectations",
+      "type": "Page",
+      "body_sha256": "c402c78c6d495b3df1363fb23b2e29aef9a1273657b4e4400eb1840c66bebc76"
+    },
+    {
+      "id": "pages/fiveos-readme/persistence",
+      "path": "pages/fiveos-readme/persistence.md",
+      "title": "Persistence",
+      "type": "Page",
+      "body_sha256": "4f42989b911fb2b94346e204281dafff0f0829a66d44c90d39fad290a7573e6e"
+    },
+    {
+      "id": "pages/fiveos-readme/preamble",
+      "path": "pages/fiveos-readme/preamble.md",
+      "title": "FiveOS",
+      "type": "Page",
+      "body_sha256": "ccd4cbacacf354748cd28772431e26409c0e8fb303aa19d6a094f0c489290cc1"
+    },
+    {
+      "id": "pages/fiveos-readme/prerequisites",
+      "path": "pages/fiveos-readme/prerequisites.md",
+      "title": "Prerequisites",
+      "type": "Page",
+      "body_sha256": "db1d9a09d309cd37f995711e19b35fbe6720aeb03eec73b3597f818fb5933686"
+    },
+    {
+      "id": "pages/fiveos-readme/provisioning-stages",
+      "path": "pages/fiveos-readme/provisioning-stages.md",
+      "title": "Provisioning stages",
+      "type": "Page",
+      "body_sha256": "bb8f8a33da6e42335a823fcb1cc748d9d1ed923a13cc16dbc062dab68a42d1a8"
+    },
+    {
+      "id": "pages/fiveos-readme/removal-and-reset",
+      "path": "pages/fiveos-readme/removal-and-reset.md",
+      "title": "Removal and reset",
+      "type": "Page",
+      "body_sha256": "76f12d893ff8649d646ea6e3e6ba0e2fde643d2a42736d6b165bce03b39ebefe"
+    },
+    {
+      "id": "pages/fiveos-readme/security-model",
+      "path": "pages/fiveos-readme/security-model.md",
+      "title": "Security model",
+      "type": "Page",
+      "body_sha256": "9dbf49b9f40958189cfe7d061f16217f20e7b5a99a946c74d2169cd2c444ed45"
+    },
+    {
+      "id": "pages/fiveos-readme/shutdown",
+      "path": "pages/fiveos-readme/shutdown.md",
+      "title": "Shutdown",
+      "type": "Page",
+      "body_sha256": "aeb3599bac98d849c717fea83dd6f2ed7084accdd775a3cd52112ea41bd34acc"
+    },
+    {
+      "id": "pages/fiveos-readme/ssh",
+      "path": "pages/fiveos-readme/ssh.md",
+      "title": "SSH",
+      "type": "Page",
+      "body_sha256": "20f63ab3be4f49479ac189f42df8e98e17217b53457c7bd3bf5f24503bf27f84"
+    },
+    {
+      "id": "pages/fiveos-readme/start-stop-repair",
+      "path": "pages/fiveos-readme/start-stop-repair.md",
+      "title": "Start/stop/repair",
+      "type": "Page",
+      "body_sha256": "7f6b76f3f1c4fe587a57516d1eade44f97222dcb4011b4d802aba5ea390eeb0c"
+    },
+    {
+      "id": "pages/fiveos-readme/state",
+      "path": "pages/fiveos-readme/state.md",
+      "title": "State",
+      "type": "Page",
+      "body_sha256": "ca98d0da6cd42e4ba6258e59cb032c11c8c6cf4f3f18f5712af5e8440d078364"
+    },
+    {
+      "id": "pages/fiveos-readme/targets",
+      "path": "pages/fiveos-readme/targets.md",
+      "title": "Targets",
+      "type": "Page",
+      "body_sha256": "881ab23c36db5c8784d1b1e73c22d21a3d4f62e0318998185caa066623aa5da3"
+    },
+    {
+      "id": "pages/fiveos-readme/troubleshooting",
+      "path": "pages/fiveos-readme/troubleshooting.md",
+      "title": "Troubleshooting",
+      "type": "Page",
+      "body_sha256": "54edd15121c6b57564b2b2c4576b5ab57678ebe51fe000fd1e0532c0fa1c237d"
+    },
+    {
+      "id": "pages/fiveos-readme/verification",
+      "path": "pages/fiveos-readme/verification.md",
+      "title": "Verification",
+      "type": "Page",
+      "body_sha256": "dd3b226ba07c4f1bb05020cc0591974057dcae9f29d9f9c2f5b1c7a949550ac0"
+    },
+    {
+      "id": "pages/fiveos-readme/what-you-can-do",
+      "path": "pages/fiveos-readme/what-you-can-do.md",
+      "title": "What you can do",
+      "type": "Page",
+      "body_sha256": "6a8de66584d9e2f11b05667c59ece1afe654551110481f22601f076567c6fb98"
+    }
+  ]
+}

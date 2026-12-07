@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { syncAssets } from '../scripts/sync-assets.mjs';
 import { verifyManifest } from '../scripts/verify-assets.mjs';
+import { summarizeSelfCheck } from '../scripts/verify.mjs';
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'fiveos-assets-'));
   const source = join(root, 'docs/fiveos');
@@ -22,19 +22,19 @@ function fixture() {
 }
 
 // @verifies C007/precondition
-test('sync records every file with size, mode, and sha256', () => {
+test('sync records every immutable file and excludes mutable build output', () => {
   const { root, source, target, manifest } = fixture();
   try {
     const result = syncAssets({ sourceRoot: source, targetRoot: target, manifestPath: manifest });
-    assert.equal(result.entries.length, 5);
+    assert.equal(result.entries.length, 4);
     const record = JSON.parse(readFileSync(manifest, 'utf8'));
     assert.equal(record.schema, 'fiveos-asset-snapshot/v1');
-    assert.equal(record.entries.length, 5);
+    assert.deepEqual(record.mutable_roots, ['probes/audio/target']);
+    assert.equal(record.entries.length, 4);
+    assert.equal(record.entries.some((entry) => entry.path.includes('probes/audio/target')), false);
     const script = record.entries.find((entry) => entry.path === '5os-up.sh');
     assert.ok(script.sha256);
     assert.equal(script.mode & 0o111, 0o111);
-    const probe = record.entries.find((entry) => entry.path.includes('fiveos-audio-probe'));
-    assert.equal(probe.mutable, true);
     const key = record.entries.find((entry) => entry.path === 'null');
     assert.equal(key.sensitive, true);
     const managedKey = record.entries.find((entry) => entry.path === 'keys/id_ed25519_fiveos');
@@ -58,7 +58,47 @@ test('verify passes a clean snapshot and fails a tampered file', () => {
   }
 });
 
-test('a mutable build artifact may change size without failing verification', () => {
+test('T01: an extra file under a mutable root is ignored', () => {
+  const { root, source, target, manifest } = fixture();
+  try {
+    syncAssets({ sourceRoot: source, targetRoot: target, manifestPath: manifest });
+    writeFileSync(join(target, 'probes/audio/target/release/extra.rcgu.o'), 'object\n');
+    const verdict = verifyManifest({ targetRoot: target, manifestPath: manifest });
+    assert.equal(verdict.ok, true);
+    assert.ok(verdict.mutableExtraIgnored >= 1);
+    assert.equal(verdict.findings.some((finding) => finding.code === 'ASSET_EXTRA'), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('T02: an extra file outside mutable roots still fails verification', () => {
+  const { root, source, target, manifest } = fixture();
+  try {
+    syncAssets({ sourceRoot: source, targetRoot: target, manifestPath: manifest });
+    writeFileSync(join(target, 'unexpected.txt'), 'extra\n');
+    const verdict = verifyManifest({ targetRoot: target, manifestPath: manifest });
+    assert.equal(verdict.ok, false);
+    assert.ok(verdict.findings.some((finding) => finding.code === 'ASSET_EXTRA'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('T03: deleting mutable build output does not fail verification', () => {
+  const { root, source, target, manifest } = fixture();
+  try {
+    syncAssets({ sourceRoot: source, targetRoot: target, manifestPath: manifest });
+    rmSync(join(target, 'probes/audio/target'), { recursive: true, force: true });
+    const verdict = verifyManifest({ targetRoot: target, manifestPath: manifest });
+    assert.equal(verdict.ok, true);
+    assert.equal(verdict.mutableMissingIgnored, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('T04: a live rebuild under the mutable root does not fail verification', () => {
   const { root, source, target, manifest } = fixture();
   try {
     syncAssets({ sourceRoot: source, targetRoot: target, manifestPath: manifest });
@@ -67,24 +107,55 @@ test('a mutable build artifact may change size without failing verification', ()
       'a rebuilt binary with a different size\n',
       { mode: 0o755 },
     );
+    mkdirSync(join(target, 'probes/audio/target/release/deps'), { recursive: true });
+    writeFileSync(join(target, 'probes/audio/target/release/deps/probe-abc.rcgu.o'), 'object\n');
     const verdict = verifyManifest({ targetRoot: target, manifestPath: manifest });
     assert.equal(verdict.ok, true);
+    assert.ok(verdict.mutableExtraIgnored >= 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('an absent mutable build artifact does not fail verification', () => {
-  // A clone has no build cache; cargo recreates it on demand.
+test('a legacy manifest without mutable_roots derives them from mutable entries', () => {
+  // Backward compatibility: the previous manifest carried mutable files as
+  // entries. Verification must still ignore rebuilt bytes and missing files.
   const { root, source, target, manifest } = fixture();
   try {
     syncAssets({ sourceRoot: source, targetRoot: target, manifestPath: manifest });
-    rmSync(join(target, 'probes/audio/target'), { recursive: true, force: true });
+    const legacy = JSON.parse(readFileSync(manifest, 'utf8'));
+    delete legacy.mutable_roots;
+    legacy.entries.push({
+      path: 'probes/audio/target/release/fiveos-audio-probe',
+      size: 7,
+      mode: 0o755,
+      sha256: 'stale',
+      mutable: true,
+      sensitive: false,
+    });
+    writeFileSync(manifest, `${JSON.stringify(legacy, null, 2)}\n`);
+    writeFileSync(join(target, 'probes/audio/target/release/fiveos-audio-probe'), 'rebuilt\n');
     const verdict = verifyManifest({ targetRoot: target, manifestPath: manifest });
     assert.equal(verdict.ok, true);
+    assert.deepEqual(verdict.mutable_roots, ['probes/audio/target']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('a real asset mismatch requests a repair, a mutable rebuild does not', () => {
+  const clean = summarizeSelfCheck([
+    { id: 'mode', ok: true },
+    { id: 'assets', ok: true, detail: 'ok' },
+  ]);
+  assert.equal(clean.ok, true);
+  assert.equal(clean.repair_required, false);
+  const mismatch = summarizeSelfCheck([
+    { id: 'mode', ok: true },
+    { id: 'assets', ok: false, detail: 'ASSET_HASH_MISMATCH' },
+  ]);
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.repair_required, true);
 });
 
 test('git preserves only the executable bit, not private-file permissions', () => {

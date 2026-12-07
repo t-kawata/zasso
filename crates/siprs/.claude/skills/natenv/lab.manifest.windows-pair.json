@@ -1,0 +1,135 @@
+{
+  "schema": "natenv-lab-manifest/v1",
+  "run": {
+    "profile": "distributed-fiveos",
+    "seed": null
+  },
+  "fiveos": {
+    "inventory": "inventory.json",
+    "required": [
+      "windows-arm64",
+      "windows-amd64"
+    ]
+  },
+  "wan_vm": {
+    "name": "gaia-wan-lab",
+    "oob_address": "192.168.83.20",
+    "vmx_path": "~/FiveOS-VMs/gaia-wan-lab/gaia-wan-lab.vmx",
+    "ssh_target": "natenv-wan",
+    "remote_root": "/opt/natenv",
+    "autoinstall": "wan-vm/autoinstall.yaml",
+    "netplan": "wan-vm/netplan.yaml",
+    "bootstrap": "wan-vm/bootstrap.sh"
+  },
+  "clients": [
+    {
+      "id": "A",
+      "target": "windows-arm64",
+      "source": "192.168.83.10",
+      "tunnel": "10.78.1.0/24",
+      "namespace": "ns-a",
+      "profile": "single-basic",
+      "route": "10.77.0.0/16",
+      "wan_ip": "10.77.0.2",
+      "wan_peer": "10.77.0.100"
+    },
+    {
+      "id": "B",
+      "target": "windows-amd64",
+      "source": "192.168.83.12",
+      "tunnel": "10.78.2.0/24",
+      "namespace": "ns-b",
+      "profile": "single-basic",
+      "route": "10.77.0.0/16",
+      "wan_ip": "10.77.0.3",
+      "wan_peer": "10.77.0.101"
+    }
+  ],
+  "services": [
+    {
+      "id": "wan-svc",
+      "namespace": "wan",
+      "address": "10.77.0.50",
+      "ports": [
+        6881,
+        9000,
+        9001
+      ],
+      "command": [
+        "sh",
+        "-c",
+        "ip link add wan-svc type dummy 2>/dev/null || true; ip addr replace 10.77.0.50/24 dev wan-svc; ip addr replace 10.77.0.20/24 dev wan-svc; ip addr replace 10.77.0.30/24 dev wan-svc; ip addr replace 10.79.0.10/24 dev wan-svc; ip link set wan-svc up"
+      ],
+      "stop_command": [
+        "sh",
+        "-c",
+        "ip link del wan-svc 2>/dev/null || true"
+      ],
+      "probe": {
+        "command": [
+          "/bin/true"
+        ]
+      }
+    },
+    {
+      "id": "p2p",
+      "namespace": "wan",
+      "address": "10.77.0.50",
+      "ports": [
+        6881
+      ],
+      "command": [
+        "sh",
+        "-c",
+        "nohup python3 -m http.server 6881 --bind 10.77.0.50 >/var/log/natenv-p2p.log 2>&1 </dev/null &"
+      ],
+      "stop_command": [
+        "pkill",
+        "-f",
+        "http.server 6881"
+      ],
+      "probe": {
+        "command": [
+          "sh",
+          "-c",
+          "python3 -c 'import socket; s=socket.create_connection((\"10.77.0.50\",6881),2); s.close()'"
+        ]
+      }
+    },
+    {
+      "id": "observer",
+      "namespace": "wan",
+      "address": "10.77.0.20",
+      "ports": [
+        9000,
+        9001
+      ],
+      "command": [
+        "sh",
+        "-c",
+        "nohup python3 /opt/natenv/scripts/observer.py --bind 10.77.0.20 >/var/log/natenv-observer.log 2>&1 </dev/null &"
+      ],
+      "stop_command": [
+        "pkill",
+        "-f",
+        "observer.py"
+      ],
+      "probe": {
+        "command": [
+          "/bin/true"
+        ]
+      }
+    }
+  ],
+  "acceptance": {
+    "matrix": "/opt/natenv/tests/matrix.json"
+  },
+  "thresholds": {
+    "loss": 0.001
+  },
+  "redaction": {
+    "exclude": [
+      "private/"
+    ]
+  }
+}

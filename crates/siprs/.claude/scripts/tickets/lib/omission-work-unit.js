@@ -1,6 +1,5 @@
 'use strict';
 
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-443 --for-spec --no-implementation-order`.
 /**
  * omission-work-unit — classify a measured blocker and turn implementation
  * clauses into the atoms the ticket partition consumes.
@@ -23,7 +22,6 @@ const CLASSIFICATION_CLASSES = new Set(['unclassified', 'disposition-unverified'
 const REQUIRED_ELEMENTS = Object.freeze(['precondition', 'postcondition', 'invariant']);
 
 /** The work a blocking class requires. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-443 --for-spec --no-implementation-order`.
 function workKindOf(blockingClass) {
   if (IMPLEMENTATION_CLASSES.has(blockingClass)) return WORK_KIND.IMPLEMENTATION;
   if (CLASSIFICATION_CLASSES.has(blockingClass)) return WORK_KIND.CLASSIFICATION;
@@ -31,7 +29,6 @@ function workKindOf(blockingClass) {
 }
 
 /** The first non-empty text of one contract element. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-443 --for-spec --no-implementation-order`.
 function elementText(clauses, element) {
   const match = clauses.find((clause) => clause.element === element
     && typeof clause.text === 'string'
@@ -39,9 +36,11 @@ function elementText(clauses, element) {
   return match === undefined ? null : match.text;
 }
 
-/** The first non-empty source edge of a contract's clauses. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
-function sourceEdgeOf(clauses, scope, contractId) {
+/** The live edge of a contract, or a legacy literal source on its clauses. */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function sourceEdgeOf(clauses, scope, contractId, edgeIndex) {
+  const indexed = edgeIndex?.[contractId];
+  if (typeof indexed === 'string' && indexed.length > 0) return indexed;
   const source = clauses
     .map((clause) => clause.source)
     .find((value) => typeof value === 'string' && value.length > 0);
@@ -53,7 +52,7 @@ function sourceEdgeOf(clauses, scope, contractId) {
  *
  * @returns {{id:string,sourceEdge:string,precondition:string,postcondition:string,invariant:string}|null}
  */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function projectContract(inventory, contractId) {
   const clauses = (inventory?.clauses ?? []).filter((clause) => String(clause.contractId) === String(contractId));
   const elements = {};
@@ -65,7 +64,7 @@ function projectContract(inventory, contractId) {
   const scope = inventory?.scope ?? clauses.find((clause) => typeof clause.key === 'string')?.key.split('|')[1] ?? 'package';
   return {
     id: String(contractId),
-    sourceEdge: sourceEdgeOf(clauses, scope, contractId),
+    sourceEdge: sourceEdgeOf(clauses, scope, contractId, inventory?.edgeIndex),
     precondition: elements.precondition,
     postcondition: elements.postcondition,
     invariant: elements.invariant,
@@ -73,7 +72,6 @@ function projectContract(inventory, contractId) {
 }
 
 /** One implementation clause as the partition atom. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
 function atomOf(blocker, clauseKey, contract, blockingClass) {
   return {
     key: clauseKey,
@@ -87,7 +85,6 @@ function atomOf(blocker, clauseKey, contract, blockingClass) {
 }
 
 /** The per-clause classes a blocker carries, with a legacy single-class fallback. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
 function clauseClassesOf(blocker) {
   if (Array.isArray(blocker?.clauseClasses) && blocker.clauseClasses.length > 0) return blocker.clauseClasses;
   return (blocker?.clauses ?? [blocker?.key]).map((key) => ({ key, blockingClass: blocker?.blockingClass }));
@@ -103,7 +100,6 @@ function clauseClassesOf(blocker) {
  *
  * @returns {{atoms:object[], repairs:object[], classifications:object[], unprojectable:object[]}}
  */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
 function atomsOfImplementation(blockers, inventory) {
   const atoms = [];
   const repairs = [];

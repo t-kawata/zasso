@@ -3,6 +3,7 @@
 #
 # Each stage records its own evidence. A stage never deletes persistent state;
 # rerunning verifies facts and resumes.
+#
 
 set -u
 
@@ -11,6 +12,9 @@ if [ -z "${FIVEOS_VERSION:-}" ]; then
 fi
 if ! command -v host_sudo_prepare >/dev/null 2>&1; then
   . "$(dirname "${BASH_SOURCE[0]}")/host.sh"
+fi
+if ! command -v stage_gate_pending >/dev/null 2>&1; then
+  . "$(dirname "${BASH_SOURCE[0]}")/prompt.sh"
 fi
 
 FIVEOS_STAGE_ORDER="S00 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 S15"
@@ -83,9 +87,8 @@ stage_S01_fusion() {
     log_info "Installing Fusion from the verified DMG without the GUI installer."
     host_install_fusion_from_dmg "$dmg"
     install_status=$?
-    if [ "$install_status" -eq 3 ]; then
-      return 3
-    fi
+    # A denial or a missing terminal is a human step, not an unclassified
+    # failure: the M02 manual gate below records the exact gate id.
     if [ "$install_status" -ne 0 ]; then
       log_warn "Automatic Fusion installation failed; the manual installer remains available."
     fi
@@ -118,6 +121,10 @@ stage_S02_host_tools() {
     log_info "Installing gnupg for image signature verification."
     HOMEBREW_NO_AUTO_UPDATE=1 brew install gnupg >/dev/null 2>&1 ||
       log_warn "gnupg installation failed; SHA-256-only will be recorded."
+  fi
+  if ! command -v xorriso >/dev/null 2>&1 && command -v brew >/dev/null 2>&1; then
+    log_info "Installing xorriso for the Ubuntu autoinstall remaster."
+    HOMEBREW_NO_AUTO_UPDATE=1 brew install xorriso >/dev/null 2>&1 || true
   fi
   state_set "$home" '.tools.macos.node' "$(node --version 2>/dev/null | sed 's/^v//')" >/dev/null 2>&1 || true
   state_set "$home" '.tools.macos.rustc' "$(rustc --version 2>/dev/null | awk '{print $2}')" >/dev/null 2>&1 || true
@@ -249,7 +256,13 @@ stage_S05_images() {
   else
     state_set "$home" '.images.ubuntu_iso' "$iso" >/dev/null
     state_set "$home" '.images.ubuntu_autoinstall' "no" >/dev/null
-    log_warn "xorriso is unavailable or remastering failed; the installer may ask for confirmation."
+    if ! command -v xorriso >/dev/null 2>&1; then
+      log_error "xorriso is required for the Ubuntu autoinstall remaster."
+      stage_gate_pending X01 "xorriso is required for the Ubuntu autoinstall remaster"
+      return 3
+    fi
+    log_error "Ubuntu remastering failed; stopping before the unattended install."
+    return 5
   fi
   if [ -n "$expected" ]; then
     state_set "$home" '.images.ubuntu_checksum_source' "official-SHA256SUMS" >/dev/null
@@ -343,7 +356,13 @@ stage_S07_windows_install() {
   windows_vmx=$(state_get "$home" '.vms.windows.path' 2>/dev/null || true)
   if [ -n "$windows_vmx" ] && [ -f "$windows_vmx" ]; then
     if ! fusion_running "$windows_vmx"; then
-      fusion_start "$windows_vmx" || return 3
+      if ! fusion_start "$windows_vmx"; then
+        if ! manual_check_M02; then
+          stage_gate_pending M02 "Fusion is not queryable after a failed VM start"
+          return 3
+        fi
+        return 5
+      fi
     fi
     log_info "Existing Windows VM detected; installation guidance is skipped."
     stage_mark "$home" "S07" "ready" '{"windows":"adopted-running"}'
@@ -457,7 +476,8 @@ _payload_write_short() {
   base="http://$bind_ip:$port/$token"
   public_key=$(ssh_public_key "$home" 2>/dev/null || true)
   [ -n "$public_key" ] || return 1
-  subnet=$(state_get "$home" '.network.vmnet1_subnet' 2>/dev/null || true)
+  subnet=$(state_get "$home" '(.network.private_subnet // .network.vmnet1_subnet)' 2>/dev/null || true)
+  [ -n "$subnet" ] || return 1
   prefix=$(printf '%s' "$subnet" | awk -F/ '{print $2}')
   static_ip=$(state_get "$home" '.network.windows_ip' 2>/dev/null || true)
   gateway=$(state_get "$home" '.network.nat_gateway' 2>/dev/null || true)
@@ -471,7 +491,7 @@ _payload_write_short() {
     printf 'Invoke-WebRequest -UseBasicParsing "$base/bootstrap.ps1" -OutFile $f\n'
     printf 'if((Get-FileHash $f -Algorithm SHA256).Hash -ne $h){throw %s}\n' "'SHA-256 mismatch'"
     printf 'powershell -ExecutionPolicy Bypass -File $f'
-    printf ' -HostSubnet %s' "$(quote_sh "${subnet:-192.168.83.0/24}")"
+    printf ' -HostSubnet %s' "$(quote_sh "$subnet")"
     printf ' -PublicKey %s' "$(quote_sh "$public_key")"
     printf ' -StaticIP %s' "$(quote_sh "$static_ip")"
     printf ' -PrefixLength %s' "${prefix:-24}"
@@ -481,6 +501,7 @@ _payload_write_short() {
   chmod 644 "$short_file"
   FIVEOS_BOOTSTRAP_SHORT_URL="http://$bind_ip:$port/b"
   export FIVEOS_BOOTSTRAP_SHORT_URL
+  state_set "$home" '.windows.short_url' "$FIVEOS_BOOTSTRAP_SHORT_URL" >/dev/null 2>&1 || true
   return 0
 }
 
@@ -488,6 +509,12 @@ _payload_http_start() {
   home=$1
   bind_ip=${2:-$(state_get "$home" '.network.host_ip' 2>/dev/null || true)}
   [ -n "$bind_ip" ] || bind_ip=$(state_get "$home" '.network.vmnet1_ip' 2>/dev/null || true)
+
+  # One log per run, mode 0600; request lines are the evidence for E08.
+  log_file="$home/logs/payload-http.log"
+  mkdir -p "$home/logs" 2>/dev/null || true
+  : > "$log_file" 2>/dev/null || true
+  chmod 600 "$log_file" 2>/dev/null || true
 
   # Reuse a listener left running for a noninteractive M11 wait, so the
   # command printed by the previous run remains valid.
@@ -514,7 +541,7 @@ _payload_http_start() {
   cp "$FIVEOS_PROJECT_DIR"/payload/windows/*.ps1 "$root"/ 2>/dev/null || true
   cp "$FIVEOS_PROJECT_DIR"/payload/windows/*.cs "$root"/ 2>/dev/null || true
   port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()' 2>/dev/null || echo 18080)
-  ( cd "$home/payload/http" && exec python3 -m http.server --bind "$bind_ip" "$port" >/dev/null 2>&1 ) &
+  ( cd "$home/payload/http" && exec python3 -m http.server --bind "$bind_ip" "$port" >>"$log_file" 2>&1 ) &
   server_pid=$!
   state_set "$home" '.windows.payload_server_pid' "$server_pid" >/dev/null
   state_set "$home" '.windows.payload_server_port' "$port" >/dev/null
@@ -545,7 +572,8 @@ _payload_iso_build() {
   cp "$FIVEOS_PROJECT_DIR"/payload/windows/*.ps1 "$directory"/ 2>/dev/null || true
   cp "$FIVEOS_PROJECT_DIR"/payload/windows/*.cs "$directory"/ 2>/dev/null || true
   public_key=$(ssh_public_key "$home" 2>/dev/null || true)
-  subnet=$(state_get "$home" '.network.vmnet1_subnet' 2>/dev/null || true)
+  subnet=$(state_get "$home" '(.network.private_subnet // .network.vmnet1_subnet)' 2>/dev/null || true)
+  [ -n "$subnet" ] || return 1
   prefix=$(printf '%s' "$subnet" | awk -F/ '{print $2}')
   static_ip=$(state_get "$home" '.network.windows_ip' 2>/dev/null || true)
   gateway=$(state_get "$home" '.network.nat_gateway' 2>/dev/null || true)
@@ -573,9 +601,12 @@ stage_S09_windows_bootstrap() {
   bootstrap_key=$(ssh_public_key "$home")
   FIVEOS_BOOTSTRAP_ARGS="-HostSubnet '$(printf '%s' "$bootstrap_subnet" | sed 's|/.*||')/$(printf '%s' "$bootstrap_prefix")' -PublicKey '$(printf '%s' "$bootstrap_key")' -StaticIP '$bootstrap_ip' -PrefixLength $bootstrap_prefix -Gateway '$bootstrap_gateway' -PayloadBaseUrl '$(printf '%s' "${FIVEOS_BOOTSTRAP_BASE:-}")'"
   export FIVEOS_BOOTSTRAP_ARGS
+  # Record the guest host key before the first managed connection so an unknown
+  # key is repaired as infrastructure instead of failing the human predicate.
+  [ -n "$bootstrap_ip" ] && ssh_known_hosts_add "$home" "$bootstrap_ip" 22 >/dev/null 2>&1 || true
   manual_windows_bootstrap "$home"
-  status=$?
-  if [ "$status" -ne 0 ]; then
+  bootstrap_status=$?
+  if [ "$bootstrap_status" -ne 0 ]; then
     if [ "${FIVEOS_INTERACTIVE:-1}" = "0" ]; then
       # Keep the printed URL alive for the human step; the next run reuses it.
       KEEP_PAYLOAD_SERVER=1
@@ -722,6 +753,53 @@ stage_S12_ubuntu_container() {
   return 0
 }
 
+# Ensures the host exposes an audio input route.
+# Returns 0 when a physical or virtual route is ready.
+# Returns 3 with the exact gate recorded when the human must act.
+_ensure_host_audio_input() {
+  local home=$1
+  local probe=$2
+  local blackhole_install_status
+
+  if audio_physical_input_present; then
+    state_set "$home" '.audio.route' "physical input" >/dev/null 2>&1 || true
+    return 0
+  fi
+
+  if audio_blackhole_present; then
+    if audio_blackhole_functional "$probe"; then
+      state_set "$home" '.audio.route' "virtual loopback BlackHole 2ch" >/dev/null 2>&1 || true
+      return 0
+    fi
+    manual_reboot_required "$home" "BlackHole is installed but its audio engine has not started yet."
+    return 3
+  fi
+
+  log_info "No host audio input exists; attempting the virtual loopback automatically."
+  host_install_blackhole
+  blackhole_install_status=$?
+  case "$blackhole_install_status" in
+    0)
+      if audio_blackhole_present && audio_blackhole_functional "$probe"; then
+        state_set "$home" '.audio.route' "virtual loopback BlackHole 2ch" >/dev/null 2>&1 || true
+        return 0
+      fi
+      manual_reboot_required "$home" "BlackHole is installed and needs one host restart."
+      return 3
+      ;;
+    2)
+      stage_gate_denied M08 "administrator authorization was denied"
+      return 3
+      ;;
+    *)
+      # No passwordless sudo, no terminal, or brew could not install. M08 is
+      # the exact unavoidable human gate and carries the real command.
+      manual_blackhole_install "$home"
+      return 3
+      ;;
+  esac
+}
+
 stage_S13_audio() {
   home=$1
   log_info "S13 audio routes and probes"
@@ -733,29 +811,7 @@ stage_S13_audio() {
   FIVEOS_AUDIO_PROBE=$probe
   export FIVEOS_AUDIO_PROBE
 
-  if ! audio_blackhole_present && ! audio_physical_input_present; then
-    log_info "No host audio input exists; attempting the virtual loopback automatically."
-    host_install_blackhole
-    blackhole_status=$?
-    if [ "$blackhole_status" -eq 3 ]; then
-      return 3
-    fi
-    if audio_blackhole_present && audio_blackhole_functional "$probe"; then
-      log_info "BlackHole 2ch loaded without a reboot."
-    elif audio_blackhole_present; then
-      manual_reboot_required "$home" "BlackHole is installed but its audio engine has not started yet." || return 3
-    elif [ "$blackhole_status" -eq 0 ]; then
-      manual_reboot_required "$home" "BlackHole is installed and needs one host restart." || return 3
-    else
-      manual_blackhole_install "$home" || return 3
-      manual_reboot_required "$home" "BlackHole needs one host restart." || return 3
-    fi
-  fi
-  if audio_blackhole_present; then
-    state_set "$home" '.audio.route' "virtual loopback BlackHole 2ch" >/dev/null 2>&1 || true
-  else
-    state_set "$home" '.audio.route' "physical input" >/dev/null 2>&1 || true
-  fi
+  _ensure_host_audio_input "$home" "$probe" || return 3
 
   alias_ubu=$(state_get "$home" '.ssh.aliases.ubuntu_arm64')
   if [ -n "$alias_ubu" ] && ssh_test "$alias_ubu"; then

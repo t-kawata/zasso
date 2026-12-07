@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "natenv lab manifest",
+  "type": "object",
+  "required": ["schema", "wan_vm", "clients", "services", "acceptance", "thresholds", "redaction"],
+  "properties": {
+    "schema": { "const": "natenv-lab-manifest/v1" },
+    "run": { "type": "object" },
+    "fiveos": { "type": "object" },
+    "wan_vm": {
+      "type": "object",
+      "required": ["name", "oob_address", "autoinstall", "netplan", "bootstrap"],
+      "properties": {
+        "name": { "type": "string" },
+        "oob_address": { "type": "string" },
+        "autoinstall": { "type": "string" },
+        "netplan": { "type": "string" },
+        "bootstrap": { "type": "string" }
+      }
+    },
+    "clients": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "target", "source", "tunnel", "namespace", "profile", "route"],
+        "properties": {
+          "id": { "type": "string" },
+          "target": { "type": "string" },
+          "source": { "type": "string" },
+          "tunnel": { "type": "string" },
+          "namespace": { "type": "string" },
+          "profile": { "type": "string" },
+          "route": { "type": "string" }
+        }
+      }
+    },
+    "services": { "type": "array" },
+    "acceptance": {
+      "type": "object",
+      "required": ["matrix"],
+      "properties": { "matrix": { "type": "string" } }
+    },
+    "thresholds": { "type": "object" },
+    "redaction": {
+      "type": "object",
+      "required": ["exclude"],
+      "properties": { "exclude": { "type": "array", "items": { "type": "string" } } }
+    }
+  }
+}

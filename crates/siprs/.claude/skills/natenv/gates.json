@@ -1,0 +1,103 @@
+{
+  "schema": "natenv-gate-registry/v1",
+  "steps": [
+    {
+      "id": "wan-vm-media",
+      "class": "portal",
+      "title": { "en": "Provide the WAN VM media and account" },
+      "why": { "en": "The WAN VM is the laboratory's NAT, service, and observation host." },
+      "actions": [
+        {
+          "en": "Provide an approved Ubuntu Server image or template and the account the lab may use.",
+          "expected": "The media is present and the account is recorded outside the repository."
+        }
+      ],
+      "verify": { "kind": "state", "name": "wan_vm_media" },
+      "timeout_seconds": 7200,
+      "fallbacks": [],
+      "safety": ["Do not download an unapproved image.", "Do not store a credential in the repository."]
+    },
+    {
+      "id": "wan-vm-boot",
+      "class": "consent",
+      "title": { "en": "Boot the WAN VM" },
+      "why": { "en": "The lab namespaces and services run inside the WAN VM." },
+      "actions": [
+        {
+          "en": "Start the WAN VM and wait for the OOB network to answer.",
+          "command": "natenv up",
+          "expected": "The WAN VM reports running and admin SSH answers."
+        }
+      ],
+      "verify": { "kind": "state", "name": "wan_vm_running" },
+      "timeout_seconds": 600,
+      "fallbacks": [],
+      "safety": ["Do not bypass the hypervisor's administrator approval."]
+    },
+    {
+      "id": "admin-ssh",
+      "class": "consent",
+      "title": { "en": "Enable admin SSH to the WAN VM" },
+      "why": { "en": "The control plane constructs namespaces, routes, and services through admin SSH." },
+      "actions": [
+        {
+          "en": "Confirm the administrator SSH path and key for the WAN VM.",
+          "expected": "A BatchMode SSH command returns a prompt without a password."
+        }
+      ],
+      "verify": { "kind": "state", "name": "admin_ssh" },
+      "timeout_seconds": 900,
+      "fallbacks": [],
+      "safety": ["Do not print or copy a private key."]
+    },
+    {
+      "id": "windows-alias",
+      "class": "consent",
+      "title": { "en": "Add the second Windows source alias" },
+      "why": { "en": "The Windows pair needs two independent source tuples." },
+      "actions": [
+        {
+          "en": "Add the second alias to the Windows underlay adapter.",
+          "expected": "The adapter reports both lab aliases."
+        }
+      ],
+      "verify": { "kind": "state", "name": "windows_alias" },
+      "timeout_seconds": 900,
+      "fallbacks": [],
+      "safety": ["Touch only the lab aliases; leave every other address unchanged."]
+    },
+    {
+      "id": "macos-route",
+      "class": "consent",
+      "title": { "en": "Install the laboratory route on the macOS host" },
+      "why": { "en": "The host reaches the experimental prefixes through the WAN VM." },
+      "actions": [
+        {
+          "en": "Add the laboratory routes with the approved administrator action.",
+          "expected": "The route table contains the declared prefixes via the WAN VM."
+        }
+      ],
+      "verify": { "kind": "state", "name": "macos_route" },
+      "timeout_seconds": 600,
+      "fallbacks": [],
+      "safety": ["Remove exactly the routes the run created; never flush the table."]
+    },
+    {
+      "id": "residual-clean",
+      "class": "auto",
+      "title": { "en": "Confirm no residual lab object" },
+      "why": { "en": "A run is complete only when its namespaces, routes, listeners, and processes are gone." },
+      "actions": [
+        {
+          "en": "Run the cleanup check and confirm every residual list is empty.",
+          "command": "natenv down",
+          "expected": "No residual process, listener, interface, or route is reported."
+        }
+      ],
+      "verify": { "kind": "state", "name": "residual_clean" },
+      "timeout_seconds": 300,
+      "fallbacks": [],
+      "safety": ["Preserve failed-run evidence before removing anything."]
+    }
+  ]
+}

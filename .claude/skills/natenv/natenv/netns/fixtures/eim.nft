@@ -1,0 +1,18 @@
+# Endpoint-independent mapping fixture template. Substitute SRC and WAN_IP
+# before loading inside the router namespace. The baseline return filtering
+# remains conntrack/APDF-like; this fixture proves mapping, not general EIF.
+define SRC = 192.168.83.10
+define WAN_IP = 10.77.0.2
+table ip fixture_nat {
+  chain post {
+    type nat hook postrouting priority 90; policy accept;
+    oifname "vwl-b" ip saddr $SRC counter snat to $WAN_IP
+  }
+}
+table inet fixture_allow {
+  chain forward {
+    type filter hook forward priority -10; policy accept;
+    ip saddr $SRC ip daddr { 10.77.0.20, 10.77.0.21 } counter accept
+    ip saddr $SRC meta l4proto udp counter drop
+  }
+}

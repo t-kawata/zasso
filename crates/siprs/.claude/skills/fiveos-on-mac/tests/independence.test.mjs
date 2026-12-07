@@ -1,5 +1,5 @@
-// The skill must run from its own snapshot: docs/fiveos is a build-time source
-// for sync-assets.mjs only, never a runtime dependency.
+// The skill must run from its own snapshot: docs/fiveos is consumed at build
+// time by sync-assets.mjs; the runtime never reads it.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';

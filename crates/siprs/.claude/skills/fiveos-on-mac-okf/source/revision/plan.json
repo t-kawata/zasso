@@ -1,0 +1,262 @@
+{
+  "schema": "revision-plan/v1",
+  "skill": "fiveos-on-mac-okf",
+  "role": "okf-update",
+  "adapter": "okf",
+  "operations": [
+    {
+      "op": "add-source",
+      "source_alias": "sources/fiveos-okf-revision-001.md",
+      "concept_prefix": "pages",
+      "requires_by_concept": {
+        "pages/fiveos-okf-revision-001/preamble": [
+          "pages/fiveos-readme/preamble"
+        ],
+        "pages/fiveos-okf-revision-001/human-language-contract": [
+          "pages/fiveos-okf-revision-001/preamble"
+        ],
+        "pages/fiveos-okf-revision-001/fusion-license-and-first-launch": [
+          "pages/fiveos-okf-revision-001/human-language-contract"
+        ],
+        "pages/fiveos-okf-revision-001/encryption-keychain-consent": [
+          "pages/fiveos-okf-revision-001/fusion-license-and-first-launch"
+        ],
+        "pages/fiveos-okf-revision-001/headless-virtual-machine-and-gui-console": [
+          "pages/fiveos-okf-revision-001/encryption-keychain-consent"
+        ],
+        "pages/fiveos-okf-revision-001/installer-remaster-prerequisite": [
+          "pages/fiveos-okf-revision-001/headless-virtual-machine-and-gui-console"
+        ],
+        "pages/fiveos-okf-revision-001/bootstrap-short-url": [
+          "pages/fiveos-okf-revision-001/installer-remaster-prerequisite"
+        ],
+        "pages/fiveos-okf-revision-001/ssh-host-key-trust": [
+          "pages/fiveos-okf-revision-001/bootstrap-short-url"
+        ],
+        "pages/fiveos-okf-revision-001/private-network-address-model": [
+          "pages/fiveos-okf-revision-001/ssh-host-key-trust"
+        ],
+        "pages/fiveos-okf-revision-001/long-running-stages": [
+          "pages/fiveos-okf-revision-001/private-network-address-model"
+        ],
+        "pages/fiveos-okf-revision-001/mutable-build-output": [
+          "pages/fiveos-okf-revision-001/long-running-stages"
+        ],
+        "pages/fiveos-okf-revision-001/evidence-and-diagnostics": [
+          "pages/fiveos-okf-revision-001/mutable-build-output"
+        ],
+        "pages/fiveos-okf-revision-001/recovery-matrix": [
+          "pages/fiveos-okf-revision-001/evidence-and-diagnostics"
+        ],
+        "pages/fiveos-okf-revision-001/verification-predicates": [
+          "pages/fiveos-okf-revision-001/recovery-matrix"
+        ]
+      },
+      "evidence": {
+        "line": 1,
+        "line_sha256": "d8b735e3823f224e0164d31e53115f60ca46d51439959a9316e10191bdde406b"
+      }
+    }
+  ],
+  "interpretations": [
+    {
+      "line": 3,
+      "line_sha256": "ec40045db3d19750881aa125baa47146eff635ef85e1d58a7c9962316f54328f",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/preamble",
+      "operation": "add-source"
+    },
+    {
+      "line": 7,
+      "line_sha256": "bd554d128ef2f53d981f03d2fccdea076b188de72d503deeadf7037e8a3a88f7",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/human-language-contract",
+      "operation": "add-source"
+    },
+    {
+      "line": 11,
+      "line_sha256": "a760f4dbe804ee903991daeebcf7a72bfee894efef46069dbaff0d7e2275fe5f",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/fusion-license-and-first-launch",
+      "operation": "add-source"
+    },
+    {
+      "line": 15,
+      "line_sha256": "1fd9ee5cc3ea864317492d0f8bac5ac7094917b6dfe4fe5fb4cd7596de8c055d",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/encryption-keychain-consent",
+      "operation": "add-source"
+    },
+    {
+      "line": 19,
+      "line_sha256": "b1793c24e3765cee9fc478f34b393258503660973d11ad5d6450dab799f65b66",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/headless-virtual-machine-and-gui-console",
+      "operation": "add-source"
+    },
+    {
+      "line": 23,
+      "line_sha256": "68c0e608402318118abd835dfc88075458b507bcf40565709bf0a37592ba8264",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/installer-remaster-prerequisite",
+      "operation": "add-source"
+    },
+    {
+      "line": 27,
+      "line_sha256": "bf26975cf305e139dd2beecba2b23e236803732475b2f5b7af1d563bd203a8d0",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/bootstrap-short-url",
+      "operation": "add-source"
+    },
+    {
+      "line": 31,
+      "line_sha256": "77ccbe8525d6d6feb229984705d13aff8fd1aa21f329d3613423c331558d78ad",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/ssh-host-key-trust",
+      "operation": "add-source"
+    },
+    {
+      "line": 35,
+      "line_sha256": "073fa611935d76d99b52b18b1723df909bf0d7e27ffa9c5a91a0429342c6de13",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/private-network-address-model",
+      "operation": "add-source"
+    },
+    {
+      "line": 39,
+      "line_sha256": "b40c332b3249ed67391db3b3cf225d3939ea7a2a03691e4ccb981d52439d0d25",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/long-running-stages",
+      "operation": "add-source"
+    },
+    {
+      "line": 43,
+      "line_sha256": "75685df6e711b8a0164c5571a70a0b415dd9bd32ea9752fc9f73049c1ddc8922",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/mutable-build-output",
+      "operation": "add-source"
+    },
+    {
+      "line": 47,
+      "line_sha256": "79412ef9ec5db5ac59d877866702502e2cca21bf8e50d5fd3958e5cc09ae110d",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/evidence-and-diagnostics",
+      "operation": "add-source"
+    },
+    {
+      "line": 51,
+      "line_sha256": "9c580b61a155b72289c5df948686d6e3a116c576eba30314d8bf7fc1e1f48b2f",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "operation": "add-source"
+    },
+    {
+      "line": 52,
+      "line_sha256": "4199ba454d6d3ae83657120c2bb6bd674eefc0dd7d3cd4cc844171dc6725135b",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "operation": "add-source"
+    },
+    {
+      "line": 53,
+      "line_sha256": "98c35546326532bf4fe262d19a922cc31607b8d568ff99e769b85c17afc6007a",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "operation": "add-source"
+    },
+    {
+      "line": 54,
+      "line_sha256": "06ef454520a00277ef704557bb0c4e9b9f42583a486921540be14f5783ab2bfc",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "operation": "add-source"
+    },
+    {
+      "line": 55,
+      "line_sha256": "44f3a04df5ef0c913646af6222cda805b016342c153144fdd4b6faab4c69548f",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "operation": "add-source"
+    },
+    {
+      "line": 56,
+      "line_sha256": "67a20a2805756fbf71a7a8f8eebd43af5036963546526f6e019359992ec70c27",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "operation": "add-source"
+    },
+    {
+      "line": 57,
+      "line_sha256": "1b955b9f4639908ace2154b6033a036fcd883a085d8167b13e4940369234ae0e",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "operation": "add-source"
+    },
+    {
+      "line": 58,
+      "line_sha256": "0ae106d2e1e74a267a620a0016effdc94a797e0e444b60691e9ba29dc4a30434",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "operation": "add-source"
+    },
+    {
+      "line": 59,
+      "line_sha256": "f5ee91b1d6e8a6c76d066ee5ce371228e9622302de3715f6a1076a4b7edeca43",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "operation": "add-source"
+    },
+    {
+      "line": 60,
+      "line_sha256": "aa84e99dad05009cd4fc24ed5e0f2c64389937a6edd7db056e218bcd2f3dd690",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "operation": "add-source"
+    },
+    {
+      "line": 64,
+      "line_sha256": "de9b690c04756fdcbeed26c5ab4f3fb1f5ea417e1553c4727e72daa023d70224",
+      "disposition": "incorporated",
+      "target": "pages/fiveos-okf-revision-001/verification-predicates",
+      "operation": "add-source"
+    }
+  ],
+  "coherence": {
+    "required": [
+      "body",
+      "source",
+      "graph",
+      "index",
+      "log",
+      "freshness",
+      "trust",
+      "asset"
+    ],
+    "dispositions": {
+      "body": {
+        "op": "add-source"
+      },
+      "source": {
+        "op": "add-source"
+      },
+      "graph": {
+        "op": "add-source"
+      },
+      "index": {
+        "op": "add-source"
+      },
+      "log": {
+        "op": "add-source"
+      },
+      "freshness": {
+        "op": "add-source"
+      },
+      "trust": {
+        "op": "add-source"
+      },
+      "asset": {
+        "unchanged": "no asset operation"
+      }
+    }
+  }
+}

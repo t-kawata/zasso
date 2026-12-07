@@ -1,10 +1,10 @@
+// @verifies C005
 // proof-workspace.test.js — the isolated proof tree must mirror what the package needs.
 //
 // A proof runs in a copied tree. The copy must carry Cargo path dependencies, keep a
 // Rust source module named src/build, and must not read include_str! examples out of
 // prose. Each defect makes a proof fail for an environmental reason instead of a killed
 // mutant, so each one is pinned here.
-// @verifies C001
 'use strict';
 
 const { describe, test } = require('node:test');
@@ -14,6 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const {
+  createProofWorkspacePool,
   discoverExternalInputs,
   shouldSkipEntry,
 } = require('../../scripts/tickets/lib/proof-workspace');
@@ -23,13 +24,11 @@ const {
 } = require('../../scripts/tickets/lib/adapters/helpers');
 const { TEST_ROOTS, enumerate } = require('../../scripts/tickets/lib/adapters/rust');
 
-// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
 function write(filePath, text) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, text);
 }
 
-// [::TICKET::] PX-476 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-476) --for-spec --no-implementation-order`.
 function withFixture(run) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'proof-workspace-test-'));
   try {
@@ -53,6 +52,7 @@ function withFixture(run) {
   }
 }
 
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 describe('proof workspace', () => {
   test('a Cargo path dependency is mirrored beside the package', () => {
     withFixture(({ pkg }) => {
@@ -67,6 +67,103 @@ describe('proof workspace', () => {
       const discovery = discoverExternalInputs({ cwd: pkg, files: ['RFC.md'] });
       assert.deepStrictEqual(discovery.findings, []);
       assert.deepStrictEqual(discovery.externalPaths, ['crates/dep']);
+    });
+  });
+
+  // A package whose build script reads a sibling project input cannot build in the
+  // mirror unless the configured path is copied. The provider set under
+  // A sibling project asset is exactly such an input for a package.
+  test('a declared project input is mirrored in the proof workspace', () => {
+    withFixture(({ root, pkg }) => {
+      write(path.join(root, 'crates', 'prebuilt', 'artifact.bin'), 'artifact');
+      const pool = createProofWorkspacePool({
+        cwd: pkg,
+        externalPaths: ['crates/prebuilt'],
+      });
+      try {
+        const workspace = pool.workspaceFor({ mutationFiles: [], includeFiles: [] });
+        assert.strictEqual(workspace.ok, true, JSON.stringify(workspace.findings));
+        assert.ok(
+          fs.existsSync(path.join(workspace.root, 'crates', 'prebuilt', 'artifact.bin')),
+          'the declared project input was not copied',
+        );
+      } finally {
+        pool.cleanupAll();
+      }
+    });
+  });
+
+  // The declaration belongs to the package, not to the caller: every entry point
+  // that plans a proof workspace must copy the same declared inputs.
+  test('a package config declares the project inputs every proof copies', () => {
+    withFixture(({ root, pkg }) => {
+      write(path.join(root, 'crates', 'prebuilt', 'artifact.bin'), 'artifact');
+      write(
+        path.join(pkg, 'PROOF-WORKSPACE-CONFIG.json'),
+        JSON.stringify({ version: 1, proofWorkspaceFiles: ['crates/prebuilt'] }) + '\n',
+      );
+      const pool = createProofWorkspacePool({ cwd: pkg });
+      try {
+        const workspace = pool.workspaceFor({ mutationFiles: [], includeFiles: [] });
+        assert.strictEqual(workspace.ok, true, JSON.stringify(workspace.findings));
+        assert.ok(
+          fs.existsSync(path.join(workspace.root, 'crates', 'prebuilt', 'artifact.bin')),
+          'the config-declared project input was not copied',
+        );
+      } finally {
+        pool.cleanupAll();
+      }
+    });
+  });
+
+  test('a config-declared input outside the project fails the proof closed', () => {
+    withFixture(({ pkg }) => {
+      write(
+        path.join(pkg, 'PROOF-WORKSPACE-CONFIG.json'),
+        JSON.stringify({ version: 1, proofWorkspaceFiles: ['../outside'] }) + '\n',
+      );
+      const pool = createProofWorkspacePool({ cwd: pkg });
+      try {
+        const workspace = pool.workspaceFor({ mutationFiles: [], includeFiles: [] });
+        assert.strictEqual(workspace.ok, false);
+        assert.deepStrictEqual(workspace.escaped, ['../outside']);
+      } finally {
+        pool.cleanupAll();
+      }
+    });
+  });
+
+  test('a config-declared input that does not exist fails the proof closed', () => {
+    withFixture(({ pkg }) => {
+      write(
+        path.join(pkg, 'PROOF-WORKSPACE-CONFIG.json'),
+        JSON.stringify({ version: 1, proofWorkspaceFiles: ['crates/absent'] }) + '\n',
+      );
+      const pool = createProofWorkspacePool({ cwd: pkg });
+      try {
+        const workspace = pool.workspaceFor({ mutationFiles: [], includeFiles: [] });
+        assert.strictEqual(workspace.ok, false);
+        assert.deepStrictEqual(workspace.missing, ['crates/absent']);
+      } finally {
+        pool.cleanupAll();
+      }
+    });
+  });
+
+  test('an unreadable package config fails the proof closed', () => {
+    withFixture(({ pkg }) => {
+      write(path.join(pkg, 'PROOF-WORKSPACE-CONFIG.json'), '{ not json\n');
+      const pool = createProofWorkspacePool({ cwd: pkg });
+      try {
+        const workspace = pool.workspaceFor({ mutationFiles: [], includeFiles: [] });
+        assert.strictEqual(workspace.ok, false);
+        assert.ok(
+          (workspace.findings ?? []).some((finding) => finding.target === 'PROOF-WORKSPACE-CONFIG.json'),
+          'the unreadable config was not reported',
+        );
+      } finally {
+        pool.cleanupAll();
+      }
     });
   });
 

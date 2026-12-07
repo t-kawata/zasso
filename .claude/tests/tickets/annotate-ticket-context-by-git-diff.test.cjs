@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @verifies C003
 
 /**
  * Unit tests for annotate-ticket-context-by-git-diff.js (PX-62 rewrite).
@@ -18,7 +19,7 @@ const os = require("os");
 
 let parseGitDiffUnified0, changedLinesToDefinitions, annotateSourceFiles;
 let detectAnnotationLine, detectAnnotationAtLine, mergeAnnotation;
-let processFile;
+let buildMultiAnnotation, processFile;
 
 before(() => {
   // The module exports grow after the PX-62 rewrite.
@@ -31,6 +32,7 @@ before(() => {
   detectAnnotationLine = mod.detectAnnotationLine;
   detectAnnotationAtLine = mod.detectAnnotationAtLine;
   mergeAnnotation = mod.mergeAnnotation;
+  buildMultiAnnotation = mod.buildMultiAnnotation;
   processFile = mod.processFile;
   // Must exist after PX-62 rewrite
   assert.ok(typeof parseGitDiffUnified0 === "function",
@@ -44,6 +46,7 @@ before(() => {
 // parseGitDiffUnified0
 // =============================================================================
 
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 describe("parseGitDiffUnified0", () => {
   test("single hunk with additions — extracts correct line numbers", () => {
     const diff = [
@@ -64,12 +67,10 @@ describe("parseGitDiffUnified0", () => {
     assert.ok(result instanceof Map);
     const lines = result.get("src/foo.rs");
     assert.ok(lines instanceof Set);
-    // With -U0, git shows minimal context. For this hunk (@@ -10,5 +10,7):
-    // Line 10: context "    fn bar() {"
-    // Line 11: added "new_line"
-    // Line 12: added "another_new_line"
-    // Line 13: context "}"
-    // (remaining lines 14-16 depend on actual git output; check key lines)
+    // With -U0, git shows minimal context. This hunk starts at old line 10 and
+    // covers five old lines and seven new lines: an opening context line, two
+    // added lines and a closing context line. The remaining new lines depend on
+    // the actual git output, so the test checks only the key lines.
     assert.ok(lines.has(10), "line 10 (context)");
     assert.ok(lines.has(11), "line 11 (new_line, added)");
     assert.ok(lines.has(12), "line 12 (another_new_line, added)");
@@ -276,6 +277,13 @@ describe("detectAnnotationLine", () => {
     assert.deepStrictEqual(result.ticketKeys, ["PX-60", "PX-61", "PX-62"]);
   });
 
+  test("multi format with a shell-quoted union extracts all keys", () => {
+    const line = "// [::TICKET::] PX-61, PX-63 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key='(PX-61|PX-63)' --for-spec --no-implementation-order`.";
+    const result = detectAnnotationLine(line);
+    assert.ok(result !== null, "Should detect annotation");
+    assert.deepStrictEqual(result.ticketKeys, ["PX-61", "PX-63"]);
+  });
+
   // ── Error ──
   test("regular comment returns null", () => {
     assert.strictEqual(detectAnnotationLine("// just a regular comment"), null);
@@ -318,6 +326,30 @@ describe("detectAnnotationLine", () => {
 });
 
 // =============================================================================
+// buildMultiAnnotation — the emitted command must be shell-runnable
+// =============================================================================
+
+describe("buildMultiAnnotation", () => {
+  test("quotes the union so the shell passes it as one argument", () => {
+    const line = buildMultiAnnotation(["PX-61", "PX-63"]);
+    assert.match(line, /--ticket-key='\(PX-61\|PX-63\)'/);
+  });
+
+  test("deduplicates keys before rendering the union", () => {
+    const line = buildMultiAnnotation(["PX-61", "PX-61", "PX-63"]);
+    assert.match(line, /--ticket-key='\(PX-61\|PX-63\)'/);
+    assert.match(line, /\[::TICKET::\] PX-61, PX-63 changes\./);
+  });
+
+  test("the emitted annotation is detected back into the same keys", () => {
+    const line = buildMultiAnnotation(["PX-61", "PX-63"]);
+    const result = detectAnnotationLine(line);
+    assert.ok(result !== null, "the emitted annotation must parse");
+    assert.deepStrictEqual(result.ticketKeys, ["PX-61", "PX-63"]);
+  });
+});
+
+// =============================================================================
 // annotateSourceFiles (via exported pure sub-logic)
 // =============================================================================
 
@@ -332,9 +364,6 @@ describe("annotateSourceFiles integration path", () => {
 // =============================================================================
 
 describe("processFile AMBIGUOUS branch (PX-147)", () => {
-  // @verifies C001
-  // @verifies C002
-  // @verifies C003
   function makeTempDir() {
     return fs.mkdtempSync(path.join(os.tmpdir(), "px147-"));
   }

@@ -3,6 +3,7 @@
 #
 # The registry is the single owner of gate class, text, and verification name.
 # This library never mutates state: verification is read-only by contract.
+#
 
 set -u
 
@@ -91,8 +92,15 @@ gate_check() {
   case "$status" in
     0) return "$GATE_PASS" ;;
     2) return "$GATE_DENIED" ;;
-    *) return "$GATE_PENDING" ;;
+    5) return "$GATE_FAILED" ;;
   esac
+  # A recorded denial is a blocker even when the predicate cannot observe it.
+  if command -v state_manual_get >/dev/null 2>&1 && [ -n "${FIVEOS_HOME:-}" ]; then
+    if [ "$(state_manual_get "$FIVEOS_HOME" "$id" 2>/dev/null || true)" = "denied" ]; then
+      return "$GATE_DENIED"
+    fi
+  fi
+  return "$GATE_PENDING"
 }
 
 gate_status_json() {
@@ -104,7 +112,7 @@ gate_status_json() {
     --arg status "$status" \
     --arg evidence "$evidence" \
     --arg checked_at "$(now_iso 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    '{schema:"fiveos-gate-check/v1", id:$id, status:$status, checked_at:$checked_at, evidence:$evidence, next:(if $status == "passed" then "resume" elif $status == "denied" then "blocked" else "wait" end)}'
+    '{schema:"fiveos-gate-check/v1", id:$id, status:$status, checked_at:$checked_at, evidence:$evidence, next:(if $status == "passed" then "resume" elif $status == "denied" then "blocked" elif $status == "infrastructure" then "repair" else "wait" end)}'
 }
 
 gate_status_name() {
@@ -113,6 +121,7 @@ gate_status_name() {
     2) printf 'denied' ;;
     3) printf 'pending' ;;
     4) printf 'unknown' ;;
+    5) printf 'infrastructure' ;;
     *) printf 'error' ;;
   esac
 }
@@ -137,6 +146,24 @@ gate_pending_json() {
       entries="$entries$entry"
     done < "$file"
   fi
+  # A keychain consent or console requirement is a first-class pending gate even
+  # when the legacy pending_steps file is empty.
+  for flag in K01 G01; do
+    case "$flag" in
+      K01) [ "$(state_get "$home" '.windows.keychain_consent' 2>/dev/null || true)" = "pending" ] || continue ;;
+      G01) [ "$(state_get "$home" '.windows.console_required' 2>/dev/null || true)" = "pending" ] || continue ;;
+    esac
+    printf '%s' "$entries" | grep -q "\"id\":\"$flag\"" && continue
+    gate_info "$flag" || continue
+    entry=$(jq -c -n \
+      --arg id "$GATE_ID" \
+      --arg class "$GATE_CLASS" \
+      --arg title "$GATE_TITLE" \
+      --arg verify "$GATE_VERIFY" \
+      --argjson fallbacks "$GATE_FALLBACKS_JSON" \
+      '{id:$id, class:$class, title:{en:$title}, verify:$verify, fallbacks:$fallbacks}')
+    entries="$entries$entry"
+  done
   jq -c -n \
     --arg stage "$stage" \
     --argjson pending "[$entries]" \
@@ -150,6 +177,13 @@ gate_auto_M03() {
   xattr -dr com.apple.quarantine "$app" >/dev/null 2>&1 || true
   open -a "$app" >/dev/null 2>&1 || true
   manual_check_M03
+}
+
+gate_auto_X01() {
+  command -v xorriso >/dev/null 2>&1 && return 0
+  command -v brew >/dev/null 2>&1 || return 1
+  HOMEBREW_NO_AUTO_UPDATE=1 brew install xorriso >/dev/null 2>&1 || return 1
+  manual_check_X01
 }
 
 gate_auto_step() {

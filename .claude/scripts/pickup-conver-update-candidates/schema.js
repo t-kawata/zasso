@@ -69,7 +69,7 @@ function validateEnum(candidate, field, allowed) {
 }
 
 /** Validate every closed enum in a fixed order. */
-// [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-457, PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-457|PX-487) --for-spec --no-implementation-order`.
 function validateEnums(candidate) {
   const findings = [];
   const checks = [
@@ -82,7 +82,11 @@ function validateEnums(candidate) {
     ['changeType', criteria.CHANGE_TYPES],
   ];
   for (const [field, allowed] of checks) {
-    const invalid = validateEnum(candidate, field, allowed);
+    // `create` assigns `status` when it persists a new candidate, so the
+    // documented input omits it; validate the value create will assign rather
+    // than rejecting the absent field.
+    const value = field === 'status' && candidate.status === undefined ? 'candidate' : candidate[field];
+    const invalid = validateEnum({ [field]: value }, field, allowed);
     if (invalid) findings.push(invalid);
   }
   if (Array.isArray(candidate.secondaryCriteria)) {
@@ -97,7 +101,7 @@ function validateEnums(candidate) {
         break;
       }
     }
-  } else {
+  } else if (candidate.secondaryCriteria !== undefined) {
     findings.push(buildFinding(
       'ERROR:invalid-enum',
       'secondaryCriteria',

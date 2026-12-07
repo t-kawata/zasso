@@ -13,7 +13,6 @@ use std::time::{Duration, Instant};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 fn usage() -> ! {
     eprintln!(
         "usage: fiveos-audio-probe <devices|capture|play|duplex|stream> [--device NAME] [--seconds N] [--file WAV] [--start SECONDS] [--duration SECONDS] [--loop] [--json]"
@@ -22,7 +21,6 @@ fn usage() -> ! {
 }
 
 #[derive(Debug)]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 struct Options {
     command: String,
     device: Option<String>,
@@ -34,7 +32,6 @@ struct Options {
     json: bool,
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 fn parse_from(args: impl Iterator<Item = String>) -> Result<Options, String> {
     let mut args = args;
     let command = args.next().ok_or_else(|| "missing command".to_string())?;
@@ -84,7 +81,6 @@ fn parse_from(args: impl Iterator<Item = String>) -> Result<Options, String> {
     Ok(options)
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 fn parse() -> Options {
     match parse_from(std::env::args().skip(1)) {
         Ok(options) => options,
@@ -148,13 +144,11 @@ fn find_device(
 // the feeder honest: a silent resampling mistake cannot hide behind a decoder
 // that guessed the wrong layout.
 #[derive(Debug)]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 struct WavAudio {
     sample_rate: u32,
     samples: Vec<f32>,
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 fn parse_wav(bytes: &[u8]) -> Result<WavAudio, String> {
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err("not a RIFF/WAVE file".to_string());
@@ -231,7 +225,6 @@ fn parse_wav(bytes: &[u8]) -> Result<WavAudio, String> {
 // the device rate while the source stays at its native rate, so 16 kHz speech
 // reaches a 48 kHz loopback without pre-expanding the whole file in memory.
 #[derive(Debug)]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 struct StreamSource {
     samples: Vec<f32>,
     source_rate: u32,
@@ -242,9 +235,7 @@ struct StreamSource {
     finished: bool,
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 impl StreamSource {
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn new(
         audio: WavAudio,
         start_seconds: f64,
@@ -282,17 +273,14 @@ impl StreamSource {
         })
     }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn segment_len(&self) -> usize {
         self.end_frame - self.start_frame
     }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn is_finished(&self) -> bool {
         self.finished
     }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn next_sample(&mut self, device_rate: u32) -> f32 {
         if self.finished || device_rate == 0 {
             return 0.0;
@@ -319,7 +307,6 @@ impl StreamSource {
     }
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 fn stats(samples: &[f32]) -> (usize, f32, f32, f32) {
     if samples.is_empty() {
         return (0, 0.0, 0.0, 0.0);
@@ -455,7 +442,6 @@ fn play(device: &cpal::Device, seconds: u64) -> Result<(), String> {
     }
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 fn stream_output<T>(
     device: &cpal::Device,
     config: StreamConfig,
@@ -504,7 +490,6 @@ where
     Ok((frames.load(Ordering::Relaxed), finished.load(Ordering::Relaxed)))
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 fn stream(
     device: &cpal::Device,
     source: StreamSource,
@@ -534,12 +519,10 @@ fn stream(
     Ok((frames, finished, device_rate, channels))
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 fn json_escape(value: &str) -> String {
     value.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 fn main() {
     let options = parse();
     let host = cpal::default_host();
@@ -799,7 +782,6 @@ fn main() {
 mod tests {
     use super::*;
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn wav_bytes(
         format_tag: u16,
         channels: u16,
@@ -830,7 +812,6 @@ mod tests {
         bytes
     }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn mono_source(samples: &[f32], rate: u32) -> StreamSource {
         StreamSource::new(
             WavAudio {
@@ -860,7 +841,6 @@ mod tests {
     }
 
     #[test]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn parses_pcm16_mono_wav() {
         let bytes = wav_bytes(1, 1, 16, 16000, &[0, 16384, -16384]);
         let audio = parse_wav(&bytes).expect("valid wav");
@@ -871,7 +851,6 @@ mod tests {
     }
 
     #[test]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn rejects_stereo_wav() {
         let bytes = wav_bytes(1, 2, 16, 16000, &[0, 0]);
         let error = parse_wav(&bytes).expect_err("stereo must fail");
@@ -879,7 +858,6 @@ mod tests {
     }
 
     #[test]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn rejects_non_pcm_wav() {
         let bytes = wav_bytes(3, 1, 16, 16000, &[0, 0]);
         let error = parse_wav(&bytes).expect_err("float must fail");
@@ -887,7 +865,6 @@ mod tests {
     }
 
     #[test]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn rejects_wrong_bit_depth() {
         let bytes = wav_bytes(1, 1, 8, 16000, &[0, 0]);
         let error = parse_wav(&bytes).expect_err("8-bit must fail");
@@ -895,7 +872,6 @@ mod tests {
     }
 
     #[test]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn resampling_interpolates_between_source_frames() {
         let mut source = mono_source(&[0.0, 1.0, 0.0, -1.0], 16000);
         let values: Vec<f32> = (0..8).map(|_| source.next_sample(32000)).collect();
@@ -907,7 +883,6 @@ mod tests {
     }
 
     #[test]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn loop_wraps_at_the_segment_end() {
         let mut source = StreamSource::new(
             WavAudio {
@@ -926,7 +901,6 @@ mod tests {
     }
 
     #[test]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn start_and_duration_select_one_segment() {
         let samples: Vec<f32> = (0..30).map(|value| value as f32).collect();
         let mut source = StreamSource::new(
@@ -944,7 +918,6 @@ mod tests {
     }
 
     #[test]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn zero_duration_is_rejected() {
         let error = StreamSource::new(
             WavAudio {
@@ -960,7 +933,6 @@ mod tests {
     }
 
     #[test]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn start_beyond_the_file_is_rejected() {
         let error = StreamSource::new(
             WavAudio {
@@ -976,7 +948,6 @@ mod tests {
     }
 
     #[test]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn parses_stream_options() {
         let args = [
             "stream",
@@ -1007,7 +978,6 @@ mod tests {
     }
 
     #[test]
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
     fn unknown_option_is_rejected() {
         let args = ["stream", "--nope"].iter().map(|value| value.to_string());
         let error = parse_from(args).expect_err("unknown option");

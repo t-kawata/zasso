@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "natenv session",
+  "type": "object",
+  "required": ["schema", "mode", "state"],
+  "properties": {
+    "schema": { "const": "natenv-session/v1" },
+    "mode": { "type": "string" },
+    "state": { "enum": ["AUTO", "GATE_CARD", "VERIFY", "REINSTRUCT", "RESUME", "BLOCKED"] },
+    "gate": { "type": ["object", "null"] },
+    "activeGate": { "type": ["string", "null"] },
+    "updatedAt": { "type": "string" }
+  }
+}

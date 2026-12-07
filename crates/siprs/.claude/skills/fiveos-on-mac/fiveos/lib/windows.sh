@@ -33,10 +33,22 @@ windows_node_arch() {
   ssh_run "$alias_name" "node -p process.arch" 2>/dev/null | tr -d '\r'
 }
 
+# A first managed connection may precede any host key. The failure is
+# infrastructure, so record the key once and retry; strict checking stays on.
 windows_bootstrap_marker() {
   alias_name=$1
-  result=$(ssh_run "$alias_name" "Test-Path 'C:\\fiveos\\state\\bootstrap.json'" 2>/dev/null | tr -d '\r')
-  [ "$result" = "True" ]
+  home=${2:-${FIVEOS_HOME:-}}
+  host=${3:-}
+  output=$(ssh_run "$alias_name" "Test-Path 'C:\\fiveos\\state\\bootstrap.json'" 2>&1)
+  result=$(printf '%s' "$output" | tr -d '\r')
+  [ "$result" = "True" ] && return 0
+  if printf '%s' "$output" | grep -qiE 'Host key verification failed|host key is known'; then
+    [ -n "$home" ] && [ -n "$host" ] || return 1
+    ssh_known_hosts_add "$home" "$host" 22 >/dev/null 2>&1 || return 1
+    result=$(ssh_run "$alias_name" "Test-Path 'C:\\fiveos\\state\\bootstrap.json'" 2>/dev/null | tr -d '\r')
+    [ "$result" = "True" ] && return 0
+  fi
+  return 1
 }
 
 windows_admin() {

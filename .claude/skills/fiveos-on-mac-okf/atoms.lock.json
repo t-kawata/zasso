@@ -58,6 +58,104 @@
       "body_sha256": "fde720930e27c811cc5637016606ef6085de5262419fb9ff38052c2efc8f0ef2"
     },
     {
+      "id": "pages/fiveos-okf-revision-001/bootstrap-short-url",
+      "path": "pages/fiveos-okf-revision-001/bootstrap-short-url.md",
+      "title": "Bootstrap Short URL",
+      "type": "Page",
+      "body_sha256": "9f654a1cc8c8834e56a9e3d50783c60f0472e32e58338b86cf81b31f23b93bf2"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/encryption-keychain-consent",
+      "path": "pages/fiveos-okf-revision-001/encryption-keychain-consent.md",
+      "title": "Encryption Keychain Consent",
+      "type": "Page",
+      "body_sha256": "869ff30c44a958414415a507bcee0732068184285fb1e14a172014ff596b06af"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/evidence-and-diagnostics",
+      "path": "pages/fiveos-okf-revision-001/evidence-and-diagnostics.md",
+      "title": "Evidence and Diagnostics",
+      "type": "Page",
+      "body_sha256": "1b3ac1a539ba7608e49adb7b9532b377c3dfd531d62fd76d2a5b4a616e39741d"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/fusion-license-and-first-launch",
+      "path": "pages/fiveos-okf-revision-001/fusion-license-and-first-launch.md",
+      "title": "Fusion License and First Launch",
+      "type": "Page",
+      "body_sha256": "d29b31546e1a42d1df1e6170d35b8c3d6deceb71731ef6e0c4804ef934be1861"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/headless-virtual-machine-and-gui-console",
+      "path": "pages/fiveos-okf-revision-001/headless-virtual-machine-and-gui-console.md",
+      "title": "Headless Virtual Machine and GUI Console",
+      "type": "Page",
+      "body_sha256": "419d59293468d63268c75afece02f6247be5f38b988690dc060848777d3bf222"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/human-language-contract",
+      "path": "pages/fiveos-okf-revision-001/human-language-contract.md",
+      "title": "Human Language Contract",
+      "type": "Page",
+      "body_sha256": "958089b0d5a0363aef948a734af5a299998ec1dcf3e1dd16706c7906ccba7bfd"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/installer-remaster-prerequisite",
+      "path": "pages/fiveos-okf-revision-001/installer-remaster-prerequisite.md",
+      "title": "Installer Remaster Prerequisite",
+      "type": "Page",
+      "body_sha256": "083107691f3f359cf7943a8cfb97349f384e592caf8cf3906d10a048bd31fc80"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/long-running-stages",
+      "path": "pages/fiveos-okf-revision-001/long-running-stages.md",
+      "title": "Long-Running Stages",
+      "type": "Page",
+      "body_sha256": "a7a297e8429bdd7493ff750b53e479f74296c6abe10d8baa2a6f2cc97d20c91d"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/mutable-build-output",
+      "path": "pages/fiveos-okf-revision-001/mutable-build-output.md",
+      "title": "Mutable Build Output",
+      "type": "Page",
+      "body_sha256": "50b53bcaaf4dac1b4589e704c4de091421d7b56d96643ac335af0b7943a2a62d"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/preamble",
+      "path": "pages/fiveos-okf-revision-001/preamble.md",
+      "title": "FiveOS Operation Revision 001",
+      "type": "Page",
+      "body_sha256": "cdd440c67f033da82239319b63a3d9c04cb5a2d50f1e7224ce4a772b9ef0dc75"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/private-network-address-model",
+      "path": "pages/fiveos-okf-revision-001/private-network-address-model.md",
+      "title": "Private Network Address Model",
+      "type": "Page",
+      "body_sha256": "83d74d19d6e9cb271eb52eba153da9580994ca7135433b10e62bb7ac0c74fe4b"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/recovery-matrix",
+      "path": "pages/fiveos-okf-revision-001/recovery-matrix.md",
+      "title": "Recovery Matrix",
+      "type": "Page",
+      "body_sha256": "2082222977e2ae8f4d244d751857d239cdf78eb1e1c94d712425b8e2dc438ee9"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/ssh-host-key-trust",
+      "path": "pages/fiveos-okf-revision-001/ssh-host-key-trust.md",
+      "title": "SSH Host Key Trust",
+      "type": "Page",
+      "body_sha256": "827f4f79d1139ef1ac9b24b4a2b308302f8ce97cbc59a31f3262b9f7d65c8dd5"
+    },
+    {
+      "id": "pages/fiveos-okf-revision-001/verification-predicates",
+      "path": "pages/fiveos-okf-revision-001/verification-predicates.md",
+      "title": "Verification Predicates",
+      "type": "Page",
+      "body_sha256": "c7f6dbaaa38fabfb44aab376112e809cebd0ece3e53003f761b7f8c322d43223"
+    },
+    {
       "id": "pages/fiveos-readme/accounts-and-administrator-access",
       "path": "pages/fiveos-readme/accounts-and-administrator-access.md",
       "title": "Accounts and administrator access",

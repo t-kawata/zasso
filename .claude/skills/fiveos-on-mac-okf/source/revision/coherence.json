@@ -1,0 +1,41 @@
+{
+  "schema": "revision-coherence/v1",
+  "profile": "okf",
+  "required": [
+    "body",
+    "source",
+    "graph",
+    "index",
+    "log",
+    "freshness",
+    "trust",
+    "asset"
+  ],
+  "dispositions": {
+    "body": {
+      "op": "add-source"
+    },
+    "source": {
+      "op": "add-source"
+    },
+    "graph": {
+      "op": "add-source"
+    },
+    "index": {
+      "op": "add-source"
+    },
+    "log": {
+      "op": "add-source"
+    },
+    "freshness": {
+      "op": "add-source"
+    },
+    "trust": {
+      "op": "add-source"
+    },
+    "asset": {
+      "unchanged": "no asset operation"
+    }
+  },
+  "gaps": []
+}

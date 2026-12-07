@@ -13,13 +13,18 @@ const assets = process.env.FIVEOS_ASSETS || join(skillRoot, 'fiveos');
 const home = process.env.FIVEOS_HOME || join(homedir(), '.fiveos');
 const vmrun = process.env.FIVEOS_VMRUN || '/Applications/VMware Fusion.app/Contents/Library/vmrun';
 const DEFAULT_SETTLE_MS = 500;
+const DEFAULT_DOWN_TIMEOUT_SECONDS = 900;
+const DEFAULT_DOWN_MAX_SECONDS = 600;
 const configuredSettle = Number(process.env.FIVEOS_DOWN_SETTLE_MS ?? DEFAULT_SETTLE_MS);
 const settleMs = Number.isFinite(configuredSettle) ? configuredSettle : DEFAULT_SETTLE_MS;
+const configuredTimeout = Number(process.env.FIVEOS_DOWN_TIMEOUT_SECONDS ?? DEFAULT_DOWN_TIMEOUT_SECONDS);
+const downTimeoutMs = (Number.isFinite(configuredTimeout) ? configuredTimeout : DEFAULT_DOWN_TIMEOUT_SECONDS) * 1000;
+const downMaxSeconds = process.env.FIVEOS_DOWN_MAX_SECONDS ?? String(DEFAULT_DOWN_MAX_SECONDS);
 
 function run(args) {
   const result = spawnSync('bash', [join(assets, '5os-down.sh'), ...args], {
     encoding: 'utf8',
-    timeout: 600000,
+    timeout: downTimeoutMs,
     env: process.env,
   });
   return { status: result.status, stdout: result.stdout ?? '', stderr: (result.stderr ?? '').slice(-2000) };
@@ -54,35 +59,35 @@ function residualVms(running, managed) {
   return managed.filter((path) => runningSet.has(canonical(path)));
 }
 
-const stopArgs = ['--noninteractive', '--graceful-stop'];
-let stop = run(stopArgs);
-let residual = [];
-let recovered = false;
-let verification = stop.status === 0 ? 'ok' : 'not-run';
+const stopArgs = ['--noninteractive', '--graceful-stop', '--max-seconds', downMaxSeconds];
+const managed = managedVmPaths();
 
-if (stop.status === 0) {
-  const managed = managedVmPaths();
-  if (managed.length === 0) {
-    verification = 'no-manifest';
-  } else {
-    waitBeforeListing();
-    let running = runningVms();
-    if (running === null) {
-      verification = 'unavailable';
-    } else {
-      residual = residualVms(running, managed);
-      if (residual.length > 0) {
-        stop = run(stopArgs);
-        waitBeforeListing();
-        running = runningVms();
-        if (running === null) {
-          verification = 'unavailable';
-        } else {
-          residual = residualVms(running, managed);
-          recovered = residual.length === 0;
-        }
-      }
-    }
+function measureResidual() {
+  if (managed.length === 0) return { residual: [], verification: 'no-manifest' };
+  waitBeforeListing();
+  const running = runningVms();
+  if (running === null) return { residual: [], verification: 'unavailable' };
+  return { residual: residualVms(running, managed), verification: 'ok' };
+}
+
+let stop = run(stopArgs);
+let recovered = false;
+let measured = measureResidual();
+let residual = measured.residual;
+let verification = measured.verification;
+
+if (stop.status === 0 && verification === 'ok' && residual.length > 0) {
+  stop = run(stopArgs);
+  measured = measureResidual();
+  residual = measured.residual;
+  verification = measured.verification;
+  recovered = verification === 'ok' && residual.length === 0;
+} else if (stop.status !== 0) {
+  // The lifecycle timed out or failed; measure the truth instead of assuming
+  // the residual is empty just because verification did not run.
+  verification = stop.status === null ? 'timeout' : 'incomplete';
+  if (measured.verification === 'unavailable' || measured.verification === 'no-manifest') {
+    verification = measured.verification;
   }
 }
 

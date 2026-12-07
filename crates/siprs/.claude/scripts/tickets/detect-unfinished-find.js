@@ -26,7 +26,6 @@
  * only the transient `_tmp-*` files it named, so the resumed run rebuilds its
  * queue from the current Tickets.json.
  *
- * [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-1 --for-spec --no-implementation-order`.
  */
 
 const fs = require('node:fs');
@@ -43,13 +42,11 @@ const BOUNDARY_FIND_IN_PROGRESS = 'IN_PROGRESS';
 const PX_PHASE_ID = -1;
 
 /** Build the canonical key for a ticket, matching ticket-status conventions. */
-// [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-1 --for-spec --no-implementation-order`.
 function ticketKeyOf(ticket, phaseId) {
   return (phaseId === PX_PHASE_ID ? 'PX' : `P${phaseId}`) + `-${ticket.id}`;
 }
 
 /** Collect remanded tickets outside the PX phase. */
-// [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-1 --for-spec --no-implementation-order`.
 function collectRemanded(ticketsData) {
   const tickets = [];
   for (const phase of ticketsData.phases ?? []) {
@@ -69,7 +66,6 @@ function collectRemanded(ticketsData) {
 }
 
 /** Read the boundary record; a missing file is the same as no record. */
-// [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-1 --for-spec --no-implementation-order`.
 function readBoundary(boundaryPath) {
   if (!fs.existsSync(boundaryPath)) return null;
   let parsed;
@@ -82,7 +78,6 @@ function readBoundary(boundaryPath) {
 }
 
 /** Read Tickets.json or fail closed with a named error. */
-// [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-1 --for-spec --no-implementation-order`.
 function readTickets(ticketsPath) {
   if (!fs.existsSync(ticketsPath)) {
     throw new Error(`Tickets.json not found: ${toHomeRelative(ticketsPath)}`);
@@ -100,7 +95,6 @@ function readTickets(ticketsPath) {
 }
 
 /** List transient find files in the package directory. */
-// [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-1 --for-spec --no-implementation-order`.
 function listTransientFiles(directory) {
   const entries = fs.readdirSync(directory, { withFileTypes: true });
   const queue = [];
@@ -114,7 +108,6 @@ function listTransientFiles(directory) {
 }
 
 /** Count queue entries that have not been inspected yet. */
-// [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=P27-1 --for-spec --no-implementation-order`.
 function countPendingEntries(directory, fileName) {
   try {
     const entries = JSON.parse(fs.readFileSync(path.join(directory, fileName), 'utf8'));
@@ -130,7 +123,6 @@ function countPendingEntries(directory, fileName) {
  * Inspect one package and return the verdict plus every evidence class found.
  * Pure with respect to package state: it only reads.
  */
-// [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-1 --for-spec --no-implementation-order`.
 function detectUnfinishedFind(options = {}) {
   const directory = path.resolve(options.cwd ?? '.');
   const ticketsPath = path.resolve(directory, options.tickets ?? 'Tickets.json');
@@ -178,7 +170,6 @@ function detectUnfinishedFind(options = {}) {
 }
 
 /** Remove only the transient files named by an unfinished verdict. */
-// [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-1 --for-spec --no-implementation-order`.
 function resetTransient(directory, report) {
   const removed = [];
   for (const entry of report.evidence) {
@@ -194,7 +185,6 @@ function resetTransient(directory, report) {
 }
 
 /** Render the verdict for a human reader (default output). */
-// [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=P27-1 --for-spec --no-implementation-order`.
 function formatMarkdown(report) {
   const lines = [];
   if (!report.unfinished) {
@@ -234,7 +224,6 @@ function formatMarkdown(report) {
 }
 
 /** Parse CLI arguments. */
-// [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-1 --for-spec --no-implementation-order`.
 function parseArgs(argv) {
   const options = {
     cwd: '.',
@@ -259,7 +248,7 @@ function parseArgs(argv) {
 }
 
 /** CLI entry point. */
-// [::TICKET::] P27-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-1 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function main() {
   let options;
   try {
@@ -278,7 +267,9 @@ function main() {
   }
 
   if (options.reset) {
-    report.reset = { removed: report.unfinished ? resetTransient(report.cwd, report) : [] };
+    // `report.cwd` is the display form (`~/...`); the reset must use the real
+    // directory, or every removal silently targets a path that cannot exist.
+    report.reset = { removed: report.unfinished ? resetTransient(path.resolve(options.cwd ?? '.'), report) : [] };
   }
 
   if (options.format === 'json') {

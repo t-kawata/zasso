@@ -15,6 +15,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 
 const { TEXT_EXTENSIONS, compareText, walkFiles } = require('./adapters/helpers.js');
+const { readProofWorkspaceDeclaration } = require('./proof-workspace.js');
 
 const PROOF_INPUTS_VERSION = 1;
 const ENGINE_VERSION = 2;
@@ -57,7 +58,6 @@ const LOCKFILE_NAMES = Object.freeze([
 ]);
 
 /** Whether a path belongs to the harness rather than the measured package. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function isHarnessArtifact(file) {
   const base = path.basename(String(file ?? ''));
   if (HARNESS_ARTIFACT_NAMES.has(base)) return true;
@@ -71,19 +71,16 @@ const STABLE_PROOF_TARGET = 'STABLE_PROOF_TARGET';
 const UNSTABLE_PROOF_TARGET = 'UNSTABLE_PROOF_TARGET';
 
 /** Whether a mutation target can carry a reusable proof experiment. */
-// [::TICKET::] PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-442 --for-spec --no-implementation-order`.
 function classifyMutationTarget({ file }) {
   return isHarnessArtifact(file) ? UNSTABLE_PROOF_TARGET : STABLE_PROOF_TARGET;
 }
 
 /** Whether a value is a non-empty string. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.length > 0;
 }
 
 /** Sort object keys recursively so the digest is stable. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function canonicalize(value) {
   if (Array.isArray(value)) return value.map(canonicalize);
   if (value !== null && typeof value === 'object') {
@@ -95,25 +92,21 @@ function canonicalize(value) {
 }
 
 /** The sha256 of a value, prefixed. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function sha256Of(value) {
   return 'sha256:' + createHash('sha256').update(String(value)).digest('hex');
 }
 
 /** The canonical digest of a complete input tuple. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function inputsDigestOf(inputs) {
   return sha256Of(JSON.stringify(canonicalize(inputs)));
 }
 
 /** The digest of the mutation instruction itself. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function mutationDigestOf(mutation) {
   return sha256Of(JSON.stringify(canonicalize(mutation)));
 }
 
 /** The digest of a file, or null when it cannot be read. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function fileDigestOf({ cwd, file }) {
   try {
     return sha256Of(fs.readFileSync(path.resolve(cwd, file), 'utf8'));
@@ -123,7 +116,6 @@ function fileDigestOf({ cwd, file }) {
 }
 
 /** The digest of a resolved file set. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function closureDigestOf({ cwd, files }) {
   const lines = [...new Set(files ?? [])]
     .sort(compareText)
@@ -132,7 +124,6 @@ function closureDigestOf({ cwd, files }) {
 }
 
 /** The textual files that constitute the measured package. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function packageSourceFiles({ cwd, adapter }) {
   const extensions = Array.isArray(adapter?.extensions) && adapter.extensions.length > 0
     ? adapter.extensions
@@ -142,7 +133,6 @@ function packageSourceFiles({ cwd, adapter }) {
 }
 
 /** Fall back to a package-wide closure, or fail closed when the package is unreadable. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function packageFallback({ cwd, adapter, finding }) {
   const files = packageSourceFiles({ cwd, adapter });
   if (files.length === 0) {
@@ -168,7 +158,6 @@ function packageFallback({ cwd, adapter, finding }) {
  * The adapter may declare a precise closure. An absent, throwing or invalid
  * declaration is package-scoped, never file-scoped.
  */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function resolveDependencyClosure({ cwd, mutationFile, testFile, adapter }) {
   const seeds = [mutationFile, testFile].filter(isNonEmptyString);
   if (typeof adapter?.dependencyClosure !== 'function') return packageFallback({ cwd, adapter });
@@ -216,7 +205,6 @@ function resolveDependencyClosure({ cwd, mutationFile, testFile, adapter }) {
 }
 
 /** The toolchain fingerprint that makes a proof invalid after a runtime or dependency change. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function toolchainFingerprint({ cwd, adapter }) {
   const lockfile = LOCKFILE_NAMES.find((name) => fs.existsSync(path.join(cwd, name))) ?? null;
   return sha256Of(JSON.stringify(canonicalize({
@@ -229,7 +217,6 @@ function toolchainFingerprint({ cwd, adapter }) {
 }
 
 /** The mapped test record for one coverage entry. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function mappedTestOf({ coverageEntry, testEntry }) {
   if (testEntry !== null && testEntry !== undefined) return testEntry;
   const tests = Array.isArray(coverageEntry?.tests) ? coverageEntry.tests : [];
@@ -237,7 +224,6 @@ function mappedTestOf({ coverageEntry, testEntry }) {
 }
 
 /** The mutation a proof uses, from an explicit plan or an earlier proof. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
 function mutationOf({ coverageEntry, mutation }) {
   if (mutation !== null && mutation !== undefined) return mutation;
   return coverageEntry?.proof?.mutation ?? coverageEntry?.mutation ?? null;
@@ -249,7 +235,7 @@ function mutationOf({ coverageEntry, mutation }) {
  * @param {{cwd:string, clauseKey:string, coverageEntry?:object|null, testEntry?:object|null, mutation?:object|null, commandTemplate?:string|null, adapter?:object|null}} input
  * @returns {{ok:boolean, inputs?:object, inputsDigest?:string, findings?:object[], code?:string, field?:string}}
  */
-// [::TICKET::] PX-441, PX-442 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-441|PX-442) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function computeProofInputs({ cwd, clauseKey, coverageEntry = null, testEntry = null, mutation = null, commandTemplate = null, adapter = null }) {
   const resolvedMutation = mutationOf({ coverageEntry, mutation });
   if (!isNonEmptyString(resolvedMutation?.file) || !isNonEmptyString(resolvedMutation?.find)) {
@@ -292,6 +278,12 @@ function computeProofInputs({ cwd, clauseKey, coverageEntry = null, testEntry = 
     return { ok: false, code: closure.code ?? 'PROOF_INPUTS_UNKNOWN', field: 'closure', findings: closure.findings };
   }
 
+  // The workspace copies the inputs the package declares, so the declaration is
+  // itself a proof input: editing it changes what the proof measured. Packages
+  // without a declaration keep their previous digest, so only the packages that
+  // declare inputs are invalidated.
+  const workspaceDeclaration = readProofWorkspaceDeclaration({ cwd });
+
   const inputs = {
     version: PROOF_INPUTS_VERSION,
     clauseKey,
@@ -307,6 +299,9 @@ function computeProofInputs({ cwd, clauseKey, coverageEntry = null, testEntry = 
     engineVersion: ENGINE_VERSION,
     adapterVersion: adapter?.version ?? 1,
     toolchainDigest: toolchainFingerprint({ cwd, adapter }),
+    ...(workspaceDeclaration.digest === null
+      ? {}
+      : { proofWorkspaceConfigDigest: workspaceDeclaration.digest }),
   };
 
   return {
@@ -319,7 +314,7 @@ function computeProofInputs({ cwd, clauseKey, coverageEntry = null, testEntry = 
 }
 
 /** The first reason a proof is not reusable, or null when it is fresh. */
-// [::TICKET::] PX-441 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-441 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function invalidationReasonOf({ proof, inputs, inputsOk }) {
   if (inputsOk === false || inputs === null || inputs === undefined) return 'unknown';
   if (proof === null || proof === undefined || typeof proof !== 'object') return 'missing';
@@ -337,6 +332,7 @@ function invalidationReasonOf({ proof, inputs, inputsOk }) {
   if (recorded.clauseKey !== inputs.clauseKey) return 'clause';
   if (recorded.mutationDigest !== inputs.mutationDigest) return 'source';
   if (recorded.closureDigest !== inputs.closureDigest) return 'closure';
+  if (recorded.proofWorkspaceConfigDigest !== inputs.proofWorkspaceConfigDigest) return 'closure';
   if (recorded.engineVersion !== inputs.engineVersion) return 'engine';
   if (recorded.adapterVersion !== inputs.adapterVersion) return 'adapter';
   if (recorded.toolchainDigest !== inputs.toolchainDigest) return 'toolchain';

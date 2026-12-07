@@ -74,6 +74,8 @@ _state_migrate() {
     | .host //= {}
     | .fusion //= {}
     | .network //= {}
+    | .network.private_subnet //= .network.vmnet1_subnet
+    | .network.vmnet1_subnet //= .network.private_subnet
     | .vms //= {}
     | .ssh //= { "aliases": {}, "host_key_fingerprints": {} }
     | .images //= {}
@@ -126,6 +128,22 @@ state_init() {
 state_validate() {
   manifest=$(state_manifest_path "$1")
   jq empty "$manifest" >/dev/null 2>&1
+}
+
+# One canonical network model. Every listener, route, and static address is
+# validated against it. A missing field is a repair condition, never a default.
+network_validate() {
+  home=$1
+  host_ip=$(state_get "$home" '.network.host_ip' 2>/dev/null || true)
+  private_subnet=$(state_get "$home" '(.network.private_subnet // .network.vmnet1_subnet)' 2>/dev/null || true)
+  windows_ip=$(state_get "$home" '.network.windows_ip' 2>/dev/null || true)
+  ubuntu_ip=$(state_get "$home" '.network.ubuntu_ip' 2>/dev/null || true)
+  gateway=$(state_get "$home" '.network.nat_gateway' 2>/dev/null || true)
+  if [ -z "$host_ip" ] || [ -z "$private_subnet" ] || [ -z "$windows_ip" ] || [ -z "$ubuntu_ip" ] || [ -z "$gateway" ]; then
+    log_error "NETWORK_STATE_INVALID: host_ip, private_subnet, windows_ip, ubuntu_ip, and gateway are required."
+    return 1
+  fi
+  return 0
 }
 
 state_get() {

@@ -15,10 +15,10 @@ verified:
 status: "stable"
 stale_after: "2027-12-04"
 x-asset-path: "EXEC_ASSETS/netns/create-client-router.sh"
-x-asset-sha256: "9b18570cb65d17e88157283488b938e80b84d1f76d54c06927fe8c18a65408ef"
-x-content-sha256: "c2c9607b02e6d9fdb0b4f92a050c45da7c591b22e3b6f7d552d531e5133c323e"
+x-asset-sha256: "da3ada4cb75e2b012e8bdc7ff812c7b98f0d4bc72e93a1b79c40d4361135dc2f"
+x-content-sha256: "5b6393f566342f532abc541b32f127627a475afe7d8b3fd1e18bb3e7f20c75fd"
 x-requires: [pages/fiveos/wan-vm-topology]
-x-source-span: "1-151"
+x-source-span: "1-153"
 x-topic: "exec-assets"
 ---
 ## EXEC_ASSETS/netns/create-client-router.sh
@@ -27,8 +27,8 @@ Create `ns-<id>`, veth pair, addresses, nftables, policy route; idempotent.
 
 - role: Procedure
 - governing concept: pages/fiveos/wan-vm-topology
-- asset hash: `9b18570cb65d17e88157283488b938e80b84d1f76d54c06927fe8c18a65408ef`
-- source span: lines 1-151
+- asset hash: `da3ada4cb75e2b012e8bdc7ff812c7b98f0d4bc72e93a1b79c40d4361135dc2f`
+- source span: lines 1-153
 
 ```bash
 #!/usr/bin/env bash
@@ -108,13 +108,14 @@ ip netns exec "$ns" sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null
 ip netns exec "$ns" sysctl -w net.ipv4.conf.default.rp_filter=0 >/dev/null
 ip netns exec "$ns" ip route replace 192.168.83.0/24 via "$host_ip" dev "$ns_if"
 if [[ $profile == single ]]; then
-  ip link add "$wan_if" type veth peer name "$wan_peer_if"
-  ip link set "$wan_peer_if" netns wan
+  ip netns exec "$ns" ip link add "$wan_if" type veth peer name "$wan_peer_if"
+  ip netns exec "$ns" ip link set "$wan_peer_if" netns wan
   ip netns exec "$ns" ip addr add "$wan_ip/24" dev "$wan_if"
   ip netns exec "$ns" ip link set "$wan_if" up
   ip netns exec wan ip addr add "$wan_peer/24" dev "$wan_peer_if"
   ip netns exec wan ip link set "$wan_peer_if" up
   ip netns exec "$ns" ip route replace default via "$wan_peer"
+  ip netns exec wan ip route replace "$wan_ip/32" dev "$wan_peer_if"
   ip netns exec "$ns" nft -f - <<EOF
 table inet lab {
   chain forward {
@@ -134,19 +135,20 @@ else
   ip netns exec "$outer" ip link set lo up
   ip netns exec "$outer" sysctl -w net.ipv4.ip_forward=1 >/dev/null
   ip netns exec "$outer" sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null
-  ip link add "$transit_if" type veth peer name "$transit_peer_if"
-  ip link set "$transit_peer_if" netns "$outer"
+  ip netns exec "$ns" ip link add "$transit_if" type veth peer name "$transit_peer_if"
+  ip netns exec "$ns" ip link set "$transit_peer_if" netns "$outer"
   ip netns exec "$ns" ip addr add 10.77.11.2/24 dev "$transit_if"
   ip netns exec "$ns" ip link set "$transit_if" up
   ip netns exec "$outer" ip addr add 10.77.11.1/24 dev "$transit_peer_if"
   ip netns exec "$outer" ip link set "$transit_peer_if" up
   ip netns exec "$ns" ip route replace default via 10.77.11.1
-  ip link add "$wan_if" type veth peer name "$wan_peer_if"
-  ip link set "$wan_peer_if" netns wan
+  ip netns exec "$outer" ip link add "$wan_if" type veth peer name "$wan_peer_if"
+  ip netns exec "$outer" ip link set "$wan_peer_if" netns wan
   ip netns exec "$outer" ip addr add "$wan_ip/24" dev "$wan_if"
   ip netns exec "$outer" ip link set "$wan_if" up
   ip netns exec wan ip addr add "$wan_peer/24" dev "$wan_peer_if"
   ip netns exec wan ip link set "$wan_peer_if" up
+  ip netns exec wan ip route replace "$wan_ip/32" dev "$wan_peer_if"
   ip netns exec "$outer" ip route replace default via "$wan_peer"
   ip netns exec "$outer" ip route replace 10.77.11.0/24 dev "$transit_peer_if"
   ip netns exec "$ns" nft -f - <<EOF
@@ -178,7 +180,7 @@ table inet lab {
 }
 EOF
 fi
-"$policy" add --source "$source" --table "$table" --dev "$host_if"
+"$policy" add --source "$source" --table "$table" --dev "$host_if" --via "$router_ip"
 trap - ERR
 printf '{"client":"%s","profile":"%s","namespace":"%s","source":"%s","tunnel":"%s","wan_ip":"%s","table":%s}\n' \
   "$client" "$profile" "$ns" "$source" "$tunnel" "$wan_ip" "$table"
@@ -186,4 +188,4 @@ printf '{"client":"%s","profile":"%s","namespace":"%s","source":"%s","tunnel":"%
 
 [^exec-asset-netns-create-client-router-sh]
 
-[^exec-asset-netns-create-client-router-sh]: EXEC_ASSETS/netns/create-client-router.sh — lines 1-151.
+[^exec-asset-netns-create-client-router-sh]: EXEC_ASSETS/netns/create-client-router.sh — lines 1-153.

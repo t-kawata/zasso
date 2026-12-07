@@ -63,14 +63,30 @@ if (!session || !['GATE_CARD', 'REINSTRUCT'].includes(session.state) || !session
     block(id, 'GATE_DENIED', payload?.evidence ?? 'permission denied');
   } else if (check.status === 4) {
     block(id, 'GATE_UNKNOWN', 'the gate is absent from the registry');
+  } else if (check.status === 5) {
+    // Infrastructure repair: the human attempt counter is untouched.
+    emit({
+      schema: 'fiveos-gate-answer/v1',
+      action: 'repair',
+      gate: id,
+      reason: 'INFRASTRUCTURE',
+      evidence: payload?.evidence ?? 'the predicate reported an infrastructure failure',
+    });
   } else {
     const gate = readRegistry().steps.find((step) => step.id === id);
+    const locale = process.env.FIVEOS_LANG || 'en';
     const attempt = (session.gate.attempts ?? 0) + 1;
+    const cause = locale === 'ja'
+      ? '記録された操作では機械確認を満たしませんでした。'
+      : 'The documented action did not satisfy the machine check.';
+    const action = locale === 'ja'
+      ? (gate?.actions?.[0]?.en ?? '記録された操作を正確に繰り返してください。')
+      : (gate?.actions?.[0]?.en ?? 'Repeat the documented action exactly.');
     if (!gate) {
       block(id, 'GATE_MISSING', 'the registry has no such gate');
     } else if (attempt >= 3 && (gate.fallbacks ?? []).length > 0) {
       writeSessionAtomic(sessionPath, { ...session, state: 'REINSTRUCT', gate: { ...session.gate, attempts: attempt } });
-      emit({ schema: 'fiveos-gate-answer/v1', action: 'fallback', gate: id, attempt, fallbacks: gate.fallbacks, card: renderGateCard({ gate }) });
+      emit({ schema: 'fiveos-gate-answer/v1', action: 'fallback', gate: id, attempt, fallbacks: gate.fallbacks, card: renderGateCard({ gate, locale }) });
     } else {
       writeSessionAtomic(sessionPath, { ...session, state: 'REINSTRUCT', gate: { ...session.gate, attempts: attempt } });
       emit({
@@ -83,8 +99,9 @@ if (!session || !['GATE_CARD', 'REINSTRUCT'].includes(session.state) || !session
           gate,
           attempt,
           evidence: payload?.evidence ?? 'the predicate is still pending',
-          cause: 'The documented action did not satisfy the machine check.',
-          action: gate.actions?.[0]?.en ?? 'Repeat the documented action exactly.',
+          cause,
+          action,
+          locale,
         }),
       });
     }

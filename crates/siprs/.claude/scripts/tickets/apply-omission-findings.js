@@ -22,7 +22,7 @@ const { findTicketRecord, resolveRootTicketKey } = require('./add-omission-ticke
 const { atomsOfImplementation } = require('./lib/omission-work-unit.js');
 const { minimumContiguousPartition } = require('./lib/ticket-partition.js');
 const { WORKLOAD_COMPONENTS, parseWorkBudget } = require('./lib/ticket-workload.js');
-const { loadProjectTicketNotes } = require('./lib/project-ticket-notes.js');
+const { loadProjectTicketDocument } = require('./lib/project-ticket-notes.js');
 
 const INDEX_FILE_NAME = 'OMISSION-TICKET-INDEX.json';
 const BACKLOG_FILE_NAME = 'OMISSION-IMPROVEMENT-BACKLOG.json';
@@ -30,26 +30,22 @@ const DESIGN_QUEUE_FILE_NAME = 'DESIGN-AMENDMENT-QUEUE.json';
 const DESIGN_SURFACES = new Set(['graph-node', 'graph-edge', 'dirs-tree', 'sequence-step', 'boundary']);
 
 /** Read a JSON file or a default. */
-// [::TICKET::] PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-407 --for-spec --no-implementation-order`.
 function readJson(filePath, fallback) {
   if (!fs.existsSync(filePath)) return fallback;
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
 /** Write a JSON file atomically enough for the loop. */
-// [::TICKET::] PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-407 --for-spec --no-implementation-order`.
 function writeJson(filePath, value) {
   writeTemporaryThenRename(filePath, JSON.stringify(value, null, 2) + '\n');
 }
 
 /** The source ticket a finding names. */
-// [::TICKET::] PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-407 --for-spec --no-implementation-order`.
 function sourceTicketOf(finding) {
   return finding.ticketKey ?? inferTicketKey(finding.assetId);
 }
 
 /** Create one omission ticket through the existing CLI. */
-// [::TICKET::] PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-407 --for-spec --no-implementation-order`.
 function createOmissionTicket({ cwd, ticketsPath, ticket, omissionsFilePath }) {
   const cli = path.join(__dirname, 'add-omission-ticket.js');
   execFileSync(process.execPath, [cli, '--tmp-omissions=' + omissionsFilePath, '--tickets=' + ticketsPath], {
@@ -61,7 +57,6 @@ function createOmissionTicket({ cwd, ticketsPath, ticket, omissionsFilePath }) {
 }
 
 /** A collision-free omissions file in the package root. */
-// [::TICKET::] PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-407 --for-spec --no-implementation-order`.
 function resolveOmissionsFile(cwd) {
   return path.join(cwd, '_tmp-omissions-px407-' + process.pid + '.json');
 }
@@ -71,7 +66,6 @@ function resolveOmissionsFile(cwd) {
  *
  * @returns {{createdTickets:number, ticketedKeys:string[], backlog:object[], designQueue:object[], state:object}}
  */
-// [::TICKET::] PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-407 --for-spec --no-implementation-order`.
 function applyFindings({ cwd, ticketsPath = null, report, state = null, reportOnly = false }) {
   const tickets = ticketsPath || path.join(cwd, 'Tickets.json');
   const indexPath = path.join(cwd, INDEX_FILE_NAME);
@@ -127,13 +121,11 @@ function applyFindings({ cwd, ticketsPath = null, report, state = null, reportOn
 }
 
 /** The key of one ticket record. */
-// [::TICKET::] PX-437 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-437 --for-spec --no-implementation-order`.
 function ticketKeyOfRecord(phaseId, ticketId) {
   return phaseId === -1 ? 'PX-' + String(ticketId) : 'P' + String(phaseId) + '-' + String(ticketId);
 }
 
 /** Flatten the ticket document with each record's key. */
-// [::TICKET::] PX-437 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-437 --for-spec --no-implementation-order`.
 function flattenTicketRecords(ticketsData) {
   return (ticketsData?.phases ?? []).flatMap((phase) => (phase.tickets ?? []).map((ticket) => ({
     key: ticketKeyOfRecord(phase.id, ticket.id),
@@ -143,14 +135,12 @@ function flattenTicketRecords(ticketsData) {
 }
 
 /** The next real phase id. The PX phase is not an omission phase. */
-// [::TICKET::] PX-437 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-437 --for-spec --no-implementation-order`.
 function nextOmissionPhaseId(phases) {
   const real = phases.filter((phase) => phase.id >= 0).map((phase) => phase.id);
   return real.length === 0 ? 0 : Math.max(...real) + 1;
 }
 
 /** Every key in a clone chain, including the ticket itself. */
-// [::TICKET::] PX-437 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-437 --for-spec --no-implementation-order`.
 function cloneChainKeys({ ticketKey, ticketsData }) {
   const seen = new Set();
   let current = ticketKey;
@@ -165,7 +155,6 @@ function cloneChainKeys({ ticketKey, ticketsData }) {
 }
 
 /** Whether an open ticket owns the clause's contract. */
-// [::TICKET::] PX-437 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-437 --for-spec --no-implementation-order`.
 function ownsContract(ticket, contractId) {
   if (typeof contractId !== 'string' || contractId.length === 0) return false;
   return (ticket?.contracts ?? []).some((contract) => String(contract.id) === contractId);
@@ -182,9 +171,7 @@ function ownsContract(ticket, contractId) {
  * @param {{remainder:object[], ticketsData:object, phases:object[]}} input
  * @returns {{created:object[], reused:string[], reusedTickets:number, phasesCreated:number, backlog:object[], ticketsData:object, phases:object[]}}
  */
-// [::TICKET::] PX-437, PX-442, PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-437|PX-442|PX-443) --for-spec --no-implementation-order`.
 /** A schema-valid contract for a legacy entry without an inventory. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
 function legacyContractOf(entry, ownerTicket) {
   const ownerContracts = Array.isArray(ownerTicket?.contracts) ? ownerTicket.contracts : [];
   const projected = ownerContracts.find((contract) => contract?.id === entry.contractId);
@@ -199,7 +186,6 @@ function legacyContractOf(entry, ownerTicket) {
   };
 }
 
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-443 --for-spec --no-implementation-order`.
 function planLegacyTickets({ remainder, ticketsData, phases = null }) {
   const workingPhases = (phases ?? ticketsData?.phases ?? []).map((phase) => ({ ...phase, tickets: [...(phase.tickets ?? [])] }));
   const workingData = { ...(ticketsData ?? {}), phases: workingPhases };
@@ -283,7 +269,6 @@ function planLegacyTickets({ remainder, ticketsData, phases = null }) {
 const DEFAULT_BUDGET_FILE = path.join(__dirname, 'ticket-work-budget.json');
 
 /** The calibrated budget, or a named refusal. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
 function resolvePlanBudget(budget) {
   if (budget !== null && typeof budget === 'object' && !Array.isArray(budget)) return budget;
   const parsed = parseWorkBudget(readJson(DEFAULT_BUDGET_FILE, null));
@@ -296,7 +281,6 @@ function resolvePlanBudget(budget) {
 }
 
 /** A stable identity for the atoms one ticket covers. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
 function omissionUnitKeyOf(atoms) {
   const digest = createHash('sha256')
     .update(atoms.map((atom) => atom.key).sort().join('\n'))
@@ -306,26 +290,29 @@ function omissionUnitKeyOf(atoms) {
 }
 
 /** Union contracts by id; different clauses for one id are a defect. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
-function mergeContractList(atoms) {
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function mergeContractList(atoms, projectContracts = []) {
   const byId = new Map();
-  for (const atom of atoms) {
-    const serialized = JSON.stringify(atom.contract);
-    const existing = byId.get(atom.contract.id);
+  const remember = (contract) => {
+    const serialized = JSON.stringify(contract);
+    const existing = byId.get(contract.id);
     if (existing !== undefined && existing !== serialized) {
-      const error = new Error('DUPLICATE_CONTRACT_ID: ' + atom.contract.id);
+      const error = new Error('DUPLICATE_CONTRACT_ID: ' + contract.id);
       error.code = 'DUPLICATE_CONTRACT_ID';
       throw error;
     }
-    byId.set(atom.contract.id, serialized);
-  }
+    byId.set(contract.id, serialized);
+  };
+  for (const atom of atoms) remember(atom.contract);
+  // A package's mandatory contract is appended to every generated ticket, so a
+  // measured atom and the project declaration must agree or the plan is wrong.
+  for (const contract of projectContracts) remember(contract);
   return [...byId.values()]
     .map((serialized) => JSON.parse(serialized))
     .sort((left, right) => left.id.localeCompare(right.id));
 }
 
 /** Group atoms into the ticket's omission payload. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
 function omissionUnitsOf(atoms) {
   const byGroup = new Map();
   for (const atom of atoms) {
@@ -349,8 +336,6 @@ function omissionUnitsOf(atoms) {
 }
 
 /** The date convention shared with insert-field-template.js. */
-// [::TICKET::] PX-444: one date-only convention for generated tickets.
-// [::TICKET::] PX-444 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-444 --for-spec --no-implementation-order`.
 function todayIsoDate() {
   return new Date().toISOString().split('T')[0];
 }
@@ -362,8 +347,6 @@ function todayIsoDate() {
  * never learns a project's clause. A package-owned clause is appended verbatim
  * by the caller and is not interpreted here.
  */
-// [::TICKET::] PX-444: derive provenance from atoms, not from a project.
-// [::TICKET::] PX-444 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-444 --for-spec --no-implementation-order`.
 function omissionNotesOf({ stableKeys, rootTicketKey, ticketNotes }) {
   const contracts = stableKeys.map((key) => key.split('|').pop()).join(', ');
   const source = rootTicketKey === null ? 'no single source ticket' : 'source ticket ' + rootTicketKey;
@@ -373,9 +356,35 @@ function omissionNotesOf({ stableKeys, rootTicketKey, ticketNotes }) {
   return ticketNotes.length === 0 ? generic : generic + ' ' + ticketNotes;
 }
 
+/** The package prerequisites every generated omission ticket inherits. */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function omissionPrerequisitesOf(tickets) {
+  const measured = (tickets ?? []).filter((ticket) =>
+    ticket?.origin?.kind === 'omission'
+    && Array.isArray(ticket.prerequisites)
+    && ticket.prerequisites.length > 0);
+  if (measured.length === 0) return [];
+  // The entry gate derives the same package-level prerequisites for every
+  // omission ticket (they carry no distribution), so the existing measured
+  // tickets are the template; a disagreement leaves the field empty rather
+  // than guessing a set the order gate would reject.
+  const templates = new Set(measured.map((ticket) => canonicalPrerequisitesOf(ticket.prerequisites)));
+  return templates.size === 1 ? measured[0].prerequisites : [];
+}
+
+/** A comparable form of one prerequisite list. */
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function canonicalPrerequisitesOf(prerequisites) {
+  return JSON.stringify(
+    [...prerequisites]
+      .map((row) => JSON.stringify(row))
+      .sort(),
+  );
+}
+
 /** Materialize one partition group as a ticket. */
-// [::TICKET::] PX-443, PX-444 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=(PX-443|PX-444) --for-spec --no-implementation-order`.
-function materializeOmissionTicket({ atoms, unitKey, phaseId, id, ticketNotes }) {
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+function materializeOmissionTicket({ atoms, unitKey, phaseId, id, ticketNotes, projectContracts = [], prerequisites = [] }) {
   const stableKeys = [...new Set(atoms.map((atom) => atom.group))].sort();
   const owners = [...new Set(atoms.map((atom) => atom.owner).filter((owner) => typeof owner === 'string'))];
   const rootTicketKey = owners.length === 1 ? owners[0] : null;
@@ -384,13 +393,14 @@ function materializeOmissionTicket({ atoms, unitKey, phaseId, id, ticketNotes })
     phaseId,
     status: 'todo',
     title: 'Omission remediation: ' + stableKeys.length + ' contract(s)',
-    contracts: mergeContractList(atoms),
+    contracts: mergeContractList(atoms, projectContracts),
     testUnit: [...new Set(atoms.map((atom) => atom.plannedTest.id))],
     testIntegration: [],
     testExceptions: [],
     acceptanceCriteria: [],
     nodeIds: [],
     default_files: [],
+    prerequisites,
     omissionUnitKey: unitKey,
     omissionUnitKeys: [unitKey],
     omissionStableKeys: stableKeys,
@@ -403,12 +413,17 @@ function materializeOmissionTicket({ atoms, unitKey, phaseId, id, ticketNotes })
 }
 
 /** Plan the contiguous partition minimum for measured implementation work. */
-// [::TICKET::] PX-443, PX-444 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-443|PX-444) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
 function planWorkUnitTickets({ remainder, inventory, ticketsData, phases = null, budget = null, components = WORKLOAD_COMPONENTS, context = {}, projectDir = null, ticketNotes = null }) {
   const workingPhases = (phases ?? ticketsData?.phases ?? []).map((phase) => ({ ...phase, tickets: [...(phase.tickets ?? [])] }));
-  const resolvedTicketNotes = ticketNotes ?? (projectDir === null ? '' : loadProjectTicketNotes(projectDir));
+  const projectDocument = projectDir === null
+    ? { notes: '', contracts: [] }
+    : loadProjectTicketDocument(projectDir);
+  const resolvedTicketNotes = ticketNotes ?? projectDocument.notes;
+  const projectContracts = projectDocument.contracts;
   const workingData = { ...(ticketsData ?? {}), phases: workingPhases };
   const existingRecords = flattenTicketRecords(workingData);
+  const omissionPrerequisites = omissionPrerequisitesOf(existingRecords.map((record) => record.ticket));
   const { atoms, repairs, classifications, unprojectable } = atomsOfImplementation(remainder, inventory);
   const sortedAtoms = [...atoms].sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0));
   const budgetValue = resolvePlanBudget(budget);
@@ -418,8 +433,10 @@ function planWorkUnitTickets({ remainder, inventory, ticketsData, phases = null,
     status: 'todo',
     nodeIds: [],
     default_files: [],
-    // The partition measures distinct RFC contracts, not graph units.
-    contracts: [atom.contract],
+    // The partition measures distinct RFC contracts, not graph units, and it must
+    // measure the ticket that is actually written: the package's mandatory project
+    // contract is appended to every materialized ticket.
+    contracts: [atom.contract, ...projectContracts],
     testUnit: [atom.plannedTest.id],
     testIntegration: [],
   }));
@@ -447,7 +464,15 @@ function planWorkUnitTickets({ remainder, inventory, ticketsData, phases = null,
       workingPhases.push(phase);
     }
     const nextId = phase.tickets.length === 0 ? 1 : Math.max(...phase.tickets.map((ticket) => ticket.id)) + 1;
-    const ticket = materializeOmissionTicket({ atoms: members, unitKey, phaseId: omissionPhaseId, id: nextId, ticketNotes: resolvedTicketNotes });
+    const ticket = materializeOmissionTicket({
+      atoms: members,
+      unitKey,
+      phaseId: omissionPhaseId,
+      id: nextId,
+      ticketNotes: resolvedTicketNotes,
+      projectContracts,
+      prerequisites: omissionPrerequisites,
+    });
     phase.tickets.push(ticket);
     created.push(ticket);
   }
@@ -479,7 +504,6 @@ function planWorkUnitTickets({ remainder, inventory, ticketsData, phases = null,
  * Measured classes route through the work-unit partition. A caller that has no
  * inventory keeps the legacy per-entry path; the find gate refuses a legacy plan.
  */
-// [::TICKET::] PX-443, PX-444 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-443|PX-444) --for-spec --no-implementation-order`.
 function planOmissionTickets({ remainder, inventory = null, ticketsData, phases = null, budget = null, components = WORKLOAD_COMPONENTS, context = {}, projectDir = null, ticketNotes = null }) {
   const measured = inventory !== null
     && Array.isArray(remainder)
@@ -491,7 +515,6 @@ function planOmissionTickets({ remainder, inventory = null, ticketsData, phases 
 }
 
 /** CLI entry point. */
-// [::TICKET::] PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-407 --for-spec --no-implementation-order`.
 function main() {
   const args = process.argv.slice(2);
   const cwdArg = args.find((argument) => argument.startsWith('--cwd='));
@@ -508,4 +531,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { BACKLOG_FILE_NAME, DESIGN_QUEUE_FILE_NAME, INDEX_FILE_NAME, applyFindings, flattenTicketRecords, planOmissionTickets, sourceTicketOf };
+module.exports = { BACKLOG_FILE_NAME, DESIGN_QUEUE_FILE_NAME, INDEX_FILE_NAME, applyFindings, flattenTicketRecords, materializeOmissionTicket, mergeContractList, planOmissionTickets, sourceTicketOf };

@@ -3,6 +3,7 @@
 #
 # Only the two managed .vmx files and the one managed container are touched.
 # No disk, volume, key, alias, or source tree is removed.
+#
 
 set -u
 
@@ -163,11 +164,31 @@ _down_stop_container() {
   return 0
 }
 
+# Caps each wait so the whole lifecycle fits the down budget.
+_down_wait_cap() {
+  configured=$1
+  [ "${CLI_MAX_SECONDS:-0}" -gt 0 ] || { printf '%s' "$configured"; return 0; }
+  elapsed=$(( $(date +%s) - ${down_started:-$(date +%s)} ))
+  remaining=$(( CLI_MAX_SECONDS - elapsed ))
+  if [ "$remaining" -le 0 ]; then
+    printf '0'
+  elif [ "$remaining" -lt "$configured" ]; then
+    printf '%s' "$remaining"
+  else
+    printf '%s' "$configured"
+  fi
+}
+
 _down_stop_vm() {
   home=$1
   vmx=$2
   alias_name=$3
   poweroff_command=$4
+  stop_wait=$(_down_wait_cap "${FIVEOS_STOP_WAIT_SECONDS:-60}")
+  ssh_wait=$(_down_wait_cap "${FIVEOS_SSH_WAIT_SECONDS:-30}")
+  suspend_wait=$(_down_wait_cap "${FIVEOS_SUSPEND_WAIT_SECONDS:-60}")
+  soft_stop_seconds=$(_down_wait_cap "${FIVEOS_SOFT_STOP_SECONDS:-60}")
+  suspend_timeout=$(_down_wait_cap "${FIVEOS_SUSPEND_SECONDS:-60}")
 
   if [ -z "$vmx" ] || [ ! -f "$vmx" ]; then
     return 0
@@ -179,7 +200,7 @@ _down_stop_vm() {
   password_ready=0
   if fusion_vm_is_encrypted "$vmx"; then
     encrypted=1
-    if fusion_vm_password_ensure; then
+    if fusion_vm_password_ensure "$vmx"; then
       password_ready=1
     else
       log_warn "The encrypted VM password is unavailable; using guest shutdown."
@@ -194,10 +215,17 @@ _down_stop_vm() {
     log_error "VM is still running: $vmx"
     return 1
   fi
+  if [ "$encrypted" -eq 1 ] && [ "$password_ready" -eq 1 ]; then
+    log_info "Stopping encrypted VM by state-preserving suspend: $vmx"
+    if FIVEOS_SUSPEND_SECONDS="$suspend_timeout" FIVEOS_SUSPEND_WAIT_SECONDS="$suspend_wait" fusion_vm_suspend "$vmx"; then
+      return 0
+    fi
+    log_warn "Suspend failed; trying a bounded graceful stop."
+  fi
   if [ "$encrypted" -eq 0 ] || [ "$password_ready" -eq 1 ]; then
     log_info "Requesting graceful shutdown: $vmx"
-    fusion_stop "$vmx" >/dev/null 2>&1 || true
-    if fusion_wait_powered_off "$vmx" 300; then
+    FIVEOS_SOFT_STOP_SECONDS="$soft_stop_seconds" fusion_stop "$vmx" >/dev/null 2>&1 || true
+    if fusion_wait_powered_off "$vmx" "$stop_wait"; then
       return 0
     fi
   fi
@@ -206,7 +234,11 @@ _down_stop_vm() {
   if [ -n "$alias_name" ] && ssh_test "$alias_name"; then
     ssh_run "$alias_name" "$poweroff_command" >/dev/null 2>&1 || true
   fi
-  if fusion_wait_powered_off "$vmx" 120; then
+  if fusion_wait_powered_off "$vmx" "$ssh_wait"; then
+    return 0
+  fi
+  log_warn "Guest shutdown failed; suspending the VM (state preserved)."
+  if FIVEOS_SUSPEND_SECONDS="$suspend_timeout" FIVEOS_SUSPEND_WAIT_SECONDS="$suspend_wait" fusion_vm_suspend "$vmx"; then
     return 0
   fi
   log_error "VM is still running: $vmx"
@@ -268,6 +300,7 @@ main() {
     fi
   fi
 
+  down_started=$(date +%s)
   failed=0
   _down_stop_payload "$FIVEOS_HOME" || failed=1
   _down_stop_container "$FIVEOS_HOME" || failed=1

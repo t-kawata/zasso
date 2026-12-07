@@ -1,0 +1,8 @@
+{
+  "schema": "revision-log/v1",
+  "status": "installed",
+  "deterministic": true,
+  "date": "2026-12-07",
+  "version": "0.4.0",
+  "baseline_version": "0.3.0"
+}

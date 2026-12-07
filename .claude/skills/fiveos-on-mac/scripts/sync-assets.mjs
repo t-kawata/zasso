@@ -21,17 +21,22 @@ export function listFiles(root) {
   return files.sort();
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 function hashFile(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
-function isMutable(path) {
-  return path.startsWith('probes/audio/target/');
+// Build output under these roots changes on every rebuild. The manifest must
+// not pin its bytes: a clean clone has no cache and cargo recreates it.
+export const DEFAULT_MUTABLE_ROOTS = Object.freeze(['probes/audio/target']);
+
+export function isUnderMutableRoot(path, roots) {
+  return roots.some((root) => path === root || path.startsWith(`${root}/`));
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
+function isMutable(path, roots = DEFAULT_MUTABLE_ROOTS) {
+  return isUnderMutableRoot(path, roots);
+}
+
 function isSensitive(path) {
   return path === 'null' || path === 'null.pub' || path.startsWith('keys/');
 }
@@ -42,23 +47,25 @@ function isSensitive(path) {
  * @param {{sourceRoot: string, targetRoot: string, manifestPath: string}} input
  * @returns {{entries: object[], totals: {files: number, bytes: number}}}
  */
-export function syncAssets({ sourceRoot, targetRoot, manifestPath }) {
+export function syncAssets({ sourceRoot, targetRoot, manifestPath, mutableRoots = DEFAULT_MUTABLE_ROOTS }) {
   rmSync(targetRoot, { recursive: true, force: true });
   mkdirSync(dirname(targetRoot), { recursive: true });
   cpSync(sourceRoot, targetRoot, { recursive: true, preserveTimestamps: true });
 
-  const entries = listFiles(sourceRoot).map((path) => {
-    const sourcePath = join(sourceRoot, path);
-    const stat = statSync(sourcePath);
-    return {
-      path,
-      size: stat.size,
-      mode: stat.mode & 0o777,
-      sha256: hashFile(sourcePath),
-      mutable: isMutable(path),
-      sensitive: isSensitive(path),
-    };
-  });
+  const entries = listFiles(sourceRoot)
+    .filter((path) => !isUnderMutableRoot(path, mutableRoots))
+    .map((path) => {
+      const sourcePath = join(sourceRoot, path);
+      const stat = statSync(sourcePath);
+      return {
+        path,
+        size: stat.size,
+        mode: stat.mode & 0o777,
+        sha256: hashFile(sourcePath),
+        mutable: isMutable(path, mutableRoots),
+        sensitive: isSensitive(path),
+      };
+    });
   const totals = {
     files: entries.length,
     bytes: entries.reduce((total, entry) => total + entry.size, 0),
@@ -67,6 +74,7 @@ export function syncAssets({ sourceRoot, targetRoot, manifestPath }) {
     schema: 'fiveos-asset-snapshot/v1',
     source: sourceRoot,
     syncedAt: new Date().toISOString(),
+    mutable_roots: [...mutableRoots],
     totals,
     entries,
   };
@@ -76,7 +84,6 @@ export function syncAssets({ sourceRoot, targetRoot, manifestPath }) {
 }
 
 /** CLI: --source <dir> --target <dir> --manifest <file> [--check] */
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 function main() {
   const args = process.argv.slice(2);
   const option = (name) => {

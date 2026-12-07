@@ -1,0 +1,18 @@
+# Template for one client router namespace. The create script substitutes the
+# variables below and loads the result inside the router namespace.
+define SRC = 192.168.83.10
+define LAN_IF = vn-b
+define WAN_IF = vwl-b
+define WAN_IP = 10.77.0.3
+table inet lab {
+  chain forward {
+    type filter hook forward priority 0; policy drop;
+    ct state invalid counter drop
+    ct state established,related counter accept
+    iifname $LAN_IF oifname $WAN_IF ip saddr $SRC counter accept
+  }
+  chain post {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname $WAN_IF ip saddr $SRC counter snat to $WAN_IP
+  }
+}

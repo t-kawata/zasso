@@ -53,4 +53,20 @@ done)
 assert_eq "$before" "$after" "pending must not mutate state"
 cleanup_test_home "$home"
 
+begin_test "a reboot requirement records M09 in the structured queue"
+home=$(new_test_home)
+state_init "$home" "1.0.0" >/dev/null 2>&1
+FIVEOS_HOME="$home" bash -c '
+  . "$1/lib/common.sh"
+  . "$1/lib/state.sh"
+  . "$1/lib/manual.sh"
+  manual_reboot_required "$FIVEOS_HOME" "BlackHole is installed but its audio engine has not started yet."
+' _ "$PROJECT_DIR" >/dev/null 2>&1
+status=$?
+assert_status 3 "$status" "reboot pending"
+out=$(run_up "$home" --pending --json 2>/dev/null)
+assert_contains "$out" '"id":"M09"' "M09 pending"
+assert_contains "$out" '"requires_reboot":true' "reboot flag"
+cleanup_test_home "$home"
+
 finish_tests

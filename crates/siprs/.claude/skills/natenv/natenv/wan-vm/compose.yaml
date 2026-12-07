@@ -1,0 +1,9 @@
+# Optional auxiliary containers only.
+# Lab WAN services (Asterisk, coturn, P2P server, observers) run natively in
+# the `wan` namespace; Docker bridge NAT is not used for experimental packets.
+services:
+  tools:
+    image: ubuntu:24.04
+    profiles: ["aux"]
+    network_mode: host
+    command: ["sleep", "infinity"]

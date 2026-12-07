@@ -45,7 +45,6 @@ const registry = {
 };
 
 test('selects the first pending gate and keeps the registry order', () => {
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
   const gate = selectPendingGate(['M02', 'M03'], registry);
   assert.equal(gate.id, 'M02');
   assert.equal(selectGateAction(gate), 'card');

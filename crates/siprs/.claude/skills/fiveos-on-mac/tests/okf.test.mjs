@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { assertKnowledgeFresh, resolveOkfSkill, runOkfQuery } from '../scripts/okf.mjs';
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'fiveos-okf-test-'));
   const okf = join(root, 'fiveos-on-mac-okf');

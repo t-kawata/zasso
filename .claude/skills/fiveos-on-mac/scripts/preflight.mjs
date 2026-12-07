@@ -9,7 +9,6 @@ export const REQUIRED_COMMANDS = Object.freeze([
   'hdiutil', 'uuidgen', 'security', 'python3', 'openssl', 'cargo', 'node',
 ]);
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 function versionAtLeast(actual, minimumMajor) {
   const major = Number.parseInt(String(actual).split('.')[0], 10);
   return Number.isFinite(major) && major >= minimumMajor;
@@ -37,7 +36,6 @@ export function evaluateHost(facts) {
   return { ok: reasons.length === 0, checks, reasons };
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 function commandExists(command) {
   try {
     execFileSync('which', [command], { stdio: 'ignore' });
@@ -47,7 +45,6 @@ function commandExists(command) {
   }
 }
 
-// [::TICKET::] PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-2 --for-spec --no-implementation-order`.
 function readCommand(command, args) {
   try {
     return execFileSync(command, args, { encoding: 'utf8' }).trim();
