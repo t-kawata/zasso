@@ -23,6 +23,7 @@ case "$1" in
     ;;
   start)
     echo "$2" >> "$state"
+    echo "${3:-nogui}" >> "$state.mode"
     ;;
   stop)
     grep -vxF "$2" "$state" > "$state.tmp" 2>/dev/null || true
@@ -52,6 +53,24 @@ assert_status 0 "$(fusion_start "/tmp/a.vmx"; echo $?)" "start"
 assert_status 0 "$(fusion_running "/tmp/a.vmx"; echo $?)" "running check"
 assert_status 0 "$(fusion_stop "/tmp/a.vmx"; echo $?)" "stop"
 assert_status 1 "$(fusion_running "/tmp/a.vmx"; echo $?)" "stopped after stop"
+cleanup_test_home "$dir"
+
+begin_test "fusion start uses the GUI mode by default"
+dir=$(new_test_home)
+state="$dir/running"
+vmrun=$(make_fake_vmrun "$dir")
+FIVEOS_VMRUN="$vmrun"; FAKE_VMRUN_STATE="$state"; export FIVEOS_VMRUN FAKE_VMRUN_STATE
+assert_status 0 "$(fusion_start "/tmp/gui.vmx"; echo $?)" "gui start"
+assert_eq "gui" "$(tail -1 "$state.mode")" "default start mode"
+cleanup_test_home "$dir"
+
+begin_test "an explicit headless start mode remains available"
+dir=$(new_test_home)
+state="$dir/running"
+vmrun=$(make_fake_vmrun "$dir")
+FIVEOS_VMRUN="$vmrun"; FAKE_VMRUN_STATE="$state"; export FIVEOS_VMRUN FAKE_VMRUN_STATE
+assert_status 0 "$(FIVEOS_VM_START_MODE=headless fusion_start "/tmp/headless.vmx"; echo $?)" "headless start"
+assert_eq "nogui" "$(tail -1 "$state.mode")" "explicit headless mode"
 cleanup_test_home "$dir"
 
 begin_test "wait for power-off is bounded and succeeds when the VM stops"

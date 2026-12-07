@@ -50,6 +50,12 @@ fusion_running() {
   fusion_list | grep -Fx "$vmx" >/dev/null 2>&1
 }
 
+# The lab GUI is mandatory: the VMware console carries the OOBE, the audio
+# routing, and every human gate. Headless is an explicit opt-out for automated
+# packaging only; an unknown value falls back to the mandatory GUI mode.
+FIVEOS_VM_START_MODE=${FIVEOS_VM_START_MODE:-gui}
+FIVEOS_VM_GUI_TIMEOUT=${FIVEOS_VM_GUI_TIMEOUT:-60}
+
 fusion_start() {
   vmx=$1
   if fusion_running "$vmx"; then
@@ -58,21 +64,26 @@ fusion_start() {
   if fusion_vm_is_encrypted "$vmx"; then
     fusion_vm_password_ensure "$vmx" || return $?
   fi
-  fusion_run_privileged 300 start "$vmx" nogui >/dev/null 2>&1 || return 1
-  attempt=0
-  while [ "$attempt" -lt 30 ]; do
-    fusion_running "$vmx" && return 0
-    attempt=$((attempt + 1))
-    [ "${FIVEOS_NO_SLEEP:-0}" = "1" ] || sleep 1
-  done
-  return 1
+  case "${FIVEOS_VM_START_MODE}" in
+    headless|nogui)
+      fusion_run_privileged 300 start "$vmx" nogui >/dev/null 2>&1 || return 1
+      attempt=0
+      while [ "$attempt" -lt 30 ]; do
+        fusion_running "$vmx" && return 0
+        attempt=$((attempt + 1))
+        [ "${FIVEOS_NO_SLEEP:-0}" = "1" ] || sleep 1
+      done
+      return 1
+      ;;
+    *)
+      fusion_vm_start_gui "$vmx" || return 1
+      return 0
+      ;;
+  esac
 }
 
-FIVEOS_VM_START_MODE=${FIVEOS_VM_START_MODE:-auto}
-FIVEOS_VM_GUI_TIMEOUT=${FIVEOS_VM_GUI_TIMEOUT:-60}
-
-# A state-preserving suspend followed by the graphical application is the only
-# recovery from a headless start. A hard power-off is never used.
+# A state-preserving suspend followed by the graphical application is the
+# recovery from an explicit headless start; a hard power-off is never used.
 fusion_vm_show_console() {
   vmx=$1
   if fusion_running "$vmx"; then
@@ -94,6 +105,9 @@ fusion_vm_start_gui() {
   if fusion_running "$vmx"; then
     fusion_vm_show_console "$vmx"
     return $?
+  fi
+  if fusion_vm_is_encrypted "$vmx"; then
+    fusion_vm_password_ensure "$vmx" || return $?
   fi
   fusion_run_privileged 300 start "$vmx" gui >/dev/null 2>&1
   run_status=$?

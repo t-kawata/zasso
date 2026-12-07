@@ -1,10 +1,10 @@
 {
   "schema": "fiveos-asset-snapshot/v1",
   "source": "~/shyme/gaia/docs/fiveos",
-  "syncedAt": "2026-12-07T07:36:55.729324Z",
+  "syncedAt": "2026-12-07T08:32:11.821039Z",
   "totals": {
     "files": 90,
-    "bytes": 34664673
+    "bytes": 34666026
   },
   "entries": [
     {
@@ -169,9 +169,9 @@
     },
     {
       "path": "lib/fusion.sh",
-      "size": 13979,
+      "size": 14486,
       "mode": 420,
-      "sha256": "8d1d0c7d6625e498d01cbdfd840b6d5c0696145dd986d40bca416ba909c12d14",
+      "sha256": "917094cfdb9e7df703395228ddd47d916920015493a428b58a696dbb80da6060",
       "mutable": false,
       "sensitive": false
     },
@@ -537,9 +537,9 @@
     },
     {
       "path": "tests/test_fusion.sh",
-      "size": 5455,
+      "size": 6301,
       "mode": 420,
-      "sha256": "513f5d88be73a97b9bd4d69a98b499254b6bad60d5ec4479788ca314fa3eb869",
+      "sha256": "c68aa24eac8319a6e83fb3a4bf18a153eb7451be88ee995085c022cc8431eac2",
       "mutable": false,
       "sensitive": false
     },
