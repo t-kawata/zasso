@@ -1462,6 +1462,386 @@
         "coverage",
         "consistency"
       ]
+    },
+    {
+      "id": "IMP-001",
+      "family": "IMP",
+      "title": "workspace tree",
+      "requirement": "app-host, app-stores, app-identity, app-security, app-uog, app-events, app-surface, app-testkit and src-tauri are created with the fixed responsibilities.",
+      "applies_to": "repository tree",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-002",
+      "family": "IMP",
+      "title": "generated Cargo workspace",
+      "requirement": "The workspace manifest is generated from BUNDLE-MANIFEST.json and is not hand-edited.",
+      "applies_to": "Cargo.toml",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-003",
+      "family": "IMP",
+      "title": "BUNDLE-MANIFEST pinning",
+      "requirement": "Every upstream package path, version and design hash is pinned; a mismatch fails the build.",
+      "applies_to": "BUNDLE-MANIFEST.json",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-004",
+      "family": "IMP",
+      "title": "feature matrix",
+      "requirement": "desktop, server, sqlite, postgres, mysql, mobile and testkit features are mutually compatible as declared.",
+      "applies_to": "Cargo features",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-005",
+      "family": "IMP",
+      "title": "in-process adapter contracts",
+      "requirement": "Each system adapter implements SystemOperationAdapter and calls the native dispatcher without a network interface.",
+      "applies_to": "app-host adapters",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-006",
+      "family": "IMP",
+      "title": "AppStores shared connection",
+      "requirement": "One SeaORM connection and pool is injected into every store adapter.",
+      "applies_to": "app-stores",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-007",
+      "family": "IMP",
+      "title": "app DDL and table prefixes",
+      "requirement": "app_event_log, app_outbox, app_idempotency, app_subscription_cursor, app_identity_binding and app_device_key exist with the fixed prefixes.",
+      "applies_to": "app-stores migrations",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-008",
+      "family": "IMP",
+      "title": "single migration runner",
+      "requirement": "One ordered migration runner applies app and system migrations with checksum, dry-run and rollback.",
+      "applies_to": "app-stores",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-009",
+      "family": "IMP",
+      "title": "outbox and saga",
+      "requirement": "Cross-owner atomicity uses app_outbox; no cross-owner SQL join.",
+      "applies_to": "app-stores",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-010",
+      "family": "IMP",
+      "title": "identity binding API",
+      "requirement": "IdentityBinder binds, revalidates and revokes gaia references for every system.",
+      "applies_to": "app-identity",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-011",
+      "family": "IMP",
+      "title": "crypto API",
+      "requirement": "AppSecurity creates, seals, rotates and wipes device and store keys through the common facade.",
+      "applies_to": "app-security",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-012",
+      "family": "IMP",
+      "title": "UOG descriptor schema",
+      "requirement": "OperationDescriptor follows the canonical schema and every public operation has one descriptor.",
+      "applies_to": "app-uog descriptor",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-013",
+      "family": "IMP",
+      "title": "UOG dispatcher and transports",
+      "requirement": "The dispatcher pipeline and the REST, CLI, WebSocket, gRPC, MCP and A2A bindings follow Part 11.6 and Part 12.",
+      "applies_to": "app-uog",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-014",
+      "family": "IMP",
+      "title": "UOG auth and consent",
+      "requirement": "App identity, consent scopes, token claims and step-up rules follow Part 11.6 and Part 12.6.",
+      "applies_to": "app-uog auth",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-015",
+      "family": "IMP",
+      "title": "AEF envelope and log",
+      "requirement": "EventEnvelope and app_event_log follow Part 11.7 and Part 12.3.",
+      "applies_to": "app-events",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-016",
+      "family": "IMP",
+      "title": "AEF subscription and Tauri bridge",
+      "requirement": "Snapshot barrier, ack, resume, ReplayGap and the Tauri commands follow Part 11.7 and Part 12.4.",
+      "applies_to": "app-events",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-017",
+      "family": "IMP",
+      "title": "surface screen map",
+      "requirement": "The screen map, routes, state machine and component tree follow Part 11.8.",
+      "applies_to": "app-surface, fe",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-018",
+      "family": "IMP",
+      "title": "vertical slices",
+      "requirement": "The four vertical slices in Part 13 are implemented and accepted in order.",
+      "applies_to": "tests/slices",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-019",
+      "family": "IMP",
+      "title": "conver execution map",
+      "requirement": "The package and ticket order in Part 14 is used; no alternative decomposition is invented.",
+      "applies_to": "Tickets.json, RFC graph",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-020",
+      "family": "IMP",
+      "title": "traceability matrix",
+      "requirement": "Every rule, file and command appears in Appendices D, F, H or I.",
+      "applies_to": "specification",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D13",
+      "decisionRefs": [
+        "D13"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
     }
   ]
 }

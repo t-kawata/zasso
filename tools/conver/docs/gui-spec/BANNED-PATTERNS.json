@@ -167,6 +167,17 @@
     "exception ADR",
     "five-OS",
     "preservation",
-    "negative fixture"
+    "negative fixture",
+    "Implementation Blueprint",
+    "BUNDLE-MANIFEST",
+    "AppStores",
+    "OperationDescriptor",
+    "EventEnvelope",
+    "BrandPack",
+    "CapabilityManifest",
+    "Vertical Slice",
+    "Traceability",
+    "SystemOperationAdapter",
+    "app_event_log"
   ]
 }

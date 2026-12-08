@@ -20,10 +20,20 @@ const REQUIRED_PARTS = [
   'Part 8 — Brand Packs and Capability Manifests',
   'Part 9 — Platform, Security, and Release',
   'Part 10 — Verification Gates and Zero-Gap Evidence',
+  'Part 11 — Implementation Blueprint',
+  'Part 12 — Wire Schemas',
+  'Part 13 — Vertical Slices',
+  'Part 14 — Conver Execution Map',
+  'Part 15 — Acceptance and Operations',
+  'Part 16 — Decisions Closed',
   'Appendix A — Preservation and Migration Map',
   'Appendix B — Operation Coverage Matrix',
   'Appendix C — Event Coverage Matrix',
   'Appendix D — Identity Map and Rule Index',
+  'Appendix F — File Manifest',
+  'Appendix G — Type Index',
+  'Appendix H — Command Index',
+  'Appendix I — Traceability Matrix',
 ];
 
 const REQUIRED_PHRASES = [
@@ -39,6 +49,17 @@ const REQUIRED_PHRASES = [
   'five-OS',
   'preservation',
   'negative fixture',
+  'Implementation Blueprint',
+  'BUNDLE-MANIFEST',
+  'AppStores',
+  'OperationDescriptor',
+  'EventEnvelope',
+  'BrandPack',
+  'CapabilityManifest',
+  'Vertical Slice',
+  'Traceability',
+  'SystemOperationAdapter',
+  'app_event_log',
 ];
 
 const OPERATION_SYSTEMS = ['loom', 'gaia', 'crystal', 'rtx', 'doors'];
