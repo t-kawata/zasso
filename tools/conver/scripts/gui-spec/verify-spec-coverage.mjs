@@ -26,6 +26,7 @@ const REQUIRED_PARTS = [
   'Part 14 — Conver Execution Map',
   'Part 15 — Acceptance and Operations',
   'Part 16 — Decisions Closed',
+  'Part 17 — Implementation Closure and Corrections',
   'Appendix A — Preservation and Migration Map',
   'Appendix B — Operation Coverage Matrix',
   'Appendix C — Event Coverage Matrix',
@@ -60,6 +61,16 @@ const REQUIRED_PHRASES = [
   'Traceability',
   'SystemOperationAdapter',
   'app_event_log',
+  'Implementation Closure',
+  'tenant_key',
+  'event type registry',
+  'app-server',
+  'Makefile',
+  'LocalStoreKeyGrant',
+  'SealedKey',
+  'Certainty',
+  'retention class',
+  'admin policy',
 ];
 
 const OPERATION_SYSTEMS = ['loom', 'gaia', 'crystal', 'rtx', 'doors'];

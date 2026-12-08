@@ -1842,6 +1842,234 @@
         "decisions",
         "links"
       ]
+    },
+    {
+      "id": "IMP-021",
+      "family": "IMP",
+      "title": "tenant-key correction",
+      "requirement": "event, outbox, cursor and identity-binding uniqueness include tenant_key.",
+      "applies_to": "app-stores DDL",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-022",
+      "family": "IMP",
+      "title": "event registry and retention",
+      "requirement": "The event type registry, dot-suffixed names and numeric retention classes are implemented.",
+      "applies_to": "app-events, docs/schemas",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-023",
+      "family": "IMP",
+      "title": "subscription and error correction",
+      "requirement": "Server-generated subscription IDs, client request IDs, Certainty and the native error mapping table are implemented.",
+      "applies_to": "app-events, app-uog",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-024",
+      "family": "IMP",
+      "title": "crypto and identity correction",
+      "requirement": "LocalStoreKeyGrant, SealedKey and generic reference binding are implemented.",
+      "applies_to": "app-security, app-identity",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-025",
+      "family": "IMP",
+      "title": "server, CLI, tests and Makefile",
+      "requirement": "app-server, app-cli, tests tree and Makefile targets exist and build.",
+      "applies_to": "workspace",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-026",
+      "family": "IMP",
+      "title": "native operation pins",
+      "requirement": "Every slice operation ID resolves through the generated descriptor registry.",
+      "applies_to": "app-uog, slices",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-027",
+      "family": "IMP",
+      "title": "ticket dependency correction",
+      "requirement": "PX-503, PX-504, PX-505, PX-507 and PX-508 have the corrected dependencies.",
+      "applies_to": "Tickets.json",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-028",
+      "family": "IMP",
+      "title": "brand and capability schemas",
+      "requirement": "The complete BrandPack and CapabilityManifest JSON Schemas are implemented.",
+      "applies_to": "docs/schemas",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-029",
+      "family": "IMP",
+      "title": "admin, token and scopes",
+      "requirement": "Admin policy, app registration, ML-DSA-65 tokens, full scopes and consent purposes are implemented.",
+      "applies_to": "app-uog auth",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-030",
+      "family": "IMP",
+      "title": "Tauri, router, i18n and CSP",
+      "requirement": "Tauri operation commands, router guards, i18n merge order and CSP are implemented.",
+      "applies_to": "src-tauri, fe",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-031",
+      "family": "IMP",
+      "title": "performance, backup and mobile",
+      "requirement": "Performance numbers, executable backup and restore commands and mobile entitlements are implemented.",
+      "applies_to": "Makefile, scripts, src-tauri",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "IMP-032",
+      "family": "IMP",
+      "title": "appendix and open-item correction",
+      "requirement": "Appendix F, G, H and I corrections and the corrected open-item statement are present.",
+      "applies_to": "specification",
+      "verification": "blueprint review and traceability gate",
+      "enforcement": "coverage and consistency gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
     }
   ]
 }

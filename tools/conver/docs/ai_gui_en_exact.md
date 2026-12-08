@@ -63,6 +63,7 @@ family and this business; it does not define a universal backend abstraction.
 | D11 | Surface kernel | D11.1 communication canvas; D11.2 interpretation canvas; D11.3 strict routine canvas; D11.4 identity, consent and disclosure canvas; D11.5 obligation, handoff and evidence canvas; D11.6 state lattice |
 | D12 | Zero-gap verification | D12.1 validators; D12.2 Red evidence; D12.3 negative fixtures; D12.4 named findings; D12.5 CI; D12.6 preservation |
 | D13 | Implementation blueprint | D13.1 workspace tree; D13.2 Cargo and BUNDLE-MANIFEST; D13.3 in-process API contracts; D13.4 AppStores and migrations; D13.5 identity and crypto API; D13.6 UOG and AEF wire schemas; D13.7 surface screens and vertical slices; D13.8 conver execution map and traceability |
+| D14 | Implementation closure and corrections | D14.1 tenant keys and DDL; D14.2 event registry and retention; D14.3 subscription, certainty and errors; D14.4 crypto and identity types; D14.5 server, CLI, tests and Makefile; D14.6 native pins and slice IDs; D14.7 ticket dependencies; D14.8 brand and capability schemas; D14.9 admin, token, scopes and consent; D14.10 Tauri, router, i18n and CSP; D14.11 performance, backup and mobile; D14.12 appendices, traceability and open items |
 
 ## Part 1 — Deployment Topology and In-Process Composition
 
@@ -633,6 +634,8 @@ alternative package layout, operation adapter, event envelope or brand schema.
 
 ### 11.1 Workspace and file tree
 
+**Superseded by Part 17.7 for the server, CLI, tests, Makefile and workspace members.**
+
 ```text
 <app-workspace>/
 ├── Cargo.toml                         # generated workspace manifest
@@ -696,6 +699,8 @@ Ownership rules:
 | `src-tauri` | Tauri shell and IPC | app-host, app-surface | native dispatchers directly |
 
 ### 11.2 Cargo, features, BUNDLE-MANIFEST, deny
+
+**Superseded by Part 17.7 for the corrected workspace members and targets.**
 
 The workspace manifest is generated from `BUNDLE-MANIFEST.json`; do not hand-edit
 path dependencies. `scripts/generate-workspace.mjs` reads the manifest and writes
@@ -766,6 +771,8 @@ pnpm --dir fe build
 
 ### 11.3 In-process API contracts for the five systems
 
+**Superseded by Part 17.5 for Certainty and error mapping and by Part 17.6 for the identity and crypto APIs.**
+
 The app host defines one `SystemOperationAdapter` adapter trait. Each system
 adapter invokes the native crate-level operation dispatcher; it does not open a
 local network interface.
@@ -834,6 +841,8 @@ pub struct OperationError {
 
 ### 11.4 AppStores, single database set and migrations
 
+**Superseded by Part 17.2 for the corrected tenant keys, envelope columns and table set.**
+
 ```rust
 pub struct AppStores {
     connection: DatabaseConnection,
@@ -849,82 +858,7 @@ impl AppStores {
 }
 ```
 
-The app-owned tables are fixed:
-
-```sql
-CREATE TABLE app_event_log (
-  app_event_id TEXT PRIMARY KEY,
-  occurred_at_ms INTEGER NOT NULL,
-  source_system TEXT NOT NULL,
-  source_event_id TEXT NOT NULL,
-  source_sequence INTEGER NOT NULL,
-  tenant_key TEXT NOT NULL,
-  scope_key TEXT NOT NULL,
-  event_type TEXT NOT NULL,
-  schema_version INTEGER NOT NULL,
-  payload_json TEXT NOT NULL,
-  visibility TEXT NOT NULL,
-  evidence_ref TEXT,
-  recorded_at_ms INTEGER NOT NULL,
-  UNIQUE(source_system, source_event_id)
-);
-CREATE INDEX idx_app_event_cursor ON app_event_log(occurred_at_ms, app_event_id);
-CREATE INDEX idx_app_event_tenant ON app_event_log(tenant_key, occurred_at_ms);
-
-CREATE TABLE app_outbox (
-  outbox_id TEXT PRIMARY KEY,
-  owner_system TEXT NOT NULL,
-  aggregate_key TEXT NOT NULL,
-  event_type TEXT NOT NULL,
-  payload_json TEXT NOT NULL,
-  state TEXT NOT NULL,
-  attempts INTEGER NOT NULL DEFAULT 0,
-  created_at_ms INTEGER NOT NULL,
-  dispatched_at_ms INTEGER
-);
-
-CREATE TABLE app_idempotency (
-  tenant_key TEXT NOT NULL,
-  principal_key TEXT NOT NULL,
-  operation_id TEXT NOT NULL,
-  command_id TEXT NOT NULL,
-  input_digest TEXT NOT NULL,
-  receipt_json TEXT NOT NULL,
-  expires_at_ms INTEGER NOT NULL,
-  PRIMARY KEY (tenant_key, principal_key, operation_id, command_id)
-);
-
-CREATE TABLE app_subscription_cursor (
-  subscription_id TEXT PRIMARY KEY,
-  subscriber_key TEXT NOT NULL,
-  filter_json TEXT NOT NULL,
-  cursor_ms INTEGER NOT NULL,
-  cursor_event_id TEXT NOT NULL,
-  updated_at_ms INTEGER NOT NULL
-);
-
-CREATE TABLE app_identity_binding (
-  binding_id TEXT PRIMARY KEY,
-  system TEXT NOT NULL,
-  local_id TEXT NOT NULL,
-  soul_id TEXT,
-  incarnation_id TEXT,
-  trust_epoch INTEGER,
-  state TEXT NOT NULL,
-  updated_at_ms INTEGER NOT NULL,
-  UNIQUE(system, local_id)
-);
-
-CREATE TABLE app_device_key (
-  device_key_id TEXT PRIMARY KEY,
-  soul_id TEXT NOT NULL,
-  incarnation_id TEXT NOT NULL,
-  envelope_json TEXT NOT NULL,
-  state TEXT NOT NULL,
-  expires_at_ms INTEGER,
-  updated_at_ms INTEGER NOT NULL
-);
-```
+The corrected app-owned DDL is in Part 17.2. The earlier draft is withdrawn.
 
 Table ownership is fixed:
 
@@ -946,6 +880,8 @@ in one transaction; the relay dispatches and marks the row. No cross-owner SQL
 join is permitted.
 
 ### 11.5 app-identity and app-security
+
+**Superseded by Part 17.6 for LocalStoreKeyGrant, SealedKey and generic reference binding.**
 
 ```rust
 pub enum GaiaSubjectRef {
@@ -1001,6 +937,8 @@ The one symmetric suite is XChaCha20-Poly1305. Associated data is
 `conver/<tenant>/<scope>/<keyId>/<version>`. A brand cannot change the suite.
 
 ### 11.6 Unified Operation Gateway implementation
+
+**Superseded by Part 17.11 for admin policy, registration, token and scopes and by Part 17.12 for Tauri commands.**
 
 `OperationDescriptor`:
 
@@ -1066,6 +1004,8 @@ admin scopes require step-up consent.
 
 ### 11.7 App Event Fabric implementation
 
+**Superseded by Parts 17.3 and 17.4 for the event envelope, registry, retention and subscription protocol and by Part 17.12 for Tauri commands.**
+
 Event envelope:
 
 ```json
@@ -1130,6 +1070,8 @@ The webview receives redacted events only. The default subscription is the activ
 screen; a wildcard diagnostic subscription requires explicit consent.
 
 ### 11.8 Surface screen map
+
+**Superseded by Part 17.12 for router guards, i18n merge and CSP.**
 
 | Screen | Route | Operations | Events | Primary state |
 |---|---|---|---|---|
@@ -1311,6 +1253,8 @@ shape.
 
 ### 12.3 Event envelope schema
 
+**Superseded by Part 17.3 for the dot-suffixed event type, visibility classes and registry.**
+
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1330,74 +1274,38 @@ shape.
     "tenantKey": { "type": "string" },
     "forumRef": { "type": ["string", "null"] },
     "scope": { "type": "object" },
-    "eventType": { "type": "string", "pattern": "^[a-z0-9_.]+/v[0-9]+$" },
+    "eventType": { "type": "string", "pattern": "^[a-z0-9_.]+\\.v[0-9]+$" },
     "schemaVersion": { "type": "integer" },
     "occurredAtMs": { "type": "integer" },
     "recordedAtMs": { "type": "integer" },
     "causationId": { "type": ["string", "null"] },
     "correlationId": { "type": ["string", "null"] },
     "payload": { "type": "object" },
-    "visibility": { "enum": ["public", "internal", "sensitive", "secret"] },
+    "visibility": { "enum": ["public", "internal", "sensitive"] },
     "redactionProfile": { "type": "string" },
     "evidenceRef": { "type": ["string", "null"] }
   }
 }
 ```
 
-Event type families are fixed by source: `gaia.<object>.<transition>/v1`,
-`crystal.<frame>.<kind>/v1`, `rtx.<domain>.<transition>/v1`,
-`doors.<resource>.<transition>/v1`, `loom.<aggregate>.<transition>/v1`. An unknown
+Event type families are fixed by source: `gaia.<object>.<transition>.v1`,
+`crystal.<frame>.<kind>.v1`, `rtx.<domain>.<transition>.v1`,
+`doors.<resource>.<transition>.v1`, `loom.<aggregate>.<transition>.v1`. An unknown
 type is forwarded with its schema version and raw payload; it is not dropped.
 
 ### 12.4 Subscription proto and frames
 
-```proto
-syntax = "proto3";
-package conver.events.v1;
+**Superseded by Part 17.4 for the server-generated subscription ID and complete messages.**
 
-service EventService {
-  rpc Subscribe(stream SubscribeRequest) returns (stream SubscribeResponse);
-}
+The corrected proto is in Part 17.4. The earlier draft is withdrawn.
 
-message SubscribeRequest {
-  oneof kind {
-    Subscribe subscribe = 1;
-    Ack ack = 2;
-    Resume resume = 3;
-    Unsubscribe unsubscribe = 4;
-  }
-}
-
-message Subscribe {
-  string subscription_id = 1;
-  string filter_json = 2;
-  Cursor cursor = 3;
-  bool snapshot = 4;
-}
-
-message Ack { string subscription_id = 1; Cursor cursor = 2; }
-message Resume { string subscription_id = 1; Cursor cursor = 2; }
-message Unsubscribe { string subscription_id = 1; }
-
-message SubscribeResponse {
-  oneof kind {
-    Subscribed subscribed = 1;
-    EventBatch batch = 2;
-    Gap gap = 3;
-    OperationError error = 4;
-  }
-}
-
-message Cursor { int64 occurred_at_ms = 1; string app_event_id = 2; }
-message Subscribed { string subscription_id = 1; Cursor barrier_cursor = 2; string snapshot_json = 3; }
-message EventBatch { string subscription_id = 1; repeated Event events = 2; Cursor next_cursor = 3; }
-message Gap { string subscription_id = 1; Cursor from_cursor = 2; Cursor barrier_cursor = 3; string reason = 4; }
-```
 
 WebSocket frames use the same field names in JSON. A batch is capped at 256 events
 or 1 MiB; a slow subscriber receives `gap` and resynchronizes from a snapshot.
 
 ### 12.5 Brand pack and capability manifest schemas
+
+**Superseded by Part 17.10 for the complete JSON Schemas.**
 
 Brand pack required fields: `schemaVersion`, `brandId`, `version`, `signature`,
 `tokens`, `copy`, `locales`, `navigation`, `legal`, `telemetryNamespace`,
@@ -1440,6 +1348,8 @@ Capability manifest required fields: `schemaVersion`, `brandId`, `operations`,
 ```
 
 ## Part 13 — Vertical Slices
+
+**Superseded by Part 17.8 for the pinned native operation IDs.**
 
 Each slice is implemented and accepted before the next begins. Every slice creates
 files under the paths fixed in Part 11 and has a Red test first.
@@ -1522,6 +1432,8 @@ lost within retention; a filtered event is reported as a skip, not a gap.
 
 ## Part 14 — Conver Execution Map
 
+**Superseded by Part 17.9 for the corrected ticket dependencies and target files.**
+
 ### 14.1 Packages and RFC graph nodes
 
 | Package | Path | Responsibility | Depends on |
@@ -1573,6 +1485,8 @@ without a marker is a crime. An `[::AMBIGUOUS::]` marker blocks review. The
 `Initial Design Artifact` header is never removed.
 
 ## Part 15 — Acceptance and Operations
+
+**Superseded by Parts 17.13 and 17.14 for performance numbers and executable backup and restore commands.**
 
 ### 15.1 Test harness and fixtures
 
@@ -1660,8 +1574,1042 @@ traceability matrix. No implementation begins before the ten entries exist.
 
 ### 16.3 Open items
 
-None. A new open item reopens this Part and blocks implementation until it is
-closed with a decision, a source pin or a measured value.
+**Superseded by Part 17.15.**
+
+No open design decision remains. The ten mechanical pins in 16.2 are
+prerequisites, not open design choices; see Part 17.15. A new open item reopens
+this Part and blocks implementation until it is closed with a decision, a source
+pin or a measured value.
+
+## Part 17 — Implementation Closure and Corrections
+
+Part 17 closes every conflict and gap found by the implementation-readiness audit.
+Where this Part differs from Parts 11-16, **Part 17 prevails**. An implementer MUST
+read Part 17 before coding and MUST NOT follow a superseded clause.
+
+### 17.1 Supersession map
+
+| Superseded clause | Replaced by |
+|---|---|
+| Part 11.4 app-owned DDL | 17.2 |
+| Part 11.7 event envelope | 17.3 |
+| Part 12.3 event schema | 17.3 |
+| Part 12.4 subscription proto | 17.4 |
+| Part 11.3 Certainty and error shape | 17.5 |
+| Part 11.5 crypto and identity API | 17.6 |
+| Part 11.1 workspace tree and Part 11.2 Cargo members | 17.7 |
+| Part 13 slices | 17.8 |
+| Part 14 ticket table | 17.9 |
+| Part 12.5 brand and capability schemas | 17.10 |
+| Part 11.6 auth and scopes | 17.11 |
+| Part 11.7 Tauri commands and Part 11.8 surface map | 17.12 |
+| Part 15 performance and backup | 17.13 and 17.14 |
+| Part 16.3 open items | 17.15 |
+| Appendices F, G, H, I | 17.16 |
+
+### 17.2 Corrected app-owned database schema
+
+The SeaORM v2.x entity definitions are canonical. The SQL below is the SQLite
+rendering; PostgreSQL and MySQL use the equivalent `Text`, `BigInt`, `Timestamp`
+and `Json` types. Every uniqueness and cursor key includes the `tenant_key`
+column. `payload_json` is capped at 64 KiB; larger content is an
+`object_ref`, not an inline payload.
+
+```sql
+CREATE TABLE app_event_log (
+  app_event_id TEXT PRIMARY KEY,
+  occurred_at_ms INTEGER NOT NULL,
+  recorded_at_ms INTEGER NOT NULL,
+  source_system TEXT NOT NULL CHECK (source_system IN ('gaia','crystal','rtx','doors','loom')),
+  source_event_id TEXT NOT NULL,
+  source_sequence INTEGER NOT NULL,
+  source_cursor_json TEXT NOT NULL,
+  tenant_key TEXT NOT NULL,
+  forum_ref TEXT,
+  scope_json TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  schema_version INTEGER NOT NULL,
+  causation_id TEXT,
+  correlation_id TEXT,
+  payload_json TEXT NOT NULL,
+  visibility TEXT NOT NULL CHECK (visibility IN ('public','internal','sensitive')),
+  redaction_profile TEXT NOT NULL,
+  evidence_ref TEXT,
+  UNIQUE (tenant_key, source_system, source_event_id)
+);
+CREATE INDEX idx_app_event_cursor ON app_event_log(tenant_key, occurred_at_ms, app_event_id);
+CREATE INDEX idx_app_event_type ON app_event_log(tenant_key, event_type, occurred_at_ms);
+
+CREATE TABLE app_outbox (
+  outbox_id TEXT PRIMARY KEY,
+  tenant_key TEXT NOT NULL,
+  owner_system TEXT NOT NULL,
+  aggregate_key TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('pending','dispatching','dispatched','failed')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at_ms INTEGER NOT NULL,
+  dispatched_at_ms INTEGER,
+  UNIQUE (tenant_key, owner_system, aggregate_key, event_type)
+);
+CREATE INDEX idx_app_outbox_pending ON app_outbox(tenant_key, state, created_at_ms);
+
+CREATE TABLE app_subscription_cursor (
+  tenant_key TEXT NOT NULL,
+  subscription_id TEXT NOT NULL,
+  subscriber_key TEXT NOT NULL,
+  filter_json TEXT NOT NULL,
+  cursor_ms INTEGER NOT NULL,
+  cursor_event_id TEXT NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  PRIMARY KEY (tenant_key, subscription_id)
+);
+
+CREATE TABLE app_identity_binding (
+  binding_id TEXT PRIMARY KEY,
+  tenant_key TEXT NOT NULL,
+  system TEXT NOT NULL CHECK (system IN ('loom','crystal','rtx','doors','gaia')),
+  local_id TEXT NOT NULL,
+  soul_id TEXT,
+  incarnation_id TEXT,
+  trust_epoch INTEGER,
+  state TEXT NOT NULL CHECK (state IN ('external_unbound','bound','stale','revoked')),
+  updated_at_ms INTEGER NOT NULL,
+  UNIQUE (tenant_key, system, local_id)
+);
+
+CREATE TABLE app_device_key (
+  device_key_id TEXT PRIMARY KEY,
+  soul_id TEXT NOT NULL,
+  incarnation_id TEXT NOT NULL,
+  envelope_json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('active','rotating','revoked','wiped')),
+  expires_at_ms INTEGER,
+  updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE app_local_store_grant (
+  grant_id TEXT PRIMARY KEY,
+  device_key_id TEXT NOT NULL,
+  tenant_key TEXT NOT NULL,
+  scope_key TEXT NOT NULL,
+  sealed_key_json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('active','revoked','expired')),
+  expires_at_ms INTEGER,
+  updated_at_ms INTEGER NOT NULL,
+  UNIQUE (device_key_id, tenant_key, scope_key)
+);
+
+CREATE TABLE app_app_registration (
+  app_instance_id TEXT PRIMARY KEY,
+  tenant_key TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  code_signature TEXT,
+  scopes_json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('pending','approved','revoked','expired')),
+  approved_by TEXT,
+  expires_at_ms INTEGER,
+  updated_at_ms INTEGER NOT NULL
+);
+```
+
+The event log MUST reject a payload larger than 64 KiB and a payload containing a
+credential, key, token or raw eKYC value. Secret content is represented by an
+`evidence_ref` or `object_ref` with an empty payload.
+
+### 17.3 Event type registry, naming and retention
+
+Event type names use a dot suffix: `<system>.<family>.<transition>.v<N>`, for
+example `loom.activity.state.changed.v1`. The schema pattern is
+`^[a-z0-9_.]+\.v[0-9]+$`.
+
+Corrected EventEnvelope schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "conver://schemas/event-envelope.v2",
+  "type": "object",
+  "required": ["appEventId", "cursor", "sourceSystem", "sourceEventId", "sourceSequence", "sourceCursor", "tenantKey", "scope", "eventType", "schemaVersion", "occurredAtMs", "recordedAtMs", "payload", "visibility", "redactionProfile"],
+  "properties": {
+    "appEventId": { "type": "string" },
+    "cursor": {
+      "type": "object",
+      "required": ["occurredAtMs", "appEventId"],
+      "properties": { "occurredAtMs": { "type": "integer" }, "appEventId": { "type": "string" } }
+    },
+    "sourceSystem": { "enum": ["gaia", "crystal", "rtx", "doors", "loom"] },
+    "sourceEventId": { "type": "string" },
+    "sourceSequence": { "type": "integer" },
+    "sourceCursor": {
+      "type": "object",
+      "required": ["system", "valueJson"],
+      "properties": { "system": { "type": "string" }, "valueJson": { "type": "string" } }
+    },
+    "tenantKey": { "type": "string" },
+    "forumRef": { "type": ["string", "null"] },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "activityId": { "type": ["string", "null"] },
+        "sessionId": { "type": ["string", "null"] },
+        "executionId": { "type": ["string", "null"] },
+        "caseId": { "type": ["string", "null"] },
+        "callId": { "type": ["string", "null"] },
+        "invocationId": { "type": ["string", "null"] },
+        "partyId": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "eventType": { "type": "string", "pattern": "^[a-z0-9_.]+\\.v[0-9]+$" },
+    "schemaVersion": { "type": "integer" },
+    "occurredAtMs": { "type": "integer" },
+    "recordedAtMs": { "type": "integer" },
+    "causationId": { "type": ["string", "null"] },
+    "correlationId": { "type": ["string", "null"] },
+    "payload": { "type": "object" },
+    "visibility": { "enum": ["public", "internal", "sensitive"] },
+    "redactionProfile": { "type": "string" },
+    "evidenceRef": { "type": ["string", "null"] }
+  },
+  "additionalProperties": false
+}
+```
+
+The event type registry is generated from the native catalogues and is the only
+authority for known event types:
+
+| Field | Meaning |
+|---|---|
+| `eventType` | dot-suffixed versioned name |
+| `sourceSystem` | gaia, crystal, rtx, doors or loom |
+| `payloadSchemaRef` | canonical payload schema reference |
+| `retentionClass` | default, high-volume, audit or archive |
+| `visibilityDefault` | public, internal or sensitive |
+| `redactionProfile` | default redaction profile |
+
+| System | Example event families |
+|---|---|
+| loom | `loom.activity.*`, `loom.interaction.*`, `loom.session.*`, `loom.delivery.*`, `loom.consent.*`, `loom.obligation.*`, `loom.handoff.*`, `loom.execution.*` |
+| gaia | `gaia.operation.*`, `gaia.identity.*`, `gaia.asset.*`, `gaia.transaction.*` |
+| crystal | `crystal.output.started`, `crystal.output.progress`, `crystal.output.partial`, `crystal.output.result`, `crystal.output.assessment`, `crystal.output.error`, `crystal.output.terminal` |
+| rtx | `rtx.case.*`, `rtx.approval.*`, `rtx.commit.*`, `rtx.effect.*`, `rtx.evidence.*` |
+| doors | `doors.call.*`, `doors.media.*`, `doors.job.*`, `doors.runtime.*` |
+
+Retention classes:
+
+| Class | Retention | Archive |
+|---|---:|---|
+| `default` | 30 days | none |
+| `high-volume` | 7 days | none |
+| `audit` | 365 days | 3 years cold, encrypted |
+| `archive` | 365 days | 3 years cold, encrypted |
+
+A cursor older than retention returns `ReplayGap` and a snapshot resynchronization.
+An event type absent from the registry is forwarded as `unregistered` with its raw
+payload and schema version so no event is lost, and a build gate fails until the
+registry is updated.
+
+### 17.4 Corrected subscription protocol
+
+The server generates `subscriptionId`. The client sends `clientRequestId` for
+idempotent subscription creation. The proto is:
+
+```proto
+syntax = "proto3";
+package conver.events.v1;
+
+service EventService {
+  rpc Subscribe(stream SubscribeRequest) returns (stream SubscribeResponse);
+}
+
+message SubscribeRequest {
+  oneof kind {
+    Subscribe subscribe = 1;
+    Ack ack = 2;
+    Resume resume = 3;
+    Unsubscribe unsubscribe = 4;
+  }
+}
+
+message Subscribe {
+  string client_request_id = 1;
+  string filter_json = 2;
+  Cursor cursor = 3;
+  bool snapshot = 4;
+}
+
+message Ack { string subscription_id = 1; Cursor cursor = 2; }
+message Resume { string subscription_id = 1; Cursor cursor = 2; }
+message Unsubscribe { string subscription_id = 1; }
+
+message SubscribeResponse {
+  oneof kind {
+    Subscribed subscribed = 1;
+    EventBatch batch = 2;
+    Gap gap = 3;
+    OperationError error = 4;
+  }
+}
+
+message Cursor { int64 occurred_at_ms = 1; string app_event_id = 2; }
+message Subscribed { string subscription_id = 1; Cursor barrier_cursor = 2; string snapshot_json = 3; }
+message Event {
+  string app_event_id = 1;
+  Cursor cursor = 2;
+  string event_type = 3;
+  int32 schema_version = 4;
+  bytes payload_json = 5;
+  string visibility = 6;
+}
+message EventBatch { string subscription_id = 1; repeated Event events = 2; Cursor next_cursor = 3; }
+message Gap { string subscription_id = 1; Cursor from_cursor = 2; Cursor barrier_cursor = 3; string reason = 4; }
+message OperationError {
+  string code = 1;
+  string native_code = 2;
+  bool retryable = 3;
+  string certainty = 4;
+  string detail = 5;
+  repeated string safe_next = 6;
+}
+```
+
+The snapshot JSON is `{ "cursor": ..., "stateVersion": ..., "payload": ... }`.
+A snapshot is produced by the source system or by the app projection; it is not a
+replay of the event log alone.
+
+### 17.5 Certainty and error mapping
+
+```rust
+pub enum Certainty { Certain, Partial, Unknown, Disputed }
+```
+
+| Common code | Native examples |
+|---|---|
+| `InvalidInput` | schema, canonical encoding, range |
+| `Unauthenticated` | missing or invalid credential |
+| `Forbidden` | authority, delegation, tenant |
+| `NotFound` | unknown object or operation |
+| `Conflict` | revision, idempotency, state |
+| `Precondition` | precondition or consent missing |
+| `ConsentRequired` | purpose not granted |
+| `ApprovalRequired` | approval missing or expired |
+| `Unsupported` | capability or profile unsupported |
+| `NotConfigured` | required supply or host setting missing |
+| `Expired` | deadline, lease or approval expiry |
+| `RateLimited` | rate or quota |
+| `Quota` | tenant or execution quota |
+| `Unavailable` | dependency or upstream unavailable |
+| `Dependency` | upstream failure |
+| `Integrity` | hash, signature or evidence failure |
+| `ContractViolation` | operation contract mismatch |
+| `OutcomeUnknown` | external effect unknown |
+| `Internal` | unexpected internal failure |
+
+The native code is preserved in `native_code`; the common code MUST NOT be used to
+erase the native cause. `retryable` and `certainty` are separate.
+
+### 17.6 Corrected crypto and identity API
+
+```rust
+pub struct LocalStoreKeyGrant {
+    pub grant_id: String,
+    pub device_key_id: String,
+    pub soul_id: String,
+    pub incarnation_id: String,
+    pub tenant_key: String,
+    pub scope_key: String,
+    pub key_id: String,
+    pub issued_at_ms: i64,
+    pub expires_at_ms: i64,
+    pub signature: String,
+}
+
+pub struct SealedKey {
+    pub version: u8,
+    pub key_id: String,
+    pub nonce: [u8; 24],
+    pub ciphertext: Vec<u8>,
+    pub tag: [u8; 16],
+    pub aad: String,
+}
+```
+
+`IdentityBinder` adds one generic reference binding:
+
+```rust
+pub trait IdentityBinder {
+    fn bind_party(&self, party_id: &str, proof: GaiaProof) -> Result<IdentityBinding, IdentityError>;
+    fn bind_business_actor(&self, principal: &str, proof: GaiaProof) -> Result<IdentityBinding, IdentityError>;
+    fn bind_reference(&self, system: SystemId, local_id: &str, proof: GaiaProof) -> Result<IdentityBinding, IdentityError>;
+    fn revalidate(&self, binding: &IdentityBinding) -> Result<BindingFreshness, IdentityError>;
+    fn revoke(&self, binding_id: &str, reason: RevocationReason) -> Result<(), IdentityError>;
+}
+```
+
+`bind_reference` covers crystal Individual, rtx Principal/LegalEntity/OrgUnit and
+doors Account. Device keys are global per Soul; local store grants are per tenant
+and scope. A grant is revoked when the device key, lease, trust epoch or binding
+is revoked.
+
+### 17.7 Corrected workspace, server, CLI, tests and Makefile
+
+Add these members and files:
+
+```text
+crates/app-server/
+  Cargo.toml
+  src/{main.rs,config.rs,http.rs,shutdown.rs}
+crates/app-cli/
+  Cargo.toml
+  src/{main.rs,commands.rs,client.rs}
+tests/
+  workspace_manifest.rs
+  stores_migration.rs
+  identity_crypto.rs
+  uog_dispatch.rs
+  uog_rest_cli.rs
+  uog_transports.rs
+  events_capture.rs
+  events_subscribe.rs
+  events_tauri.rs
+  surface_state.rs
+  brand_pack.rs
+  platform_matrix.rs
+  slices/{identity_activity.rs,crystal_request.rs,rtx_approval.rs,event_subscription.rs}
+Makefile
+```
+
+Workspace members add `crates/app-server` and `crates/app-cli`. The server is the
+headless host; the CLI is a local client. The Tauri app remains the desktop host.
+
+Corrected dependency table:
+
+| Crate | May depend on | Must not depend on |
+|---|---|---|
+| `app-host` | all app crates, loom facade, upstream bindings | webview code |
+| `app-stores` | SeaORM v2.x, app-security | app-uog, app-surface |
+| `app-identity` | gaia, loom, crystal, rtx and doors type crates | app-uog, app-surface |
+| `app-security` | gaia crypto types, OS keystore | app-uog, app-surface |
+| `app-uog` | app-identity, app-security, native operation dispatchers | app-surface |
+| `app-events` | app-stores, app-identity, `rtx-eventbus`, loom event bus, gaia OperationEvent, crystal OutputFrame, doors durable sink | app-uog |
+| `app-surface` | app-uog client types, app-events client types | native dispatchers directly |
+| `app-server` | app-host | webview code, Tauri |
+| `app-cli` | app-uog client types | native dispatchers directly |
+| `src-tauri` | app-host, app-surface | native dispatchers directly |
+
+`scripts/generate-workspace.mjs` computes the SHA-256 of every upstream package
+manifest and design file. `--write-hashes` writes the values into
+`BUNDLE-MANIFEST.json`; `--verify` fails on a mismatch. The `<sha256>` entries in
+Part 11.2 are placeholders until the first hash generation.
+
+Mobile entitlements:
+
+| Target | Requirement |
+|---|---|
+| macOS | app-sandbox network server and client entitlements if sandboxed; UDS inside the app group container |
+| Windows | named-pipe ACL for the local client; firewall prompt only for a loopback listener |
+| Linux | UDS file ownership and mode; no special capability |
+| iOS | `NSLocalNetworkUsageDescription`; foreground-only local listener; no background-listener guarantee |
+| Android | `INTERNET`; foreground service with the data-sync type for a local listener; no persistent background guarantee |
+
+Makefile targets:
+
+```make
+verify-spec:
+	node scripts/gui-spec/run-all.mjs --doc docs/ai_gui_en_exact.md
+	node --test tests/gui-spec/spec-verification.test.mjs
+
+verify-desktop:
+	cargo test --workspace --features desktop,sqlite,testkit
+	$(MAKE) verify-spec
+
+verify-server:
+	cargo test --workspace --features server,postgres,testkit
+	$(MAKE) verify-spec
+
+verify-all: verify-desktop verify-server
+```
+
+The server starts with:
+
+```bash
+cargo run -p app-server --features server,postgres -- --config config/server.toml
+```
+
+The CLI starts with:
+
+```bash
+cargo run -p app-cli -- ops list --json
+cargo run -p app-cli -- events subscribe --filter 'loom.delivery.*' --jsonl
+```
+
+### 17.8 Native operation pins and corrected slices
+
+The following IDs are the pinned native IDs used by the vertical slices. The
+descriptor registry is generated from the native catalogues; a test MUST resolve
+each ID through the registry, and a literal that fails to resolve is a test
+failure.
+
+| System | Pinned IDs | Source |
+|---|---|---|
+| loom | `party.identity.bind.prepare`, `party.identity.bind.commit`, `party.identity.verify`, `activity.open`, `activity.get`, `participation.invite`, `participation.accept`, `delivery.prepare`, `delivery.submit`, `delivery.observe`, `consent.request`, `consent.grant`, `obligation.accept`, `obligation.fulfill`, `session.control`, `execution.request.approval`, `execution.submit.approval`, `subscription.open`, `subscription.ack`, `subscription.resume` | `loom/crates/loom-core/RFC.md` §16 and `loom/SYSTEM-DESIGN.md` §09 |
+| crystal | `open`, `submit`, `attach`, `inspect_task`, `request_cancel`, `export_seed`, `import_seed` | `crystal/SYSTEM-DESIGN.md` S28.C03 and `crystal/crates/crystal-operation/RFC.md` |
+| rtx | `run.case.prepare`, `run.approval.request`, `run.approval.decide`, `run.case.commit`, `run.case.reconcile`, `run.case.cancel_request` | `rtx/SYSTEM-DESIGN.md` §10.4 |
+| doors | `call.make`, `call.answer`, `call.hangup`, `call.get`, `call.state.get`, `call.transfer`, `call.hold`, `media.session.open`, `media.tap.start`, `media.tap.stop`, `media.source.start`, `media.source.stop` | `doors/SYSTEM-DESIGN.md` §07 and §11 |
+| gaia | CoreOperation dispatcher; identity operations are invoked through loom `party.identity.*` | `gaia/SYSTEM-DESIGN.md` §29 and `gaia/crates/core/RFC.md` |
+
+Verify with:
+
+```bash
+rg -n "party\.identity\.bind\.prepare|activity\.open|delivery\.observe" loom/crates/loom-core/RFC.md
+rg -n "run\.case\.prepare|run\.approval\.decide|run\.case\.commit" rtx/SYSTEM-DESIGN.md
+rg -n "fn (open|submit|attach|inspect_task|request_cancel|export_seed|import_seed)" crystal/crates/crystal-operation/RFC.md crystal/crates/crystal-core/RFC.md
+rg -n "call\.make|call\.transfer|media\.session\.open" doors/SYSTEM-DESIGN.md
+rg -n "ExecuteCoreOperation" gaia/SYSTEM-DESIGN.md
+```
+
+Corrected slices:
+
+- 13.1 uses `loom.party.identity.bind.prepare`, `loom.party.identity.bind.commit`,
+  `loom.party.identity.verify`, `loom.activity.open`, `loom.participation.invite`,
+  `loom.participation.accept`, `loom.delivery.prepare`, `loom.delivery.submit`,
+  `loom.delivery.observe`.
+- 13.2 uses `crystal.open`, `crystal.submit`, `crystal.inspect_task`,
+  `crystal.request_cancel`; output frames are `crystal.output.*`.
+- 13.3 uses `rtx.run.case.prepare`, `rtx.run.approval.request`,
+  `rtx.run.approval.decide`, `rtx.run.case.commit`, `rtx.run.case.reconcile`.
+- 13.4 uses `loom.subscription.open`, `loom.subscription.ack`,
+  `loom.subscription.resume`, plus the UOG event transport.
+
+### 17.9 Corrected ticket dependencies and files
+
+| Ticket | Depends on | Target files |
+|---|---|---|
+| PX-493 | PX-492 | `Cargo.toml`, `BUNDLE-MANIFEST.json`, `scripts/generate-workspace.mjs`, `Makefile` |
+| PX-494 | PX-493 | `crates/app-stores`, `tests/stores_migration.rs` |
+| PX-495 | PX-494 | `crates/app-identity`, `crates/app-security`, `tests/identity_crypto.rs` |
+| PX-496 | PX-495 | `crates/app-uog/descriptor.rs`, `dispatcher.rs`, `tests/uog_dispatch.rs` |
+| PX-497 | PX-496 | `crates/app-uog/rest.rs`, `cli.rs`, `crates/app-cli`, `tests/uog_rest_cli.rs` |
+| PX-498 | PX-497 | `crates/app-uog/ws.rs`, `grpc.rs`, `mcp.rs`, `a2a.rs`, `tests/uog_transports.rs` |
+| PX-499 | PX-496 | `crates/app-events/log.rs`, `source.rs`, `docs/schemas/event-type-registry.schema.json`, `tests/events_capture.rs` |
+| PX-500 | PX-499 | `crates/app-events/ws.rs`, `grpc.rs`, `tests/events_subscribe.rs` |
+| PX-501 | PX-500 | `crates/app-events/tauri_bridge.rs`, `tests/events_tauri.rs` |
+| PX-502 | PX-497, PX-501 | `crates/app-surface`, `fe`, `tests/surface_state.rs` |
+| PX-503 | PX-502, PX-500, PX-501 | slice 13.1 files, `tests/slices/identity_activity.rs` |
+| PX-504 | PX-502, PX-500, PX-501 | slice 13.2 files, `tests/slices/crystal_request.rs` |
+| PX-505 | PX-502, PX-500, PX-501 | slice 13.3 files, `tests/slices/rtx_approval.rs` |
+| PX-506 | PX-500, PX-501 | slice 13.4 files, `tests/slices/event_subscription.rs` |
+| PX-507 | PX-502, PX-503 | `docs/schemas/brand-pack.schema.json`, `capability-manifest.schema.json`, `crates/app-surface`, `tests/brand_pack.rs` |
+| PX-508 | PX-506 | `Makefile`, `src-tauri`, `scripts`, `tests/platform_matrix.rs` |
+
+### 17.10 Brand pack and capability manifest schemas
+
+Brand pack:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "conver://schemas/brand-pack.v1",
+  "type": "object",
+  "required": ["schemaVersion", "brandId", "version", "signature", "tokens", "copy", "locales", "navigation", "legal", "telemetryNamespace", "appIdentifier"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "brandId": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "version": { "type": "string" },
+    "signature": { "type": "string" },
+    "tokens": { "type": "object", "additionalProperties": { "type": "string" } },
+    "copy": { "type": "object", "additionalProperties": { "type": "string" } },
+    "locales": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "navigation": { "type": "array", "items": { "type": "string" } },
+    "legal": { "type": "object", "additionalProperties": { "type": "string" } },
+    "telemetryNamespace": { "type": "string" },
+    "appIdentifier": { "type": "string" }
+  },
+  "additionalProperties": false
+}
+```
+
+Capability manifest:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "conver://schemas/capability-manifest.v1",
+  "type": "object",
+  "required": ["schemaVersion", "brandId", "operations", "screens", "channels", "requiredCapabilities", "locales", "targets", "degradedModes"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "brandId": { "type": "string" },
+    "operations": { "type": "array", "items": { "type": "string" } },
+    "screens": { "type": "array", "items": { "type": "string" } },
+    "channels": { "type": "array", "items": { "type": "string" } },
+    "requiredCapabilities": { "type": "array", "items": { "type": "string" } },
+    "locales": { "type": "array", "items": { "type": "string" } },
+    "targets": { "type": "array", "items": { "enum": ["macos-arm64", "windows-arm64", "windows-amd64", "ubuntu-arm64", "ubuntu-amd64"] } },
+    "degradedModes": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": false
+}
+```
+
+The signature covers canonical JSON without the `signature` field. Brand packs
+carry no code, no secret, no tenant key and no backend endpoint. A manifest may
+narrow the backend surface; it may not widen it.
+
+### 17.11 Admin policy, app registration, token, scopes and consent
+
+Admin policy:
+
+- `config/admin-policy.json` lists allowed app instance IDs, admin scopes and
+  step-up requirements.
+- Admin operations are disabled by default, exposed only on a local socket or
+  loopback with app authentication, and require a fresh step-up consent.
+- Audit events: `ops.admin.action.v1`, `ops.admin.denied.v1`,
+  `ops.app.registered.v1`, `ops.app.revoked.v1`.
+- A wildcard event subscription requires `events:wildcard` and a step-up.
+
+App registration endpoints:
+
+```text
+POST /v1/apps/register   { displayName, publicKey, codeSignature, requestedScopes }
+POST /v1/apps/authorize  { appInstanceId, scopes, consentRef }
+POST /v1/token           { appInstanceId, clientProof, consentRef }
+POST /v1/token/revoke    { tokenId }
+```
+
+For the Tauri WebView, the equivalent commands are `app_register`,
+`app_authorize`, `token_issue` and `token_revoke`.
+
+Token:
+
+- Algorithm: ML-DSA-65, `keyId` in the header, app host signing key rotated and
+  stored in the OS keystore.
+- Claims: `iss`, `sub`, `aud`, `tenant`, `scopes`, `consentRef`, `iat`, `exp`,
+  `jti`.
+- Lifetime: 15 minutes for external apps; 5 minutes for admin.
+- Revocation: `jti` deny-list for the remaining lifetime.
+
+Scope table:
+
+| Scope | Operations |
+|---|---|
+| `loom:activity:read` | `loom.activity.get`, `loom.activity.query` |
+| `loom:activity:write` | `loom.activity.open`, `loom.activity.correct`, `loom.activity.close.request` |
+| `loom:session:control` | `loom.session.control`, `loom.session.close` |
+| `loom:delivery:read` | `loom.delivery.get`, `loom.delivery.query` |
+| `loom:consent:write` | `loom.consent.*` |
+| `crystal:request:submit` | `crystal.submit`, `crystal.request_cancel` |
+| `crystal:result:read` | `crystal.inspect_task` |
+| `rtx:prepare` | `rtx.run.case.prepare` |
+| `rtx:approve` | `rtx.run.approval.request`, `rtx.run.approval.decide` |
+| `rtx:commit` | `rtx.run.case.commit` |
+| `rtx:reconcile` | `rtx.run.case.reconcile` |
+| `doors:call` | `doors.call.*` |
+| `doors:media` | `doors.media.*` |
+| `gaia:identity:read` | `loom.party.identity.verify` |
+| `gaia:asset:read` | `gaia` asset queries |
+| `events:read` | event subscriptions |
+| `events:wildcard` | unfiltered event subscription |
+| `admin:ops` | Ops and Admin operations |
+
+Consent purposes:
+
+| Purpose | Applies to |
+|---|---|
+| `recording` | doors media, content ingest |
+| `recognition` | crystal processing |
+| `ai-processing` | crystal and model-backed roles |
+| `translation` | content transform |
+| `summarization` | content transform |
+| `analytics` | usage and evidence |
+| `training` | capability building |
+| `third-party-disclosure` | content disclose, handoff |
+| `recontact` | delivery and route |
+| `advertising` | publication and marketing |
+| `channel-change` | route fallback |
+
+### 17.12 Tauri operation commands, router guards, i18n and CSP
+
+Tauri commands:
+
+```text
+operation_execute(request) -> response
+operation_cancel(commandId) -> receipt
+event_subscribe(filters, cursor?) -> { subscriptionId, snapshot, barrierCursor }
+event_ack(subscriptionId, cursor)
+event_resume(subscriptionId, cursor)
+event_unsubscribe(subscriptionId)
+app_get_health() -> health
+app_get_capabilities() -> capabilities
+app_register(request)
+app_authorize(request)
+token_issue(request)
+token_revoke(request)
+```
+
+Router guards:
+
+- Identity route is public; all other routes require a `GaiaBound` or
+  `ExternalUnbound` session with a valid consent.
+- Activity and delivery routes require `loom:activity:read`.
+- Request routes require `crystal:result:read`.
+- Approval routes require `rtx:approve` and a fresh step-up for irreversible
+  operations.
+- External apps and diagnostics require an admin session and step-up.
+
+i18n keys are invariant keys plus brand overrides. Merge order: invariant bundle,
+then brand bundle, then locale fallback to `en`. Required keys cover navigation,
+actions, error codes, state names, consent purposes, approval labels and
+accessibility labels. A missing invariant key fails the brand conformance test.
+
+CSP:
+
+```text
+default-src 'self' ipc: http://ipc.localhost https://ipc.localhost tauri:;
+script-src 'self';
+style-src 'self' 'unsafe-inline';
+img-src 'self' asset: http://asset.localhost https://asset.localhost data: blob:;
+font-src 'self' data:;
+connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost tauri:;
+frame-src 'none';
+object-src 'none';
+base-uri 'self';
+```
+
+Capabilities are least privilege: `core:default`, `os:default`, `dialog:default`,
+`notification:default`, and only the window permissions actually used. No
+`*:allow-all`.
+
+### 17.13 Performance, retention and backpressure
+
+| Item | Value |
+|---|---|
+| UOG local unary p95 | 150 ms |
+| Event lag p95 | 500 ms |
+| Event batch | 256 events or 1 MiB |
+| Subscriber queue | 1,024 events or 8 MiB |
+| DB pool | 16 connections |
+| Migration timeout | 60 s per migration |
+| Default event retention | 30 days |
+| High-volume retention | 7 days |
+| Audit retention | 365 days |
+| Archive retention | 3 years cold |
+| Snapshot resync timeout | 30 s |
+
+A slow subscriber receives `gap` after the queue limit and resynchronizes from a
+snapshot. The source is never blocked.
+
+### 17.14 Backup, restore, migration and DR commands
+
+```bash
+# SQLite
+sqlite3 app.db "PRAGMA wal_checkpoint(TRUNCATE);"
+sqlite3 app.db ".backup 'backup/app.db'"
+
+# PostgreSQL
+pg_dump --format=custom --file=backup/app.dump "$DATABASE_URL"
+pg_restore --clean --if-exists --dbname="$DATABASE_URL" backup/app.dump
+
+# MySQL
+mysqldump --single-transaction --routines --triggers app > backup/app.sql
+mysql app < backup/app.sql
+
+# LadyBugDB
+cargo run -p app-cli -- ladybug export --individual <id> --out backup/ladybug/<id>
+
+# Verify and restore a set
+cargo run -p app-cli -- db verify --manifest backup/manifest.json
+cargo run -p app-cli -- db restore --manifest backup/manifest.json
+```
+
+The backup manifest contains the RDB dump hash, every LadyBugDB file hash, schema
+versions, cursor positions and the retention policy. Keys are not stored in the
+backup. A restore drill is required before release.
+
+### 17.15 Corrected open-items statement
+
+No open design decision remains. The ten mechanical pins in Part 16.2 are
+prerequisites, not open design choices. Implementation may not begin until each
+pin records its source path, symbol, signature and hash in the traceability
+matrix. If a pin cannot be recorded, the affected part reopens and blocks
+implementation.
+
+### 17.16 Appendix corrections
+
+Appendix F adds `crates/app-server`, `crates/app-cli`, `tests/`, `Makefile`,
+`fe/src/router.tsx`, `docs/schemas/event-type-registry.schema.json`,
+`docs/schemas/brand-pack.schema.json`, `docs/schemas/capability-manifest.schema.json`
+and the scripts that generate and verify them.
+
+Appendix G adds `Certainty`, `LocalStoreKeyGrant`, `SealedKey`, `AppHost`,
+`SubscriptionHandle`, `HealthState`, `MigrationPolicy`, `StoreConfig` and
+`EventTypeDescriptor`.
+
+Appendix H adds `make verify-spec`, `make verify-desktop`, `make verify-server`,
+`make verify-all`, `cargo run -p app-server`, `cargo run -p app-cli`, the backup
+and restore commands, and the five native pin verification commands.
+
+Appendix I is a family-level index. The authoritative complete indices are
+Appendix D for rules, Appendix F for files and Appendix H for commands. Every rule
+appears in D; every file appears in F; every command appears in H.
+
+### 17.17 Implementation-ready checklist
+
+Before the first implementation ticket:
+
+- [ ] B1: tenant keys are present in event, outbox, cursor and binding uniqueness.
+- [ ] B2: event envelope and `app_event_log` columns match exactly.
+- [ ] B3: event visibility has no secret payload class; secret content is a reference.
+- [ ] B4: `app-server` and `app-cli` exist in the workspace and build.
+- [ ] B5: `tests/` and `Makefile` exist with the documented targets.
+- [ ] B6: every slice operation ID resolves through the generated registry.
+- [ ] B7: open design items are none; the ten pins are prerequisites.
+- [ ] B8: event type names use the `.vN` suffix everywhere.
+- [ ] B9: the event type registry exists and is generated.
+- [ ] B10: retention classes have numeric values.
+- [ ] M1-M20: the corrected schemas, types, tickets, appendices and commands in
+  this Part are present.
+
+### 17.18 Residual implementation contracts
+
+This subsection closes the remaining operational contracts.
+
+#### Source cursor and collector recovery
+
+```sql
+CREATE TABLE app_source_cursor (
+  source_system TEXT PRIMARY KEY CHECK (source_system IN ('gaia','crystal','rtx','doors','loom')),
+  cursor_json TEXT NOT NULL,
+  updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE app_token_revocation (
+  jti TEXT PRIMARY KEY,
+  expires_at_ms INTEGER NOT NULL,
+  revoked_at_ms INTEGER NOT NULL,
+  reason TEXT NOT NULL
+);
+```
+
+The collector reads a source cursor in the same transaction that appends the
+events, then advances the cursor. A crash between source read and append replays
+the same source events; deduplication by `(tenant_key, source_system,
+source_event_id)` makes the replay idempotent. A crash after append but before
+cursor advance replays and deduplicates; no event is lost.
+
+#### Store configuration
+
+| Field | SQLite | PostgreSQL/MySQL |
+|---|---|---|
+| `url` | `sqlite://<path>?mode=rwc` | server URL |
+| `poolMax` | 1 writer plus 4 readers | 16 |
+| `busyTimeoutMs` | 5000 | n/a |
+| `journalMode` | WAL | n/a |
+| `foreignKeys` | on | on |
+| `statementTimeoutMs` | 30000 | 30000 |
+| `migrationTimeoutMs` | 60000 per migration | 60000 per migration |
+
+#### Migration order and names
+
+| Order | Owner | File |
+|---|---|---|
+| 1 | app | `m0001_app_event_log` |
+| 2 | app | `m0002_app_outbox` |
+| 3 | app | `m0003_app_idempotency` |
+| 4 | app | `m0004_app_subscription_cursor` |
+| 5 | app | `m0005_app_identity_binding` |
+| 6 | app | `m0006_app_device_key` |
+| 7 | app | `m0007_app_source_cursor` |
+| 8 | app | `m0008_app_token_revocation` |
+| 9 | gaia | upstream migrations |
+| 10 | crystal | upstream migrations plus `crystal_rdb_store` |
+| 11 | rtx | upstream migrations |
+| 12 | doors | upstream migrations |
+| 13 | loom | upstream migrations |
+
+Each file records owner, version, checksum, dry-run and rollback policy. A
+checksum mismatch fails startup.
+
+#### Outbox relay
+
+- Poll interval: 250 ms when pending, 2 s when idle.
+- Batch: 100 rows.
+- Retry: exponential backoff 1 s, 2 s, 4 s, 8 s, capped at 30 s.
+- Attempt limit: 10; after the limit the row becomes `failed` and emits
+  `app.outbox.failed.v1` for operator attention.
+- The relay is single-writer per tenant; a lease row prevents concurrent relays.
+
+#### Event filter grammar
+
+A filter is a JSON object:
+
+```json
+{
+  "systems": ["loom", "rtx"],
+  "eventTypes": ["loom.delivery.*", "rtx.commit.*"],
+  "tenantKey": "string",
+  "scope": { "activityId": "string" },
+  "visibility": ["public", "internal"]
+}
+```
+
+`systems` and `eventTypes` support a trailing `.*` prefix. `eventTypes` without a
+wildcard must match the registry. A filter that requests a wildcard requires the
+`events:wildcard` scope. A filtered-out event is a policy skip, not a gap.
+
+#### Snapshot schema
+
+```json
+{
+  "schemaVersion": 1,
+  "cursor": { "occurredAtMs": 0, "appEventId": "uuidv7" },
+  "stateVersion": "string",
+  "sourceSystem": "string",
+  "payload": {}
+}
+```
+
+A snapshot is produced by the source system or the app projection; it is not a
+replay of the event log alone. After applying a snapshot, the subscriber applies
+only events with a cursor greater than the barrier.
+
+#### Event registry generation and retention mapping
+
+```bash
+cargo run -p app-events --bin generate-event-registry -- \
+  --loom loom/crates/loom-core/RFC.md \
+  --crystal crystal/crates/crystal-operation/RFC.md \
+  --rtx rtx/SYSTEM-DESIGN.md \
+  --doors doors/SYSTEM-DESIGN.md \
+  --gaia gaia/SYSTEM-DESIGN.md \
+  --out docs/schemas/event-type-registry.json
+```
+
+Default retention mapping:
+
+| Event family | Retention class |
+|---|---|
+| `loom.delivery.*`, `loom.session.*`, presence, typing, read receipt | high-volume |
+| `rtx.approval.*`, `rtx.commit.*`, `rtx.evidence.*` | audit |
+| `loom.consent.*`, `loom.obligation.*`, `loom.handoff.*` | audit |
+| `gaia.identity.*`, `gaia.transaction.*` | audit |
+| `crystal.output.*` | default |
+| `doors.call.*`, `doors.media.*` | high-volume |
+| all other families | default |
+
+An event type absent from the registry is forwarded as `unregistered` and the
+build fails until the registry is updated.
+
+#### Server configuration
+
+```toml
+[server]
+bind = "127.0.0.1:7420"
+socket = "/run/conver/app.sock"
+tls = false
+
+[store]
+url = "postgres://conver@localhost/conver"
+pool_max = 16
+
+[surface]
+external_apps = true
+admin_ops = false
+```
+
+The server refuses to start if `admin_ops = true` without an admin policy file.
+
+#### CLI command tree
+
+```text
+conver-app
+├── ops list
+├── ops describe <operationId>
+├── ops execute <operationId> --json <payload>
+├── events subscribe --filter <json> --jsonl
+├── events ack <subscriptionId> --cursor <json>
+├── events resume <subscriptionId> --cursor <json>
+├── apps register --request <json>
+├── apps authorize --request <json>
+├── token issue --request <json>
+├── token revoke --jti <id>
+├── db verify --manifest <path>
+├── db restore --manifest <path>
+├── ladybug export --individual <id> --out <path>
+└── health
+```
+
+#### Tauri capabilities
+
+```json
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "os:default",
+    "dialog:default",
+    "notification:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close"
+  ]
+}
+```
+
+No `*:allow-all` permission is permitted.
+
+#### Router guards and i18n keys
+
+| Route | Guard |
+|---|---|
+| `/identity` | public |
+| `/activities` | valid session and `loom:activity:read` |
+| `/activities/:id` | valid session and `loom:activity:read` |
+| `/requests/:id` | valid session and `crystal:result:read` |
+| `/approvals/:id` | valid session, `rtx:approve`, fresh step-up for irreversible |
+| `/consent` | valid session and `loom:consent:write` |
+| `/obligations` | valid session and `loom:activity:read` |
+| `/external-apps` | admin session and step-up |
+| `/diagnostics` | admin session, step-up and `events:wildcard` |
+
+Invariant i18n keys include `app.title`, `nav.identity`, `nav.activities`,
+`nav.requests`, `nav.approvals`, `nav.consent`, `nav.obligations`,
+`nav.externalApps`, `nav.diagnostics`, `actions.confirm`, `actions.cancel`,
+`actions.retry`, `actions.create`, `state.unknown`, `state.partial`,
+`state.disputed`, `state.stale`, `state.queued`, `state.awaitingConsent`,
+`state.awaitingApproval`, `state.unsupported`, `error.INVALID_INPUT`,
+`error.FORBIDDEN`, `error.CONFLICT`, `error.OUTCOME_UNKNOWN`,
+`consent.recording`, `consent.aiProcessing`, `consent.thirdPartyDisclosure`,
+`approval.digest`, `approval.irreversible`, `a11y.status`, `a11y.retry`.
+A missing invariant key fails the brand conformance test.
+
+#### Sensitive screen handling
+
+- No token, key, raw eKYC or full ledger is rendered.
+- A sensitive value is rendered from a short-lived display handle; the handle is
+  revoked when the screen closes.
+- Screen capture protection and notification content suppression are applied where
+  the OS provides them.
+- Clipboard copy requires an explicit action and expires.
+- Accessibility labels describe the state, not the secret value.
+
+#### App registration and token revocation flow
+
+1. The external app generates a key pair and presents its public key and code
+   signature to `POST /v1/apps/register`.
+2. The user approves the requested scopes; `POST /v1/apps/authorize` records the
+   consent reference.
+3. `POST /v1/token` verifies the client proof, consent reference and app state,
+   then signs a short-lived ML-DSA-65 token.
+4. `POST /v1/token/revoke` writes the `jti` to `app_token_revocation` until the
+   token expiry.
+5. A revoked app instance cannot register again without a new user approval.
 
 ## Appendix A — Preservation and Migration Map
 
@@ -1854,8 +2802,22 @@ sees. A filtered event is a policy skip, not a gap.
 | IMP-018 | IMP | Vertical slices |
 | IMP-019 | IMP | Conver execution map |
 | IMP-020 | IMP | Traceability matrix |
+| IMP-021 | IMP | Tenant-key correction |
+| IMP-022 | IMP | Event registry and retention |
+| IMP-023 | IMP | Subscription and error correction |
+| IMP-024 | IMP | Crypto and identity correction |
+| IMP-025 | IMP | Server, CLI, tests and Makefile |
+| IMP-026 | IMP | Native operation pins |
+| IMP-027 | IMP | Ticket dependency correction |
+| IMP-028 | IMP | Brand and capability schemas |
+| IMP-029 | IMP | Admin, token and scopes |
+| IMP-030 | IMP | Tauri, router, i18n and CSP |
+| IMP-031 | IMP | Performance, backup and mobile |
+| IMP-032 | IMP | Appendix and open-item correction |
 
 ## Appendix F — File Manifest
+
+**Additional entries are in Part 17.16.**
 
 | File | Responsibility |
 |---|---|
@@ -1899,6 +2861,16 @@ sees. A filtered event is a policy skip, not a gap.
 | `scripts/generate-bindings.mjs` | bindings and schemas |
 | `scripts/verify-coverage.mjs` | operation and event coverage |
 | `scripts/verify-bundle.mjs` | BUNDLE-MANIFEST hash check |
+| `crates/app-server/src/{main.rs,config.rs,http.rs,shutdown.rs}` | headless server host |
+| `crates/app-cli/src/{main.rs,commands.rs,client.rs}` | local CLI client |
+| `crates/app-events/src/bin/generate-event-registry.rs` | event registry generator |
+| `tests/*.rs` | workspace integration tests |
+| `tests/slices/*.rs` | four vertical slices |
+| `Makefile` | verify-spec, verify-desktop, verify-server, verify-all |
+| `fe/src/router.tsx` | route table and guards |
+| `docs/schemas/event-type-registry.schema.json` | event registry schema |
+| `docs/schemas/brand-pack.schema.json` | brand pack schema |
+| `docs/schemas/capability-manifest.schema.json` | capability manifest schema |
 
 ## Appendix G — Type Index
 
@@ -1922,6 +2894,17 @@ sees. A filtered event is a policy skip, not a gap.
 | `AppTransaction` | Part 11.4 | outbox, events |
 | `Subscription` | Part 12.4 | AEF |
 | `SurfaceState` | Part 11.8 | screens |
+| `Certainty` | Part 17.5 | responses, errors |
+| `LocalStoreKeyGrant` | Part 17.6 | security |
+| `SealedKey` | Part 17.6 | security |
+| `AppHost` | Part 17.7 | server, Tauri |
+| `SubscriptionHandle` | Part 17.4 | source taps |
+| `HealthState` | Part 11.3 | health |
+| `MigrationPolicy` | Part 11.4 | migrations |
+| `StoreConfig` | Part 17.18 | store |
+| `EventTypeDescriptor` | Part 17.3 | event registry |
+| `SourceCursor` | Part 17.18 | collector |
+| `EventFilter` | Part 17.18 | subscription |
 
 ## Appendix H — Command Index
 
@@ -1938,8 +2921,25 @@ sees. A filtered event is a policy skip, not a gap.
 | `pnpm --dir fe build` | production webview build |
 | `make verify-desktop` | build, tests and four slices on the host |
 | `make verify-server` | headless host and PostgreSQL |
+| `make verify-spec` | five spec gates and 13 spec tests |
+| `make verify-all` | desktop plus server verification |
+| `cargo run -p app-server --features server,postgres -- --config config/server.toml` | headless host starts |
+| `cargo run -p app-cli -- ops list --json` | operation list |
+| `cargo run -p app-cli -- events subscribe --filter <json> --jsonl` | event stream |
+| `cargo run -p app-events --bin generate-event-registry -- ...` | writes the event registry |
+| `sqlite3 app.db ".backup 'backup/app.db'"` | SQLite backup |
+| `pg_dump --format=custom --file=backup/app.dump "$DATABASE_URL"` | PostgreSQL backup |
+| `pg_restore --clean --if-exists --dbname="$DATABASE_URL" backup/app.dump` | PostgreSQL restore |
+| `mysqldump --single-transaction --routines --triggers app > backup/app.sql` | MySQL backup |
+| `mysql app < backup/app.sql` | MySQL restore |
+| `cargo run -p app-cli -- db verify --manifest backup/manifest.json` | backup verification |
+| `cargo run -p app-cli -- db restore --manifest backup/manifest.json` | set restore |
+| `rg -n "party\\.identity\\.bind\\.prepare|activity\\.open|delivery\\.observe" loom/crates/loom-core/RFC.md` | loom pin check |
+| `rg -n "run\\.case\\.prepare|run\\.approval\\.decide|run\\.case\\.commit" rtx/SYSTEM-DESIGN.md` | rtx pin check |
 
 ## Appendix I — Traceability Matrix
+
+**Part 17.16 states the authoritative complete indices are Appendices D, F and H.**
 
 | Rule family | Primary files | Primary tests | Primary tickets |
 |---|---|---|---|
@@ -1958,6 +2958,9 @@ sees. A filtered event is a policy skip, not a gap.
 Every rule in RULE-REGISTRY.json MUST appear in this matrix or in Appendix D.
 Every implementation file MUST appear in Appendix F. Every command MUST appear in
 Appendix H. A rule, file or command without a row is a traceability defect.
+
+Appendices F-I are implementation indices. Appendix E is intentionally retained
+last as the non-normative original information asset.
 
 ## Appendix E — Original Tauri v2 Reference Specification (Non-Normative)
 

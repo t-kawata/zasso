@@ -178,6 +178,16 @@
     "Vertical Slice",
     "Traceability",
     "SystemOperationAdapter",
-    "app_event_log"
+    "app_event_log",
+    "Implementation Closure",
+    "tenant_key",
+    "event type registry",
+    "app-server",
+    "Makefile",
+    "LocalStoreKeyGrant",
+    "SealedKey",
+    "Certainty",
+    "retention class",
+    "admin policy"
   ]
 }

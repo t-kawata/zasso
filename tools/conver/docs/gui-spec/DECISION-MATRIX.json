@@ -617,6 +617,81 @@
         "decisions",
         "links"
       ]
+    },
+    {
+      "id": "D14",
+      "title": "Implementation closure and corrections",
+      "decision": "Part 17 closes the implementation-readiness audit by superseding the conflicting clauses and adding the corrected DDL, event registry, subscription, types, server and CLI, tests, Makefile, native pins, ticket dependencies, schemas, auth, UI and operations.",
+      "subdecisions": [
+        [
+          "D14.1",
+          "tenant keys and DDL"
+        ],
+        [
+          "D14.2",
+          "event registry and retention"
+        ],
+        [
+          "D14.3",
+          "subscription, certainty and errors"
+        ],
+        [
+          "D14.4",
+          "crypto and identity types"
+        ],
+        [
+          "D14.5",
+          "server, CLI, tests and Makefile"
+        ],
+        [
+          "D14.6",
+          "native pins and slice IDs"
+        ],
+        [
+          "D14.7",
+          "ticket dependencies"
+        ],
+        [
+          "D14.8",
+          "brand and capability schemas"
+        ],
+        [
+          "D14.9",
+          "admin, token, scopes and consent"
+        ],
+        [
+          "D14.10",
+          "Tauri, router, i18n and CSP"
+        ],
+        [
+          "D14.11",
+          "performance, backup and mobile"
+        ],
+        [
+          "D14.12",
+          "appendices, traceability and open items"
+        ]
+      ],
+      "ownerRules": [
+        "IMP-021",
+        "IMP-022",
+        "IMP-023",
+        "IMP-024",
+        "IMP-025",
+        "IMP-026",
+        "IMP-027",
+        "IMP-028",
+        "IMP-029",
+        "IMP-030",
+        "IMP-031",
+        "IMP-032"
+      ],
+      "gates": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
     }
   ]
 }
