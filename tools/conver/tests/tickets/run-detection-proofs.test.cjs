@@ -169,3 +169,23 @@ test('C005: --proofs=changed skips fresh proofs and runs stale or missing ones',
   runProofs({ clauses: [fresh, stale, missing], mode: 'all', runProof: (entry) => { all.push(entry.key); return { status: 'PROVEN' }; } });
   assert.deepEqual(all, ['a', 'b', 'c']);
 });
+
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+test('C005: both proof runners default to a native cold-rebuild budget', () => {
+  // A mutation forces a rebuild and a fresh workspace pays the cold compile; 30 s
+  // reports a real proof as UNSTABLE, so the default must cover both.
+  const proofRunner = require('../../.claude/scripts/tickets/run-detection-proofs.js');
+  const omissionsRunner = require('../../.claude/scripts/tickets/find-omissions-run.js');
+
+  assert.equal(proofRunner.DEFAULT_TIMEOUT_MS, 180000);
+  assert.equal(
+    omissionsRunner.proofTimeoutOf([]),
+    180000,
+    'find-omissions must default to the same native budget',
+  );
+  assert.equal(
+    omissionsRunner.proofTimeoutOf(['--proof-timeout-ms=1000']),
+    1000,
+    'an explicit flag must still win',
+  );
+});

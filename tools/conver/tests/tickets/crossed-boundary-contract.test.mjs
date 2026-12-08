@@ -249,3 +249,33 @@ test('C003 a carried ctr boundary is not rendered twice as a crossed boundary', 
   assert.equal(text.match(/#### Boundary boundary-029/g)?.length, 1);
   assert.equal(text.includes('#### Crossed boundary boundary-029'), false);
 });
+
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+const { registryWithCrossedRows } = require('../../.claude/scripts/tickets/merge-contracts-to-tickets.js');
+const { recognitionRowsForClosure } = require('../../.claude/scripts/tickets/verify-ticket-closure.js');
+
+test('C001 a cross-package crossed boundary is unioned into the merge registry', () => {
+  const scoped = [{ boundary_id: 'boundary-001', clauses: null }];
+  const rows = [...scoped, REGISTRY[0]];
+  const combined = registryWithCrossedRows(rows, { phases: [{ id: 0, tickets: [crossingTicket()] }] }, scoped);
+
+  assert.deepEqual(combined.map((row) => row.boundary_id), ['boundary-001', 'boundary-029']);
+  const ticket = crossingTicket();
+  mergeContracts([ticket], graph(), combined, { steps: [] });
+  assert.equal(ticket.contracts.find((contract) => contract.boundaryId === 'boundary-029')?.id, 'contract-boundary-029');
+});
+
+test('C001 a boundary in both sets appears once and ownership stays scoped', () => {
+  const scoped = [REGISTRY[0]];
+  const combined = registryWithCrossedRows([REGISTRY[0]], { phases: [{ tickets: [crossingTicket()] }] }, scoped);
+
+  assert.equal(combined.length, 1);
+  assert.deepEqual(combined.map((row) => row.boundary_id), ['boundary-029']);
+});
+
+test('C001 closure recognition widens while the carrier set stays scoped', () => {
+  const scoped = [{ boundary_id: 'boundary-001', clauses: null }];
+  const recognition = recognitionRowsForClosure([...scoped, REGISTRY[0]], [crossingTicket()], scoped);
+
+  assert.deepEqual(recognition.map((row) => row.boundary_id), ['boundary-001', 'boundary-029']);
+});

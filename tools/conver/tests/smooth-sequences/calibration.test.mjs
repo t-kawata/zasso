@@ -2,14 +2,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { materializeSmoothWorkspace } from './helpers/workspace-fixture.mjs';
 import {
   runCalibration,
   calibrationVerdict,
+  copyCalibrationWorkspace,
   readCalibration,
 } from '../../.claude/scripts/smooth-sequences/calibrate.mjs';
 
@@ -108,4 +110,77 @@ test('PX-386 C002: fewer than four applicable seeds fail even when the inapplica
     ] }),
     { ok: false, code: 'CALIBRATION_FAILED' },
   );
+});
+
+/** Write one file, creating the parent directory. */
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+function writeWorkspaceFile(root, name, content) {
+  const filePath = join(root, name);
+  mkdirSync(dirname(filePath), { recursive: true });
+  writeFileSync(filePath, content);
+}
+
+/** A calibration root whose artifact names a specification. */
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+function workspaceWithSpecification(specPath) {
+  const root = mkdtempSync(join(tmpdir(), 'px491-calibration-'));
+  writeWorkspaceFile(root, 'WORKSPACIFY-TREE-MANIFEST.json', JSON.stringify({
+    workspace: { packages: [{ id: 'pkg-a', path: 'pkg-a' }] },
+  }));
+  writeWorkspaceFile(root, 'WORKSPACIFY-ALLOCATE-MANIFEST.json', '{}');
+  writeWorkspaceFile(root, 'pkg-a/SEQUENCES.json', JSON.stringify({
+    ownedSequenceUnits: [],
+    crossBoundarySequenceUnits: [],
+  }));
+  writeWorkspaceFile(root, 'pkg-a/RFC.md', '# pkg-a\n');
+  writeWorkspaceFile(root, 'SYSTEM-DESIGN.md', 'The specification line the ground quotes.\n');
+  writeWorkspaceFile(root, 'SYSTEM-DESIGN-sequences.json', JSON.stringify({
+    schema_version: 4,
+    spec: { path: specPath },
+    sequences: [],
+    steps: [],
+    operations: [],
+    sections: [],
+    vocabulary: {
+      terminalStatuses: [],
+      requiredInterfaces: [],
+      applicability: {
+        'S3.status': { applicable: false, ground: { line: 1, quote: 'The specification line the ground quotes.' } },
+      },
+    },
+  }));
+  return root;
+}
+
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+test('PX-491: the calibration sandbox carries the specification the artifact names', () => {
+  const root = workspaceWithSpecification('SYSTEM-DESIGN.md');
+  try {
+    const sandbox = copyCalibrationWorkspace(root);
+    try {
+      const copied = join(sandbox.root, 'SYSTEM-DESIGN.md');
+      assert.ok(existsSync(copied), 'the sandbox must carry the named specification');
+      assert.equal(readFileSync(copied, 'utf8'), 'The specification line the ground quotes.\n');
+    } finally {
+      rmSync(sandbox.root, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+test('PX-491: an absolute spec.path is never copied', () => {
+  const root = workspaceWithSpecification('/etc/passwd');
+  try {
+    const sandbox = copyCalibrationWorkspace(root);
+    try {
+      assert.equal(existsSync(join(sandbox.root, 'etc', 'passwd')), false);
+      assert.equal(existsSync(join(sandbox.root, 'etc')), false);
+    } finally {
+      rmSync(sandbox.root, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -25,6 +25,12 @@ const { execFileSync } = require("child_process");
 
 const EXIT_SUCCESS = 0;
 const EXIT_FAILURE = 1;
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+/**
+ * A condensed ticket can exceed the 1 MB execFileSync default; the read is
+ * bounded but generous so the density check reports instead of dying with ENOBUFS.
+ */
+const TICKET_CONTEXT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 
 /** Regex for detecting markers */
 const STUB_PATTERN = /\[::TEMPLATE-STUB::([^\]]+)::\]/g;
@@ -44,7 +50,7 @@ const FIELD_EXPECTED = {
   boyScoutPlan: 1,
 };
 
-// [::TICKET::] P25-1, P25-2, P25-3, P25-4, P25-5, P25-6 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P25-1|P25-2|P25-3|P25-4|P25-5|P25-6) --for-spec --no-implementation-order`.
+// [::TICKET::] P25-1, P25-2, P25-3, P25-4, P25-5, P25-6, PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(P25-1|P25-2|P25-3|P25-4|P25-5|P25-6|PX-491)' --for-spec --no-implementation-order`.
 function main() {
   const ticketsPath = process.argv[2];
   const ticketKey = process.argv[3];
@@ -77,6 +83,7 @@ function main() {
     const stdout = execFileSync(process.execPath, [getScript, resolvedPath, ticketKey], {
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
+      maxBuffer: TICKET_CONTEXT_MAX_BUFFER_BYTES,
     });
     getResult = JSON.parse(stdout);
   } catch (e) {

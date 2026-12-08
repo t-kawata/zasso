@@ -335,7 +335,58 @@ function verifyClosure(tickets, graph, options = {}) {
   return { valid: errors.length === 0, errors };
 }
 
-// [::TICKET::] PX-68, PX-69, PX-70, PX-71, PX-306, PX-312, PX-313, PX-314, PX-318, PX-322, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-68|PX-69|PX-70|PX-71|PX-306|PX-312|PX-313|PX-314|PX-318|PX-322|PX-484) --for-spec --no-implementation-order`.
+/**
+ * The boundary ids a ticket's local sequence steps cross.
+ *
+ * A local step that crosses a boundary owes that registry clause set even when the
+ * boundary's provider and consumer are other packages, so the delivery gate demands
+ * the projection. Closure must recognize the same row instead of calling it invented.
+ *
+ * @param {object} ticket
+ * @returns {Set<string>}
+ */
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+function crossedBoundaryIdsOfTicket(ticket) {
+  const boundaryIds = new Set();
+  for (const unit of ticket?.distribution?.units ?? []) {
+    for (const step of Array.isArray(unit?.obligation?.steps) ? unit.obligation.steps : []) {
+      for (const fact of Array.isArray(step?.contract?.crosses) ? step.contract.crosses : []) {
+        const boundaryId = typeof fact === 'string'
+          ? (fact.startsWith('boundary:') ? fact.slice('boundary:'.length).split('/')[0] : fact)
+          : (fact?.boundaryId ?? fact?.boundary ?? null);
+        if (typeof boundaryId === 'string' && boundaryId.length > 0) boundaryIds.add(boundaryId);
+      }
+    }
+  }
+  return boundaryIds;
+}
+
+/**
+ * The registry rows closure may recognize.
+ *
+ * The carrier set stays package-scoped; only contract recognition widens to the rows
+ * for boundaries a ticket's local steps cross. A boundary present in both sets is
+ * carried once.
+ *
+ * @param {Array<object>} rows — every `contract_registry` row
+ * @param {Array<object>} tickets — the flat ticket list
+ * @param {Array<object>} scopedRows — the package-scoped rows
+ * @returns {Array<object>}
+ */
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+function recognitionRowsForClosure(rows, tickets, scopedRows) {
+  const crossedIds = new Set();
+  for (const ticket of tickets ?? []) {
+    for (const boundaryId of crossedBoundaryIdsOfTicket(ticket)) crossedIds.add(boundaryId);
+  }
+  const scopedIds = new Set((scopedRows ?? []).map((row) => row.boundary_id));
+  const crossedRows = (rows ?? []).filter(
+    (row) => crossedIds.has(row.boundary_id) && !scopedIds.has(row.boundary_id),
+  );
+  return [...(scopedRows ?? []), ...crossedRows];
+}
+
+// [::TICKET::] PX-68, PX-69, PX-70, PX-71, PX-306, PX-312, PX-313, PX-314, PX-318, PX-322, PX-484, PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-68|PX-69|PX-70|PX-71|PX-306|PX-312|PX-313|PX-314|PX-318|PX-322|PX-484|PX-491)' --for-spec --no-implementation-order`.
 function main() {
   const { ticketsPath, graphPath, registryPath, viewPath, stepSidecarPath } = parseArgs();
 
@@ -392,10 +443,14 @@ function main() {
     ? JSON.parse(fs.readFileSync(viewPath, 'utf8'))
     : null;
   const scopedRows = view === null ? rows : registryRowsForPackage(rows, view.packageId);
+  // A boundary a local step crosses is an obligation even when its provider and consumer
+  // are other packages. Resolve those rows for contract recognition without adding them to
+  // the carrier set: crossing a boundary does not make this package its owner.
+  const recognitionRows = recognitionRowsForClosure(rows, allTickets, scopedRows);
   const stepSidecar = readStepContractSidecar(stepSidecarPath);
   const result = verifyClosure(allTickets, graph, {
     registryBoundaryIds: scopedRows.map((row) => row.boundary_id),
-    registryContracts: scopedRows,
+    registryContracts: recognitionRows,
     stepIds: (stepSidecar?.steps ?? []).map((row) => row.stepId),
     stepRows: stepSidecar?.steps ?? [],
   });
@@ -419,4 +474,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { verifyClosure, parseArgs };
+module.exports = { verifyClosure, parseArgs, recognitionRowsForClosure };

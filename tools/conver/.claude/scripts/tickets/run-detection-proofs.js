@@ -27,7 +27,12 @@ const { resolveAdapters } = require('./build-test-index.js');
 const COVERAGE_FILE_NAME = 'CONTRACT-COVERAGE.json';
 const INVENTORY_FILE_NAME = 'CONTRACT-INVENTORY.json';
 const INDEX_FILE_NAME = 'TEST-INDEX.json';
-const DEFAULT_TIMEOUT_MS = 30000;
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+// A mutation forces the crate to rebuild before the mapped test can run, and the
+// first proof in a fresh workspace also pays the cold compile. On a native crate
+// that rebuild alone can exceed one minute, so the per-proof budget must cover it;
+// a shorter budget reports a real proof as UNSTABLE and hides the detection.
+const DEFAULT_TIMEOUT_MS = 180000;
 
 /** Read `--name=value` from the argument list. */
 // [::TICKET::] PX-436 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-436 --for-spec --no-implementation-order`.
