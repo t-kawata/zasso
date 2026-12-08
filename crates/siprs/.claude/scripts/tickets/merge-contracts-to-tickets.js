@@ -190,6 +190,34 @@ function registryForPackage(rows, view) {
   return registryRowsForPackage(rows ?? [], view.packageId);
 }
 
+/**
+ * The package-scoped rows followed by the rows for boundaries a local step crosses.
+ *
+ * A boundary crossed by a local step is owed even when its provider and consumer are
+ * other packages; the delivery gate demands the projection, so the merge must see the
+ * row. The scoped rows stay first and the union never duplicates a boundary id, so
+ * ownership does not widen.
+ *
+ * @param {Array<object>} rows — every `contract_registry` row
+ * @param {{phases?: Array<object>}} ticketsData — the ticket document
+ * @param {Array<object>} scopedRows — the package-scoped rows
+ * @returns {Array<object>}
+ */
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+function registryWithCrossedRows(rows, ticketsData, scopedRows) {
+  const crossedIds = new Set();
+  for (const phase of ticketsData?.phases ?? []) {
+    for (const ticket of phase.tickets ?? []) {
+      for (const boundaryId of crossedBoundaryIdsOfTicket(ticket)) crossedIds.add(boundaryId);
+    }
+  }
+  const scopedIds = new Set((scopedRows ?? []).map((row) => row.boundary_id));
+  const crossedRows = (rows ?? []).filter(
+    (row) => crossedIds.has(row.boundary_id) && !scopedIds.has(row.boundary_id),
+  );
+  return [...(scopedRows ?? []), ...crossedRows];
+}
+
 /** The registry contracts a ticket owes for the ctr units it carries or the boundaries its steps cross. */
 // [::TICKET::] PX-312, PX-313, PX-326, PX-331 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313|PX-326|PX-331) --for-spec --no-implementation-order`.
 function registryContractsForTicket(ticket, registry) {
@@ -449,7 +477,7 @@ function verifyMergedBoundaryContracts(tickets, graph, registryContracts = [], s
 }
 
 // [::TICKET::] PX-68, PX-69, PX-70, PX-71, PX-306, PX-312, PX-313, PX-314, PX-318 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-68|PX-69|PX-70|PX-71|PX-306|PX-312|PX-313|PX-314|PX-318) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-348, PX-378, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-348|PX-378|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-348, PX-378, PX-484, PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-348|PX-378|PX-484|PX-491)' --for-spec --no-implementation-order`.
 function main() {
   const { ticketsPath, graphPath, registryPath, stepSidecarPath } = parseArgs();
 
@@ -491,7 +519,9 @@ function main() {
   const graph = JSON.parse(fs.readFileSync(graphPath, 'utf8'));
   const viewPath = path.join(path.dirname(ticketsPath), 'SEQUENCES.json');
   const view = fs.existsSync(viewPath) ? JSON.parse(fs.readFileSync(viewPath, 'utf8')) : null;
-  const registry = registryForPackage(registryContracts(registryPath), view);
+  const registryRows = registryContracts(registryPath);
+  const scopedRegistryRows = registryForPackage(registryRows, view);
+  const registry = registryWithCrossedRows(registryRows, ticketsData, scopedRegistryRows);
   const stepSidecar = readStepContractSidecar(stepSidecarPath);
 
   // Process all phases and tickets
@@ -539,4 +569,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { mergeContracts, verifyMergedBoundaryContracts, parseArgs, registryForPackage, atomicWrite };
+module.exports = { mergeContracts, verifyMergedBoundaryContracts, parseArgs, registryForPackage, registryWithCrossedRows, atomicWrite };

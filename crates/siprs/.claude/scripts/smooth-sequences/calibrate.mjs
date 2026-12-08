@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { digestValue } from '../sequences-slice/lib/digest.mjs';
@@ -47,16 +47,44 @@ function findArtifactName(root) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 
+/**
+ * Copy the specification the artifact names into the calibration root.
+ *
+ * An authored notApplicable ground is verified against the specification lines, so
+ * the sandbox must carry the same specification bytes the live workspace verified
+ * them against. Without it the vocabulary loader refuses the copy and a workspace
+ * that declares an applicability ground cannot be calibrated at all.
+ */
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+function copyArtifactSpecification(sourceRoot, sandboxRoot, artifactBytes) {
+  let artifact;
+  try {
+    artifact = JSON.parse(artifactBytes.toString('utf8'));
+  } catch {
+    return;
+  }
+  const relative = artifact?.spec?.path;
+  if (typeof relative !== 'string' || relative.length === 0 || isAbsolute(relative)) return;
+  const source = join(sourceRoot, relative);
+  if (!existsSync(source)) return;
+  const target = join(sandboxRoot, relative);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, readFileSync(source));
+}
+
 /** Copy the files `loadWorkspace` reads into a temporary root. */
 // [::TICKET::] PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-313 --for-spec --no-implementation-order`.
-function copyCalibrationWorkspace(root) {
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+export function copyCalibrationWorkspace(root) {
   const treeManifest = JSON.parse(readFileSync(join(root, TREE_MANIFEST), 'utf8'));
   const artifactName = findArtifactName(root);
   if (artifactName === null) throw new Error('CALIBRATION_NO_ARTIFACT');
   const sandboxRoot = mkdtempSync(join(tmpdir(), 'smooth-calibration-'));
+  const artifactBytes = readFileSync(join(root, artifactName));
   for (const name of [TREE_MANIFEST, ALLOCATE_MANIFEST, artifactName]) {
     writeFileSync(join(sandboxRoot, name), readFileSync(join(root, name)));
   }
+  copyArtifactSpecification(root, sandboxRoot, artifactBytes);
   const packages = [];
   for (const record of treeManifest.workspace?.packages ?? []) {
     const sourceDirectory = join(root, record.path);

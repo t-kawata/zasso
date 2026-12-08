@@ -34,10 +34,12 @@ function readCommand() {
   return fs.readFileSync(COMMAND_PATH, 'utf8');
 }
 
-test('C004 the command exists with frontmatter and disables model invocation', () => {
+test('C004 the command exists with frontmatter, an argument hint, and disabled model invocation', () => {
   const document = readCommand();
   assert.ok(document.startsWith('---\n'));
   assert.ok(document.includes('description:'));
+  assert.ok(document.includes('argument-hint:'));
+  assert.ok(document.includes('[from=YYYY-MM-DD] [to=YYYY-MM-DD]'));
   assert.ok(document.includes('disable-model-invocation: true'));
 });
 
@@ -56,6 +58,13 @@ test('C003 the command names directories, dates, the .claude scope, and git log'
   assert.match(document, /neither .*skip/i);
   assert.match(document, /per-directory failure/i);
   assert.match(document, /git findings never write the ledger/i);
+});
+
+test('C003 candidate reading is independent of the from/to window', () => {
+  const document = readCommand();
+  assert.ok(document.includes('date-independent'));
+  assert.ok(document.includes('`from`/`to` never filter this input'));
+  assert.ok(document.includes('bound the git scan only'));
 });
 
 test('C003 the command names operated, render, and the pickup CLI', () => {
@@ -86,4 +95,38 @@ test('C004 README documents /prepare-conver-update and the candidate-only rule',
   const readme = fs.readFileSync(README_PATH, 'utf8');
   assert.ok(readme.includes('/prepare-conver-update'));
   assert.ok(readme.includes('status=candidate'));
+});
+
+test('C004 workspace-specific non-generic absorption is explicitly forbidden', () => {
+  const document = readCommand();
+  assert.match(document, /strictly forbidden/i);
+  assert.match(document, /individual workspace/i);
+  assert.match(document, /non-generic absorption/i);
+  const readme = fs.readFileSync(README_PATH, 'utf8');
+  assert.ok(readme.includes('厳禁'));
+  assert.ok(readme.includes('非汎用'));
+});
+
+test('C004 the final report is Japanese', () => {
+  const document = readCommand();
+  assert.match(document, /report in Japanese/i);
+  const readme = fs.readFileSync(README_PATH, 'utf8');
+  assert.ok(readme.includes('報告言語'));
+  assert.ok(readme.includes('日本語'));
+});
+
+test('C004 the command prepares /make-ticket ticketization after the report', () => {
+  const document = readCommand();
+  for (const token of [
+    '/make-ticket',
+    'P{phaseID}-{ticketID}',
+    'ticketization brief',
+    'acceptance criteria',
+    'contracts',
+    'testUnit',
+    'testIntegration',
+  ]) {
+    assert.ok(document.includes(token), token);
+  }
+  assert.match(document, /does not implement/i);
 });

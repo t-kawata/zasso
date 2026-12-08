@@ -25,6 +25,12 @@ const { toHomeRelative } = require('../lib/path-utils');
 
 const EXIT_CLEAN = 0;
 const EXIT_STUBS_REMAIN = 1;
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+/**
+ * A condensed ticket can exceed the 1 MB execFileSync default; the read is
+ * bounded but generous so the sweep lists stubs instead of dying with ENOBUFS.
+ */
+const TICKET_CONTEXT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 
 /**
  * Flatten field value to string and detect all stub markers
@@ -77,7 +83,7 @@ function fieldLabel(field) {
   return labels[field] || "";
 }
 
-// [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-231, PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-231|PX-491)' --for-spec --no-implementation-order`.
 function main() {
   const ticketsPath = process.argv[2];
   const ticketKey = process.argv[3];
@@ -102,6 +108,7 @@ function main() {
     const stdout = execFileSync(process.execPath, [getScript, resolvedPath, ticketKey], {
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
+      maxBuffer: TICKET_CONTEXT_MAX_BUFFER_BYTES,
     });
     getResult = JSON.parse(stdout);
   } catch (e) {

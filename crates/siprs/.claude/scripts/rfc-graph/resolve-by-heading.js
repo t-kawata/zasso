@@ -24,19 +24,21 @@ const path = require('path');
 const { findFencedBlocks, isFencedLine } = require('./lib/markdown-headings.js');
 
 /**
- * The append-only container `design-amendment.js` owns.
+ * The level-2 heading `design-amendment.js` appends as the amendment container.
  *
- * Its heading is provenance, not design: verify.js never counts it as a coverage
- * obligation, and the owner rederive is what brings amended text into the graph.
- * The writer always appends the container at end of file, so everything from the
- * first such level-2 heading onward is amendment text and never a headingRef
- * target. Scanning it would make a generic `## Design` section ambiguous.
+ * The heading line itself is provenance, never a headingRef target: verify.js
+ * excludes exactly that heading from the coverage obligations. The amendment
+ * sections appended beneath it are design text, not provenance — the owner
+ * rederive graphs them, so their headingRefs must resolve. Skipping only the
+ * container line keeps a generic `## Design` section unambiguous through the
+ * exact-title preference while leaving the amended design resoluble.
  */
 const AMENDMENT_CONTAINER_PATTERN = /^##\s+Design Amendments\s*$/;
 
-/** The 0-based line index where the amendment container begins, or the line count. */
+/** The 0-based line index of the amendment container heading, or the line count. */
 // [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
-function findAmendmentContainerStart(sourceLines, blocks) {
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+function findAmendmentContainerLine(sourceLines, blocks) {
   for (let index = 0; index < sourceLines.length; index += 1) {
     if (isFencedLine(blocks, index)) continue;
     if (AMENDMENT_CONTAINER_PATTERN.test(sourceLines[index])) return index;
@@ -60,12 +62,12 @@ function exitWithError(summary, cause, action) {
  *   line: 1-based line number. null if unresolvable
  *   confidence: "exact" | "partial" | null
  */
-// [::TICKET::] PX-335, PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-335|PX-487) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-335, PX-487, PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-335|PX-487|PX-491)' --for-spec --no-implementation-order`.
 function resolveByHeading(sourceLines, heading, texts) {
   if (!Array.isArray(texts) || texts.length === 0) return null;
 
   const { blocks } = findFencedBlocks(sourceLines);
-  const amendmentStart = findAmendmentContainerStart(sourceLines, blocks);
+  const amendmentContainerLine = findAmendmentContainerLine(sourceLines, blocks);
 
   // Build heading level pattern (heading=0 is special: near file top)
   let headingPattern;
@@ -81,7 +83,9 @@ function resolveByHeading(sourceLines, heading, texts) {
     const matchingLines = [];
 
     for (let i = 0; i < sourceLines.length; i++) {
-      if (i >= amendmentStart) break;
+      // The container heading line is provenance; every line beneath it is design
+      // input, so only that one line is skipped.
+      if (i === amendmentContainerLine) continue;
       if (isFencedLine(blocks, i)) continue;
       const line = sourceLines[i];
       // Filter by heading level

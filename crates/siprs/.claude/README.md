@@ -543,12 +543,14 @@ conver がインストールされたプロジェクトの `.claude` に生じ�
 
 複数の conver ワークスペースに溜まった `CONVER-UPDATE-CANDIDATES.md` を消費し、conver 本体へ**汎用吸収**すべき変更だけを報告する自己進化ループの出口です。
 
-- **引数**: スペース区切りの複数ディレクトリ。`from=YYYY-MM-DD` / `to=YYYY-MM-DD` はオプショナルで、片側のみ可。両方なしは git 走査を行いません
-- **入力 A**: 各ディレクトリの `CONVER-UPDATE-CANDIDATES.md` と `CONVER-UPDATE-CANDIDATES.json`。候補 ID は `list --status=candidate --json` でスナップショットします
+- **引数**: スペース区切りの複数ディレクトリ。`from=YYYY-MM-DD` / `to=YYYY-MM-DD` はオプショナルで、片側のみ可。両方なしは git 走査を行いません。候補の読み取りは日付非依存で、`from`/`to` は git 走査だけを制限します
+- **入力 A**: 各ディレクトリの `CONVER-UPDATE-CANDIDATES.md` と `CONVER-UPDATE-CANDIDATES.json`。候補 ID は `list --status=candidate --json` でスナップショットします。日付範囲外の候補も含めて全件を読み、全件を `operated` にします
 - **入力 B**: `from`/`to` 指定時のみ、各ディレクトリの `.claude` 配下に限定して `git log` を再確認します。候補を鵜呑みにせず、現在のコミットを検証するための入力で、git 由来の変更は台帳へ書き込みません
-- **判定**: `criteria.js` の G1〜G6 / X1〜X8 を再利用。プロジェクト固有名・パス・チケット ID・業務規則・資格情報の持ち込みを禁止し、あらゆる conver プロジェクトで安全かつ正確に動く汎用変更だけを報告します
+- **判定**: `criteria.js` の G1〜G6 / X1〜X8 を再利用。プロジェクト固有名・パス・チケット ID・業務規則・資格情報の持ち込みを禁止し、あらゆる conver プロジェクトで安全かつ正確に動く汎用変更だけを報告します。個別ワークスペースに最適化した非汎用の吸収実装は**厳禁**です
 - **遷移**: 読み取った候補はすべて `operated` に変更し、各ディレクトリの Markdown を再出力します。Markdown は `status=candidate` の要素だけを描画し、accepted / absorbed / operated は JSON にのみ残ります
 - **分離**: ディレクトリ単位の失敗（台帳・Markdown 欠落、非 git、不正な日付、from > to）は名前付きで報告し、他のディレクトリの処理は継続します
+- **チケット化**: 報告後、人間の指示に従って `/make-ticket <P{phaseID}-{ticketID}>` が各汎用対象を conver 吸収チケットへ変換します。本コマンドはチケット作成も conver 本体の実装もしません。各対象には title / background / scope / test unit・integration / acceptance criteria / contracts / evidence / verification を含む ticketization brief を付けます
+- **報告言語**: 最終報告（件数・判定・除外理由・blocker・risk）は**日本語**で出力します。ticketization brief のフィールド名・識別子・パス・コードは `/make-ticket` の入力として英語のままにします
 
 ### ナレッジスキル生成（AI 自動実行）
 

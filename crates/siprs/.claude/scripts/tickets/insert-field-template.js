@@ -31,6 +31,12 @@ const MAKE_RUN = { command: "make-ticket", stage: "make" };
 
 const EXIT_SUCCESS = 0;
 const EXIT_FAILURE = 1;
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+/**
+ * A condensed ticket can exceed the 1 MB execFileSync default; the read is
+ * bounded but generous so template insertion writes instead of dying with ENOBUFS.
+ */
+const TICKET_CONTEXT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 
 // ---- 12-field template definitions (incl. contracts) ----
 
@@ -255,6 +261,7 @@ function mergeTemplate(existing, template) {
 }
 
 /** Write fields via update-ticket.js */
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
 function writeFields(ticketsPath, ticketKey, updates) {
   const script = path.join(__dirname, "update-ticket.js");
   const input = JSON.stringify(updates);
@@ -262,10 +269,13 @@ function writeFields(ticketsPath, ticketKey, updates) {
     encoding: "utf8",
     input,
     stdio: ["pipe", "pipe", "pipe"],
+    // The write receipt echoes the updated ticket, so the same bound as the read
+    // keeps a condensed ticket writable.
+    maxBuffer: TICKET_CONTEXT_MAX_BUFFER_BYTES,
   });
 }
 
-// [::TICKET::] PX-76, PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-76|PX-366) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-76, PX-366, PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-76|PX-366|PX-491)' --for-spec --no-implementation-order`.
 function main() {
   if (require.main === module) {
     recordRunHistory("start", MAKE_RUN);
@@ -302,6 +312,7 @@ function main() {
     const stdout = execFileSync(process.execPath, [getScript, resolvedPath, ticketKey], {
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
+      maxBuffer: TICKET_CONTEXT_MAX_BUFFER_BYTES,
     });
     getResult = JSON.parse(stdout);
   } catch (e) {

@@ -48,6 +48,12 @@ const WORKLIST_FILE_NAME = 'OMISSION-CLASSIFICATION-WORKLIST.json';
 const CONVERGENCE_V3_FILE_NAME = 'OMISSION-CONVERGENCE-V3.json';
 const MAX_V3_RUNS = 10;
 const EMPTY_COVERAGE = Object.freeze({ version: 1, inventoryDigest: null, testIndexDigest: null, clauses: [] });
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+// A mutation forces the crate to rebuild before the mapped test can run, and the
+// first proof in a fresh workspace also pays the cold compile. On a native crate
+// that rebuild alone can exceed one minute, so the per-proof budget must cover it;
+// a shorter budget reports a real proof as UNSTABLE and hides the detection.
+const DEFAULT_PROOF_TIMEOUT_MS = 180000;
 
 /** Read `--name=value` from the argument list. */
 // [::TICKET::] PX-437 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-437 --for-spec --no-implementation-order`.
@@ -55,6 +61,24 @@ function argumentValue(args, name) {
   const prefix = '--' + name + '=';
   const match = args.find((argument) => argument.startsWith(prefix));
   return match ? match.slice(prefix.length) : undefined;
+}
+
+/**
+ * The per-proof timeout a run uses.
+ *
+ * The default covers a native mutation rebuild plus the cold compile a fresh
+ * workspace pays; an explicit --proof-timeout-ms still wins so a caller can
+ * bound a known-fast package.
+ *
+ * @param {string[]} args
+ * @returns {number}
+ */
+// [::TICKET::] PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-491 --for-spec --no-implementation-order`.
+function proofTimeoutOf(args) {
+  return Number.parseInt(
+    argumentValue(args, 'proof-timeout-ms') ?? String(DEFAULT_PROOF_TIMEOUT_MS),
+    10,
+  );
 }
 
 /** Read JSON or a fallback. */
@@ -276,7 +300,7 @@ function applyRepairLadder({ cwd, gate, reportOnly, worklist = null }) {
 }
 
 /** CLI entry point. */
-// [::TICKET::] PX-437, PX-440, PX-441, PX-442, PX-443, PX-444, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-437|PX-440|PX-441|PX-442|PX-443|PX-444|PX-486) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-437, PX-440, PX-441, PX-442, PX-443, PX-444, PX-486, PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-437|PX-440|PX-441|PX-442|PX-443|PX-444|PX-486|PX-491)' --for-spec --no-implementation-order`.
 function main() {
   const args = process.argv.slice(2);
   const cwd = path.resolve(argumentValue(args, 'cwd') ?? process.cwd());
@@ -356,7 +380,7 @@ function main() {
     const requestedProofMode = argumentValue(args, 'proofs') === 'all'
       ? 'all'
       : argumentValue(args, 'proofs') === 'none' ? 'none' : 'changed';
-    const proofTimeoutMs = Number.parseInt(argumentValue(args, 'proof-timeout-ms') ?? '30000', 10);
+    const proofTimeoutMs = proofTimeoutOf(args);
     const proofBudget = Number.parseInt(argumentValue(args, 'proof-budget') ?? '0', 10);
     const freshProofCount = proofPlan.entries
       .filter((entry) => invalidationReasonOf({ proof: entry.proof, inputs: entry.inputs, inputsOk: true }) === null).length;
@@ -569,6 +593,7 @@ if (require.main === module) main();
 
 module.exports = {
   COVERAGE_FILE_NAME,
+  DEFAULT_PROOF_TIMEOUT_MS,
   INVENTORY_FILE_NAME,
   INDEX_FILE_NAME,
   REPAIRS_FILE_NAME,
@@ -576,6 +601,7 @@ module.exports = {
   buildClassificationWorklist,
   openTicketCount,
   openTicketKeysOf,
+  proofTimeoutOf,
   remainderEntriesOf,
   reportOf,
   ticketKeyOfRecord,
