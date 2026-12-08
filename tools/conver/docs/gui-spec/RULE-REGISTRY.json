@@ -1,0 +1,1467 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "SRV-001",
+      "family": "SRV",
+      "title": "In-process crate coupling",
+      "requirement": "GUI and loom compose gaia, crystal, doors and rtx as Rust crates; no internal upstream transport call.",
+      "applies_to": "all deployments",
+      "verification": "dependency graph and build inspection",
+      "enforcement": "build gate plus ADR review",
+      "source": "conversation-D1",
+      "decisionRefs": [
+        "D1"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "SRV-002",
+      "family": "SRV",
+      "title": "One Cargo build graph",
+      "requirement": "The application host, loom and upstream crates build in one Cargo invocation with pinned path dependencies and BUNDLE-MANIFEST.",
+      "applies_to": "all deployments",
+      "verification": "cargo metadata and BUNDLE-MANIFEST hash",
+      "enforcement": "build gate",
+      "source": "conversation-D1",
+      "decisionRefs": [
+        "D1"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "SRV-003",
+      "family": "SRV",
+      "title": "No internal upstream interfaces",
+      "requirement": "REST, CLI, WebSocket, gRPC, MCP and A2A of upstream systems are external boundaries, never internal RPC.",
+      "applies_to": "all deployments",
+      "verification": "dependency and socket inspection",
+      "enforcement": "consistency gate",
+      "source": "conversation-D1",
+      "decisionRefs": [
+        "D1"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "SRV-004",
+      "family": "SRV",
+      "title": "Exception ADR",
+      "requirement": "A process or transport exception requires one of four hard reasons, an ADR, evidence and review.",
+      "applies_to": "exceptions only",
+      "verification": "ADR validation",
+      "enforcement": "exception gate",
+      "source": "conversation-D10",
+      "decisionRefs": [
+        "D10"
+      ],
+      "gateRefs": [
+        "consistency"
+      ]
+    },
+    {
+      "id": "SRV-005",
+      "family": "SRV",
+      "title": "Headless parity",
+      "requirement": "Removing the GUI leaves all capabilities available through the app host and UOG.",
+      "applies_to": "all deployments",
+      "verification": "headless integration test",
+      "enforcement": "coverage gate",
+      "source": "conversation-D1",
+      "decisionRefs": [
+        "D1"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "DB-001",
+      "family": "DB",
+      "title": "Single RDB instance",
+      "requirement": "One RDB instance per service deployment is shared by all five systems.",
+      "applies_to": "all deployments",
+      "verification": "connection inventory",
+      "enforcement": "database gate",
+      "source": "conversation-D2",
+      "decisionRefs": [
+        "D2"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "DB-002",
+      "family": "DB",
+      "title": "LadyBugDB is first-class",
+      "requirement": "LadyBugDB is part of the database set; one per individual with one writer.",
+      "applies_to": "crystal",
+      "verification": "LadyBugDB lifecycle test",
+      "enforcement": "database gate",
+      "source": "conversation-D2",
+      "decisionRefs": [
+        "D2"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "DB-003",
+      "family": "DB",
+      "title": "Shared connection and pool",
+      "requirement": "One SeaORM v2.x connection and pool is injected into every store adapter.",
+      "applies_to": "all systems",
+      "verification": "connection injection test",
+      "enforcement": "database gate",
+      "source": "conversation-D2",
+      "decisionRefs": [
+        "D2"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "DB-004",
+      "family": "DB",
+      "title": "Table ownership prefixes",
+      "requirement": "Each system owns a fixed table prefix or schema and never writes another owner table.",
+      "applies_to": "all systems",
+      "verification": "schema ownership manifest",
+      "enforcement": "database gate",
+      "source": "conversation-D2",
+      "decisionRefs": [
+        "D2"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "DB-005",
+      "family": "DB",
+      "title": "One migration runner",
+      "requirement": "A single ordered migration runner applies all system migrations with checksum, dry-run and backup.",
+      "applies_to": "all systems",
+      "verification": "migration dry-run and checksum",
+      "enforcement": "database gate",
+      "source": "conversation-D2",
+      "decisionRefs": [
+        "D2"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "DB-006",
+      "family": "DB",
+      "title": "Cross-owner outbox or saga",
+      "requirement": "Cross-owner atomicity uses outbox or saga; no distributed transaction is assumed.",
+      "applies_to": "cross-owner operations",
+      "verification": "outbox reconciliation test",
+      "enforcement": "database gate",
+      "source": "conversation-D2",
+      "decisionRefs": [
+        "D2"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "DB-007",
+      "family": "DB",
+      "title": "Tenant isolation",
+      "requirement": "Every store adapter enforces tenant and scope keys; cross-tenant access requires explicit grant and intersection.",
+      "applies_to": "all systems",
+      "verification": "tenant leakage test",
+      "enforcement": "database gate",
+      "source": "conversation-D2",
+      "decisionRefs": [
+        "D2"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "DB-008",
+      "family": "DB",
+      "title": "Backup and disaster recovery",
+      "requirement": "RDB and LadyBugDB are backed up, restored and verified as one set.",
+      "applies_to": "all deployments",
+      "verification": "restore verification",
+      "enforcement": "database gate",
+      "source": "conversation-D2",
+      "decisionRefs": [
+        "D2"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "DB-009",
+      "family": "DB",
+      "title": "Encryption at rest and in fields",
+      "requirement": "The database set and sensitive fields use the common app-security key hierarchy.",
+      "applies_to": "all deployments",
+      "verification": "key and ciphertext inspection",
+      "enforcement": "security gate",
+      "source": "conversation-D2",
+      "decisionRefs": [
+        "D2",
+        "D4"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "DB-010",
+      "family": "DB",
+      "title": "Per-deployment single database",
+      "requirement": "Single means one per deployment boundary, not one global Gaia ledger.",
+      "applies_to": "all deployments",
+      "verification": "deployment manifest",
+      "enforcement": "consistency gate",
+      "source": "conversation-D2",
+      "decisionRefs": [
+        "D2"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "ID-001",
+      "family": "ID",
+      "title": "Gaia is the only personality",
+      "requirement": "Soul, Body, incarnation, lease, trust epoch, keys and eKYC are gaia.",
+      "applies_to": "all systems",
+      "verification": "identity inventory",
+      "enforcement": "identity gate",
+      "source": "conversation-D3",
+      "decisionRefs": [
+        "D3"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions"
+      ]
+    },
+    {
+      "id": "ID-002",
+      "family": "ID",
+      "title": "Identity binding map",
+      "requirement": "Loom Party, crystal Individual, rtx Principal and doors Account are references bound to gaia, not new personalities.",
+      "applies_to": "all systems",
+      "verification": "binding map validation",
+      "enforcement": "identity gate",
+      "source": "conversation-D3",
+      "decisionRefs": [
+        "D3"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions"
+      ]
+    },
+    {
+      "id": "ID-003",
+      "family": "ID",
+      "title": "No account in the GUI",
+      "requirement": "The GUI and service layer do not create local accounts, passwords or brand identities.",
+      "applies_to": "GUI and app host",
+      "verification": "account-table and credential inspection",
+      "enforcement": "consistency gate",
+      "source": "conversation-D3",
+      "decisionRefs": [
+        "D3"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions"
+      ]
+    },
+    {
+      "id": "ID-004",
+      "family": "ID",
+      "title": "Revocation propagation",
+      "requirement": "Lease, trust epoch, unlink and revocation invalidate every reference and cached disclosure.",
+      "applies_to": "all systems",
+      "verification": "revocation propagation test",
+      "enforcement": "identity gate",
+      "source": "conversation-D3",
+      "decisionRefs": [
+        "D3"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions"
+      ]
+    },
+    {
+      "id": "ID-005",
+      "family": "ID",
+      "title": "Brand has no identity",
+      "requirement": "Brand membership is an authorization grant referencing gaia subjects.",
+      "applies_to": "brand layer",
+      "verification": "brand identity inspection",
+      "enforcement": "consistency gate",
+      "source": "conversation-D3",
+      "decisionRefs": [
+        "D3",
+        "D7"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions"
+      ]
+    },
+    {
+      "id": "CRY-001",
+      "family": "CRY",
+      "title": "Gaia is the crypto root",
+      "requirement": "Identity, signing and envelope encryption root at gaia ML-DSA-65 and KeyEnvelope primitives.",
+      "applies_to": "all systems",
+      "verification": "key hierarchy inventory",
+      "enforcement": "security gate",
+      "source": "conversation-D4",
+      "decisionRefs": [
+        "D4"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "CRY-002",
+      "family": "CRY",
+      "title": "app-security facade",
+      "requirement": "One application crypto facade owns device keys, local store keys, rotation and wipe.",
+      "applies_to": "app host",
+      "verification": "crypto API inventory",
+      "enforcement": "security gate",
+      "source": "conversation-D4",
+      "decisionRefs": [
+        "D4"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "CRY-003",
+      "family": "CRY",
+      "title": "DeviceAppKeyEnvelope and LocalStoreKeyGrant",
+      "requirement": "Gaia is extended minimally to bind app device keys and local store grants to a Soul, Body, incarnation and tenant.",
+      "applies_to": "app host and gaia",
+      "verification": "envelope validation",
+      "enforcement": "security gate",
+      "source": "conversation-D4",
+      "decisionRefs": [
+        "D4"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "CRY-004",
+      "family": "CRY",
+      "title": "One symmetric suite",
+      "requirement": "All brands use one audited symmetric suite for envelope encryption.",
+      "applies_to": "all brands",
+      "verification": "suite inventory",
+      "enforcement": "consistency gate",
+      "source": "conversation-D4",
+      "decisionRefs": [
+        "D4",
+        "D7"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "CRY-005",
+      "family": "CRY",
+      "title": "Encrypted local cache and fields",
+      "requirement": "Local caches and sensitive database fields are encrypted at rest; plaintext persistence is prohibited.",
+      "applies_to": "GUI and app host",
+      "verification": "ciphertext inspection",
+      "enforcement": "security gate",
+      "source": "conversation-D4",
+      "decisionRefs": [
+        "D4"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "CRY-006",
+      "family": "CRY",
+      "title": "Remote wipe and rotation",
+      "requirement": "Device loss triggers gaia-rooted revocation, key rotation and local wipe.",
+      "applies_to": "GUI devices",
+      "verification": "wipe drill",
+      "enforcement": "security gate",
+      "source": "conversation-D4",
+      "decisionRefs": [
+        "D4"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "CRY-007",
+      "family": "CRY",
+      "title": "Residual risk statement",
+      "requirement": "Zero avoidable leakage is the target; platform residual risks are documented and accepted.",
+      "applies_to": "specification",
+      "verification": "residual-risk section",
+      "enforcement": "consistency gate",
+      "source": "conversation-D4",
+      "decisionRefs": [
+        "D4"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "OPS-001",
+      "family": "OPS",
+      "title": "Unified Operation Gateway",
+      "requirement": "One gateway in the app host exposes every externally exposable operation of all five systems.",
+      "applies_to": "app host",
+      "verification": "operation coverage matrix",
+      "enforcement": "operation gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "OPS-002",
+      "family": "OPS",
+      "title": "Operation Descriptor Registry",
+      "requirement": "The registry derives descriptors from native catalogues and carries schemas, kinds, surfaces, effects and auth.",
+      "applies_to": "app host",
+      "verification": "registry drift test",
+      "enforcement": "operation gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "OPS-003",
+      "family": "OPS",
+      "title": "Dispatcher without business logic",
+      "requirement": "The dispatcher validates, authorizes, invokes the native operation and maps results without reimplementing semantics.",
+      "applies_to": "app host",
+      "verification": "dispatcher conformance test",
+      "enforcement": "operation gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "OPS-004",
+      "family": "OPS",
+      "title": "Six transport frontends",
+      "requirement": "REST, CLI, WebSocket, gRPC, MCP and A2A share one dispatcher and one descriptor registry.",
+      "applies_to": "app host",
+      "verification": "transport conformance test",
+      "enforcement": "operation gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "OPS-005",
+      "family": "OPS",
+      "title": "Namespaced operation IDs",
+      "requirement": "Operation IDs are namespaced by system and preserve the native operation ID.",
+      "applies_to": "app host",
+      "verification": "ID collision test",
+      "enforcement": "operation gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "OPS-006",
+      "family": "OPS",
+      "title": "Operation classification",
+      "requirement": "External, Ops, Admin, Internal and HostOnly are classified; Internal and HostOnly are never exposed.",
+      "applies_to": "app host",
+      "verification": "surface classification test",
+      "enforcement": "operation gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "OPS-007",
+      "family": "OPS",
+      "title": "App identity and user consent",
+      "requirement": "External apps register a gaia-rooted identity, request scopes and receive short-lived tokens after user consent.",
+      "applies_to": "external apps",
+      "verification": "auth and consent test",
+      "enforcement": "security gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "OPS-008",
+      "family": "OPS",
+      "title": "Coverage and drift gates",
+      "requirement": "Every externally exposable native operation has exactly one descriptor; catalog drift fails the build.",
+      "applies_to": "app host",
+      "verification": "coverage matrix and drift test",
+      "enforcement": "operation gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "OPS-009",
+      "family": "OPS",
+      "title": "SDK generation",
+      "requirement": "Future SDKs are generated from the descriptor registry and connect only to the gateway.",
+      "applies_to": "future SDK",
+      "verification": "generated client test",
+      "enforcement": "operation gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "EVT-001",
+      "family": "EVT",
+      "title": "App Event Fabric",
+      "requirement": "One event fabric captures committed events and fans them out by subscription.",
+      "applies_to": "app host",
+      "verification": "event integration test",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "EVT-002",
+      "family": "EVT",
+      "title": "Source taps and sinks",
+      "requirement": "Each system provides a durable ordered tap or an in-transaction sink; doors lossy broadcast is insufficient.",
+      "applies_to": "all systems",
+      "verification": "event coverage matrix",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "EVT-003",
+      "family": "EVT",
+      "title": "In-transaction append",
+      "requirement": "The event append shares the source commit transaction; append failure fails the source commit.",
+      "applies_to": "all systems",
+      "verification": "crash and transaction test",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "EVT-004",
+      "family": "EVT",
+      "title": "Event envelope",
+      "requirement": "app_event_log carries IDs, cursor, source sequence, tenant, scope, type, version, payload, visibility and evidence.",
+      "applies_to": "app host",
+      "verification": "envelope schema test",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "EVT-005",
+      "family": "EVT",
+      "title": "Subscription protocol",
+      "requirement": "Snapshot barrier, ack, resume, independent cursors and ReplayGap are mandatory.",
+      "applies_to": "app host",
+      "verification": "subscription conformance test",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "EVT-006",
+      "family": "EVT",
+      "title": "WebSocket and gRPC event transports",
+      "requirement": "External apps receive events over WebSocket and gRPC with the same subscription manager.",
+      "applies_to": "app host",
+      "verification": "transport event test",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "EVT-007",
+      "family": "EVT",
+      "title": "Tauri event bridge",
+      "requirement": "The webview subscribes through Tauri IPC and the same event log; Tauri emit alone is not durable.",
+      "applies_to": "GUI shell",
+      "verification": "Tauri subscription test",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "EVT-008",
+      "family": "EVT",
+      "title": "ReplayGap",
+      "requirement": "Retention expiry returns an explicit ReplayGap and snapshot resync, never a silent jump.",
+      "applies_to": "app host",
+      "verification": "retention test",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "EVT-009",
+      "family": "EVT",
+      "title": "Backpressure",
+      "requirement": "Slow subscribers receive bounded queues and gaps; the source is never blocked.",
+      "applies_to": "app host",
+      "verification": "slow subscriber test",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "EVT-010",
+      "family": "EVT",
+      "title": "Media frames excluded",
+      "requirement": "Audio and video frames use stream channels, not the event bus.",
+      "applies_to": "GUI and app host",
+      "verification": "event type inventory",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "EVT-011",
+      "family": "EVT",
+      "title": "Capture, delivery and visibility",
+      "requirement": "Capture completeness, delivery completeness and subscriber visibility are separate guarantees.",
+      "applies_to": "app host",
+      "verification": "three-guarantee test",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "BRD-001",
+      "family": "BRD",
+      "title": "Brand pack unit",
+      "requirement": "A brand is a signed data pack plus a capability manifest.",
+      "applies_to": "brand layer",
+      "verification": "brand pack schema test",
+      "enforcement": "brand gate",
+      "source": "conversation-D7",
+      "decisionRefs": [
+        "D7"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "BRD-002",
+      "family": "BRD",
+      "title": "Invariant and variant separation",
+      "requirement": "Surface kernel behavior is invariant; brand tokens, copy, locales, navigation and legal text are variant.",
+      "applies_to": "brand layer",
+      "verification": "layer boundary test",
+      "enforcement": "brand gate",
+      "source": "conversation-D7",
+      "decisionRefs": [
+        "D7"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "BRD-003",
+      "family": "BRD",
+      "title": "Data-only brand packs",
+      "requirement": "Brand packs contain no executable code and no secrets.",
+      "applies_to": "brand layer",
+      "verification": "pack content inspection",
+      "enforcement": "security gate",
+      "source": "conversation-D7",
+      "decisionRefs": [
+        "D7"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "BRD-004",
+      "family": "BRD",
+      "title": "No brand code forks",
+      "requirement": "Domain code contains no brand-specific branches or per-brand backends.",
+      "applies_to": "GUI code",
+      "verification": "branch scan",
+      "enforcement": "consistency gate",
+      "source": "conversation-D7",
+      "decisionRefs": [
+        "D7"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "BRD-005",
+      "family": "BRD",
+      "title": "Capability manifest",
+      "requirement": "Each brand declares exposed operations, screens, channels and required backend capabilities.",
+      "applies_to": "brand layer",
+      "verification": "manifest validation",
+      "enforcement": "brand gate",
+      "source": "conversation-D7",
+      "decisionRefs": [
+        "D7"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "BRD-006",
+      "family": "BRD",
+      "title": "Locales, contrast and accessibility",
+      "requirement": "Every brand pack passes locale parity, WCAG AA contrast and keyboard accessibility.",
+      "applies_to": "brand layer",
+      "verification": "brand conformance suite",
+      "enforcement": "brand gate",
+      "source": "conversation-D7",
+      "decisionRefs": [
+        "D7"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "BRD-007",
+      "family": "BRD",
+      "title": "Signed runtime packs and rollback",
+      "requirement": "Runtime brand packs are signed, versioned and rollback-capable.",
+      "applies_to": "brand layer",
+      "verification": "signature and rollback test",
+      "enforcement": "brand gate",
+      "source": "conversation-D7",
+      "decisionRefs": [
+        "D7"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "BRD-008",
+      "family": "BRD",
+      "title": "Brand is not tenant or identity",
+      "requirement": "Brand is presentation and packaging; tenant, Forum and identity are separate scopes.",
+      "applies_to": "brand layer",
+      "verification": "scope model test",
+      "enforcement": "consistency gate",
+      "source": "conversation-D7",
+      "decisionRefs": [
+        "D7"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "SUR-001",
+      "family": "SUR",
+      "title": "Communication canvas",
+      "requirement": "The primary surface is Activity, Interaction, Session, Content, Stream, Delivery and Context.",
+      "applies_to": "GUI surface",
+      "verification": "surface review",
+      "enforcement": "surface gate",
+      "source": "conversation-D11",
+      "decisionRefs": [
+        "D11"
+      ],
+      "gateRefs": [
+        "coverage"
+      ]
+    },
+    {
+      "id": "SUR-002",
+      "family": "SUR",
+      "title": "Request interpretation canvas",
+      "requirement": "Crystal requests, clauses, ambiguity, clarification, progress and assessment are presented as proposals.",
+      "applies_to": "GUI surface",
+      "verification": "surface review",
+      "enforcement": "surface gate",
+      "source": "conversation-D11",
+      "decisionRefs": [
+        "D11"
+      ],
+      "gateRefs": [
+        "coverage"
+      ]
+    },
+    {
+      "id": "SUR-003",
+      "family": "SUR",
+      "title": "Strict routine canvas",
+      "requirement": "Rtx Prepare, Validate, Approve, Commit and Reconcile are explicit; approval is digest-bound and commit is not optimistic.",
+      "applies_to": "GUI surface",
+      "verification": "surface review and approval test",
+      "enforcement": "surface gate",
+      "source": "conversation-D11",
+      "decisionRefs": [
+        "D11"
+      ],
+      "gateRefs": [
+        "coverage"
+      ]
+    },
+    {
+      "id": "SUR-004",
+      "family": "SUR",
+      "title": "Identity, consent and disclosure canvas",
+      "requirement": "Gaia qualification, granular consent, recipient-specific disclosure and disclosure receipts are visible.",
+      "applies_to": "GUI surface",
+      "verification": "surface review",
+      "enforcement": "surface gate",
+      "source": "conversation-D11",
+      "decisionRefs": [
+        "D11"
+      ],
+      "gateRefs": [
+        "coverage"
+      ]
+    },
+    {
+      "id": "SUR-005",
+      "family": "SUR",
+      "title": "Obligation, handoff and evidence canvas",
+      "requirement": "Open obligations, handoff stages and evidence verification are visible; SIP transfer is not a business handoff.",
+      "applies_to": "GUI surface",
+      "verification": "surface review",
+      "enforcement": "surface gate",
+      "source": "conversation-D11",
+      "decisionRefs": [
+        "D11"
+      ],
+      "gateRefs": [
+        "coverage"
+      ]
+    },
+    {
+      "id": "SUR-006",
+      "family": "SUR",
+      "title": "State lattice",
+      "requirement": "Unknown, Partial, Disputed, Stale, Queued, AwaitingConsent, AwaitingApproval and Unsupported are first-class.",
+      "applies_to": "GUI surface",
+      "verification": "state rendering test",
+      "enforcement": "surface gate",
+      "source": "conversation-D11",
+      "decisionRefs": [
+        "D11"
+      ],
+      "gateRefs": [
+        "coverage"
+      ]
+    },
+    {
+      "id": "SEC-001",
+      "family": "SEC",
+      "title": "No secrets in the GUI",
+      "requirement": "Tokens, keys, raw eKYC, ledgers and original media never enter the webview, logs, notifications or telemetry.",
+      "applies_to": "GUI shell",
+      "verification": "secret scan",
+      "enforcement": "security gate",
+      "source": "conversation-D4",
+      "decisionRefs": [
+        "D4"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "SEC-002",
+      "family": "SEC",
+      "title": "CSP and least-privilege capabilities",
+      "requirement": "The Tauri shell uses a strict CSP and least-privilege capabilities.",
+      "applies_to": "GUI shell",
+      "verification": "capability and CSP inspection",
+      "enforcement": "security gate",
+      "source": "conversation-D4",
+      "decisionRefs": [
+        "D4"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "SEC-003",
+      "family": "SEC",
+      "title": "Telemetry redaction",
+      "requirement": "Telemetry is off or sanitized, PII-free and namespaced per brand.",
+      "applies_to": "GUI shell",
+      "verification": "telemetry inspection",
+      "enforcement": "security gate",
+      "source": "conversation-D4",
+      "decisionRefs": [
+        "D4",
+        "D7"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "SEC-004",
+      "family": "SEC",
+      "title": "Wildcard consent",
+      "requirement": "Wildcard event or operation subscriptions require explicit user consent and an admin scope.",
+      "applies_to": "external apps",
+      "verification": "consent test",
+      "enforcement": "security gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5",
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "SEC-005",
+      "family": "SEC",
+      "title": "Local transport authentication",
+      "requirement": "Local sockets and loopback listeners authenticate the app and do not trust localhost implicitly.",
+      "applies_to": "app host",
+      "verification": "auth test",
+      "enforcement": "security gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "SEC-006",
+      "family": "SEC",
+      "title": "Admin gating",
+      "requirement": "Ops and Admin operations require an explicit admin policy, app scope, step-up consent and audit.",
+      "applies_to": "external apps",
+      "verification": "admin gate test",
+      "enforcement": "security gate",
+      "source": "conversation-D5",
+      "decisionRefs": [
+        "D5"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "EXC-001",
+      "family": "EXC",
+      "title": "Four hard exception reasons",
+      "requirement": "Only technical impossibility, hard real-time or fault isolation, contract-mandated security isolation, or cross-machine product need permit separation.",
+      "applies_to": "exceptions only",
+      "verification": "ADR review",
+      "enforcement": "exception gate",
+      "source": "conversation-D10",
+      "decisionRefs": [
+        "D10"
+      ],
+      "gateRefs": [
+        "consistency"
+      ]
+    },
+    {
+      "id": "EXC-002",
+      "family": "EXC",
+      "title": "Local IPC preferred",
+      "requirement": "An exception prefers local IPC or a sidecar over a network server.",
+      "applies_to": "exceptions only",
+      "verification": "ADR review",
+      "enforcement": "exception gate",
+      "source": "conversation-D10",
+      "decisionRefs": [
+        "D10"
+      ],
+      "gateRefs": [
+        "consistency"
+      ]
+    },
+    {
+      "id": "EXC-003",
+      "family": "EXC",
+      "title": "No second database",
+      "requirement": "An exception never creates a second database or bypasses the single database set.",
+      "applies_to": "exceptions only",
+      "verification": "ADR review",
+      "enforcement": "exception gate",
+      "source": "conversation-D10",
+      "decisionRefs": [
+        "D10"
+      ],
+      "gateRefs": [
+        "consistency"
+      ]
+    },
+    {
+      "id": "EXC-004",
+      "family": "EXC",
+      "title": "Exception review",
+      "requirement": "Every exception is reviewed periodically and removed when embedding becomes possible.",
+      "applies_to": "exceptions only",
+      "verification": "review register",
+      "enforcement": "exception gate",
+      "source": "conversation-D10",
+      "decisionRefs": [
+        "D10"
+      ],
+      "gateRefs": [
+        "consistency"
+      ]
+    },
+    {
+      "id": "VER-001",
+      "family": "VER",
+      "title": "Coverage gate",
+      "requirement": "Required parts, decisions, rules, matrices and positive declarations are checked.",
+      "applies_to": "specification",
+      "verification": "verify-spec-coverage",
+      "enforcement": "run-all",
+      "source": "conversation-D12",
+      "decisionRefs": [
+        "D12"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "preservation",
+        "decisions",
+        "links",
+        "run-all"
+      ]
+    },
+    {
+      "id": "VER-002",
+      "family": "VER",
+      "title": "Consistency gate",
+      "requirement": "Banned patterns and missing required declarations fail with named findings.",
+      "applies_to": "specification",
+      "verification": "verify-spec-consistency",
+      "enforcement": "run-all",
+      "source": "conversation-D12",
+      "decisionRefs": [
+        "D12"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "preservation",
+        "decisions",
+        "links",
+        "run-all"
+      ]
+    },
+    {
+      "id": "VER-003",
+      "family": "VER",
+      "title": "Preservation gate",
+      "requirement": "Every original asset has a disposition and a target; silent deletion fails.",
+      "applies_to": "specification",
+      "verification": "verify-spec-preservation",
+      "enforcement": "run-all",
+      "source": "conversation-D12",
+      "decisionRefs": [
+        "D12"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "preservation",
+        "decisions",
+        "links",
+        "run-all"
+      ]
+    },
+    {
+      "id": "VER-004",
+      "family": "VER",
+      "title": "Decision gate",
+      "requirement": "Decision IDs are unique and link to existing rules and gates.",
+      "applies_to": "specification",
+      "verification": "verify-spec-decisions",
+      "enforcement": "run-all",
+      "source": "conversation-D12",
+      "decisionRefs": [
+        "D12"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "preservation",
+        "decisions",
+        "links",
+        "run-all"
+      ]
+    },
+    {
+      "id": "VER-005",
+      "family": "VER",
+      "title": "Link gate",
+      "requirement": "Internal anchors, rule IDs, decision IDs and manifest targets resolve.",
+      "applies_to": "specification",
+      "verification": "verify-spec-links",
+      "enforcement": "run-all",
+      "source": "conversation-D12",
+      "decisionRefs": [
+        "D12"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "preservation",
+        "decisions",
+        "links",
+        "run-all"
+      ]
+    },
+    {
+      "id": "VER-006",
+      "family": "VER",
+      "title": "Run-all gate",
+      "requirement": "All gates run in fixed order and exit zero only when every gate passes.",
+      "applies_to": "specification",
+      "verification": "run-all",
+      "enforcement": "run-all",
+      "source": "conversation-D12",
+      "decisionRefs": [
+        "D12"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "preservation",
+        "decisions",
+        "links",
+        "run-all"
+      ]
+    },
+    {
+      "id": "VER-007",
+      "family": "VER",
+      "title": "Red evidence",
+      "requirement": "The baseline fails for named semantic reasons before revision.",
+      "applies_to": "specification",
+      "verification": "RED-EVIDENCE.md",
+      "enforcement": "run-all",
+      "source": "conversation-D12",
+      "decisionRefs": [
+        "D12"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "preservation",
+        "decisions",
+        "links",
+        "run-all"
+      ]
+    },
+    {
+      "id": "VER-008",
+      "family": "VER",
+      "title": "Negative fixtures",
+      "requirement": "Every finding code is exercised by a negative fixture.",
+      "applies_to": "specification",
+      "verification": "spec-verification test",
+      "enforcement": "run-all",
+      "source": "conversation-D12",
+      "decisionRefs": [
+        "D12"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "preservation",
+        "decisions",
+        "links",
+        "run-all"
+      ]
+    },
+    {
+      "id": "VER-009",
+      "family": "VER",
+      "title": "Named findings",
+      "requirement": "Every failure carries code, asset, expected, actual, line and remediation.",
+      "applies_to": "specification",
+      "verification": "finding shape test",
+      "enforcement": "run-all",
+      "source": "conversation-D12",
+      "decisionRefs": [
+        "D12"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "preservation",
+        "decisions",
+        "links",
+        "run-all"
+      ]
+    },
+    {
+      "id": "VER-010",
+      "family": "VER",
+      "title": "Preservation disposition",
+      "requirement": "Disposition is exactly preserve, merge or replace, with rationale and target.",
+      "applies_to": "specification",
+      "verification": "manifest validation",
+      "enforcement": "run-all",
+      "source": "conversation-D12",
+      "decisionRefs": [
+        "D12"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "preservation",
+        "decisions",
+        "links",
+        "run-all"
+      ]
+    },
+    {
+      "id": "CRY-008",
+      "family": "CRY",
+      "title": "No embedded global credential",
+      "requirement": "A distributed application embeds no global backend credential; each installation authenticates with a per-device application key bound to gaia and a short-lived token.",
+      "applies_to": "all distributed clients",
+      "verification": "binary and configuration secret scan",
+      "enforcement": "security gate",
+      "source": "conversation-D4",
+      "decisionRefs": [
+        "D4"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "EVT-012",
+      "family": "EVT",
+      "title": "Event emission obligation",
+      "requirement": "Every committed state change that an external subscriber can observe emits an event; an un-emitted state change is a source defect.",
+      "applies_to": "all five systems",
+      "verification": "event emission matrix",
+      "enforcement": "event gate",
+      "source": "conversation-D6",
+      "decisionRefs": [
+        "D6"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency"
+      ]
+    }
+  ]
+}

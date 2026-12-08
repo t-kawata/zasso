@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "patterns": [
+    {
+      "code": "SPEC_BANNED_PATTERN:UPSTREAM_INTERNAL_IF",
+      "pattern": "upstream (?:REST|CLI|WebSocket|gRPC|MCP|A2A).{0,40}(?:internally|internal)",
+      "reason": "Upstream interfaces must not be internal RPC.",
+      "decisionRef": "D1"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:EXTERNAL_TRANSPORT_DEFAULT",
+      "pattern": "external transport.{0,40}default",
+      "reason": "In-process crate coupling is the default.",
+      "decisionRef": "D1"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:PER_SYSTEM_DATABASE",
+      "pattern": "(?:each|every|per).{0,20}system.{0,20}(?:own|separate).{0,20}(?:database|DB)",
+      "reason": "One RDB is shared by all five systems.",
+      "decisionRef": "D2"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:PER_BRAND_DATABASE",
+      "pattern": "(?:each|every|per).{0,20}brand.{0,20}(?:own|separate).{0,20}(?:database|DB)",
+      "reason": "Brand is not a database boundary.",
+      "decisionRef": "D2"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:GUI_OWNS_DATABASE",
+      "pattern": "GUI.{0,30}(?:owns|shall own|must own).{0,30}(?:database|RDB)",
+      "reason": "The app host owns the database; the GUI does not.",
+      "decisionRef": "D2"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:LOCAL_ACCOUNT",
+      "pattern": "local (?:account|password)|brand account|app user table",
+      "reason": "Gaia is the only personality authority.",
+      "decisionRef": "D3"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:OPTIMISTIC_COMMIT",
+      "pattern": "optimistic (?:commit|approval|finality)",
+      "reason": "Irreversible operations are never optimistic.",
+      "decisionRef": "D11"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:UNKNOWN_AS_SUCCESS",
+      "pattern": "Unknown.{0,30}(?:success|complete|zero)",
+      "reason": "Unknown never maps to success, complete or zero.",
+      "decisionRef": "D11"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:INTERNAL_EXPOSED",
+      "pattern": "Internal.{0,20}HostOnly.{0,40}(?:expose|publish)|expose.{0,20}Internal.{0,20}HostOnly",
+      "reason": "Internal and HostOnly are never externally exposed.",
+      "decisionRef": "D5"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:EXTERNAL_CHANNEL_IMPLEMENTED",
+      "pattern": "(?:Slack|Teams|Email).{0,40}implemented",
+      "reason": "Slack, Teams and Email translation are future work.",
+      "decisionRef": "D9"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:LIQUID_GLASS_UNIVERSAL",
+      "pattern": "Liquid Glass.{0,40}universal",
+      "reason": "Liquid Glass is one reference brand pack.",
+      "decisionRef": "D7"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:GENERIC_FRAMEWORK",
+      "pattern": "generic framework",
+      "reason": "The specification is optimized to the loom family.",
+      "decisionRef": "D8"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:LOOM_ALONE_COMPLETE",
+      "pattern": "loom.{0,40}154.{0,40}(?:all|cover)",
+      "reason": "Loom alone does not cover all upstream operations.",
+      "decisionRef": "D5"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:PER_BRAND_CRYPTO",
+      "pattern": "per-brand crypto|brand-specific crypto",
+      "reason": "One common crypto facade is used.",
+      "decisionRef": "D4"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:PLAINTEXT_CACHE",
+      "pattern": "plaintext.{0,30}(?:cache|localStorage)",
+      "reason": "Local caches are encrypted at rest.",
+      "decisionRef": "D4"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:BRAND_CODE_BRANCH",
+      "pattern": "brand\\s*===|if\\s*\\(\\s*brand",
+      "reason": "Domain code has no brand-specific branches.",
+      "decisionRef": "D7"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:MEDIA_ON_EVENT_BUS",
+      "pattern": "media frames?.{0,40}event bus",
+      "reason": "Media frames use stream channels.",
+      "decisionRef": "D6"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:WILDCARD_NO_CONSENT",
+      "pattern": "wildcard.{0,40}without consent",
+      "reason": "Wildcard access requires explicit consent.",
+      "decisionRef": "D5"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:GLOBAL_GAIA_DATABASE",
+      "pattern": "one global.{0,40}Gaia.{0,40}(?:database|DB)",
+      "reason": "Single database is per deployment boundary.",
+      "decisionRef": "D2"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:GUI_ONLY_FEATURE",
+      "pattern": "GUI-only (?:feature|function)",
+      "reason": "Every capability exists headless.",
+      "decisionRef": "D1"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:SECRET_IN_EVENT",
+      "pattern": "secret.{0,30}event payload",
+      "reason": "Event payloads never contain secrets.",
+      "decisionRef": "D6"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:LOCALHOST_TRUST",
+      "pattern": "localhost.{0,30}trust(?:ed)?",
+      "reason": "Localhost is not an implicit trust boundary.",
+      "decisionRef": "D5"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:PROCESS_WITHOUT_ADR",
+      "pattern": "(?:separate|another).{0,30}(?:server|process).{0,40}convenien",
+      "reason": "Process separation requires an ADR.",
+      "decisionRef": "D10"
+    },
+    {
+      "code": "SPEC_BANNED_PATTERN:DELETE_WITHOUT_DISPOSITION",
+      "pattern": "delet.{0,30}without.{0,30}(?:disposition|manifest)",
+      "reason": "No original asset is deleted without a disposition.",
+      "decisionRef": "D12"
+    }
+  ],
+  "requiredPositive": [
+    "in-process",
+    "single RDB",
+    "LadyBugDB",
+    "gaia",
+    "Unified Operation Gateway",
+    "App Event Fabric",
+    "WebSocket",
+    "gRPC",
+    "Tauri",
+    "snapshot barrier",
+    "ReplayGap",
+    "brand pack",
+    "capability manifest",
+    "surface kernel",
+    "Unknown",
+    "Partial",
+    "Disputed",
+    "exception ADR",
+    "five-OS",
+    "preservation",
+    "negative fixture"
+  ]
+}

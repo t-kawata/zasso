@@ -1,3 +1,812 @@
+# Conver Service-Layer and GUI Surface Integration Specification (loom family)
+
+**Status:** normative implementation specification
+**Revision:** PX-492
+**Scope:** service-layer composition and GUI surface for gaia, crystal, doors, rtx and loom
+**Supersedes:** the Tauri v2 reference specification retained as Appendix E
+
+> This specification is the normative layer. Appendix E is a byte-preserved,
+> non-normative information asset. Where Appendix E and Parts 0-10 differ,
+> Parts 0-10 prevail and Appendix E MUST NOT be implemented as normative.
+
+## Part 0 — Scope, Business Strategy, and Normative Language
+
+### 0.1 Normative keywords and identifiers
+
+MUST and MUST NOT are absolute. SHOULD is mandatory unless a recorded exception
+exists. MAY is optional. Rule identifiers use the families SRV, DB, ID, CRY, OPS,
+EVT, BRD, SUR, SEC, EXC and VER. Decision identifiers use D1-D12 with
+sub-decisions D1.1 and so on. Every rule carries a requirement, an applicability
+scope, a verification method, an enforcement mechanism and a source.
+
+### 0.2 Product and business strategy
+
+The five systems form one common backend. Gaia is the P2P social and economic
+substrate: Soul, Body, incarnation, lease, trust epoch, Forum, participation,
+rights, assets, transactions and social finality. Crystal interprets original
+requests and executes non-routine work through capability assets. Rtx executes
+strict routine business under authority, approval, Commit, Reconcile and
+evidence. Doors is the SIP and VoIP engine. Loom is the communication and
+integration front that owns Activity, Interaction, Session, Delivery, Handoff,
+Consent and Obligation.
+
+The business strategy is unbounded rebranding over this common backend. A new
+service is a signed brand pack plus a capability manifest, not a backend fork and
+not a GUI code fork. The specification therefore separates invariant service and
+surface behavior from variant brand data. It is strongly optimized to the loom
+family and this business; it does not define a universal backend abstraction.
+
+### 0.3 Non-goals
+
+- Implementing the backend service layer, UOG, AEF, crypto, brand-pack runtime or
+  SDK is out of scope for PX-492; the ticket defines the normative contract.
+- Slack, Teams and Email translation are future loom channel bindings. They are
+  not part of this release.
+- A GUI-only capability is prohibited. Every capability has a headless operation
+  path.
+- A second database, a separate backend per brand and a separate cryptographic stack per brand are prohibited.
+
+### 0.4 Decision register
+
+| Decision | Statement | Sub-decisions |
+|---|---|---|
+| D1 | In-process crate coupling and one unified build | D1.1 in-process coupling; D1.2 one Cargo build; D1.3 no internal upstream interfaces; D1.4 four-reason exception ADR; D1.5 no convenience servers |
+| D2 | Single RDB plus LadyBugDB database set | D2.1 one RDB per deployment; D2.2 LadyBugDB; D2.3 shared connection; D2.4 ownership prefixes; D2.5 one migration runner; D2.6 outbox or saga; D2.7 tenant isolation; D2.8 backup and disaster recovery; D2.9 per-deployment boundary |
+| D3 | Gaia is the only personality authority | D3.1 gaia identity roots; D3.2 identity binding map; D3.3 no account in the GUI; D3.4 revocation propagation; D3.5 brand has no identity |
+| D4 | Common crypto and zero avoidable leakage | D4.1 gaia crypto root; D4.2 app-security facade; D4.3 DeviceAppKeyEnvelope and LocalStoreKeyGrant; D4.4 one symmetric suite; D4.5 encrypted cache and fields; D4.6 remote wipe; D4.7 residual risk |
+| D5 | Unified Operation Gateway for complete external operation exposure | D5.1 one gateway; D5.2 Operation Descriptor Registry; D5.3 dispatcher; D5.4 six transports; D5.5 namespaced IDs; D5.6 surface classification; D5.7 app identity and consent; D5.8 coverage and drift; D5.9 SDK generation |
+| D6 | App Event Fabric with exhaustive durable capture | D6.1 one fabric; D6.2 source taps and sinks; D6.3 in-transaction append; D6.4 event envelope; D6.5 subscription; D6.6 WebSocket and gRPC; D6.7 Tauri bridge; D6.8 ReplayGap; D6.9 backpressure; D6.10 media excluded; D6.11 capture, delivery and visibility |
+| D7 | Brand packs and capability manifests | D7.1 brand pack; D7.2 invariant and variant; D7.3 data-only pack; D7.4 no code fork; D7.5 capability manifest; D7.6 locales, contrast and accessibility; D7.7 signed runtime pack and rollback; D7.8 brand is not tenant, Forum or identity |
+| D8 | Strong optimization to the loom family | D8.1 strong optimization; D8.2 no universal backend abstraction; D8.3 five systems are the reference profile |
+| D9 | Current channel scope | D9.1 no Slack, Teams or Email translation; D9.2 future loom channel binding; D9.3 capability-gated availability |
+| D10 | Exception ADR for process or transport separation | D10.1 four hard reasons; D10.2 local IPC preferred; D10.3 no second database; D10.4 periodic review |
+| D11 | Surface kernel | D11.1 communication canvas; D11.2 interpretation canvas; D11.3 strict routine canvas; D11.4 identity, consent and disclosure canvas; D11.5 obligation, handoff and evidence canvas; D11.6 state lattice |
+| D12 | Zero-gap verification | D12.1 validators; D12.2 Red evidence; D12.3 negative fixtures; D12.4 named findings; D12.5 CI; D12.6 preservation |
+
+## Part 1 — Deployment Topology and In-Process Composition
+
+### 1.1 One application host, two shells
+
+The Tauri v2 application is one Rust application host with two shells: the GUI
+webview and the external operation surface. The host links loom and, through
+loom, gaia, crystal, doors and rtx as Rust crates. The host owns the database set,
+the crypto facade, the Unified Operation Gateway and the App Event Fabric. The
+Tauri application starts the Unified Operation Gateway with all six transports,
+including the loom namespace, so local external applications can exercise the
+complete external operation surface. The webview is a shell; it holds no business
+authority, no database and no secret.
+
+A headless deployment runs the same host without the webview. A server deployment
+runs the same host with a server database and external clients. A browser client
+is an external client of the host. The in-process composition is the same in every
+deployment; only the shell and the database backend differ.
+
+### 1.2 In-process crate coupling
+
+SRV-001: the GUI and loom MUST use gaia, crystal, doors and rtx as Rust crates.
+SRV-002: the application host, loom and the four systems MUST build in one Cargo
+build graph with pinned path dependencies. The build is pinned by
+`BUNDLE-MANIFEST.json`, which records package, path, version and upstream design
+hashes. A hash mismatch fails the build.
+
+The dependency graph MUST contain one runtime, one tracing stack, one crypto
+provider and one database driver family. `cargo deny` or an equivalent gate
+rejects duplicate versions that would create two contracts or two connection
+pools. Feature selection MUST NOT enable two mutually exclusive database backends
+in one deployment.
+
+SRV-003: the REST, CLI, WebSocket, gRPC, MCP and A2A interfaces of gaia, crystal,
+doors and rtx are external boundaries. They MUST NOT be used as internal RPC
+between the host and those systems. Internal calls are direct crate calls. The six
+interfaces exist so that external consumers can use a system when needed; they are
+not a checklist that the GUI must expose as the GUI's own surface.
+
+SRV-005: removing the GUI MUST leave every capability reachable through the host
+and the Unified Operation Gateway. No capability may exist only in the webview.
+
+### 1.3 Process and transport exceptions
+
+SRV-004 and EXC-001: a process boundary or an internal transport call is
+permitted only for one of four hard reasons:
+
+1. embedding is technically impossible (browser-only runtime, incompatible ABI,
+   OS sandbox, or an unavoidable external service);
+2. hard real-time or fault isolation cannot be met with panic boundaries, tasks
+   and resource limits;
+3. a contract mandates process security isolation for secrets or privileges;
+4. the component runs on another machine by product requirement.
+
+EXC-002: a local IPC channel or sidecar is preferred over a network server.
+EXC-003: an exception MUST NOT create a second database or bypass the single
+database set. EXC-004: every exception carries an ADR with threat model, latency
+and consistency analysis, failure and recovery, authentication, version pinning,
+audit and conformance tests, and is reviewed periodically. Operational
+convenience is not a reason for separation.
+
+### 1.4 Startup order and trust boundaries
+
+The host starts in this order: crypto and identity initialization; database
+connection and migration; system initialization; Unified Operation Gateway and
+App Event Fabric; GUI shell. No operation endpoint is exposed before identity,
+database and authorization are ready.
+
+The Tauri IPC boundary and the external application boundary are separate. The
+webview uses typed Tauri IPC. External applications use the Unified Operation
+Gateway. Tauri capabilities limit the webview; they are not business
+authorization. Business authorization is performed by the native operation
+pipeline of each system.
+
+## Part 2 — Single RDB and LadyBugDB Database Set
+
+### 2.1 The database set
+
+DB-001: one RDB instance serves all five systems in a deployment. DB-002:
+LadyBugDB is a first-class member of the database set and remains crystal graph
+storage, one per individual with one writer. The database set is the RDB plus the
+LadyBugDB instances. DB-010: single means one per deployment boundary; it is not
+one global Gaia ledger. Gaia P2P state remains external and is verified through
+gaia objects and proofs.
+
+### 2.2 Shared connection and ownership
+
+DB-003: the application host constructs one SeaORM v2.x connection and pool and
+injects it into every store adapter through an `AppStores` composition root. A
+system store adapter MUST NOT create a second pool or a second database. DB-004:
+each system owns a fixed table prefix or schema: `loom_`, `rtx_`, `doors_`,
+`crystal_` and `gaia_`. A system MUST NOT write another owner's tables. Cross-owner
+reads and writes go through native operations or ports, not raw SQL joins.
+
+DB-005: one migration runner applies all system migrations in dependency order.
+Each migration has an owner, a version, a checksum, a dry-run and a rollback or
+forward-fix policy. Startup fails closed if a checksum, version or schema probe
+does not match. The runner takes a backup or a verified snapshot before an
+irreversible migration.
+
+DB-006: cross-owner atomicity uses an outbox or a saga with idempotent
+compensation. The specification does not assume a distributed transaction across
+systems even though the RDB is shared.
+
+DB-007: every tenant-owned table carries a tenant or scope key. The store adapter
+enforces the key on every read and write. Cross-tenant or cross-Forum access
+requires an explicit grant and the intersection of both scopes.
+
+### 2.3 Engine compatibility
+
+SQLite, MySQL and PostgreSQL are supported through SeaORM v2.x. Raw SQL is
+prohibited in the integration layer. Column types carry explicit lengths. Upserts
+use the builder API. SQLite uses WAL, foreign keys and a bounded busy timeout; one
+process owns the file and concurrent processes are prohibited. Server deployments
+use PostgreSQL or MySQL with connection limits, backups and point-in-time
+recovery.
+
+### 2.4 LadyBugDB lifecycle and consistency
+
+The host manages LadyBugDB creation, schema version, archive, delete, export and
+import. The RDB holds the individual registry, file location, schema version,
+backup manifest and cross-store outbox. LadyBugDB writes and RDB projections are
+linked by an outbox or a rebuildable projection; a mismatch fails closed and
+triggers reconciliation. Backup and restore cover the RDB and every LadyBugDB
+instance as one set. LadyBugDB files, WAL, temporary files and backups are
+encrypted. Only the crystal DB worker holds a LadyBugDB connection; no raw
+connection escapes to another system.
+
+### 2.5 Backup, disaster recovery and encryption
+
+DB-008: backup, restore and verification cover the whole database set. Restore
+is tested, not assumed. DB-009: the database set uses at-rest encryption and
+field-level envelope encryption for sensitive fields through app-security. Keys
+are never stored beside the backup. A key rotation is transactional and
+rollback-capable. The database is not a secret store.
+
+## Part 3 — Gaia-Only Identity and Authority
+
+### 3.1 The only personality root
+
+ID-001: Soul, Body, DeviceIncarnation, SoulEpochLease, TemporalHealthLease,
+trust epoch, identity and authority keys, eKYC credentials and social finality
+are gaia. No other system creates a personality.
+
+### 3.2 Identity binding map
+
+ID-002: every other identifier is a reference or a business actor bound to gaia.
+
+| Layer | Identifier | Nature | Binding to gaia |
+|---|---|---|---|
+| gaia | SoulId, IncarnationId, Body keys, lease, trust epoch | personality root | root |
+| loom | PartyId and PartyQualification | coordination reference | GaiaBound or ExternalUnbound; never auto-bound |
+| crystal | IndividualId | accounting and asset scope | carries a gaia subject reference and controller |
+| rtx | PrincipalId, LegalEntityId, OrgUnitId | business actor | human principals bind to gaia; legal entities and organizational units carry a gaia-bound controller |
+| doors | AccountId, tenant, client_key | channel account | optional gaia subject reference; the account is not a person |
+| brand | none | packaging | no identity; membership is an authorization grant |
+
+ID-003: the GUI creates no account and no password store. Brand onboarding is a
+presentation over the gaia binding flow. A telephone number, SIP account, email
+address, display name or voice sample MUST NOT bind a Soul automatically.
+
+ID-004: lease expiry, trust epoch change, unlink, controller change and revocation
+propagate to every reference, cached disclosure and local key grant. A stale
+reference fails closed. Historical retention is separate from present use.
+
+ID-005: brand membership is an authorization grant referencing gaia subjects. It
+is not a new personality, tenant or Forum.
+
+## Part 4 — Common Crypto and Zero Avoidable Leakage
+
+### 4.1 Crypto root and facade
+
+CRY-001: gaia is the root of identity and signing. Gaia uses ML-DSA-65 identity and
+authority keys, DeviceIncarnation, KeyEnvelope and KeyEnvelopeV2, content
+encryption and OperationEvent signatures. CRY-002: app-security is the single
+application crypto facade. It owns device and application key pairs, local store
+keys, key derivation, rotation, revocation and wipe.
+
+CRY-003: gaia is extended minimally with a DeviceAppKeyEnvelope and a
+LocalStoreKeyGrant. The envelope binds an application instance key to a Soul,
+Body, incarnation, tenant and expiry. The grant authorizes a local store key for a
+named scope. No parallel identity or key system is created.
+
+CRY-004: one audited symmetric suite is used for envelope encryption across every
+brand. The reference suite is XChaCha20-Poly1305 with a versioned key identifier,
+a 24-byte nonce, associated data binding the tenant, scope and key version, and a
+32-byte key. A brand cannot select its own suite.
+
+CRY-008: a distributed application embeds no global backend credential. Each
+installation authenticates with a per-device application key bound to gaia and a
+short-lived token. A leaked binary therefore does not yield a shared backend
+secret.
+
+### 4.2 Local persistence and interface boundary
+
+CRY-005: local caches, outboxes, cursors and sensitive database fields are
+encrypted at rest. No plaintext is persisted. Keys live in the OS keystore,
+Secure Enclave, TPM or an equivalent protected store, not beside the data. Secrets
+are zeroized after use where the platform permits.
+
+SEC-001: tokens, keys, raw eKYC, customer ledgers and original media never enter
+the webview, logs, notifications, clipboard, crash reports or telemetry. The
+webview receives only the minimum display data for the current recipient-specific
+view. The Rust host performs decryption and redaction before IPC.
+
+### 4.3 Threat model and residual risk
+
+The threat model includes a lost or stolen device, a malicious local application,
+a compromised webview, cross-site scripting, developer tools, clipboard capture,
+screen capture, notifications, logs, crash reports, telemetry and a shared OS
+account.
+
+CRY-006: device loss triggers gaia-rooted revocation, key rotation and a local
+wipe. CRY-007: the target is zero avoidable leakage. A compromised OS, screen
+capture or memory inspection can observe displayed plaintext; these residual
+platform risks are documented and accepted. The specification does not claim
+absolute zero under a compromised platform.
+
+SEC-002: the Tauri shell uses a strict Content Security Policy and
+least-privilege capabilities. Remote code, `eval`, unsanitized HTML and
+untrusted remote configuration are prohibited. SEC-003: telemetry is off by
+default or sanitized, free of personal data and namespaced per brand.
+
+
+## Part 5 — Unified Operation Gateway
+
+### 5.1 Why the gateway exists
+
+Loom exposes 154 operations. Doors exposes 105 operations. Rtx publishes a
+L0-L9 operation catalogue. Crystal carries 29 operations and 31 sequences. Gaia
+uses a canonical CoreOperation with signed OperationEvents. Loom's surface is a
+curated coordination layer and is not the union of those catalogues. A complete
+external operation surface therefore requires a gateway in the application host.
+
+### 5.2 Gateway architecture
+
+OPS-001: one Unified Operation Gateway runs in the application host. OPS-002: an
+Operation Descriptor Registry is generated from each system's native catalogue.
+A descriptor carries the namespaced ID, native ID, contract version, kind,
+surface, input, output and error schemas, streaming mode, authentication and
+consent requirements, effect class, idempotency scope, approval and evidence
+requirements, capability and availability, resource limits and deprecation.
+
+OPS-003: the dispatcher validates the request, checks app identity and user
+consent, checks tenant and scope, applies idempotency and deadlines, constructs
+the native operation context and invokes the native crate-level operation
+directly. It maps the result into a common envelope without reimplementing
+business semantics, authorization or evidence.
+
+OPS-004: six transport frontends share one dispatcher: REST, CLI, WebSocket,
+gRPC, MCP and A2A. REST uses unary requests and server-sent events for streams.
+WebSocket multiplexes subscriptions. gRPC uses unary and streaming RPCs. MCP
+exposes tools and resources. A2A exposes tasks and artifacts. The CLI exposes a
+command tree. No transport may fake a stream that the native operation does not
+provide.
+
+OPS-005: operation IDs are namespaced as `system.native_operation_id`, for
+example `loom.activity.open`, `rtx.run.case.commit`, `doors.call.make`,
+`crystal.request.submit` and `gaia.core.<operation>`. A collision is a build
+failure.
+
+### 5.3 Surface classification and security
+
+OPS-006: every operation is classified as External, Ops, Admin, Internal or
+HostOnly. External operations are exposed by default. Ops and Admin operations
+require an explicit admin policy, an application scope, step-up consent and an
+audit record. Internal and HostOnly operations are outside the external surface.
+
+OPS-007 and SEC-005: an external application registers a gaia-rooted application
+identity, presents a code signature where the OS provides one, requests scopes and
+receives a short-lived audience-bound token after user consent. SEC-004: wildcard
+operation or event access requires explicit consent and an admin scope. SEC-006:
+admin operations require a separate step-up. Local sockets and loopback listeners
+authenticate the application; loopback is not an authorization boundary.
+
+### 5.4 Coverage, drift and SDK
+
+OPS-008: a coverage matrix proves that every externally exposable native
+operation has exactly one descriptor, that no descriptor is orphaned, and that a
+catalogue change fails the build until the registry is regenerated. OPS-009: a
+future SDK is generated from the descriptor registry and connects only to the
+gateway; it does not bind an upstream native transport.
+
+| Transport | Request shape | Stream shape | Discovery |
+|---|---|---|---|
+| REST | operation request | server-sent events | operation list and schema |
+| CLI | command tree | stream output | list and describe |
+| WebSocket | multiplexed request frames | subscription frames | hello and capabilities |
+| gRPC | unary RPC | server, client or bidirectional stream | reflection and proto |
+| MCP | tool call | progress notification | tools and resources |
+| A2A | task | streaming and artifacts | agent card and skills |
+
+## Part 6 — App Event Fabric
+
+### 6.1 Capture at the commit boundary
+
+EVT-001: one App Event Fabric runs in the application host. EVT-002: every system
+provides a durable ordered event tap or an in-transaction sink. EVT-003: the
+primary capture is an append to `app_event_log` in the same transaction that
+commits the source state. If the append fails, the source commit fails.
+
+EVT-012: each system MUST emit an event for every committed state change that an
+external subscriber can observe. A state change with no event is a source defect;
+the fabric cannot reconstruct what the source never emitted.
+
+| System | Durable source | Capture rule |
+|---|---|---|
+| rtx | `rtx_event_bus_log` | tail the in-transaction log with its UUIDv7 cursor |
+| loom | `event_bus_log` and subscription cursors | tail the durable log; keep disclosure checks |
+| gaia | `OperationEvent` with sequence, previous hash and signature | tap the ordered operation event stream |
+| crystal | `OutputFrame` plus a durable sink | append the committed frame in the source transaction |
+| doors | commit-time durable sink | the native lossy broadcast is insufficient; append at the commit boundary |
+
+Doors broadcast is lossy and is not an audit source. It MUST NOT be the capture
+source for the exhaustive guarantee.
+
+### 6.2 Event envelope and order
+
+EVT-004: `app_event_log` carries `app_event_id` (UUIDv7), an
+`(occurred_at_ms, app_event_id)` cursor, source system, source event ID, source
+sequence, source cursor, tenant, Forum, scope identifiers, event type, schema
+version, occurrence and record time, causation and correlation, canonical
+payload, visibility, redaction profile, evidence reference and a dedup key.
+
+The composite cursor gives a total order without a tenant-wide counter. Source
+sequence preserves order within a source. Cross-source order is append order; it
+does not claim causal order. Deduplication uses `(source_system,
+source_event_id)`. An unknown event type is forwarded with its schema version and
+raw payload; it is never dropped.
+
+### 6.3 Subscription semantics
+
+EVT-005: `subscribe(filters, cursor?, snapshot?)` returns a subscription ID, a
+snapshot and a snapshot barrier. Events after the barrier are delivered. `ack`
+advances a durable cursor. `resume` replays from a cursor. EVT-008: an expired
+cursor returns an explicit ReplayGap and a snapshot resynchronization path; it
+never silently jumps. Multiple subscribers have independent cursors. Delivery is
+at least once; duplicates are deduplicated by `app_event_id`. Exactly once is not
+claimed.
+
+EVT-009: a slow subscriber receives a bounded queue and a gap; it never blocks the
+source or other subscribers. A filtered-out event is a policy skip, not a gap.
+Capture completeness, delivery completeness and subscriber visibility are
+distinct guarantees (EVT-011).
+
+### 6.4 External and webview transports
+
+EVT-006: external applications receive events over WebSocket and gRPC. WebSocket
+uses subscribe, subscribed, event, batch, gap, ack, resume, unsubscribe and error
+frames. gRPC uses a bidirectional subscription with the same control messages.
+Both share the same subscription manager and redaction rules.
+
+EVT-007: the Tauri webview subscribes through Tauri IPC and a typed channel to the
+same event log. The built-in fire-and-forget event call is not sufficient for
+durable replay. The webview resumes from its last acknowledged cursor after a
+reload; an expired cursor triggers a snapshot resynchronization. The webview has
+the same capture and replay capability as an external subscriber within its
+authorization; a narrow default filter is a UI choice, not a capability limit.
+
+The GUI default is a narrow subscription for the active screen, Activity,
+Interaction, Session or Execution. A wildcard diagnostic subscription requires
+explicit consent. EVT-010: audio and video frames use stream channels; the event
+bus carries state, lifecycle, control, delivery, approval and evidence events.
+
+## Part 7 — Surface Kernel
+
+### 7.1 Communication canvas
+
+SUR-001: the primary surface is organized around Activity, Interaction, Session,
+Content, Stream, Delivery and Context. It shows participants, participation
+rights, channel and modality, delivery observation level, context disclosure and
+open obligations. Delivery distinguishes local acceptance, provider acceptance,
+destination delivery, presentation, playback, read and explicit acknowledgement.
+Disconnect is not cancellation, reconnect is not re-execution and replay is not
+business resumption. Session control covers hold, unhold, transfer and DTMF; a
+SIP transfer is not a business Handoff.
+
+### 7.2 Request interpretation canvas
+
+SUR-002: crystal requests show the original request, clauses, assumptions,
+ambiguity, contradiction, incompleteness, clarification requests, progress
+frames, partial results, final results, assessment and terminal state. Model
+output is a proposal or assessment; it has no authority over authorization,
+approval, obligation discharge or finality.
+
+### 7.3 Strict routine canvas
+
+SUR-003: rtx operations show Prepare, Validate, Approve, Commit and Reconcile.
+Approval is bound to the target, operation, canonical input digest, definition
+version, state version and expiry. A change invalidates the approval. The surface
+shows the effect summary, irreversibility, presentation text, approval digest,
+segregation of duties and expiry. Commit re-evaluates authority, approval and
+preconditions. Commit is never optimistic. A missing audit record is an operation
+failure. OutcomeUnknown is a state and is reconciled, not converted to a binary
+result.
+
+### 7.4 Identity, consent and disclosure canvas
+
+SUR-004: the surface shows gaia qualification, ExternalUnbound and GaiaBound,
+participation, lease and trust epoch, granular consent purposes, region, expiry and
+evidence, recipient-specific disclosure and disclosure receipts. Consent covers
+recording, recognition, AI processing, translation, summarization, analytics,
+training and third-party disclosure separately. Withdrawal stops future
+processing and disclosure but does not erase past delivery, lawful retention or
+occurred effects. A new participant does not receive full history by default.
+
+### 7.5 Obligation, handoff and evidence canvas
+
+SUR-005: open obligations, deadlines, discharge evidence, handoff stages,
+accepted and residual obligations, and evidence verification are visible.
+Closure requires discharge or lawful transfer evidence. A call transfer and a
+business handoff are separate. Evidence references are shown with their
+verification state; the surface does not claim finality beyond the evidence.
+
+### 7.6 State lattice
+
+SUR-006: the surface uses a state lattice, not a three-state loader. The states
+include Loading, Empty, Error, Pending, Partial, Confirmed, Disputed, Unknown,
+Stale, Queued, AwaitingConsent, AwaitingApproval, AwaitingDelivery,
+AwaitingHandoff, ManualDecisionRequired and Unsupported. The state of Unknown is
+displayed as Unknown. Completion is never inferred from an unmeasured outcome.
+An unavailable capability is displayed as Unsupported or Unknown according to the
+capability probe.
+
+## Part 8 — Brand Packs and Capability Manifests
+
+### 8.1 Brand pack contract
+
+BRD-001: a brand is a signed data pack plus a capability manifest. BRD-002: the
+surface kernel is invariant; brand tokens, copy, locales, navigation, legal text,
+support links and telemetry namespace are variant. BRD-003: a brand pack contains
+no executable code and no secret. BRD-007: a runtime brand pack is signed,
+versioned and rollback-capable.
+
+A brand pack carries an identifier, version, signature, tokens for color,
+typography, spacing, radius and motion, copy keys, locale set, navigation
+composition, legal texts, support links, icons, application identifiers and a
+telemetry namespace. It does not carry identity, database, crypto, authorization
+or backend endpoints beyond a declared deployment profile.
+
+### 8.2 Capability manifest and feature truthfulness
+
+BRD-005: a capability manifest declares the exposed operations, screens, channels,
+required backend capabilities, required locales, target operating systems and
+degraded modes. At startup the host probes the backend capability state. A
+required capability that is Unsupported or Unknown prevents the affected feature
+from being presented as available. The interface shows the truthful state.
+
+### 8.3 No forks and no brand-specific backend
+
+BRD-004: domain code contains no brand-specific branch, no brand-specific backend
+call and no brand-specific state model. BRD-008: brand is not tenant, Forum or
+identity. A brand may share a deployment with other brands; isolation is enforced
+by tenant and scope, not by the brand name.
+
+BRD-006: every brand pack passes locale parity, WCAG AA contrast, keyboard
+navigation, focus visibility and reduced-motion and reduced-transparency checks.
+A brand cannot weaken the invariant accessibility rules.
+
+Liquid Glass is one reference brand pack. It is not a universal requirement.
+
+## Part 9 — Platform, Security, and Release
+
+### 9.1 Five-OS matrix
+
+The mandatory platform matrix is macOS ARM64, Windows 11 ARM64, Windows AMD64,
+Ubuntu 26.04 ARM64 and an Ubuntu AMD64 container. Each target receives a minimal
+functional verification. Desktop and server deployments carry the complete
+external operation and event guarantee. A mobile local listener is subject to the
+OS sandbox and requires an exception ADR; it does not weaken the desktop or
+server guarantee.
+
+Network-touching development and testing use the native network laboratory and
+packet inspection before completion.
+
+### 9.2 Security baseline
+
+The host uses least-privilege Tauri capabilities, a strict Content Security
+Policy, an origin allowlist for local clients, bounded request sizes, rate limits
+and per-application quotas. External content is untrusted; prompt injection,
+attachment macros, HTML, URLs and DTMF cannot become authority. Inputs are schema
+validated before dispatch. Secrets are never logged or serialized into events,
+receipts or errors. A production build masks internal paths and database details.
+
+### 9.3 Telemetry and accessibility
+
+Telemetry is off by default or sanitized, aggregated, free of personal data and
+namespaced per brand. Crash reports exclude payloads, secrets and personal data.
+Accessibility is a release gate: semantic structure, keyboard operation, visible
+focus, screen-reader labels, contrast and reduced-motion behavior. Sensitive
+screens declare their capture and accessibility exposure.
+
+### 9.4 Release coordination
+
+The five systems and the application host share a compatibility window. Database
+schema versions, operation catalogues, event schemas, brand-pack schemas and the
+application contract have independent version numbers and a declared
+compatibility matrix. A release verifies the matrix and fails closed on an
+incompatible combination. Migration, rollback and restore are rehearsed. A brand
+pack rollback does not roll back backend data.
+
+## Part 10 — Verification Gates and Zero-Gap Evidence
+
+### 10.1 Gates
+
+VER-001: coverage verifies required Parts, decisions, rules, matrices, identity
+rows and positive declarations. VER-002: consistency rejects banned assertions
+and requires positive declarations. VER-003: preservation verifies every original
+asset has a disposition and a target. VER-004: decisions verifies unique IDs and
+resolves owner rules and gates. VER-005: links resolves anchors, rule IDs,
+decision IDs and manifest targets. VER-006: run-all executes the gates in fixed
+order, aggregates findings and exits zero only when every gate passes.
+
+### 10.2 Named findings and Red evidence
+
+VER-009: every failure carries a code, asset, expected value, actual value, line
+and remediation. A validator never downgrades a failure to a warning and never
+silently skips a missing input.
+
+VER-007: the baseline copy is run before revision. It fails for named semantic
+reasons such as missing Parts and decisions, not because of a crash. The Red
+evidence is recorded. VER-008: negative fixtures remove a required section,
+insert a banned assertion, remove a preserved asset, break a decision link,
+duplicate a rule ID, set an unknown disposition, add a dangling anchor, remove a
+matrix row and remove the doors durable capture; every fixture must produce its
+named finding.
+
+### 10.3 Preservation and disposition
+
+VER-010: every original heading, fenced code block, directive, stack pin and key
+term carries exactly one disposition: preserve, merge or replace. A replace
+carries a rationale and a retaining target. The original document is retained
+verbatim in Appendix E as a non-normative information asset. Nothing is removed
+without a disposition.
+
+The baseline hash is recorded in the inventory. The baseline copy is never
+edited. The composition is reproducible from the baseline, the registries and the
+normative Parts.
+
+### 10.4 CI and completion
+
+The CI command is:
+
+```bash
+node scripts/gui-spec/run-all.mjs --doc docs/ai_gui_en_exact.md
+node --test tests/gui-spec/spec-verification.test.mjs
+```
+
+The zero-gap report records the command, each gate, its exit code, its finding
+count, the required decision and rule counts, the preserved asset count and the
+preservation percentage. Completion requires exit zero, all tests green, the
+negative fixtures passing, and no unresolved gap in the gap register.
+
+### 10.5 Gap register
+
+The implementation gap register records gaia and crystal SeaORM gaps, doors'
+lossy broadcast and database path, the missing shared connection contract, table
+namespace collisions, LadyBugDB consistency, migration orchestration, native
+transport maturity, mobile limits, residual leakage risk and the future SDK. A
+gap is not presented as solved.
+
+
+## Appendix A — Preservation and Migration Map
+
+The original Tauri v2 specification is retained byte-for-byte in Appendix E. It
+is a non-normative information asset. The table below records where each original
+body of information is used by the normative Parts.
+
+| Original information | Revised home | Disposition |
+|---|---|---|
+| Pinned technology stack and version matrix | Appendix E reference profile; platform pins remain reference choices | merge |
+| Sixteen ironclad directives | Parts 1, 2, 4, 5, 7, 8, 9 and 10; the original wording remains in Appendix E | merge |
+| Primary-source discovery protocol | Part 0 and Appendix E | preserve |
+| CLI bootstrap, directory tree, package installation | Part 1 and Appendix E | merge |
+| Liquid Glass tokens, utilities and nesting rules | Part 8 as one reference brand pack and Appendix E | merge |
+| Platform, safe-area and virtual-keyboard hooks | Part 9 and Appendix E | merge |
+| Zustand and shell patterns | Part 7 and Appendix E | merge |
+| i18n initialization, translation resources and IME guard | Part 8 and Appendix E | merge |
+| Structured errors, SeaORM entities and migrations | Part 2 and Appendix E | merge |
+| Tauri commands, events, streaming and binary transfer | Part 5 and Appendix E | merge |
+| tauri-specta and TanStack Query wrapper | Part 5 and Appendix E | merge |
+| Capabilities least-privilege design | Part 9 and Appendix E | merge |
+| Unit, Playwright, axe and verify-all testing | Part 10 and Appendix E | merge |
+| Device and emulator troubleshooting matrix | Part 9 and Appendix E | preserve |
+| Version sync, icon generation and release signing | Part 9 and Appendix E | merge |
+| Project-specific screen, table and command templates | Appendix E; superseded by the backend profile and brand manifest | replace |
+| Official URL index and CLAUDE template | Part 0 and Appendix E | merge |
+| Every fenced code block | Appendix E; selected blocks are reused by Parts 1, 2, 5, 8, 9 and 10 | preserve or merge |
+| Every directive, stack pin and key term | Appendix E and the named Parts | preserve or merge |
+
+Appendix E is retained as a reference profile. A reader MUST NOT treat its
+superseded statements as normative. The preservation manifest records the exact
+disposition of every heading, fence, directive, stack pin and key term.
+
+## Appendix B — Operation Coverage Matrix
+
+Loom exposes 154 operations. Its surface is curated and is not the union of the
+five catalogues. The Unified Operation Gateway covers the complete external
+surface: every External operation, with Ops and Admin gated by policy, and with
+Internal and HostOnly excluded. This matrix is the required coverage target; the
+gap register records implementation maturity, and a row does not claim that every
+native adapter is already implemented.
+
+| System | Public operation surface | GUI exposure |
+|---|---|---|
+| loom | 154 External, Ops and Admin operations on six transports and the Rust facade; Internal and HostOnly excluded | curated product surface through the UOG; not every operation is a screen |
+| gaia | canonical CoreOperation plus signed OperationEvent; six interface adapters | gaia operations exposed under `gaia.*`; identity, consent and rights surfaces use the curated subset |
+| crystal | 29 operations and 31 sequences in the operation catalogue | execution, request, capability and clarification surfaces through `crystal.*` |
+| rtx | L0-L9 operation catalogue with Prepare, Validate, Approve, Commit and Reconcile | strict routine approval, commit, reconcile and evidence surfaces through `rtx.*` |
+| doors | 105 operations and RPCs across six transports | call, media, DTMF, hold and transfer surfaces through `doors.*`; the telephone surface is presented by loom |
+
+The gateway MUST prove that every externally exposable native operation has one
+descriptor. A native operation absent from the registry is a build failure. A
+descriptor without a native operation is an orphan and a build failure.
+
+## Appendix C — Event Coverage Matrix
+
+Every committed domain event is captured at the source commit boundary. The
+durable event log is the replay source; the transport broadcast is not. This
+matrix is the required capture target; the gap register records current capture
+gaps, and a row does not claim that the durable sink is already implemented.
+
+| System | Durable source | Capture | Retention | Gap policy |
+|---|---|---|---|---|
+| loom | `event_bus_log` and subscription cursors | tail the in-transaction log with disclosure checks | declared retention with subscription cursor | explicit ReplayGap and snapshot |
+| gaia | `OperationEvent` with sequence, previous hash and signature | tap the ordered operation stream | operation and forum retention | explicit gap and operation resync |
+| crystal | `OutputFrame` plus a durable sink | append the committed frame in the source transaction | declared retention with sequence cursor | explicit ReplayGap and snapshot |
+| rtx | `rtx_event_bus_log` | in-transaction append with UUIDv7 cursor | declared retention window | typed refusal and replay checkpoint |
+| doors | commit-time durable sink | in-transaction append at the commit boundary; the native lossy broadcast is insufficient | declared retention with revision cursor | GapInfo plus snapshot resync |
+
+Capture completeness means the committed event is in `app_event_log`. Delivery
+completeness means a subscriber with sufficient scope can replay it from a
+cursor. Visibility means redaction and authorization decide what the subscriber
+sees. A filtered event is a policy skip, not a gap.
+
+## Appendix D — Identity Map and Rule Index
+
+| Layer | Identifier | Nature | Binding rule | Revocation |
+|---|---|---|---|---|
+| gaia | SoulId, IncarnationId, Body keys, lease, trust epoch | personality root | root of identity | lease and trust epoch |
+| loom | PartyId and PartyQualification | coordination reference | GaiaBound or ExternalUnbound; never auto-bound | qualification recheck |
+| crystal | IndividualId | accounting and asset scope | carries a gaia subject reference and controller | controller and lease recheck |
+| rtx | PrincipalId, LegalEntityId, OrgUnitId | business actor | human principal binds to gaia; legal entity and organizational unit carry a gaia-bound controller | authority and trust epoch recheck |
+| doors | AccountId, tenant, client_key | channel account | optional gaia subject reference; the account is not a person | account revocation and session close |
+| brand | none | packaging | no identity; membership is an authorization grant | grant revocation |
+
+### Rule index
+
+| Rule | Family | Requirement |
+|---|---|---|
+| SRV-001 | SRV | In-process crate coupling |
+| SRV-002 | SRV | One Cargo build graph |
+| SRV-003 | SRV | No internal upstream interfaces |
+| SRV-004 | SRV | Exception ADR |
+| SRV-005 | SRV | Headless parity |
+| DB-001 | DB | Single RDB instance |
+| DB-002 | DB | LadyBugDB is first-class |
+| DB-003 | DB | Shared connection and pool |
+| DB-004 | DB | Table ownership prefixes |
+| DB-005 | DB | One migration runner |
+| DB-006 | DB | Cross-owner outbox or saga |
+| DB-007 | DB | Tenant isolation |
+| DB-008 | DB | Backup and disaster recovery |
+| DB-009 | DB | Encryption at rest and in fields |
+| DB-010 | DB | Per-deployment single database |
+| ID-001 | ID | Gaia is the only personality |
+| ID-002 | ID | Identity binding map |
+| ID-003 | ID | No account in the GUI |
+| ID-004 | ID | Revocation propagation |
+| ID-005 | ID | Brand has no identity |
+| CRY-001 | CRY | Gaia is the crypto root |
+| CRY-002 | CRY | app-security facade |
+| CRY-003 | CRY | DeviceAppKeyEnvelope and LocalStoreKeyGrant |
+| CRY-004 | CRY | One symmetric suite |
+| CRY-005 | CRY | Encrypted local cache and fields |
+| CRY-006 | CRY | Remote wipe and rotation |
+| CRY-007 | CRY | Residual risk statement |
+| CRY-008 | CRY | No embedded global credential |
+| OPS-001 | OPS | Unified Operation Gateway |
+| OPS-002 | OPS | Operation Descriptor Registry |
+| OPS-003 | OPS | Dispatcher without business logic |
+| OPS-004 | OPS | Six transport frontends |
+| OPS-005 | OPS | Namespaced operation IDs |
+| OPS-006 | OPS | Operation classification |
+| OPS-007 | OPS | App identity and user consent |
+| OPS-008 | OPS | Coverage and drift gates |
+| OPS-009 | OPS | SDK generation |
+| EVT-001 | EVT | App Event Fabric |
+| EVT-002 | EVT | Source taps and sinks |
+| EVT-003 | EVT | In-transaction append |
+| EVT-004 | EVT | Event envelope |
+| EVT-005 | EVT | Subscription protocol |
+| EVT-006 | EVT | WebSocket and gRPC event transports |
+| EVT-007 | EVT | Tauri event bridge |
+| EVT-008 | EVT | ReplayGap |
+| EVT-009 | EVT | Backpressure |
+| EVT-010 | EVT | Media frames excluded |
+| EVT-011 | EVT | Capture, delivery and visibility |
+| EVT-012 | EVT | Event emission obligation |
+| BRD-001 | BRD | Brand pack unit |
+| BRD-002 | BRD | Invariant and variant separation |
+| BRD-003 | BRD | Data-only brand packs |
+| BRD-004 | BRD | No brand code forks |
+| BRD-005 | BRD | Capability manifest |
+| BRD-006 | BRD | Locales, contrast and accessibility |
+| BRD-007 | BRD | Signed runtime packs and rollback |
+| BRD-008 | BRD | Brand is not tenant or identity |
+| SUR-001 | SUR | Communication canvas |
+| SUR-002 | SUR | Request interpretation canvas |
+| SUR-003 | SUR | Strict routine canvas |
+| SUR-004 | SUR | Identity, consent and disclosure canvas |
+| SUR-005 | SUR | Obligation, handoff and evidence canvas |
+| SUR-006 | SUR | State lattice |
+| SEC-001 | SEC | No secrets in the GUI |
+| SEC-002 | SEC | CSP and least-privilege capabilities |
+| SEC-003 | SEC | Telemetry redaction |
+| SEC-004 | SEC | Wildcard consent |
+| SEC-005 | SEC | Local transport authentication |
+| SEC-006 | SEC | Admin gating |
+| EXC-001 | EXC | Four hard exception reasons |
+| EXC-002 | EXC | Local IPC preferred |
+| EXC-003 | EXC | No second database |
+| EXC-004 | EXC | Exception review |
+| VER-001 | VER | Coverage gate |
+| VER-002 | VER | Consistency gate |
+| VER-003 | VER | Preservation gate |
+| VER-004 | VER | Decision gate |
+| VER-005 | VER | Link gate |
+| VER-006 | VER | Run-all gate |
+| VER-007 | VER | Red evidence |
+| VER-008 | VER | Negative fixtures |
+| VER-009 | VER | Named findings |
+| VER-010 | VER | Preservation disposition |
+
+## Appendix E — Original Tauri v2 Reference Specification (Non-Normative)
+
+<!-- BEGIN NON-NORMATIVE APPENDIX E -->
+
+> **NON-NORMATIVE INFORMATION ASSET.** The following text is a byte-preserved
+> copy of the pre-PX-492 specification. It is retained to preserve every
+> information asset, including its code examples, stack pins, design system,
+> i18n mechanics, IPC mechanics, SeaORM examples, testing pipeline and release
+> commands. It is superseded by Parts 0-10 wherever they differ. Do not implement
+> this appendix as normative.
+
 # Complete AI-Driven GUI Design & Implementation Specification (Tauri v2.13 × Liquid Glass × Multi-Platform × i18n)
 
 ---
@@ -2690,3 +3499,5 @@ Run:
 `node scripts/verify-all.mjs`
 
 ```
+
+

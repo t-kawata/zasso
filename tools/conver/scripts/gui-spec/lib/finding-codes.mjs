@@ -1,0 +1,36 @@
+/**
+ * Build the stable finding vocabulary of the GUI specification gates.
+ *
+ * Every validator imports this object rather than spelling a code inline: a
+ * misspelled code would silently turn a failure into an unrelated report line.
+ */
+// [::TICKET::] PX-492 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-492 --for-spec --no-implementation-order`.
+function createFindingCodes() {
+  return Object.freeze({
+    SECTION_MISSING: 'SPEC_SECTION_MISSING',
+    DECISION_MISSING: 'SPEC_DECISION_MISSING',
+    RULE_MISSING: 'SPEC_RULE_MISSING',
+    BANNED_PATTERN: 'SPEC_BANNED_PATTERN',
+    REQUIRED_PATTERN_MISSING: 'SPEC_REQUIRED_PATTERN_MISSING',
+    PRESERVATION_ASSET_MISSING: 'SPEC_PRESERVATION_ASSET_MISSING',
+    PRESERVATION_DISPOSITION_INVALID: 'SPEC_PRESERVATION_DISPOSITION_INVALID',
+    PRESERVATION_TARGET_MISSING: 'SPEC_PRESERVATION_TARGET_MISSING',
+    DECISION_RULE_MISSING: 'SPEC_DECISION_RULE_MISSING',
+    DECISION_GATE_MISSING: 'SPEC_DECISION_GATE_MISSING',
+    LINK_DANGLING: 'SPEC_LINK_DANGLING',
+    REGISTRY_DUPLICATE: 'SPEC_REGISTRY_DUPLICATE',
+    REGISTRY_FIELD_MISSING: 'SPEC_REGISTRY_FIELD_MISSING',
+    ORPHAN_RULE: 'SPEC_ORPHAN_RULE',
+    MATRIX_ROW_MISSING: 'SPEC_MATRIX_ROW_MISSING',
+    MATRIX_COLUMN_MISSING: 'SPEC_MATRIX_COLUMN_MISSING',
+    EVENT_DURABILITY_MISSING: 'SPEC_EVENT_DURABILITY_MISSING',
+    RUN_FAILED: 'SPEC_RUN_FAILED',
+    GATE_SKIPPED: 'SPEC_GATE_SKIPPED',
+    BASELINE_MISSING: 'SPEC_BASELINE_MISSING',
+    BASELINE_HASH_MISMATCH: 'SPEC_BASELINE_HASH_MISMATCH',
+  });
+}
+
+export const FINDING_CODES = createFindingCodes();
+
+export const DISPOSITION_VALUES = Object.freeze(['preserve', 'merge', 'replace']);

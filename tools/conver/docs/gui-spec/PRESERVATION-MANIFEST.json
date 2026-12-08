@@ -1,0 +1,1185 @@
+{
+  "schemaVersion": 1,
+  "baseline": {
+    "sha256": "81e798c0fa954309eb70e75fd458c783fb49f6a7388ecb9f6223e71ce3a5a0e0",
+    "bytes": 109941,
+    "lines": 2693
+  },
+  "assets": [
+    {
+      "assetKind": "heading",
+      "assetId": "H-001",
+      "baselineLine": 1,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-002",
+      "baselineLine": 5,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-003",
+      "baselineLine": 7,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-004",
+      "baselineLine": 29,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-005",
+      "baselineLine": 48,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-006",
+      "baselineLine": 76,
+      "disposition": "merge",
+      "target": "Part 1 — Deployment Topology and In-Process Composition",
+      "rationale": "Merged into the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-007",
+      "baselineLine": 78,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-008",
+      "baselineLine": 80,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-009",
+      "baselineLine": 128,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-010",
+      "baselineLine": 144,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-011",
+      "baselineLine": 156,
+      "disposition": "merge",
+      "target": "Part 1 — Deployment Topology and In-Process Composition",
+      "rationale": "Merged into the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-012",
+      "baselineLine": 263,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-013",
+      "baselineLine": 434,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-014",
+      "baselineLine": 497,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-015",
+      "baselineLine": 657,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-016",
+      "baselineLine": 668,
+      "disposition": "merge",
+      "target": "Part 8 — Brand Packs and Capability Manifests",
+      "rationale": "Merged into the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-017",
+      "baselineLine": 670,
+      "disposition": "merge",
+      "target": "Part 8 — Brand Packs and Capability Manifests",
+      "rationale": "Merged into the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-018",
+      "baselineLine": 828,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-019",
+      "baselineLine": 886,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-020",
+      "baselineLine": 1130,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-021",
+      "baselineLine": 1135,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-022",
+      "baselineLine": 1167,
+      "disposition": "merge",
+      "target": "Part 8 — Brand Packs and Capability Manifests",
+      "rationale": "Merged into the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-023",
+      "baselineLine": 1169,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-024",
+      "baselineLine": 1274,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-025",
+      "baselineLine": 1422,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-026",
+      "baselineLine": 1785,
+      "disposition": "merge",
+      "target": "Part 2 — Single RDB and LadyBugDB Database Set",
+      "rationale": "Merged into the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-027",
+      "baselineLine": 1787,
+      "disposition": "merge",
+      "target": "Part 2 — Single RDB and LadyBugDB Database Set",
+      "rationale": "Merged into the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-028",
+      "baselineLine": 2001,
+      "disposition": "merge",
+      "target": "Part 5 — Unified Operation Gateway",
+      "rationale": "Merged into the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-029",
+      "baselineLine": 2224,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-030",
+      "baselineLine": 2273,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-031",
+      "baselineLine": 2332,
+      "disposition": "merge",
+      "target": "Part 10 — Verification Gates and Zero-Gap Evidence",
+      "rationale": "Merged into the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-032",
+      "baselineLine": 2334,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-033",
+      "baselineLine": 2370,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-034",
+      "baselineLine": 2481,
+      "disposition": "merge",
+      "target": "Part 10 — Verification Gates and Zero-Gap Evidence",
+      "rationale": "Merged into the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-035",
+      "baselineLine": 2547,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-036",
+      "baselineLine": 2562,
+      "disposition": "merge",
+      "target": "Part 9 — Platform, Security, and Release",
+      "rationale": "Merged into the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-037",
+      "baselineLine": 2564,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-038",
+      "baselineLine": 2586,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-039",
+      "baselineLine": 2612,
+      "disposition": "replace",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Superseded by the backend profile and brand manifest; the original text remains in Appendix E for preservation."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-040",
+      "baselineLine": 2621,
+      "disposition": "replace",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Superseded by the backend profile and brand manifest; the original text remains in Appendix E for preservation."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-041",
+      "baselineLine": 2629,
+      "disposition": "replace",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Superseded by the backend profile and brand manifest; the original text remains in Appendix E for preservation."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-042",
+      "baselineLine": 2637,
+      "disposition": "replace",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Superseded by the backend profile and brand manifest; the original text remains in Appendix E for preservation."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-043",
+      "baselineLine": 2647,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-044",
+      "baselineLine": 2649,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "heading",
+      "assetId": "H-045",
+      "baselineLine": 2665,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E as a reference information asset."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-001",
+      "baselineLine": 82,
+      "normalizedHash": "bc94a8e814695d9543ab4f15c875945100bed654b9b0adc18d77a8e692a043d0",
+      "disposition": "merge",
+      "target": "Part 1 — Deployment Topology and In-Process Composition",
+      "rationale": "Reused by the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-002",
+      "baselineLine": 130,
+      "normalizedHash": "7fb8681271dc54f0c4ccbb295cf7e411c705b56667a96482f6939f16f03e2aa5",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-003",
+      "baselineLine": 146,
+      "normalizedHash": "563a7ff4caa2fb6e408dbd5f7223e088078e20494f52e254205d0ddfe6701fe7",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-004",
+      "baselineLine": 160,
+      "normalizedHash": "b3cfae1695bfb4837b36bd43ca7925cffcc91db1fbee9a88a6768774387da2b0",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-005",
+      "baselineLine": 172,
+      "normalizedHash": "e30f62cdd3623e38fed573b2e7139afcbc720085521d6fbb4747d4a9813ba9cc",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-006",
+      "baselineLine": 194,
+      "normalizedHash": "a72c483a8b31fc52497ee44eef3dabf1b6a7ab8d46e22c5edc1f21999465d5d3",
+      "disposition": "merge",
+      "target": "Part 2 — Single RDB and LadyBugDB Database Set",
+      "rationale": "Reused by the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-007",
+      "baselineLine": 265,
+      "normalizedHash": "a33386c8f7d18fe8b57684b5759a528ab4e7cbed3d6952cd823e2e11674a4055",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-008",
+      "baselineLine": 290,
+      "normalizedHash": "e972fbc44a72e34554926612712c792637a0251a66237161e00452671598d530",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-009",
+      "baselineLine": 312,
+      "normalizedHash": "9c6154f247157d9064dc93069d633229db1467d2abfd8db62ab8582f0a1cadd1",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-010",
+      "baselineLine": 344,
+      "normalizedHash": "c7c579fe9051131c8da33f5d481001d86cf3d9a72d3389ca37e8fe7c6235b25a",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-011",
+      "baselineLine": 377,
+      "normalizedHash": "71f0bce7f7628b6156752d2408fd5f8a8362fbee52ad398b6c88259f0bd01f37",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-012",
+      "baselineLine": 402,
+      "normalizedHash": "1e38ee40f60bf5158881e4ca222bfd2a288ebba6541f88cf8f667da97761f44d",
+      "disposition": "merge",
+      "target": "Part 8 — Brand Packs and Capability Manifests",
+      "rationale": "Reused by the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-013",
+      "baselineLine": 441,
+      "normalizedHash": "255f4aa057d1fda608f07606120ad96725bd2c64195b74715069c18cb03178c2",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-014",
+      "baselineLine": 501,
+      "normalizedHash": "25d4fe1ed90ae7ed10c36ef2f794d801ddcf0edccfa4d94e05f19040b39f9253",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-015",
+      "baselineLine": 573,
+      "normalizedHash": "5874d8c0a40ec50500b9cf69a48c19a2f3c912e15790df508b8893f121a65bb9",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-016",
+      "baselineLine": 595,
+      "normalizedHash": "26038ce2b1383cfc99848e16e9a42a291aaf89deb96a689e3409840257f9b7e8",
+      "disposition": "merge",
+      "target": "Part 8 — Brand Packs and Capability Manifests",
+      "rationale": "Reused by the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-017",
+      "baselineLine": 648,
+      "normalizedHash": "46fb51da2fe3f8809c6d41dd03a6a0448ae884c1a98e6914239cb551449fdaac",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-018",
+      "baselineLine": 659,
+      "normalizedHash": "e220552f51f69689ed479a2bcdd97771e5b317914e6bcb21aa64b44346862f0c",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-019",
+      "baselineLine": 674,
+      "normalizedHash": "c4e05f66a3b0a6df9abff9a8ec976f1970af201997feb1c28561167af0f532f8",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-020",
+      "baselineLine": 830,
+      "normalizedHash": "e30f9f0de8fd38a0e521943022f96614e2e4287e67af25653be6c872b4c3bc30",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-021",
+      "baselineLine": 888,
+      "normalizedHash": "eb56326459f4cf632b8607111201ad970fbe57d11fcf5828a9aa3b2d47ba8234",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-022",
+      "baselineLine": 933,
+      "normalizedHash": "7d0a973ed771d0dd16eee25b1b0197e347c093e29436f139928dbed543be5d22",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-023",
+      "baselineLine": 1173,
+      "normalizedHash": "4a01e508066295f60361ad59d5e2d676c4f9e55b131616511213c84f58e05b7d",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-024",
+      "baselineLine": 1280,
+      "normalizedHash": "de74c8a74ed5657f49d8cfb991a33541e4dc72fac94cc2863a5f9315d4fedc60",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-025",
+      "baselineLine": 1328,
+      "normalizedHash": "07e38154c2162eb811cdffc869ee19cb68f561a6dbf7a95be5655171af2c3c06",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-026",
+      "baselineLine": 1376,
+      "normalizedHash": "68667bb4e6ace93287dac2c7cb7ecb1ea76275517a119e219ae0efb263742447",
+      "disposition": "merge",
+      "target": "Part 5 — Unified Operation Gateway",
+      "rationale": "Reused by the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-027",
+      "baselineLine": 1426,
+      "normalizedHash": "65fd81d1c24bdd8696694c5f4e517e91707c0308c082724af1e2efb9d29356de",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-028",
+      "baselineLine": 1480,
+      "normalizedHash": "8d49761c0ee4eb15090167babbb09cbb6e82a5be8e0946acea8543be111ea003",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-029",
+      "baselineLine": 1512,
+      "normalizedHash": "548a4f730b4ee610eaa115549c790e80137e8baa1c68ac988068cc5697ef382d",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-030",
+      "baselineLine": 1579,
+      "normalizedHash": "f2dd262456f1f124a39ede7d2e7ddf0da4336644c08b493703e8c6e1c4f8c1e9",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-031",
+      "baselineLine": 1710,
+      "normalizedHash": "08225a53f5f692849627bb80b4ab01dee0ceca5f1370d3085cf0c9bad6370e38",
+      "disposition": "merge",
+      "target": "Part 10 — Verification Gates and Zero-Gap Evidence",
+      "rationale": "Reused by the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-032",
+      "baselineLine": 1753,
+      "normalizedHash": "49a8f36599b0fbc9550aff93303c038b8ca2d456c04846a60f37bbff886a873e",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-033",
+      "baselineLine": 1791,
+      "normalizedHash": "b911595955a616f0aae1d04e5d43e9345f10bfa1fd98642c1d02a89605fa2c62",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-034",
+      "baselineLine": 1832,
+      "normalizedHash": "84205382293ca9ebdd557a1b0c32798e54bd3d36cf44960082b499435e4efa8b",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-035",
+      "baselineLine": 1839,
+      "normalizedHash": "401691b63f40222d253e7194ec017ceb7d044a5c7c162fbafbb072946ebfd98d",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-036",
+      "baselineLine": 1863,
+      "normalizedHash": "03c22908f2c4d64cc0a69035a397d21532f4292b082ac21237c40390d9cb2574",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-037",
+      "baselineLine": 1883,
+      "normalizedHash": "97c31e0b2d0b2818b1eb8a8ee7cebd05c6fb3601568981dacb092f9f709f2b11",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-038",
+      "baselineLine": 1935,
+      "normalizedHash": "f8292060f9d85593911b21fb79a6d4448d4c98722adbe5b24a8b1d66c4dd0a53",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-039",
+      "baselineLine": 2005,
+      "normalizedHash": "28d093fa8bda8fe4994879a86c5b8479db96661668a3218f039f2a8bfc4e489f",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-040",
+      "baselineLine": 2125,
+      "normalizedHash": "f1b45836180cada2a66d3f0aa73256040e7d009a0be170f789ca36d949fafc59",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-041",
+      "baselineLine": 2226,
+      "normalizedHash": "d62c1f68d20655764e356970c837f90970a6c4ec941f83e7368ed2db116d9830",
+      "disposition": "merge",
+      "target": "Part 10 — Verification Gates and Zero-Gap Evidence",
+      "rationale": "Reused by the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-042",
+      "baselineLine": 2277,
+      "normalizedHash": "32a9cf257626b1149726f940061d94cd610e118efb377f0a4f0f2dbc06b79f89",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-043",
+      "baselineLine": 2296,
+      "normalizedHash": "f05be25067ca9b6d645615414d60b52a369acc7123d87e8a0e1c4177754f91e3",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-044",
+      "baselineLine": 2316,
+      "normalizedHash": "a5546f357019e0c568f606bb31d6411001dedd48c4aa638f594842e37059407d",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-045",
+      "baselineLine": 2336,
+      "normalizedHash": "45530c228170fe4b8fc35be5097007cad4be9c17c003006363dd929a6d1ffc83",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-046",
+      "baselineLine": 2374,
+      "normalizedHash": "c548a016b8e87c5ee11ef0fdb34e136074cbb16d1258ee8870827975905af046",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-047",
+      "baselineLine": 2410,
+      "normalizedHash": "7a4ba2b1cd7894fc787c5b89addb89caaa1806bb8dac481a9499438c60d56a45",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-048",
+      "baselineLine": 2485,
+      "normalizedHash": "f5afe0db90e37f96ea40bdb60b4afdb0ff061a27a12a05f7e407fef643b070b8",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-049",
+      "baselineLine": 2566,
+      "normalizedHash": "69b930a3478eb09502384aeb339c43448c16901158b0915220fe5e33529de18f",
+      "disposition": "merge",
+      "target": "Part 9 — Platform, Security, and Release",
+      "rationale": "Reused by the named normative Part; the original text remains in Appendix E."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-050",
+      "baselineLine": 2588,
+      "normalizedHash": "f32a2277a61803543e4d2937edd5f7d9b834010bbd2db451732fcffea98b7075",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "fence",
+      "assetId": "F-051",
+      "baselineLine": 2667,
+      "normalizedHash": "fa03f3c976fda34e0b64484e68251198323372e62556d1797d44ebffe80383b9",
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained verbatim in Appendix E; the hash proves the content is unchanged."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-01",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 1 — Deployment Topology and In-Process Composition",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-02",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 8 — Brand Packs and Capability Manifests",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-03",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 8 — Brand Packs and Capability Manifests",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-04",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 5 — Unified Operation Gateway",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-05",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 2 — Single RDB and LadyBugDB Database Set",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-06",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 1 — Deployment Topology and In-Process Composition",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-07",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 8 — Brand Packs and Capability Manifests",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-08",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 4 — Common Crypto and Zero Avoidable Leakage",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-09",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 4 — Common Crypto and Zero Avoidable Leakage",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-10",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 9 — Platform, Security, and Release",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-11",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 8 — Brand Packs and Capability Manifests",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-12",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 8 — Brand Packs and Capability Manifests",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-13",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 8 — Brand Packs and Capability Manifests",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-14",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 7 — Surface Kernel",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-15",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 9 — Platform, Security, and Release",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "directive",
+      "assetId": "D-16",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Part 10 — Verification Gates and Zero-Gap Evidence",
+      "rationale": "The ironclad directive is reconciled into the named Part and its rule family; the original wording remains in Appendix E."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-001",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-002",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-003",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-004",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-005",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-006",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-007",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-008",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-009",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-010",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-011",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-012",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-013",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-014",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "stackPin",
+      "assetId": "S-015",
+      "baselineLine": null,
+      "disposition": "merge",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "Retained as a reference implementation pin; it is not a universal platform mandate."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-LIQUID-GLASS",
+      "term": "Liquid Glass",
+      "baselineLine": 1,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-SEAORM",
+      "term": "SeaORM",
+      "baselineLine": 35,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-TAURI-SPECTA",
+      "term": "tauri-specta",
+      "baselineLine": 15,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-I18NEXT",
+      "term": "i18next",
+      "baselineLine": 9,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-PLAYWRIGHT",
+      "term": "Playwright",
+      "baselineLine": 46,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-AXE-CORE",
+      "term": "axe-core",
+      "baselineLine": 27,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-BIGINTEXPORTBEHAVIOR",
+      "term": "BigIntExportBehavior",
+      "baselineLine": 15,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-16-IRONCLAD",
+      "term": "16 Ironclad",
+      "baselineLine": 29,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-GLASS-PANEL",
+      "term": "glass-panel",
+      "baselineLine": 32,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-VERIFY-ALL-MJS",
+      "term": "verify-all.mjs",
+      "baselineLine": 209,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-CAPABILITIES",
+      "term": "capabilities",
+      "baselineLine": 39,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    },
+    {
+      "assetKind": "keyTerm",
+      "assetId": "T-WCAG",
+      "term": "WCAG",
+      "baselineLine": 27,
+      "disposition": "preserve",
+      "target": "Appendix E — Original Tauri v2 Reference Specification (Non-Normative)",
+      "rationale": "The term and its original usage are retained verbatim in Appendix E."
+    }
+  ]
+}
