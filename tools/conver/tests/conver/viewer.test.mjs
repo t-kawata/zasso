@@ -111,8 +111,11 @@ test('the GIF delay stays inside the browser-safe centisecond window', () => {
   }
 });
 
+test('the loop switch starts off so a fresh viewer stops at the final frame', () => {
+  assert.equal(DEFAULT_LOOP, false);
+});
+
 test('advancePlayback wraps to the first frame when looping is on', () => {
-  assert.equal(DEFAULT_LOOP, true);
   assert.deepEqual(advancePlayback(0, 3, true), { index: 1, ended: false });
   assert.deepEqual(advancePlayback(1, 3, true), { index: 2, ended: false });
   assert.deepEqual(advancePlayback(2, 3, true), { index: 0, ended: false });

@@ -725,6 +725,29 @@ export function findReferencePackage(index, pkg) {
 /** A package the accepted reference never named has no progress at that time. */
 const NO_REFERENCE_PROGRESS = Object.freeze(STAGE_ORDER.map(() => 0));
 
+/** Whether any stage after the supplied stage carries reference progress. */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+function hasLaterStageProgress(referencePkg, stage) {
+  const index = STAGE_INDEX[stage];
+  if (index === undefined) return false;
+  return STAGE_ORDER.slice(index + 1).some((later) => Number(referencePkg?.stages?.[later]) > 0);
+}
+
+/**
+ * Infer a missing reference stage from the stage order.
+ *
+ * A snapshot written before the workspacify stage existed never carried its key.
+ * Later-stage progress proves the prerequisite was complete at the reference; a
+ * pre-reference command time, when present, remains the clock.
+ */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+function inferMissingStageReference(stage, referencePkg, evidenceValue) {
+  if (stage === 'workspacify' && hasLaterStageProgress(referencePkg, stage)) {
+    return Math.max(Number(evidenceValue) || 0, 1);
+  }
+  return evidenceValue;
+}
+
 // [::TICKET::] PX-434, PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-434|PX-489)' --for-spec --no-implementation-order`.
 function checkpointTargets(packages, referenceSnapshot, referenceFromEvidence = new Map()) {
   const targets = new Map();
@@ -750,7 +773,7 @@ function checkpointTargets(packages, referenceSnapshot, referenceFromEvidence = 
       const referenceHasStage = Boolean(referencePkg && referencePkg.stages
         && Object.prototype.hasOwnProperty.call(referencePkg.stages, stage));
       const referenceValue = referencePkg && !referenceHasStage
-        ? (referenceFromEvidence.get(key) ?? reference[index])
+        ? inferMissingStageReference(stage, referencePkg, referenceFromEvidence.get(key) ?? reference[index])
         : reference[index];
       if (workspaceStage) {
         const current = targets.get(key) || { reference: 0, end: 0 };
@@ -860,6 +883,40 @@ function evidenceCreditsByKey(events, referenceT) {
   return credits;
 }
 
+/**
+ * The latest pre-reference event time for one stage key, or null when the
+ * evidence holds none. This is the completion clock a successor must respect.
+ */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+function latestStageTime(events, stage, packageId, referenceT) {
+  let latest = null;
+  for (const event of events) {
+    if (event.stage !== stage) continue;
+    if ((event.packageId ?? null) !== (packageId ?? null)) continue;
+    if (!Number.isFinite(event.t) || event.t > referenceT) continue;
+    if (latest === null || event.t > latest) latest = event.t;
+  }
+  return latest;
+}
+
+/**
+ * The earliest credited event of any stage after the supplied stage, or null.
+ * A foundational checkpoint cannot be revealed after its first consumer.
+ */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+function earliestLaterStageTime(events, stage, referenceT) {
+  const index = STAGE_INDEX[stage];
+  if (index === undefined) return null;
+  let earliest = null;
+  for (const event of events) {
+    if (!(STAGE_INDEX[event.stage] > index)) continue;
+    if (!Number.isFinite(event.t) || event.t > referenceT) continue;
+    if (!(Number(event.inc) > 0)) continue;
+    if (earliest === null || event.t < earliest) earliest = event.t;
+  }
+  return earliest;
+}
+
 export function reconcileProgressToReference(events = [], packages = [], options = {}) {
   const { referenceSnapshot = null, cutoffs = {}, initialT = 0, receiptEvents = [], warnings = [] } = options;
   const hasReference = Boolean(referenceSnapshot && Array.isArray(referenceSnapshot.packages));
@@ -909,13 +966,38 @@ export function reconcileProgressToReference(events = [], packages = [], options
         ? workspaceBoundary
         : cutoffs.packages && cutoffs.packages[packageId];
       const boundary = typeof rawBoundary === 'string' ? Date.parse(rawBoundary) : rawBoundary;
-      const boundaryAt = Number.isFinite(boundary) ? Math.min(boundary, referenceT) : (list[0] ? list[0].t : initialT);
+      let boundaryAt = Number.isFinite(boundary) ? Math.min(boundary, referenceT) : (list[0] ? list[0].t : initialT);
+      if (stage === 'workspacify') {
+        // The foundational stage must be revealed before its first consumer,
+        // even when the accepted snapshot predates the stage and the boundary
+        // was measured from a later record.
+        const successorStart = earliestLaterStageTime(events, stage, referenceT);
+        if (Number.isFinite(successorStart)) boundaryAt = Math.min(boundaryAt, successorStart);
+      }
+      // A stage cannot be revealed before the predecessor its reference state
+      // depends on. The predecessor's own pre-reference event, or the boundary
+      // that revealed an inferred predecessor, is the lower bound.
+      const predecessorStage = STAGE_ORDER[STAGE_INDEX[stage] - 1];
+      let predecessorDoneT = null;
+      if (predecessorStage) {
+        const predecessorPackageId = WORKSPACE_STAGES.has(predecessorStage) ? null : (packageId || null);
+        predecessorDoneT = latestStageTime(events, predecessorStage, predecessorPackageId, referenceT);
+        if (predecessorDoneT === null) {
+          const predecessorTarget = targets.get(`${predecessorStage}\u0000${predecessorPackageId ?? ''}`);
+          if (predecessorTarget && predecessorTarget.reference > 0) {
+            predecessorDoneT = WORKSPACE_STAGES.has(predecessorStage)
+              ? (Number.isFinite(workspaceBoundary) ? workspaceBoundary : referenceT)
+              : referenceT;
+          }
+        }
+      }
       // An implementation stage is not pre-history just because its circle was
       // empty at the boundary. The previous render proves it was done by the
       // reference time, so that is the earliest honest checkpoint.
-      const at = IMPLEMENTATION_PROGRESS_STAGES.has(stage) && Number.isFinite(referenceT)
+      const baseAt = IMPLEMENTATION_PROGRESS_STAGES.has(stage) && Number.isFinite(referenceT)
         ? referenceT
         : boundaryAt;
+      const at = Number.isFinite(predecessorDoneT) ? Math.max(baseAt, predecessorDoneT) : baseAt;
       checkpointEvents.push({
         t: at, prec: 'ms', stage, packageId: packageId || null, inc: target.reference,
         evidence: 'reference', timeSource: 'history',
@@ -2189,13 +2271,19 @@ export function buildFrames(model, options = {}) {
     state.rootPulse = false;
     state.growthThisFrame = [];
     state.runsThisFrame = [];
+    let appliedThisFrame = 0;
     while (state.cursor < timeline.timeline.length) {
       const event = timeline.timeline[state.cursor];
       const entersStage = timeline.stageStartIndex.get(event.stage) === state.cursor;
+      // A stage starts on a fresh frame when this frame already credited another
+      // stage. The weighted clock can jump past a short stage on its first frame;
+      // the ladder must still show the completed predecessor before the next stage.
+      if (progress < 1 && entersStage && appliedThisFrame > 0) break;
       const threshold = entersStage ? timeline.stageStartWeight.get(event.stage) : timeline.cumulative[state.cursor];
       if (progress < 1 && threshold >= targetWeight) break;
       applyEvent(state, event);
       state.cursor += 1;
+      appliedThisFrame += 1;
     }
     if (progress >= 1 && tailEndT > lastDisplayT) {
       const tailSpan = frameCount - 1 - tailStart;

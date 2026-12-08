@@ -12,7 +12,9 @@ export const DEFAULT_SPEED_MS = 150;
 export const MIN_FRAMES = 20;
 export const MAX_FRAMES = 600;
 export const DEFAULT_FRAMES = 200;
-export const DEFAULT_LOOP = true;
+// Playback starts non-looping so a freshly opened viewer stops on the final frame
+// and reveals the end state; looping is an explicit user opt-in.
+export const DEFAULT_LOOP = false;
 export const GIF_DELAY_MIN_CS = 2;
 export const GIF_DELAY_MAX_CS = 100;
 

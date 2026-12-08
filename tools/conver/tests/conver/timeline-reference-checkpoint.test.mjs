@@ -65,7 +65,7 @@ test('C005: events before the reference are scaled to the reference state, later
   const pkg = makePackage();
   const events = [makeEvent('2026-11-04T10:00:00.000Z', 'before'), makeEvent('2026-11-06T10:00:00.000Z', 'after')];
   const reconciled = reconcileProgressToReference(events, [pkg], {
-    referenceSnapshot: referenceSnapshot({ make: 0.5 }),
+    referenceSnapshot: referenceSnapshot({ workspacify: 1, make: 0.5 }),
     cutoffs: { root: T0, packages: { 'pkg-1': T0 } },
   });
 
@@ -73,7 +73,7 @@ test('C005: events before the reference are scaled to the reference state, later
   const after = reconciled.events.find((event) => event.recordId === 'after');
   assert.equal(before.inc, 0.5);
   assert.equal(after.inc, 0.5);
-  assert.equal(reconciled.checkpointEvents.length, 0);
+  assert.equal(reconciled.checkpointEvents.filter((event) => event.stage === 'make').length, 0);
   assert.equal(reconciled.uncovered.length, 0);
 
   const model = makeModel({ packages: [pkg], events: reconciled.events });
@@ -85,15 +85,16 @@ test('C005: an implementation value with no earlier run is checkpointed at the r
   const pkg = makePackage();
   const events = [makeEvent('2026-11-06T10:00:00.000Z', 'after')];
   const reconciled = reconcileProgressToReference(events, [pkg], {
-    referenceSnapshot: referenceSnapshot({ make: 0.5 }),
+    referenceSnapshot: referenceSnapshot({ workspacify: 1, make: 0.5 }),
     cutoffs: { root: T0, packages: { 'pkg-1': T0 } },
   });
 
-  assert.equal(reconciled.checkpointEvents.length, 1);
-  assert.equal(reconciled.checkpointEvents[0].inc, 0.5);
-  assert.equal(reconciled.checkpointEvents[0].recordSource, 'reference');
-  assert.equal(reconciled.checkpointEvents[0].timeSource, 'history');
-  assert.equal(reconciled.checkpointEvents[0].t, Date.parse(REFERENCE));
+  const makeCheckpoints = reconciled.checkpointEvents.filter((event) => event.stage === 'make');
+  assert.equal(makeCheckpoints.length, 1);
+  assert.equal(makeCheckpoints[0].inc, 0.5);
+  assert.equal(makeCheckpoints[0].recordSource, 'reference');
+  assert.equal(makeCheckpoints[0].timeSource, 'history');
+  assert.equal(makeCheckpoints[0].t, Date.parse(REFERENCE));
   assert.equal(reconciled.events.find((event) => event.recordId === 'after').inc, 0.5);
 });
 

@@ -97,7 +97,7 @@ test('the numeric inputs render at half their former width', () => {
   assert.match(html, /#controls input\[type="number"\] \{ width: 36px; \}/);
 });
 
-test('the controls expose a checked loop switch by default', () => {
+test('the controls expose an unchecked loop switch by default', () => {
   const html = renderHtml({
     model,
     options: { fps: 10, scale: 1, title: 'PROGRESS: one' },
@@ -110,7 +110,7 @@ test('the controls expose a checked loop switch by default', () => {
   const loopTag = /<input[^>]*id="loop"[^>]*>/.exec(html);
   assert.ok(loopTag, 'missing loop control');
   assert.match(loopTag[0], /type="checkbox"/);
-  assert.match(loopTag[0], /checked/);
+  assert.doesNotMatch(loopTag[0], /checked/);
   assert.match(html, /<label[^>]*>Loop <input[^>]*id="loop"/);
   assert.ok(html.indexOf('id="columns"') < html.indexOf('id="loop"'));
   assert.ok(html.indexOf('id="loop"') < html.indexOf('id="seek"'));
