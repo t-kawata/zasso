@@ -65,7 +65,7 @@ const ANCHORED_CITATIONS = Object.freeze([
   { asWritten: 'allocate-manifest.mjs:44', path: '.claude/scripts/workspacify-allocate/lib/allocate-manifest.mjs', line: 44, token: 'SEED_FILE_NAME' },
   { asWritten: 'workspacify-allocate/lib/reverse-mode.mjs:212', path: '.claude/scripts/workspacify-allocate/lib/reverse-mode.mjs', line: 212, token: 'seed-bearing package(s) holds exactly one' },
   { asWritten: 'seed-render.mjs:76', path: '.claude/scripts/workspacify-allocate/lib/seed-render.mjs', line: 76, token: 'SEED_TITLE_PREFIX}${pkg.name}' },
-  { asWritten: '.claude/commands/split-to-tickets.md:84', path: '.claude/commands/split-to-tickets.md', line: 94, token: 'docs/Tickets.json' },
+  { asWritten: '.claude/commands/split-to-tickets.md:84', path: '.claude/commands/split-to-tickets.md', line: 98, token: 'docs/Tickets.json' },
   { asWritten: "`ROOT_PACKAGE_PATH = '.'` (line 69)", path: '.claude/scripts/workspacify-tree/lib/structure-parity.mjs', line: 69, token: "ROOT_PACKAGE_PATH = '.'" },
   { asWritten: 'lines 126-131', path: '.claude/scripts/workspacify-tree/lib/structure-parity.mjs', line: 131, token: 'ROOT_PACKAGE_PATH : relativeDir' },
   { asWritten: 'line 172', path: '.claude/scripts/workspacify-tree/lib/structure-parity.mjs', line: 172, token: 'function packageOwnsPath' },
@@ -79,8 +79,10 @@ const ANCHORED_CITATIONS = Object.freeze([
   // Re-measured again when the canonical RFC name was fixed at `RFC.md` (PX-235): the same
   // edit added the prior-partition name resolver above these two, and both moved with it.
   // [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
-  { asWritten: 'scope.mjs:1994', path: '.claude/scripts/workspacify-reverse/lib/scope.mjs', line: 1995, token: 'replacePublishedDocuments(out, documents)' },
-  { asWritten: 'scope.mjs:1833-1838', path: '.claude/scripts/workspacify-reverse/lib/scope.mjs', line: 1834, token: 'the analysis modified its target' },
+  // Re-measured 2026-12-08: the recorder and stage work above these two moved the
+  // lines they name; the citations were re-measured to the lines that now carry them.
+  { asWritten: 'scope.mjs:1994', path: '.claude/scripts/workspacify-reverse/lib/scope.mjs', line: 2000, token: 'replacePublishedDocuments(out, documents)' },
+  { asWritten: 'scope.mjs:1833-1838', path: '.claude/scripts/workspacify-reverse/lib/scope.mjs', line: 1839, token: 'the analysis modified its target' },
   { asWritten: 'seed-local-checks.mjs:36', path: '.claude/scripts/workspacify-allocate/lib/seed-local-checks.mjs', line: 36, token: 'SEED_REQUIRED_SECTIONS.length' },
   { asWritten: 'run.mjs:383-388', path: '.claude/scripts/workspacify-reverse/run.mjs', line: 388, token: 'action: second, root: process.cwd()' },
 ]);
@@ -96,6 +98,7 @@ const DESIGN_TEXT = readFileSync(DESIGN_PATH, 'utf8').replace(/[–—]/g, '-');
 
 // [::TICKET::] PX-306 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-306 --for-spec --no-implementation-order`.
 /** The line at 1-indexed `line`, or null when the file is shorter than that. */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 function lineOf(relativePath, line) {
   const lines = readFileSync(join(PROJECT_ROOT, relativePath), 'utf8').split('\n');
   return line >= 1 && line <= lines.length ? lines[line - 1] : null;

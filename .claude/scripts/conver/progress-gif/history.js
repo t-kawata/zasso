@@ -43,8 +43,9 @@ export const HISTORY_STATUSES = Object.freeze([
  * from the history validator.
  */
 // [::TICKET::] PX-432 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-432 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 export const HISTORY_STAGES = Object.freeze([
-  'educe', 'explain', 'grill', 'smooth', 'graphify', 'boundify', 'split',
+  'workspacify', 'educe', 'explain', 'grill', 'smooth', 'graphify', 'boundify', 'split',
   'make', 'plan', 'start', 'review', 'resolve', 'consolidate', 'find',
   'crystalize', 'drill', 'amend',
 ]);

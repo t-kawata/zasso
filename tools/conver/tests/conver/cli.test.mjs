@@ -23,6 +23,7 @@ fs.mkdirSync(path.join(EMPTY_CONFIG_DIR, 'projects'), { recursive: true });
 // [::TICKET::] PX-349, PX-352 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-349|PX-352) --for-spec --no-implementation-order`.
 // [::TICKET::] PX-376 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-376 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-401 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-401 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 function run(args) {
   return spawnSync(process.execPath, [CLI, ...args], {
     encoding: 'utf8',
@@ -115,7 +116,7 @@ test('a manifests-only workspace exits zero and writes HTML and a snapshot', () 
   const result = run(['-t', root, '--no-open', '--no-source-scan']);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /PASS:/);
-  assert.match(result.stdout, /canvas: 796x399/);
+  assert.match(result.stdout, /canvas: 796x420/);
   assert.match(result.stdout, /overall progress: \d+%/);
   const outputDir = path.join(root, 'progress-gif');
   const html = fs.readdirSync(outputDir).filter((name) => name.endsWith('.html'));

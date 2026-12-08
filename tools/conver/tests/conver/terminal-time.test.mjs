@@ -8,6 +8,7 @@ import {
   buildTimeline,
   formatUsageTitle,
   progressAt,
+  STAGE_ORDER,
 } from '../../.claude/scripts/conver/progress-gif/loop.js';
 import { INITIAL_TIME, makeModel, packageModel, stageEvent } from './models.mjs';
 
@@ -15,6 +16,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /** A cumulative usage series with one bucket per day. */
 // [::TICKET::] PX-401 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-401 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 function usageSeries(days) {
   return days.map(({ date, costUsd, miss = costUsd * 1e6, hit = costUsd * 2e6, out = costUsd * 3e6 }) => ({
     date,
@@ -89,8 +91,8 @@ test('a late event before analysisTime is fully applied and dated today', () => 
   const last = frames.at(-1);
 
   assert.equal(last.t, analysisTime);
-  assert.equal(last.pi[0][2], 0.4);
-  assert.equal(last.pi[0][15], 1);
+  assert.equal(last.pi[0][STAGE_ORDER.indexOf('grill')], 0.4);
+  assert.equal(last.pi[0][STAGE_ORDER.indexOf('drill')], 1);
 });
 
 test('the previous marker excludes work done after the previous render', () => {
@@ -139,11 +141,11 @@ test('every event is applied by the final frame', () => {
 
   const last = buildFrames(model, { frames: 60 }).at(-1);
 
-  assert.equal(last.pi[0][0], 0.5);
-  assert.equal(last.pi[0][1], 0.25);
-  assert.equal(last.pi[0][2], 0.4);
-  assert.equal(last.pi[0][4], 0.2);
-  assert.equal(last.pi[0][15], 0.75);
+  assert.equal(last.pi[0][STAGE_ORDER.indexOf('educe')], 0.5);
+  assert.equal(last.pi[0][STAGE_ORDER.indexOf('explain')], 0.25);
+  assert.equal(last.pi[0][STAGE_ORDER.indexOf('grill')], 0.4);
+  assert.equal(last.pi[0][STAGE_ORDER.indexOf('graphify')], 0.2);
+  assert.equal(last.pi[0][STAGE_ORDER.indexOf('drill')], 0.75);
 });
 
 test('without analysisTime the last frame keeps the last display date', () => {

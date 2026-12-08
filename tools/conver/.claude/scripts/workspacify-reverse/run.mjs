@@ -1216,7 +1216,8 @@ function reportUnhandledFailure(error) {
   process.exitCode = 1;
 }
 
-withRunHistory({ command: 'workspacify-reverse', stage: 'educe' }, () => main()).then(
+withRunHistory({ command: 'workspacify-reverse', stage: 'workspacify' }, () => main()).then(
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
   (exitCode) => { process.exitCode = exitCode; },
   reportUnhandledFailure,
 );

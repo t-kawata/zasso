@@ -29,6 +29,10 @@ const README_TEMPLATE_MARKERS = ['<::TEMPLATE-README::>', '<::TEMPLATE-EXAMPLES:
 const CRYSTALIZE_FINAL_STEP = '3';
 /** A status written before `runs` existed records one completed run. */
 const LEGACY_CRYSTAL_RUN_COUNT = 1;
+/** Status fields that may carry the completion instant, strongest first. */
+const COMPLETION_INSTANT_FIELDS = Object.freeze(['completed_at', 'updated_at']);
+/** An instant must carry a time; a date-only value is not a completion clock. */
+const INSTANT_WITH_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 /**
  * @typedef {object} CrystalStatusDocument
@@ -89,6 +93,70 @@ export function formatCrystalToken(input) {
 }
 
 /**
+ * Read the crystalize status document, or null when it is absent or unreadable.
+ * The token and the completion instant share this one read.
+ *
+ * @param {string} packageDirectory
+ * @returns {object | null}
+ */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+function readStatusDocument(packageDirectory) {
+  const statusPath = join(packageDirectory, CRYSTALIZE_STATUS_FILE_NAME);
+  if (!existsSync(statusPath)) return null;
+  try {
+    return JSON.parse(readFileSync(statusPath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The completion instant a finished status records, or null.
+ * A later `updated_at` is used only when `completed_at` is absent.
+ *
+ * @param {CrystalStatusDocument | null} status
+ * @returns {number | null}
+ */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+function parseCompletionInstant(status) {
+  if (status === null) return null;
+  for (const field of COMPLETION_INSTANT_FIELDS) {
+    const value = status[field];
+    if (typeof value !== 'string' || !INSTANT_WITH_TIME.test(value)) continue;
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+/**
+ * Read the one crystal decision for a package directory.
+ *
+ * The token is the shared formatter; the completion instant is returned only for
+ * a complete token, so a badge and its clock can never disagree.
+ *
+ * @param {string} packageDirectory
+ * @returns {{ token: string, completedAt: number | null }}
+ */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+export function readCrystalState(packageDirectory) {
+  const readmePath = join(packageDirectory, README_FILE_NAME);
+  if (!existsSync(readmePath)) return { token: CRYSTAL_TOKEN_ABSENT, completedAt: null };
+  let readmeText;
+  try {
+    readmeText = readFileSync(readmePath, 'utf8');
+  } catch {
+    return { token: CRYSTAL_TOKEN_UNKNOWN, completedAt: null };
+  }
+  const status = readStatusDocument(packageDirectory);
+  const token = formatCrystalToken({ hasReadme: true, readmeText, status });
+  return {
+    token,
+    completedAt: token === CRYSTAL_TOKEN_COMPLETE ? parseCompletionInstant(status) : null,
+  };
+}
+
+/**
  * Read the crystalize token for one package directory.
  *
  * README.md decides whether the run produced a visible document; the status file proves
@@ -99,22 +167,5 @@ export function formatCrystalToken(input) {
  */
 // [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
 export function readCrystalToken(packageDirectory) {
-  const readmePath = join(packageDirectory, README_FILE_NAME);
-  if (!existsSync(readmePath)) return CRYSTAL_TOKEN_ABSENT;
-  let readmeText;
-  try {
-    readmeText = readFileSync(readmePath, 'utf8');
-  } catch {
-    return CRYSTAL_TOKEN_UNKNOWN;
-  }
-  const statusPath = join(packageDirectory, CRYSTALIZE_STATUS_FILE_NAME);
-  let status = null;
-  if (existsSync(statusPath)) {
-    try {
-      status = JSON.parse(readFileSync(statusPath, 'utf8'));
-    } catch {
-      status = null;
-    }
-  }
-  return formatCrystalToken({ hasReadme: true, readmeText, status });
+  return readCrystalState(packageDirectory).token;
 }

@@ -33,9 +33,9 @@ import { HOLD_END_FRAMES, HOLD_START_FRAMES } from '../../.claude/scripts/conver
 import { INITIAL_TIME, eventsForEveryStage, makeModel, packageModel, stageEvent, withPackageCount } from './models.mjs';
 import { ticket } from './fixtures.mjs';
 
-test('STAGE_ORDER is the fixed 17-stage order ending with amend', () => {
+test('STAGE_ORDER is the fixed 18-stage order ending with amend', () => {
   assert.deepEqual(STAGE_ORDER, [
-    'educe', 'explain', 'grill', 'smooth', 'graphify', 'boundify', 'split',
+    'workspacify', 'educe', 'explain', 'grill', 'smooth', 'graphify', 'boundify', 'split',
     'make', 'plan', 'start', 'review', 'resolve', 'consolidate', 'find',
     'crystalize', 'drill', 'amend',
   ]);
@@ -45,7 +45,7 @@ test('LOOP_GROUPS covers every stage exactly once', () => {
   const stages = LOOP_GROUPS.flatMap((group) => group.stages);
   assert.deepEqual(stages, STAGE_ORDER);
   assert.deepEqual(LOOP_GROUPS.map((group) => group.name), [
-    'workspacify', 'upstream', 'implementation', 'shipping', 'evolution',
+    'workspacify', 'discovery', 'upstream', 'implementation', 'shipping', 'evolution',
   ]);
   assert.deepEqual(LOOP_GROUPS.find((group) => group.name === 'evolution').stages, ['drill', 'amend']);
 });
@@ -79,6 +79,7 @@ test('computeDensity does not change when amend progress changes', () => {
 
 /** Minimal artifact bag for a package whose only evidence is history. */
 // [::TICKET::] PX-432 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-432 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 function makeArtifacts(historyRecords) {
   return {
     info: null,
@@ -455,15 +456,15 @@ test('root events advance every cell without hijacking the current stage label',
   const frames = buildFrames(model, { frames: 60, fps: 10 });
   const last = frames.at(-1);
   assert.equal(last.stage, 'graphify');
-  assert.ok(last.pi[0][0] > 0);
-  assert.ok(last.pi[0][4] > 0);
+  assert.ok(last.pi[0][STAGE_ORDER.indexOf('educe')] > 0);
+  assert.ok(last.pi[0][STAGE_ORDER.indexOf('graphify')] > 0);
 });
 
 test('a zero-package model still produces valid frames', () => {
   const frames = buildFrames(makeModel({ packages: [] }), { frames: 20, fps: 10 });
   assert.equal(frames.length, 20);
   assert.equal(frames[0].packages.length, 0);
-  assert.equal(frames.at(-1).stage, 'educe');
+  assert.equal(frames.at(-1).stage, 'workspacify');
   assert.equal(frames.at(-1).t, INITIAL_TIME);
 });
 
@@ -545,7 +546,7 @@ test('the header names smooth while smooth is the running stage', () => {
     stageEvent('graphify', INITIAL_TIME + 6000, pkg.id, 1),
   ];
   const frames = buildFrames(makeModel({ packages: [pkg], events }), { frames: 120, fps: 10 });
-  const smoothStart = frames.findIndex((frame) => frame.globalStage[3] > 0);
+  const smoothStart = frames.findIndex((frame) => frame.globalStage[STAGE_ORDER.indexOf('smooth')] > 0);
   assert.ok(smoothStart > 0);
   assert.equal(frames[smoothStart].stage, 'smooth');
 });
@@ -561,11 +562,11 @@ test('grill does not start until every package has finished explain', () => {
     stageEvent('grill', INITIAL_TIME + 4000, second.id, 1),
   ];
   const frames = buildFrames(makeModel({ packages: [first, second], events }), { frames: 120, fps: 10 });
-  const firstGrill = frames.findIndex((frame) => frame.globalStage[2] > 0);
+  const firstGrill = frames.findIndex((frame) => frame.globalStage[STAGE_ORDER.indexOf('grill')] > 0);
   assert.ok(firstGrill > 0);
-  assert.ok(frames.slice(0, firstGrill).some((frame) => frame.globalStage[1] > 0));
-  assert.ok(frames.slice(0, firstGrill).every((frame) => frame.globalStage[2] === 0));
-  assert.equal(frames[firstGrill].globalStage[1], 1);
+  assert.ok(frames.slice(0, firstGrill).some((frame) => frame.globalStage[STAGE_ORDER.indexOf('explain')] > 0));
+  assert.ok(frames.slice(0, firstGrill).every((frame) => frame.globalStage[STAGE_ORDER.indexOf('grill')] === 0));
+  assert.equal(frames[firstGrill].globalStage[STAGE_ORDER.indexOf('explain')], 1);
 });
 
 test('smooth is displayed after grill and before graphify even when measured later', () => {

@@ -62,14 +62,14 @@ function readCrime(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8')).records[0];
 }
 
-// [::TICKET::] PX-401 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-401 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-401, PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-401|PX-489)' --for-spec --no-implementation-order`.
 function writeCrystalizeStatus(directory) {
   const file = path.join(directory, 'CRYSTALIZE-Status.json');
   fs.writeFileSync(file, JSON.stringify({
     sourceFile: path.join(directory, 'README.md'),
     graphFile: path.join(directory, 'graph.json'),
-    currentStep: 1,
-    steps: { 0: 'pending', 1: 'pending', 2: 'pending', 3: 'pending' },
+    currentStep: 2,
+    steps: { 0: 'done', 1: 'done', 2: 'pending', 3: 'pending' },
     grill: { tocApproved: false, examplesApproved: false, toc: { nodes: [] }, sections: [] },
   }, null, 2) + '\n');
   return file;
@@ -133,6 +133,7 @@ test('C004: every CRYSTALIZE step update writes updated_at and the final step wr
   const started = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.match(started.updated_at, ISO_INSTANT);
   assert.equal(started.completed_at, undefined);
+  execFileSync('node', [UPDATE_STEP_STATUS, `--status=${file}`, 'end-step', '2']);
   execFileSync('node', [UPDATE_STEP_STATUS, `--status=${file}`, 'end-step', '3']);
   const completed = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.match(completed.updated_at, ISO_INSTANT);
@@ -142,10 +143,12 @@ test('C004: every CRYSTALIZE step update writes updated_at and the final step wr
 test('C004: starting or resetting after the final step clears completed_at', () => {
   const directory = temporaryDirectory('crystalize-reset');
   const file = writeCrystalizeStatus(directory);
+  execFileSync('node', [UPDATE_STEP_STATUS, `--status=${file}`, 'end-step', '2']);
   execFileSync('node', [UPDATE_STEP_STATUS, `--status=${file}`, 'end-step', '3']);
   assert.match(JSON.parse(fs.readFileSync(file, 'utf8')).completed_at, ISO_INSTANT);
   execFileSync('node', [UPDATE_STEP_STATUS, `--status=${file}`, 'start-step', '2']);
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).completed_at, undefined);
+  execFileSync('node', [UPDATE_STEP_STATUS, `--status=${file}`, 'end-step', '2']);
   execFileSync('node', [UPDATE_STEP_STATUS, `--status=${file}`, 'end-step', '3']);
   assert.match(JSON.parse(fs.readFileSync(file, 'utf8')).completed_at, ISO_INSTANT);
   execFileSync('node', [UPDATE_STEP_STATUS, `--status=${file}`, 'reset-to-step', '1']);

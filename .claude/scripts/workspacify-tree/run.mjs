@@ -1462,5 +1462,6 @@ function printUsage() {
 
 // Allow in-process unit tests to import and drive handlers without running main.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  withRunHistory({ command: 'workspacify-tree', stage: 'educe' }, () => main());
+  withRunHistory({ command: 'workspacify-tree', stage: 'workspacify' }, () => main());
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 }

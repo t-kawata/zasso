@@ -2,6 +2,8 @@ import { STAGE_ORDER, STAGE_GROUP, STAGE_WEIGHT } from './loop.js';
 
 // [::TICKET::] PX-432 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-432 --for-spec --no-implementation-order`.
 const COLOUR_GROUP_BY_STAGE = Object.freeze({
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+  workspacify: 'workspacify',
   educe: 'discovery', explain: 'discovery',
   grill: 'dialogue', smooth: 'dialogue',
   graphify: 'structure', boundify: 'structure', split: 'structure',
@@ -14,6 +16,7 @@ const COLOUR_GROUP_BY_STAGE = Object.freeze({
 });
 
 const GROUP_COLOURS = Object.freeze({
+  workspacify: '#F0FDFF',
   discovery: '#22D3EE',
   dialogue: '#3B82F6',
   structure: '#7C3AED',
@@ -36,6 +39,7 @@ export const IMPLEMENTATION_PROGRESS_COLOUR = GROUP_COLOURS.implementation;
 // [::TICKET::] PX-380 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-380 --for-spec --no-implementation-order`.
 export const STAGE_CAPTIONS = Object.freeze({
   ja: Object.freeze({
+    workspacify: '作業空間の木とパッケージ配分を確定',
     educe: '設計書から要実装操作を抽出し各部へ配布',
     explain: '各部の役割定義と大まかな設計判断',
     grill: '各部の詳細設計判断とRFC作成',
@@ -55,6 +59,7 @@ export const STAGE_CAPTIONS = Object.freeze({
     amend: '必要な部だけ設計を改訂し証跡を残す',
   }),
   en: Object.freeze({
+    workspacify: 'Derive the package tree and allocation',
     educe: 'List design operations for builders',
     explain: 'Role brief plus rough design choices',
     grill: 'Refine design decisions; write each RFC',

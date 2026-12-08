@@ -90,7 +90,14 @@ declare module "*workspacify-order/lib/crystal-token.mjs" {
     readonly status: CrystalStatusDocument | null;
   }
 
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+  export interface CrystalState {
+    readonly token: string;
+    readonly completedAt: number | null;
+  }
+
   export function formatCrystalToken(input: CrystalTokenInput): string;
+  export function readCrystalState(packageDirectory: string): CrystalState;
   export function readCrystalToken(packageDirectory: string): string;
 }
 

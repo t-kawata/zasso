@@ -23,6 +23,7 @@ import { CACHE_FILE_NAME } from './progress-gif/usage-cache.js';
 import { computeLayout, formatPercent } from './progress-gif/layout.js';
 import { renderHtml } from './progress-gif/html.js';
 import { countUnresolvedStubs } from './progress-gif/stubs.js';
+import { findLastResolvedAt } from './progress-gif/repair.js';
 import { isFatalViolation, validateTimeline } from './progress-gif/validator.js';
 import { fitFramesToCeiling } from './progress-gif/engine.js';
 import { DEFAULT_FRAMES, clampFrames } from './progress-gif/viewer.js';
@@ -230,15 +231,16 @@ function growthEventsOf(pkg, artifacts) {
  * Exact command-written receipts that can complete a run missing from the live
  * log. These are not estimates: the producing command wrote the timestamp.
  */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 export function receiptEventsOf(packageId, artifacts) {
   const events = [];
-  const add = (stage, value, evidenceKey) => {
+  const add = (stage, value, evidenceKey, provenance = { source: 'status', confidence: 'exact' }) => {
     const at = typeof value === 'number' ? value : Date.parse(value);
     if (!Number.isFinite(at)) return;
     events.push({
-      stage, packageId, t: at, prec: 'ms', evidence: 'status', timeSource: 'history',
-      recordId: `receipt:${packageId}:${stage}:${at}`, recordSource: 'status', role: 'pipeline',
-      receipt: true, evidenceKey,
+      stage, packageId, t: at, prec: 'ms', evidence: provenance.source, timeSource: 'history',
+      recordId: `receipt:${packageId}:${stage}:${at}`, recordSource: provenance.source, role: 'pipeline',
+      receipt: true, confidence: provenance.confidence, evidenceKey,
     });
   };
   const receiptOf = (status) => status && status.receipt && (status.receipt.recordedAt || status.receipt.recorded_at);
@@ -247,6 +249,21 @@ export function receiptEventsOf(packageId, artifacts) {
     ['boundify', artifacts.boundifyStatus],
     ['split', artifacts.splitStatus],
   ]) add(stage, receiptOf(status), `${packageId}/${stage}`);
+  // A DONE status carries the command-written completion instant. Without it,
+  // the last answered design question is the best available evidence; a stage
+  // with neither remains uncovered rather than gaining a fabricated receipt.
+  const grillStatus = artifacts.status;
+  const grillCompletedAt = grillStatus && grillStatus.state === 'DONE'
+    ? Date.parse(grillStatus.completedAt ?? grillStatus.completed_at ?? '')
+    : Number.NaN;
+  if (Number.isFinite(grillCompletedAt)) {
+    add('grill', grillCompletedAt, `${packageId}/Status.json#completedAt`, { source: 'status', confidence: 'exact' });
+  } else if (grillStatus) {
+    const resolvedAt = findLastResolvedAt(artifacts.designTree);
+    if (Number.isFinite(resolvedAt)) {
+      add('grill', resolvedAt, `${packageId}/DesignTree.json#maxResolvedAt`, { source: 'artifact', confidence: 'approx' });
+    }
+  }
   for (const item of artifacts.manifests || []) add('consolidate', item.t, `${packageId}/${item.name}`);
   for (const item of artifacts.omissions || []) {
     add('find', item.t, `${packageId}/${item.name}`);
@@ -270,11 +287,18 @@ function initialTimeOf(root, tree, alloc, treePath) {
 // [::TICKET::] PX-381 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-381 --for-spec --no-implementation-order`.
 export function analyzeWorkspace(root, options = {}) {
 // [::TICKET::] PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-481 --for-spec --no-implementation-order`.
-  const { tree, alloc, warnings, treePath } = readManifests(root);
+  const { tree, alloc, warnings, treePath, allocPath } = readManifests(root);
   const discovered = discoverPackages(root, tree, alloc);
   warnings.push(...discovered.warnings);
   const initialT = initialTimeOf(root, tree, alloc, treePath);
-  const workspaceArtifacts = { ...discoverWorkspaceArtifacts(root, warnings), initialT };
+  // Both manifests are a render precondition, so the workspacify stage is
+  // complete at the artifact end; the 0.5 state remains reachable only when a
+  // caller supplies a partial view directly.
+  const workspaceArtifacts = {
+    ...discoverWorkspaceArtifacts(root, warnings),
+    initialT,
+    workspacify: { tree: Boolean(treePath), allocate: Boolean(allocPath) },
+  };
   if (!workspaceArtifacts.smoothStatusPath) {
     workspaceArtifacts.smoothStatusPath = path.join(root, 'smooth-sequences', 'status.json');
   }
@@ -303,6 +327,20 @@ export function analyzeWorkspace(root, options = {}) {
   artifactRuns.push(...historyRunMarkers(null, workspaceArtifacts.historyRecords));
   historyRecords.push(...workspaceArtifacts.historyRecords);
   backfillRecords.push(...(workspaceArtifacts.backfillRecords || []));
+  // The two manifests are a render precondition and their run instant is
+  // command-written. When history has no workspacify command, this receipt lets
+  // the read-only model credit the stage without borrowing an artifact mtime.
+  const workspacifyManifestTime = (tree.run && parseTimestamp(tree.run.generated_at))
+    || (alloc.run && parseTimestamp(alloc.run.generated_at));
+  if (workspaceArtifacts.workspacify.tree && workspacifyManifestTime) {
+    receiptEvents.push({
+      stage: 'workspacify', packageId: null, t: workspacifyManifestTime.t, prec: 'ms',
+      evidence: 'artifact', timeSource: 'history',
+      recordId: `receipt:workspace:workspacify:${workspacifyManifestTime.t}`,
+      recordSource: 'artifact', role: 'pipeline', receipt: true, confidence: 'approx',
+      evidenceKey: 'WORKSPACIFY-TREE-MANIFEST.json#run.generated_at', wholeStage: true,
+    });
+  }
 
   const mergedRecords = mergeHistoryRecords(historyRecords, backfillRecords);
   const historyMode = mergedRecords.some((record) => record.event === 'finish');
@@ -448,6 +486,8 @@ export function formatMarkdownReport(model, report) {
   const finalProgress = frames.length > 0 ? frames[frames.length - 1].overallProgress : 0;
   const previous = model.previousRender;
   const historyBacked = model.events.filter((event) => event.timeSource === 'history').length;
+  const completionReceipts = model.events.filter((event) => event.receipt === true);
+  const receiptSources = [...new Set(completionReceipts.map((event) => event.evidence))].sort().join(', ') || 'none';
   const unverified = model.warnings.filter((warning) => warning.startsWith('[evidence]')).length;
   const lines = [
     '# draw-progress-gif',
@@ -467,6 +507,7 @@ export function formatMarkdownReport(model, report) {
     `- frames: ${options.frames}`,
     `- previous render: ${previous ? `${new Date(previous.t).toISOString()} (${previous.source})` : 'none'}`,
     `- history-backed stage events: ${historyBacked}`,
+    `- completion receipts: ${completionReceipts.length} (${receiptSources})`,
     `- unverified artifacts: ${unverified}`,
   ];
   if (output) {

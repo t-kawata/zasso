@@ -7,7 +7,7 @@
  */
 import {
   findReferencePackage, gateImplementationProgress, indexReferencePackages,
-  progressAt, progressStateAt, STAGE_ORDER,
+  progressAt, progressAtExcludingStage, progressStateAt, STAGE_ORDER,
 } from './loop.js';
 
 export const MAX_ORDER_SKEW_MS = 60 * 1000;
@@ -24,6 +24,19 @@ function createViolation(code, detail, severity = 'error') {
 // [::TICKET::] PX-450 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-450 --for-spec --no-implementation-order`.
 function computeGatedStageVector(pkg) {
   return gateImplementationProgress(STAGE_ORDER.map((stage) => Number(pkg && pkg.stages && pkg.stages[stage]) || 0));
+}
+
+/**
+ * Did the accepted snapshot carry this stage at all?
+ *
+ * A snapshot written before the stage existed has no field; treating it as zero
+ * would report a regression the stage never had.
+ */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+function referenceHasStage(referenceSnapshot, stage) {
+  return ((referenceSnapshot && referenceSnapshot.packages) || [])
+    .some((pkg) => Boolean(pkg && pkg.stages)
+      && Object.prototype.hasOwnProperty.call(pkg.stages, stage));
 }
 
 /**
@@ -123,12 +136,16 @@ export function validateTimeline(options = {}) {
   const previousSnapshotT = previousSnapshot && Number.isFinite(Date.parse(previousSnapshot.generatedAt))
     ? Date.parse(previousSnapshot.generatedAt)
     : (model.previousRender && model.previousRender.t);
+  const previousHasWorkspacify = referenceHasStage(previousSnapshot, 'workspacify');
   if (previousMode === 'history'
     && Number.isFinite(previousSnapshotT)
     && Number.isFinite(previousSnapshot && previousSnapshot.overallProgress)) {
     // A pinned reference and the newest rendered snapshot are different clocks.
     // Compare against the snapshot's own generatedAt, not the display marker.
-    const current = progressAt(model, previousSnapshotT);
+    // A pre-PX-489 snapshot measured progress without the workspacify weight.
+    const current = previousHasWorkspacify
+      ? progressAt(model, previousSnapshotT)
+      : progressAtExcludingStage(model, previousSnapshotT, 'workspacify');
     if (Math.abs(current - previousSnapshot.overallProgress) > PREVIOUS_PROGRESS_EPSILON) {
       violations.push(createViolation('PREVIOUS_PROGRESS_MISMATCH', {
         packageId: null,
@@ -162,6 +179,8 @@ export function validateTimeline(options = {}) {
       if (!current) continue;
       const expected = gateImplementationProgress(STAGE_ORDER.map((stage) => Number(previousPkg.stages && previousPkg.stages[stage]) || 0));
       for (let index = 0; index < STAGE_ORDER.length; index += 1) {
+        // A stage the snapshot never carried is unknown, not a 0 regression.
+        if (STAGE_ORDER[index] === 'workspacify' && !previousHasWorkspacify) continue;
         const value = Number(current[index]) || 0;
         if (Math.abs(value - expected[index]) <= FINAL_STATE_TOLERANCE) continue;
         violations.push(createViolation('PREVIOUS_STATE_MISMATCH', {
@@ -234,8 +253,10 @@ export function validateTimeline(options = {}) {
     });
     for (const discrepancy of parity.discrepancies) {
       // The uncovered warning already names this gap; a second error would only
-      // duplicate it.
+      // duplicate it. A workspace stage's gap is reported once at workspace
+      // scope, so it explains the same discrepancy on every package.
       if (uncoveredKeys.has(`${discrepancy.stage}\u0000${discrepancy.packageId ?? ''}`)) continue;
+      if (uncoveredKeys.has(`${discrepancy.stage}\u0000`)) continue;
       violations.push(createViolation(discrepancy.code, discrepancy));
     }
   }

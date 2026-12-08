@@ -4,7 +4,7 @@
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -34,10 +34,12 @@
         0,
         0,
         0,
+        0,
         0
       ]
     ],
     "globalStage": [
+      0,
       0,
       0,
       0,
@@ -67,7 +69,7 @@
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -97,10 +99,12 @@
         0,
         0,
         0,
+        0,
         0
       ]
     ],
     "globalStage": [
+      0,
       0,
       0,
       0,
@@ -130,7 +134,7 @@
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -160,10 +164,12 @@
         0,
         0,
         0,
+        0,
         0
       ]
     ],
     "globalStage": [
+      0,
       0,
       0,
       0,
@@ -193,7 +199,7 @@
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -223,10 +229,12 @@
         0,
         0,
         0,
+        0,
         0
       ]
     ],
     "globalStage": [
+      0,
       0,
       0,
       0,
@@ -256,7 +264,7 @@
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -286,10 +294,12 @@
         0,
         0,
         0,
+        0,
         0
       ]
     ],
     "globalStage": [
+      0,
       0,
       0,
       0,
@@ -319,7 +329,7 @@
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -328,11 +338,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -353,6 +364,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -371,18 +383,20 @@
       0,
       0
     ],
-    "overallProgress": 0,
-    "active": [],
+    "overallProgress": 0.031578947368421054,
+    "active": [
+      0
+    ],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 6,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -391,11 +405,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -416,6 +431,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -434,18 +450,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 7,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -454,11 +470,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -479,6 +496,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -497,18 +515,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 8,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -517,11 +535,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -542,6 +561,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -560,18 +580,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 9,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -580,11 +600,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -605,6 +626,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -623,18 +645,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 10,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -643,11 +665,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -668,6 +691,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -686,18 +710,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 11,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -706,11 +730,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -731,6 +756,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -749,18 +775,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 12,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -769,11 +795,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -794,6 +821,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -812,18 +840,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 13,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -832,11 +860,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -857,6 +886,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -875,18 +905,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 14,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -895,11 +925,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -920,6 +951,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -938,18 +970,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 15,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -958,11 +990,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -983,6 +1016,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -1001,18 +1035,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 16,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -1021,11 +1055,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -1046,6 +1081,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -1064,18 +1100,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 17,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -1084,11 +1120,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -1109,6 +1146,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -1127,18 +1165,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 18,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -1147,11 +1185,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -1172,6 +1211,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -1190,18 +1230,18 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   },
   {
     "index": 19,
     "t": 1793491200000,
     "evidenceT": 1793491200000,
     "prec": "ms",
-    "stage": "educe",
+    "stage": "workspacify",
     "timelineMode": "estimated",
     "packages": [
       {
@@ -1210,11 +1250,12 @@
         "path": "pkg-1",
         "total": 1,
         "reviewedRatio": 0,
-        "density": 0
+        "density": 0.031578947368421054
       }
     ],
     "pi": [
       [
+        1,
         0,
         0,
         0,
@@ -1235,6 +1276,7 @@
       ]
     ],
     "globalStage": [
+      1,
       0,
       0,
       0,
@@ -1253,10 +1295,10 @@
       0,
       0
     ],
-    "overallProgress": 0,
+    "overallProgress": 0.031578947368421054,
     "active": [],
     "rootPulse": false,
     "growth": [],
-    "density": 0
+    "density": 0.031578947368421054
   }
 ]

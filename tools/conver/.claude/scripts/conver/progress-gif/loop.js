@@ -1,15 +1,19 @@
+import { dirname } from 'node:path';
+
 import { mtime, readText, ticketsOf, ticketKeyOf, parseTimestamp, parseRunId } from './parse.js';
 import { computePackageObligations, countTicketContracts, isReviewedStatus } from './obligations.js';
+import { readCrystalState, CRYSTAL_TOKEN_COMPLETE } from '../../workspacify-order/lib/crystal-token.mjs';
 
 export const STAGE_ORDER = Object.freeze([
-  'educe', 'explain', 'grill', 'smooth', 'graphify', 'boundify', 'split',
+  'workspacify', 'educe', 'explain', 'grill', 'smooth', 'graphify', 'boundify', 'split',
   'make', 'plan', 'start', 'review', 'resolve', 'consolidate', 'find',
   'crystalize', 'drill', 'amend',
 ]);
 
 export const LOOP_GROUPS = Object.freeze([
-  { name: 'workspacify', stages: ['educe'] },
-  { name: 'upstream', stages: ['explain', 'grill', 'smooth', 'graphify', 'boundify', 'split'] },
+  { name: 'workspacify', stages: ['workspacify'] },
+  { name: 'discovery', stages: ['educe', 'explain'] },
+  { name: 'upstream', stages: ['grill', 'smooth', 'graphify', 'boundify', 'split'] },
   { name: 'implementation', stages: ['make', 'plan', 'start', 'review', 'resolve', 'consolidate', 'find'] },
   { name: 'shipping', stages: ['crystalize'] },
   { name: 'evolution', stages: ['drill', 'amend'] },
@@ -23,15 +27,25 @@ export const HOLD_START_FRAMES = 4;
 export const HOLD_END_FRAMES = 12;
 // AMEND is on-demand, so it is drawn but never contributes to the overall
 // density. The explicit zero keeps every stage weighted in one positional array.
-export const STAGE_WEIGHT = Object.freeze([3, 3, 6, 3, 6, 6, 6, 6, 6, 14, 8, 6, 3, 6, 6, 4, 0]);
+export const STAGE_WEIGHT = Object.freeze([3, 3, 3, 6, 3, 6, 6, 6, 6, 6, 14, 8, 6, 3, 6, 6, 4, 0]);
 const STAGE_INDEX = Object.freeze(Object.fromEntries(STAGE_ORDER.map((stage, index) => [stage, index])));
+
+/** The one workspacify stage is made of two commands, each half of the bar. */
+export const WORKSAPCIFY_SUBSTEP = 0.5;
+/** The history commands that together complete the workspacify stage. */
+export const WORKSAPCIFY_COMMANDS = Object.freeze({
+  'workspacify-tree': 'tree',
+  'workspacify-allocate': 'allocate',
+});
+/** Every command recorded as the workspacify stage; only the two halves credit it. */
+const WORKSAPCIFY_STAGE_COMMANDS = new Set([...Object.keys(WORKSAPCIFY_COMMANDS), 'workspacify-reverse']);
 
 /**
  * Stages whose command runs once for the whole workspace. A recorder that
  * attributes them to whichever package directory happened to be current would
  * fill only one circle, so the timeline normalizes them to the workspace.
  */
-export const WORKSPACE_STAGES = new Set(['educe', 'smooth']);
+export const WORKSPACE_STAGES = new Set(['workspacify', 'educe', 'smooth']);
 const IMPLEMENTATION_PROGRESS_STAGES = new Set(['make', 'plan', 'start', 'review', 'resolve', 'consolidate', 'find']);
 
 /** The execution role of one history record. */
@@ -332,22 +346,6 @@ function parseInstant(value) {
   return parsed && parsed.prec !== DAY_PRECISION ? parsed : null;
 }
 
-/**
- * The completion instant of a crystalize status that declares no residue.
- * A residue-bearing, absent, or time-less status has no achievement instant.
- */
-// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
-export function residueFreeCrystalize(status) {
-  const residues = status && status.grill && Array.isArray(status.grill.residues)
-    ? status.grill.residues
-    : null;
-  if (!Array.isArray(residues) || residues.length !== 0) return null;
-  return parseInstant(status.completed_at)
-    ?? parseInstant(status.updated_at)
-    ?? parseInstant(status.completedAt)
-    ?? parseInstant(status.updatedAt);
-}
-
 /** The stage's explicit completion instant, or null when the field is absent. */
 // [::TICKET::] PX-401 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-401 --for-spec --no-implementation-order`.
 function readTicketStageInstant(ticket, stage) {
@@ -620,6 +618,7 @@ export function replayHistoryProgress(records = [], packages = []) {
   const reviewCounts = new Map();
   let workspaceReviewed = false;
   const firstSeen = new Set();
+  const creditedWorkspacify = new Set();
   const events = [];
   const runs = [];
   const ordered = [...records]
@@ -632,37 +631,58 @@ export function replayHistoryProgress(records = [], packages = []) {
   for (const record of ordered) {
     if (record.event !== 'finish') continue;
     if (record.status !== 'COMPLETE' && record.stage !== 'drill') continue;
+    // /workspacify-tree and /workspacify-allocate are the two halves of the one
+    // workspacify stage. Legacy records carry stage educe, so the command decides.
+    // A reverse run is a marker of the same stage, never a completion credit.
+    const workspacifyCommand = WORKSAPCIFY_STAGE_COMMANDS.has(record.command);
+    const workspacifySubStep = WORKSAPCIFY_COMMANDS[record.command] ?? null;
+    const stage = workspacifyCommand ? 'workspacify' : record.stage;
     // A workspace command is one run for every circle, regardless of the
     // directory the recorder attributed it to.
-    const packageId = WORKSPACE_STAGES.has(record.stage) ? null : (record.packageId ?? null);
-    const key = `${record.stage}\u0000${packageId ?? ''}`;
+    const packageId = WORKSPACE_STAGES.has(stage) ? null : (record.packageId ?? null);
+    const key = `${stage}\u0000${packageId ?? ''}`;
     const reviewProgress = packageId
       ? (reviewCounts.get(packageId) || 0) / (ticketCounts.get(packageId) || 1)
       : (workspaceReviewed ? 1 : 0);
-    const role = classifyCommandRole(record, {
+    const role = classifyCommandRole({ ...record, stage }, {
       firstForPackage: !firstSeen.has(key),
       reviewProgress,
     });
     const recordedAt = Date.parse(record.at);
     runs.push({
-      t: recordedAt, prec: 'ms', stage: record.stage, packageId,
+      t: recordedAt, prec: 'ms', stage, packageId,
       status: record.status, runId: record.runId, command: record.command,
       role, evidence: 'history',
     });
-    if (record.status === 'COMPLETE' && record.stage === 'review') {
+    if (record.status === 'COMPLETE' && stage === 'review') {
       if (packageId) reviewCounts.set(packageId, (reviewCounts.get(packageId) || 0) + 1);
       else workspaceReviewed = true;
     }
     if (record.status !== 'COMPLETE') continue;
+    if (stage === 'workspacify' && !workspacifySubStep) {
+      firstSeen.add(key);
+      continue;
+    }
+    // Each workspacify command contributes its half once. A rerun is still a
+    // marker, but it must not push the bar past the single stage.
+    if (workspacifySubStep) {
+      if (creditedWorkspacify.has(workspacifySubStep)) {
+        firstSeen.add(key);
+        continue;
+      }
+      creditedWorkspacify.add(workspacifySubStep);
+    }
     // Every completed run carries progress. Maintenance and revision runs stay
     // out of the headline (see advanceStageFrontier) but must still fill a bar.
     const ticketCount = packageId ? (ticketCounts.get(packageId) || 1) : 1;
-    const inc = Number.isFinite(record.delta) && record.delta > 0
-      ? record.delta
-      : (STAGE_INDEX[record.stage] >= STAGE_INDEX.make && STAGE_INDEX[record.stage] <= STAGE_INDEX.find ? 1 / ticketCount : 1);
+    const inc = workspacifySubStep
+      ? WORKSAPCIFY_SUBSTEP
+      : (Number.isFinite(record.delta) && record.delta > 0
+        ? record.delta
+        : (STAGE_INDEX[stage] >= STAGE_INDEX.make && STAGE_INDEX[stage] <= STAGE_INDEX.find ? 1 / ticketCount : 1));
     if (!(inc > 0)) continue;
     events.push({
-      t: recordedAt, prec: 'ms', stage: record.stage, packageId,
+      t: recordedAt, prec: 'ms', stage, packageId,
       inc, evidence: record.source || 'history', timeSource: 'history',
       recordId: record.backfillId || record.runId,
       recordSource: record.source || 'history', role,
@@ -705,8 +725,8 @@ export function findReferencePackage(index, pkg) {
 /** A package the accepted reference never named has no progress at that time. */
 const NO_REFERENCE_PROGRESS = Object.freeze(STAGE_ORDER.map(() => 0));
 
-// [::TICKET::] PX-434 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-434 --for-spec --no-implementation-order`.
-function checkpointTargets(packages, referenceSnapshot) {
+// [::TICKET::] PX-434, PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-434|PX-489)' --for-spec --no-implementation-order`.
+function checkpointTargets(packages, referenceSnapshot, referenceFromEvidence = new Map()) {
   const targets = new Map();
   const referenceIndex = indexReferencePackages(referenceSnapshot);
   // Without any accepted snapshot the artifact end is the only target; only a
@@ -722,27 +742,53 @@ function checkpointTargets(packages, referenceSnapshot) {
       : (hasReference ? NO_REFERENCE_PROGRESS : end);
     for (let index = 0; index < STAGE_ORDER.length; index += 1) {
       const stage = STAGE_ORDER[index];
-      if (WORKSPACE_STAGES.has(stage)) {
-        const key = `${stage}\u0000`;
+      const workspaceStage = WORKSPACE_STAGES.has(stage);
+      const key = workspaceStage ? `${stage}\u0000` : `${stage}\u0000${pkg.id}`;
+      // A stage the old snapshot never carried is unknown, not zero. Use the
+      // evidence the replay already holds instead of turning the field into a
+      // regression.
+      const referenceHasStage = Boolean(referencePkg && referencePkg.stages
+        && Object.prototype.hasOwnProperty.call(referencePkg.stages, stage));
+      const referenceValue = referencePkg && !referenceHasStage
+        ? (referenceFromEvidence.get(key) ?? reference[index])
+        : reference[index];
+      if (workspaceStage) {
         const current = targets.get(key) || { reference: 0, end: 0 };
-        targets.set(key, { reference: Math.max(current.reference, reference[index]), end: Math.max(current.end, end[index]) });
+        targets.set(key, { reference: Math.max(current.reference, referenceValue), end: Math.max(current.end, end[index]) });
       } else {
-        targets.set(`${stage}\u0000${pkg.id}`, { reference: reference[index], end: end[index] });
+        targets.set(key, { reference: referenceValue, end: end[index] });
       }
     }
   }
   return targets;
 }
 
-// [::TICKET::] PX-434 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-434 --for-spec --no-implementation-order`.
-function distributeSegment(events, target, ticketStage) {
-  if (events.length === 0) return;
-  if (ticketStage) {
+/**
+ * Distribute one segment's target across its events.
+ *
+ * A ticket stage splits evenly; a non-splitting stage puts the whole target on its
+ * first event; workspacify keeps its two 0.5 command halves and reports what it
+ * actually credited.
+ */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+function distributeSegment(events, target, stage) {
+  if (events.length === 0) return 0;
+  if (stage === 'workspacify') {
+    if (events.length === 1 && events[0].wholeStage) {
+      events[0].inc = clamp01(target);
+      return events[0].inc;
+    }
+    const share = Math.min(WORKSAPCIFY_SUBSTEP, clamp01(target) / events.length);
+    for (const event of events) event.inc = share;
+    return events.reduce((sum, event) => sum + event.inc, 0);
+  }
+  if (stage === 'make' || stage === 'plan' || stage === 'start' || stage === 'review') {
     const share = target / events.length;
     for (const event of events) event.inc = share;
-    return;
+    return target;
   }
   events.forEach((event, index) => { event.inc = index === 0 ? target : 0; });
+  return target;
 }
 
 /**
@@ -799,13 +845,29 @@ function attributeUnattributedStageEvents(events, packages, warnings = []) {
   return attributed;
 }
 
+/**
+ * The credit the replay already holds for each stage key at the reference time.
+ * A stage the accepted snapshot never carried uses this instead of a false zero.
+ */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+function evidenceCreditsByKey(events, referenceT) {
+  const credits = new Map();
+  for (const event of events) {
+    if (!Number.isFinite(event.t) || event.t > referenceT) continue;
+    const key = `${event.stage}\u0000${event.packageId ?? ''}`;
+    credits.set(key, Math.min(1, (credits.get(key) || 0) + (Number(event.inc) || 0)));
+  }
+  return credits;
+}
+
 export function reconcileProgressToReference(events = [], packages = [], options = {}) {
   const { referenceSnapshot = null, cutoffs = {}, initialT = 0, receiptEvents = [], warnings = [] } = options;
   const hasReference = Boolean(referenceSnapshot && Array.isArray(referenceSnapshot.packages));
   const referenceT = hasReference && Number.isFinite(Date.parse(referenceSnapshot.generatedAt))
     ? Date.parse(referenceSnapshot.generatedAt)
     : Number.POSITIVE_INFINITY;
-  const targets = checkpointTargets(packages, referenceSnapshot);
+  const referenceFromEvidence = hasReference ? evidenceCreditsByKey(events, referenceT) : new Map();
+  const targets = checkpointTargets(packages, referenceSnapshot, referenceFromEvidence);
   const attributedEvents = attributeUnattributedStageEvents(events, packages, warnings);
   const grouped = new Map();
   for (const event of attributedEvents) {
@@ -839,8 +901,7 @@ export function reconcileProgressToReference(events = [], packages = [], options
     const list = (grouped.get(key) || []).slice().sort((left, right) => left.t - right.t);
     const before = list.filter((event) => event.t <= referenceT);
     const after = list.filter((event) => event.t > referenceT);
-    const ticketStage = stage === 'make' || stage === 'plan' || stage === 'start' || stage === 'review';
-    distributeSegment(before, target.reference, ticketStage);
+    distributeSegment(before, target.reference, stage);
     // Without an accepted reference checkpoint there is nothing to restore, so
     // a stage with no run stays empty rather than borrowing the artifact value.
     if (hasReference && target.reference > 0 && before.length === 0) {
@@ -867,22 +928,36 @@ export function reconcileProgressToReference(events = [], packages = [], options
       : (list.length === 0 ? target.end : 0);
     // A missing post-reference run may still have an exact command-written
     // receipt (status receipt.recordedAt, manifest or omission stamp). Recover
-    // that run; only a stage with no receipt is left uncovered.
+    // that run; only a stage with no receipt is left uncovered. Without a
+    // reference the earliest receipt is the only clock the stage has.
     let afterEvents = after;
-    if (hasReference && after.length === 0 && remaining > 0) {
-      const receipt = (receiptsByKey.get(key) || []).find((candidate) => candidate.t > referenceT);
+    if (after.length === 0 && remaining > 0) {
+      const candidates = receiptsByKey.get(key) || [];
+      const receipt = hasReference
+        ? candidates.find((candidate) => candidate.t > referenceT)
+        : candidates[0];
       if (receipt) {
         afterEvents = [receipt];
         completionEvents.push(receipt);
       }
     }
-    distributeSegment(afterEvents, remaining, ticketStage);
+    distributeSegment(afterEvents, remaining, stage);
+    const credited = afterEvents.reduce((sum, event) => sum + (Number(event.inc) || 0), 0);
     if (remaining > 0 && afterEvents.length === 0) {
       uncovered.push({
         code: 'UNCOVERED_ARTIFACT_STAGE',
         stage,
         packageId: packageId || null,
         detail: `artifact target ${target.end} has no run after the reference checkpoint`,
+      });
+    } else if (stage === 'workspacify' && credited + 1e-9 < remaining) {
+      // The two command halves are fixed credits; a missing half is a real gap,
+      // not something to inflate by stretching the surviving half.
+      uncovered.push({
+        code: 'UNCOVERED_ARTIFACT_STAGE',
+        stage,
+        packageId: packageId || null,
+        detail: `workspacify credits ${credited} of ${remaining} after the reference checkpoint`,
       });
     }
   }
@@ -895,6 +970,10 @@ export function reconcileProgressToReference(events = [], packages = [], options
 // [::TICKET::] PX-374 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-374 --for-spec --no-implementation-order`.
 export function stageProgressOf(artifacts, workspaceArtifacts = {}, packageId = null, warnings = []) {
   const stages = Object.fromEntries(STAGE_ORDER.map((stage) => [stage, 0]));
+  const workspacify = workspaceArtifacts.workspacify || {};
+  stages.workspacify = workspacify.tree
+    ? (workspacify.allocate ? 1 : WORKSAPCIFY_SUBSTEP)
+    : 0;
   const educeEvidence = resolveExecutionEvidence(artifacts, workspaceArtifacts, 'educe', packageId);
   const educe = workspaceArtifacts.educeStatus;
   if (educe && Array.isArray(educe.phases)) {
@@ -2057,6 +2136,27 @@ export function progressAt(model, timestamp) {
 }
 
 /**
+ * The weighted progress at an instant with one stage removed from the scale.
+ *
+ * A reference snapshot written before a stage existed measured progress without
+ * that stage, so the round trip must compare on the same denominator.
+ */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+export function progressAtExcludingStage(model, timestamp, excludedStage) {
+  const frame = progressStateAt(model, timestamp);
+  const excludedIndex = STAGE_INDEX[excludedStage];
+  if (excludedIndex === undefined) return frame.overallProgress;
+  let weighted = 0;
+  let totalWeight = 0;
+  for (let index = 0; index < STAGE_ORDER.length; index += 1) {
+    if (index === excludedIndex) continue;
+    weighted += STAGE_WEIGHT[index] * frame.globalStage[index];
+    totalWeight += STAGE_WEIGHT[index];
+  }
+  return totalWeight > 0 ? clamp01(weighted / totalWeight) : 0;
+}
+
+/**
  * Build frames with the sample's stage-weighted clock. Raw event count is a poor clock:
  * a stage with thousands of grill questions would otherwise consume the whole animation.
  */
@@ -2155,7 +2255,16 @@ export function derivePackageState(pkg, artifacts, workspaceArtifacts, registry,
     reviewedAt: parseInstant(ticket.reviewed_at)?.t ?? null,
     contractIds: [...countTicketContracts([ticket])],
   }));
-  const crystalizedAt = residueFreeCrystalize(artifacts.crystalize);
+  // The badge and its clock come from the one shared crystal decision. The
+  // package directory is the artifact location; a caller without pkg.dir can
+  // still supply the status path beside the README.
+  const crystalDirectory = pkg.dir
+    ?? (artifacts.crystalizePath ? dirname(artifacts.crystalizePath) : null);
+  const crystalState = crystalDirectory ? readCrystalState(crystalDirectory) : null;
+  const crystalizedAt = crystalState && crystalState.token === CRYSTAL_TOKEN_COMPLETE
+    && Number.isFinite(crystalState.completedAt)
+    ? { t: crystalState.completedAt }
+    : null;
   return {
     packageModel: {
       id: pkg.id,

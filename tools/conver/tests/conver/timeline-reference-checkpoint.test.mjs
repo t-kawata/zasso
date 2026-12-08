@@ -7,6 +7,7 @@ import {
   progressAt,
   reconcileProgressToReference,
   STAGE_ORDER,
+  STAGE_WEIGHT,
 } from '../../.claude/scripts/conver/progress-gif/loop.js';
 import { validateTimeline } from '../../.claude/scripts/conver/progress-gif/validator.js';
 import { receiptEventsOf } from '../../.claude/scripts/conver/draw-progress-gif.js';
@@ -17,6 +18,7 @@ const REFERENCE = '2026-11-05T00:00:00.000Z';
 const MAKE = STAGE_ORDER.indexOf('make');
 
 // [::TICKET::] PX-434 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-434 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 function makePackage(overrides = {}) {
   const pkg = packageModel({ id: 'pkg-1', total: 10 });
   pkg.stages = { ...pkg.stages, make: 1, ...overrides };
@@ -238,7 +240,8 @@ test('reference identity: a package whose id changed is matched by path', () => 
 
   assert.equal(reconciled.checkpointEvents.some((event) => event.stage === 'explain'), false);
   const model = makeModel({ packages: [pkg], events: reconciled.events, timelineMode: 'history' });
-  assert.ok(Math.abs(progressAt(model, Date.parse(REFERENCE)) - 3 / 92) < 1e-9);
+  const scale = STAGE_WEIGHT.reduce((sum, weight) => sum + weight, 0);
+  assert.ok(Math.abs(progressAt(model, Date.parse(REFERENCE)) - STAGE_WEIGHT[STAGE_ORDER.indexOf('educe')] / scale) < 1e-9);
 });
 
 test('reference identity: a package absent from the reference is not backdated', () => {

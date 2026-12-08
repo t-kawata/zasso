@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import {
   CRYSTAL_TOKEN_COMPLETE,
-  readCrystalToken as readSharedCrystalToken,
+  readCrystalState as readSharedCrystalState,
 } from "../.claude/scripts/workspacify-order/lib/crystal-token.mjs";
 
 import {
@@ -72,7 +72,7 @@ export interface PipelineSnapshotIo {
   readCrystalToken(packageDirectory: string): string;
 }
 
-// [::TICKET::] PX-455, PX-475, PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-475|PX-483) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-475, PX-483, PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-475|PX-483|PX-489)' --for-spec --no-implementation-order`.
 export type PipelineSnapshotErrorCode = "TICKETS_UNREADABLE";
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -102,7 +102,7 @@ export const nodePipelineSnapshotIo: PipelineSnapshotIo = {
   readTickets: readTicketsFile,
   readBoundary: (packageDirectory) => readBoundaryState(packageDirectory),
   readCount: (stage, target) => readStageCompletionCount(stage, target),
-  readCrystalToken: (packageDirectory) => readSharedCrystalToken(packageDirectory),
+  readCrystalToken: (packageDirectory) => readSharedCrystalState(packageDirectory).token,
 };
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.

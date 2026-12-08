@@ -40,6 +40,7 @@ const HIDDEN = Object.freeze({
 const EXPLICIT = Object.freeze(['resolve-ticket']);
 
 // [::TICKET::] PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-366 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 function createWorkspace() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'px366-hidden-'));
   const packageDir = path.join(root, 'pkg-1');
@@ -167,8 +168,13 @@ test('C007: graphify begin-run opens the run and the final end-step closes it', 
 
   // The final step closes a generation only when a graph digest exists; this
   // fixture has no graph, so clear the run id while keeping the run's start.
+  // Steps 0-4 must be done before the final end-step under the PX-484 order rule.
   const status = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
-  fs.writeFileSync(statusPath, JSON.stringify({ ...status, runId: null }, null, 2));
+  fs.writeFileSync(statusPath, JSON.stringify({
+    ...status,
+    runId: null,
+    steps: { 0: 'done', 1: 'done', 2: 'done', 3: 'done', 4: 'done', 5: 'pending' },
+  }, null, 2));
 
   const ended = runScript('rfc-graph/update-step-status.js', [
     `--graphify-status=${statusPath}`, 'end-step', '5',

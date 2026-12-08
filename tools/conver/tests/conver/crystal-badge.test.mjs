@@ -2,9 +2,11 @@
 // PX-480 @verifies C001 @verifies C002 @verifies C003 @verifies C004
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 import {
-  residueFreeCrystalize,
   derivePackageState,
   buildTimeline,
   createFrameState,
@@ -28,9 +30,19 @@ const PACKAGE = { id: 'pkg-1', name: 'pkg-1', path: 'pkg-1' };
 const WORKSPACE = { initialT: INITIAL_TIME };
 const COMPLETED_AT = '2026-12-02T17:01:39.726Z';
 
+/** Materialize one package directory with the supplied files. */
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
+function packageDirectory(files) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'crystal-badge-'));
+  for (const [name, value] of Object.entries(files)) {
+    fs.writeFileSync(path.join(directory, name), typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+  }
+  return directory;
+}
+
 /** Minimal artifact bag whose only evidence is the crystalize status. */
-// [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
-function makeArtifacts(crystalize) {
+// [::TICKET::] PX-480, PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-480|PX-489)' --for-spec --no-implementation-order`.
+function makeArtifacts(crystalize, directory = '/tmp/pkg-1') {
   return {
     info: null,
     explain: null,
@@ -48,13 +60,14 @@ function makeArtifacts(crystalize) {
     splitStatus: null,
     malfeasance: null,
     crystalize,
+    crystalizePath: path.join(directory, 'CRYSTALIZE-Status.json'),
     drillStatus: null,
     drillTree: null,
     drillRounds: [],
     ticketSnapshots: [],
     omissions: [],
     manifests: [],
-    historyPath: '/tmp/pkg-1/.conver-history.jsonl',
+    historyPath: path.join(directory, '.conver-history.jsonl'),
     historyRecords: [],
   };
 }
@@ -73,34 +86,73 @@ function statusWithResidues(residues) {
   };
 }
 
-test('C001 a residue-free status yields the completion instant', () => {
-  assert.deepEqual(residueFreeCrystalize(statusWithResidues([])), {
-    t: Date.parse(COMPLETED_AT),
-    prec: 'ms',
+test('C001 the shared token decides the badge: resolved residues with a clean README are complete', () => {
+  const directory = packageDirectory({
+    'CRYSTALIZE-Status.json': statusWithResidues([{ id: 'H1', state: 'resolved' }]),
+    'README.md': '# package\n',
   });
-});
-
-test('C001 residue-bearing, absent, and time-less statuses yield null', () => {
-  assert.equal(residueFreeCrystalize(statusWithResidues([{ id: 'H1' }])), null);
-  assert.equal(residueFreeCrystalize(null), null);
-  assert.equal(residueFreeCrystalize({ grill: { residues: [] } }), null);
-  assert.equal(residueFreeCrystalize({ grill: { residues: [] }, completed_at: '2026-12-02' }), null);
-});
-
-test('C001 crystalizedAt is finite without changing obligations or stage progress', () => {
-  const free = derivePackageState(PACKAGE, makeArtifacts(statusWithResidues([])), WORKSPACE, [], []).packageModel;
-  const bearing = derivePackageState(
-    PACKAGE,
-    makeArtifacts(statusWithResidues([{ id: 'H1' }])),
+  const status = statusWithResidues([{ id: 'H1', state: 'resolved' }]);
+  const pkg = derivePackageState(
+    { ...PACKAGE, dir: directory },
+    makeArtifacts(status, directory),
     WORKSPACE,
     [],
     [],
   ).packageModel;
 
-  assert.equal(free.crystalizedAt, Date.parse(COMPLETED_AT));
-  assert.equal(bearing.crystalizedAt, undefined);
-  assert.deepEqual(free.obligations, bearing.obligations);
-  assert.deepEqual(free.stages, bearing.stages);
+  assert.equal(pkg.crystalizedAt, Date.parse(COMPLETED_AT));
+});
+
+test('C001 a README residue or template marker withholds the badge', () => {
+  const residueDirectory = packageDirectory({
+    'CRYSTALIZE-Status.json': statusWithResidues([{ id: 'H1' }]),
+    'README.md': '# package\n<::README-RESIDUE::>\n',
+  });
+  const templateDirectory = packageDirectory({
+    'CRYSTALIZE-Status.json': statusWithResidues([]),
+    'README.md': '# package\n<::TEMPLATE-README::>\n',
+  });
+
+  for (const directory of [residueDirectory, templateDirectory]) {
+    const pkg = derivePackageState(
+      { ...PACKAGE, dir: directory },
+      makeArtifacts(statusWithResidues([]), directory),
+      WORKSPACE,
+      [],
+      [],
+    ).packageModel;
+    assert.equal(pkg.crystalizedAt, undefined);
+  }
+});
+
+test('C001 crystalizedAt does not change obligations or stage progress', () => {
+  const completeDirectory = packageDirectory({
+    'CRYSTALIZE-Status.json': statusWithResidues([]),
+    'README.md': '# package\n',
+  });
+  const residueDirectory = packageDirectory({
+    'CRYSTALIZE-Status.json': statusWithResidues([{ id: 'H1' }]),
+    'README.md': '# package\n<::README-RESIDUE::>\n',
+  });
+  const complete = derivePackageState(
+    { ...PACKAGE, dir: completeDirectory },
+    makeArtifacts(statusWithResidues([]), completeDirectory),
+    WORKSPACE,
+    [],
+    [],
+  ).packageModel;
+  const residue = derivePackageState(
+    { ...PACKAGE, dir: residueDirectory },
+    makeArtifacts(statusWithResidues([{ id: 'H1' }]), residueDirectory),
+    WORKSPACE,
+    [],
+    [],
+  ).packageModel;
+
+  assert.equal(complete.crystalizedAt, Date.parse(COMPLETED_AT));
+  assert.equal(residue.crystalizedAt, undefined);
+  assert.deepEqual(complete.obligations, residue.obligations);
+  assert.deepEqual(complete.stages, residue.stages);
 });
 
 test('C002 crystalized appears at the completion instant and stays true', () => {

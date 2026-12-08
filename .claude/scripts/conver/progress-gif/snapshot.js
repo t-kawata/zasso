@@ -60,6 +60,7 @@ export function listHtmlRenders(outputDir, before = Number.POSITIVE_INFINITY, wa
  * against the current model at the newest past HTML stamp.
  */
 // [::TICKET::] PX-370 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-370 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 export function computePreviousProgress(snapshot) {
   if (!snapshot || typeof snapshot !== 'object') return null;
   if (Number.isFinite(snapshot.overallProgress)) return clamp01(snapshot.overallProgress);
@@ -70,7 +71,7 @@ export function computePreviousProgress(snapshot) {
   if (weightedPackages.length === 0) return null;
   const totalWeight = weightedPackages.reduce((sum, pkg) => sum + pkg.weight, 0);
   const globalStage = STAGE_ORDER.map((stage) => weightedPackages.reduce(
-    (sum, pkg) => sum + clamp01(pkg.stages[stage]) * pkg.weight,
+    (sum, pkg) => sum + clamp01(Number(pkg.stages[stage]) || 0) * pkg.weight,
     0,
   ) / totalWeight);
   return clamp01(computeDensity(globalStage));

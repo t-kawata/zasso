@@ -46,6 +46,7 @@ const ADJACENT_COLOUR_DISTANCE_MIN = 40;
 
 // [::TICKET::] PX-351 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-351 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-401 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-401 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 function linearizeChannel(raw) {
   const normalized = raw / 255;
   return normalized <= SRGB_LINEAR_THRESHOLD
@@ -82,7 +83,7 @@ function colourDistance(left, right) {
 test('the base board keeps the sample cell size while showing eight columns', () => {
   const layout = computeLayout(withPackageCount(5), { measureText: measure });
   assert.equal(layout.width, 796);
-  assert.equal(layout.height, 399);
+  assert.equal(layout.height, 420);
   assert.equal(layout.grid.x, 12);
   assert.equal(layout.grid.y, 72);
   assert.equal(layout.grid.width, 576);
@@ -90,7 +91,7 @@ test('the base board keeps the sample cell size while showing eight columns', ()
   assert.equal(layout.grid.columns, DEFAULT_COLUMNS);
   assert.equal(layout.ladder.x, 600);
   assert.equal(layout.ladder.y, 72);
-  assert.equal(layout.ladder.rows.length, 17);
+  assert.equal(layout.ladder.rows.length, STAGE_ORDER.length);
   assert.deepEqual(layout.ladder.rows.map((row) => row.stage), STAGE_ORDER);
   assert.equal(layout.ladder.rows.at(-2).stage, 'drill');
   assert.equal(layout.ladder.rows.at(-1).stage, 'amend');
@@ -110,7 +111,7 @@ test('the ladder highlight stays inside the canvas', () => {
 test('fourteen packages still fit the one-screen base height', () => {
   const layout = computeLayout(withPackageCount(14), { measureText: measure });
   assert.equal(layout.width, 796);
-  assert.equal(layout.height, 399);
+  assert.equal(layout.height, 420);
   assert.equal(layout.grid.columns, DEFAULT_COLUMNS);
 });
 
@@ -140,7 +141,7 @@ test('the column count controls rows and can widen the board', () => {
   assert.equal(wide.grid.columns, 10);
   assert.equal(wide.grid.rows, 3);
   assert.equal(wide.width, 940);
-  assert.equal(wide.height, 399);
+  assert.equal(wide.height, 420);
   const narrow = computeLayout(withPackageCount(29), { measureText: measure, columns: 5 });
   assert.equal(narrow.grid.columns, 5);
   assert.equal(narrow.grid.rows, 6);
@@ -214,9 +215,9 @@ test('wrapLabel keeps two lines and ellipsizes overflow', () => {
   assert.match(lines[1], /…$/);
 });
 
-test('groupColor returns the seven agreed groups with adjacent colours far apart', () => {
+test('groupColor returns the eight agreed groups with adjacent colours far apart', () => {
   const colours = new Set(STAGE_ORDER.map((stage) => groupColor(stage)));
-  assert.equal(colours.size, 7);
+  assert.equal(colours.size, 8);
   assert.equal(groupColor('educe'), groupColor('explain'));
   assert.equal(groupColor('make'), groupColor('resolve'));
   assert.notEqual(groupColor('educe'), groupColor('drill'));
@@ -225,7 +226,7 @@ test('groupColor returns the seven agreed groups with adjacent colours far apart
     const colour = groupColor(stage);
     if (samples.at(-1) !== colour) samples.push(colour);
   }
-  assert.equal(samples.length, 7);
+  assert.equal(samples.length, 8);
   for (let index = 0; index < samples.length - 1; index += 1) {
     const distance = colourDistance(samples[index], samples[index + 1]);
     assert.ok(distance >= ADJACENT_COLOUR_DISTANCE_MIN, `${samples[index]} -> ${samples[index + 1]} distance ${distance.toFixed(1)}`);
@@ -353,7 +354,7 @@ function measureGlyphRun(text, size) {
 }
 
 test('every stage carries a Japanese and an English caption', () => {
-  assert.equal(STAGE_ORDER.length, 17);
+  assert.equal(STAGE_ORDER.length, 18);
   for (const stage of STAGE_ORDER) {
     const japanese = stageCaption(stage, 'ja');
     const english = stageCaption(stage, 'en');

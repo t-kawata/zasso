@@ -19,6 +19,7 @@ import { writeWorkspace } from './fixtures.mjs';
 
 /** A stage event carrying an explicit evidence source. */
 // [::TICKET::] PX-375 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-375 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-489 --for-spec --no-implementation-order`.
 function eventAt(iso, stage, packageId, timeSource) {
   return { ...stageEvent(stage, Date.parse(iso), packageId, 1), timeSource };
 }
@@ -42,7 +43,7 @@ test('C001: growth markers never advance the displayed stage on the ordinal path
   assert.equal(timeline.chronological, false);
   const state = createFrameState(model, timeline);
   for (const event of timeline.timeline) applyEvent(state, event);
-  assert.equal(state.lastStageIndex, 0);
+  assert.equal(state.lastStageIndex, STAGE_ORDER.indexOf('educe'));
   assert.equal(state.lastStage, 'educe');
 
   const frames = buildFrames(model, { frames: 20 });
