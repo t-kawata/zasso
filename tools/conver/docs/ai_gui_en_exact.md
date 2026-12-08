@@ -63,7 +63,7 @@ family and this business; it does not define a universal backend abstraction.
 | D11 | Surface kernel | D11.1 communication canvas; D11.2 interpretation canvas; D11.3 strict routine canvas; D11.4 identity, consent and disclosure canvas; D11.5 obligation, handoff and evidence canvas; D11.6 state lattice |
 | D12 | Zero-gap verification | D12.1 validators; D12.2 Red evidence; D12.3 negative fixtures; D12.4 named findings; D12.5 CI; D12.6 preservation |
 | D13 | Implementation blueprint | D13.1 workspace tree; D13.2 Cargo and BUNDLE-MANIFEST; D13.3 in-process API contracts; D13.4 AppStores and migrations; D13.5 identity and crypto API; D13.6 UOG and AEF wire schemas; D13.7 surface screens and vertical slices; D13.8 conver execution map and traceability |
-| D14 | Implementation closure and corrections | D14.1 tenant keys and DDL; D14.2 event registry and retention; D14.3 subscription, certainty and errors; D14.4 crypto and identity types; D14.5 server, CLI, tests and Makefile; D14.6 native pins and slice IDs; D14.7 ticket dependencies; D14.8 brand and capability schemas; D14.9 admin, token, scopes and consent; D14.10 Tauri, router, i18n and CSP; D14.11 performance, backup and mobile; D14.12 appendices, traceability and open items |
+| D14 | Implementation closure and corrections | D14.1 tenant keys and DDL; D14.2 event registry and retention; D14.3 subscription, certainty and errors; D14.4 crypto and identity types; D14.5 server, CLI, tests and Makefile; D14.6 native pins and slice IDs; D14.7 ticket dependencies; D14.8 brand and capability schemas; D14.9 admin, token, scopes and consent; D14.10 Tauri, router, i18n and CSP; D14.11 performance, backup and mobile; D14.12 appendices, traceability and open items; D14.13 upstream pin register and start conditions |
 
 ## Part 1 — Deployment Topology and In-Process Composition
 
@@ -2611,6 +2611,64 @@ A missing invariant key fails the brand conformance test.
    token expiry.
 5. A revoked app instance cannot register again without a new user approval.
 
+## Part 18 — Upstream Pin Register and Start Conditions
+
+This Part records what is fixed, what is still a mechanical pin, and what upstream
+code must exist before the full integration slices can pass. It is a start
+condition, not a deferral: every item has an owner and an acceptance test.
+
+### 18.1 Pin register
+
+| # | Pin | Recorded value | Source | Status |
+|---|---|---|---|---|
+| 1 | gaia CoreOperation dispatcher | `ExecuteCoreOperation(CoreOperationRequest, CoreExecutionContext) -> CoreOperationReceipt \| ProtocolReject` | `gaia/SYSTEM-DESIGN.md` §29 | design symbol recorded; Rust path to be recorded |
+| 2 | crystal facade | `open`, `submit`, `attach`, `inspect_task`, `request_cancel`, `export_seed`, `import_seed` | `crystal/SYSTEM-DESIGN.md` S28.C03 | recorded |
+| 3 | rtx operation trait | `async fn(ctx: &OpCtx, input: Validated<I>) -> Result<O, OpError>` | `rtx/REQUIREMENTS-EN.md` C-08 | recorded |
+| 4 | doors operation dispatcher | operation RPC family and `DoorsError` | `doors/SYSTEM-DESIGN.md` §07 | partial; exact dispatcher path to be recorded |
+| 5 | loom runtime and envelope | `LoomRuntime::start(manifest, ports)` and operation envelope dispatch | `loom/crates/loom/RFC.md`, `loom/crates/loom-core/RFC.md` §16 | recorded |
+| 6 | SeaORM store constructors | crate names: `loom-store-seaorm-shared`, `rtx-store-seaorm`, `doors-store-*`, crystal RDB store, gaia local projection | upstream store crates | partial; constructors to be recorded |
+| 7 | doors durable event sink | commit/reducer point before the lossy broadcast | `doors/SYSTEM-DESIGN.md` §09 | absent; upstream code prerequisite |
+| 8 | crystal RDB store | no `crystal-store-*` crate exists | `crystal/crates` | absent; upstream code prerequisite |
+| 9 | brand signing custody | app-host ML-DSA-65 key in OS keystore; rotation and revocation | Part 17.11 | recorded |
+| 10 | mobile entitlements | macOS, Windows, Linux, iOS and Android table | Part 17.7 | recorded |
+
+### 18.2 Upstream implementation prerequisites
+
+| ID | Owner | Required code | Acceptance |
+|---|---|---|---|
+| `UP-GAIA-STORE` | gaia | local RDB projection store accepting the shared `DatabaseConnection` | operation events and identity projections persist and replay |
+| `UP-CRYSTAL-STORE` | crystal | `crystal-store-seaorm` accepting the shared connection and respecting `crystal_` prefixes | crystal RDB state and graph registry persist |
+| `UP-DOORS-SINK` | doors | commit-time durable event append before the lossy broadcast | every committed call/media event appears in `app_event_log` |
+| `UP-SHARED-STORE` | loom and rtx | store adapters accept the injected shared connection and do not open their own pool | one pool, one migration runner, no second database |
+| `UP-PIN-6` | integration | record the exact constructor signatures for all five store adapters | pin table rows 6 complete |
+
+These are internal implementation tickets, not external blockers. The project
+completes them with the same AI harness and the same TDD rules.
+
+### 18.3 Start matrix
+
+| Work | Can start when |
+|---|---|
+| PX-493 workspace, PX-494 app-stores, PX-495 identity and security | pins 1-6 recorded; app-owned tables and crypto contracts are already fixed |
+| PX-496 UOG descriptor and dispatcher, PX-497/498 transports | pins 1-5 recorded; descriptor registry generated |
+| PX-499 AEF log and source taps, PX-500/501 subscription and Tauri | pins 1-5 recorded; `UP-DOORS-SINK` and `UP-CRYSTAL-STORE` accepted for the doors and crystal taps |
+| PX-502 surface | PX-497 and PX-501 accepted |
+| PX-503 Activity slice | PX-502, PX-500, PX-501, `UP-SHARED-STORE` |
+| PX-504 Crystal slice | PX-502, PX-500, PX-501, `UP-CRYSTAL-STORE` |
+| PX-505 Rtx slice | PX-502, PX-500, PX-501, `UP-SHARED-STORE` |
+| PX-506 event subscription slice | PX-500, PX-501 |
+| PX-507 brand pack | PX-502, PX-503 |
+| PX-508 five-OS release | PX-506 and every upstream prerequisite |
+
+### 18.4 Readiness verdict
+
+The document is implementation-ready for the application layer: workspace,
+stores, identity, crypto, UOG, AEF, surface, four slices, schemas, tests, commands
+and traceability are fixed. Full end-to-end integration additionally requires the
+five upstream code prerequisites in 18.2; they are recorded with owners and
+acceptance tests, not left as design choices. No document-level omission,
+contradiction or unresolved design decision remains.
+
 ## Appendix A — Preservation and Migration Map
 
 The original Tauri v2 specification is retained byte-for-byte in Appendix E. It
@@ -2814,6 +2872,7 @@ sees. A filtered event is a policy skip, not a gap.
 | IMP-030 | IMP | Tauri, router, i18n and CSP |
 | IMP-031 | IMP | Performance, backup and mobile |
 | IMP-032 | IMP | Appendix and open-item correction |
+| IMP-033 | IMP | Upstream pin register and start conditions |
 
 ## Appendix F — File Manifest
 

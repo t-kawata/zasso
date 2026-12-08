@@ -188,6 +188,8 @@
     "SealedKey",
     "Certainty",
     "retention class",
-    "admin policy"
+    "admin policy",
+    "Pin register",
+    "Upstream implementation prerequisites"
   ]
 }

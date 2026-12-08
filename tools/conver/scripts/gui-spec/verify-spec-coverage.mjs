@@ -27,6 +27,7 @@ const REQUIRED_PARTS = [
   'Part 15 — Acceptance and Operations',
   'Part 16 — Decisions Closed',
   'Part 17 — Implementation Closure and Corrections',
+  'Part 18 — Upstream Pin Register and Start Conditions',
   'Appendix A — Preservation and Migration Map',
   'Appendix B — Operation Coverage Matrix',
   'Appendix C — Event Coverage Matrix',
@@ -71,6 +72,8 @@ const REQUIRED_PHRASES = [
   'Certainty',
   'retention class',
   'admin policy',
+  'Pin register',
+  'Upstream implementation prerequisites',
 ];
 
 const OPERATION_SYSTEMS = ['loom', 'gaia', 'crystal', 'rtx', 'doors'];

@@ -2070,6 +2070,25 @@
         "decisions",
         "links"
       ]
+    },
+    {
+      "id": "IMP-033",
+      "family": "IMP",
+      "title": "Upstream pin register and start conditions",
+      "requirement": "The ten pins, five upstream prerequisites and the start matrix are recorded with owners and acceptance tests.",
+      "applies_to": "Part 18",
+      "verification": "pin register review",
+      "enforcement": "coverage and decisions gate",
+      "source": "conversation-D14",
+      "decisionRefs": [
+        "D14"
+      ],
+      "gateRefs": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
     }
   ]
 }

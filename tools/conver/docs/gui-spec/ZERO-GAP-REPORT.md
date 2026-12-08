@@ -17,6 +17,6 @@ Command: `node scripts/gui-spec/run-all.mjs --doc=docs/ai_gui_en_exact.md --base
 ## Conservation
 
 - Required decisions: 14
-- Required rules: 115
+- Required rules: 116
 - Preserved assets: 139
 - Preservation percentage: 100

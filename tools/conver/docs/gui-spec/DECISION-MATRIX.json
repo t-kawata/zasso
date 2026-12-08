@@ -670,6 +670,10 @@
         [
           "D14.12",
           "appendices, traceability and open items"
+        ],
+        [
+          "D14.13",
+          "upstream pin register and start conditions"
         ]
       ],
       "ownerRules": [
@@ -684,7 +688,8 @@
         "IMP-029",
         "IMP-030",
         "IMP-031",
-        "IMP-032"
+        "IMP-032",
+        "IMP-033"
       ],
       "gates": [
         "coverage",
