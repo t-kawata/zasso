@@ -3,45 +3,58 @@
 /**
  * render.js — Markdown is a pure function of the JSON ledger.
  *
- * The JSON keeps every candidate. The Markdown view caps the visible list and
- * states the remainder, so a long ledger never hides records from the machine
- * view and never pretends the displayed list is complete.
+ * The JSON keeps every candidate. The Markdown view renders status=candidate
+ * only, then caps the visible list and states the remainder, so the human view
+ * is a pending queue while the machine view retains every record.
  */
 
 const criteria = require('./criteria.js');
 
 const IMPACT_RANK = Object.freeze({ high: 0, medium: 1, low: 2 });
 const UNKNOWN_IMPACT_RANK = 3;
+const MINIMUM_FENCE_LENGTH = 3;
 
 // [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
 function rankImpact(impact) {
   return Object.hasOwn(IMPACT_RANK, impact) ? IMPACT_RANK[impact] : UNKNOWN_IMPACT_RANK;
 }
 
-// [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
-function compareCandidates(left, right) {
-  const byImpact = rankImpact(left.impact) - rankImpact(right.impact);
+// [::TICKET::] PX-457, PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-457|PX-490)' --for-spec --no-implementation-order`.
+function compareCandidates(leftCandidate, rightCandidate) {
+  const byImpact = rankImpact(leftCandidate.impact) - rankImpact(rightCandidate.impact);
   if (byImpact !== 0) return byImpact;
-  return String(left.id).localeCompare(String(right.id));
+  return String(leftCandidate.id).localeCompare(String(rightCandidate.id));
+}
+
+/** The generated view is the pending queue: only an unprocessed candidate is visible. */
+// [::TICKET::] PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-490 --for-spec --no-implementation-order`.
+function isRenderableCandidate(candidate) {
+  return candidate.status === criteria.RENDERABLE_STATUS;
+}
+
+/** Select the candidates the Markdown view may show, leaving ledger order untouched. */
+// [::TICKET::] PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-490 --for-spec --no-implementation-order`.
+function selectRenderableCandidates(candidates) {
+  return candidates.filter(isRenderableCandidate);
 }
 
 /** Count candidates per primary criterion, sorted by name for deterministic output. */
-// [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-457, PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-457|PX-490)' --for-spec --no-implementation-order`.
 function summarize(candidates) {
   const counts = new Map();
   for (const candidate of candidates) {
-    const key = candidate.primaryCriterion;
-    counts.set(key, (counts.get(key) || 0) + 1);
+    const primaryCriterion = candidate.primaryCriterion;
+    counts.set(primaryCriterion, (counts.get(primaryCriterion) || 0) + 1);
   }
   return [...counts.entries()].sort((left, right) => left[0].localeCompare(right[0]));
 }
 
 /** A fence longer than any backtick run in the text, so content cannot close it. */
-// [::TICKET::] PX-458 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-458 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-458, PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-458|PX-490)' --for-spec --no-implementation-order`.
 function fenceFor(text) {
   const runs = String(text).match(/`+/g) || [];
   const longestRun = runs.reduce((longest, run) => Math.max(longest, run.length), 0);
-  return '`'.repeat(Math.max(3, longestRun + 1));
+  return '`'.repeat(Math.max(MINIMUM_FENCE_LENGTH, longestRun + 1));
 }
 
 // [::TICKET::] PX-457, PX-458 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-457|PX-458) --for-spec --no-implementation-order`.
@@ -76,10 +89,11 @@ function renderCandidate(candidate) {
  * @param {object} ledger
  * @returns {string}
  */
-// [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-457, PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-457|PX-490)' --for-spec --no-implementation-order`.
 function renderMarkdown(ledger) {
   const candidates = Array.isArray(ledger.candidates) ? ledger.candidates : [];
-  const sorted = [...candidates].sort(compareCandidates);
+  const renderableCandidates = selectRenderableCandidates(candidates);
+  const sorted = [...renderableCandidates].sort(compareCandidates);
   const shown = sorted.slice(0, criteria.DISPLAY_LIMIT);
   const remainder = sorted.length - shown.length;
 
@@ -98,7 +112,7 @@ function renderMarkdown(ledger) {
     '',
     '| criterion | count |',
     '|---|---|',
-    ...summarize(candidates).map(([criterion, count]) => `| ${criterion} | ${count} |`),
+    ...summarize(renderableCandidates).map(([criterion, count]) => `| ${criterion} | ${count} |`),
     '',
     '## Candidates',
     '',

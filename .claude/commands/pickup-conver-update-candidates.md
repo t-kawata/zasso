@@ -100,6 +100,7 @@ node "$CLAUDE_DIR/scripts/pickup-conver-update-candidates/cli.js" render --works
 ## Invariants
 
 - JSON is truth; `CONVER-UPDATE-CANDIDATES.md` is generated.
+- The generated Markdown renders `status=candidate` only.
 - Excluded changes never persist.
 - Only paths under `CLAUDE_DIR` enter the ledger.
 - Missing upstream fails closed.

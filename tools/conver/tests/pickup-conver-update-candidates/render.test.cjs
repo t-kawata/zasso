@@ -1,3 +1,4 @@
+// [::TICKET::] PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-490 --for-spec --no-implementation-order`.
 'use strict';
 
 /**
@@ -97,4 +98,48 @@ test('a patch containing a backtick run is fenced with a longer run', () => {
     { ...candidate, evidence: { ...candidate.evidence, patch: '@@ -1 +1 @@\n-```\n+ok' } },
   ]);
   assert.ok(render.renderMarkdown(ledger).includes('````diff'));
+});
+
+test('C001 renders sections only for status=candidate', () => {
+  const ledger = makeLedger([
+    { ...makeCandidates(1)[0], id: 'CUC-0001', status: 'candidate' },
+    { ...makeCandidates(1)[0], id: 'CUC-0002', status: 'accepted' },
+    { ...makeCandidates(1)[0], id: 'CUC-0003', status: 'absorbed' },
+    { ...makeCandidates(1)[0], id: 'CUC-0004', status: 'operated' },
+  ]);
+  const markdown = render.renderMarkdown(ledger);
+  const renderedIds = [...markdown.matchAll(/^### (CUC-\d+)/gm)].map((match) => match[1]);
+  assert.deepEqual(renderedIds, ['CUC-0001']);
+  for (const hiddenId of ['CUC-0002', 'CUC-0003', 'CUC-0004']) {
+    assert.equal(markdown.includes(hiddenId), false, hiddenId);
+  }
+});
+
+test('C001 the summary counts only status=candidate entries', () => {
+  const ledger = makeLedger([
+    { ...makeCandidates(1)[0], id: 'CUC-0001', status: 'candidate', primaryCriterion: 'safety' },
+    { ...makeCandidates(1)[0], id: 'CUC-0002', status: 'absorbed', primaryCriterion: 'correctness' },
+  ]);
+  const markdown = render.renderMarkdown(ledger);
+  assert.ok(markdown.includes('| safety | 1 |'));
+  assert.equal(markdown.includes('| correctness | 1 |'), false);
+});
+
+test('C001 the cap and remainder count status=candidate entries only', () => {
+  const candidates = makeCandidates(55);
+  const hidden = makeCandidates(5).map((candidate, index) => ({
+    ...candidate,
+    id: 'CUC-' + String(100 + index).padStart(4, '0'),
+    status: 'operated',
+  }));
+  const markdown = render.renderMarkdown(makeLedger([...candidates, ...hidden]));
+  assert.equal((markdown.match(/^### CUC-/gm) || []).length, 50);
+  assert.ok(markdown.includes('…and 5 more candidates'));
+});
+
+test('C001 renderMarkdown does not mutate the ledger', () => {
+  const ledger = makeLedger(makeCandidates(3));
+  const before = JSON.stringify(ledger);
+  render.renderMarkdown(ledger);
+  assert.equal(JSON.stringify(ledger), before);
 });

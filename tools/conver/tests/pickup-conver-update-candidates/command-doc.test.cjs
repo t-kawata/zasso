@@ -1,3 +1,4 @@
+// [::TICKET::] PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-490 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-458 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-458 --for-spec --no-implementation-order`.
 'use strict';
 
@@ -64,6 +65,12 @@ test('C014 README documents the command and both ledger files', () => {
   assert.ok(readme.includes('CONVER-UPDATE-CANDIDATES.json'));
   assert.ok(readme.includes('CONVER-UPDATE-CANDIDATES.md'));
   assert.ok(readme.includes('criteriaVersion 1.0.0'));
+});
+
+test('C014 README documents /prepare-conver-update and the candidate-only Markdown', () => {
+  const readme = fs.readFileSync(README_PATH, 'utf8');
+  assert.ok(readme.includes('/prepare-conver-update'));
+  assert.ok(readme.includes('status=candidate'));
 });
 
 test('C015 the command document is English-only', () => {

@@ -1,3 +1,4 @@
+// [::TICKET::] PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-490 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
 'use strict';
 
@@ -57,7 +58,8 @@ test('criteria exposes exactly 8 exclusion codes X1 through X8', () => {
 });
 
 test('criteria exposes the closed enums used by the candidate schema', () => {
-  assert.deepEqual(criteria.STATUSES, ['candidate', 'accepted', 'absorbed']);
+  assert.deepEqual(criteria.STATUSES, ['candidate', 'accepted', 'absorbed', 'operated']);
+  assert.equal(criteria.RENDERABLE_STATUS, 'candidate');
   assert.deepEqual(criteria.IMPACTS, ['high', 'medium', 'low']);
   assert.deepEqual(criteria.CONFIDENCES, ['high', 'medium', 'low']);
   assert.deepEqual(criteria.RISK_LEVELS, ['low', 'medium', 'high']);

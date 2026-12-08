@@ -50,7 +50,11 @@ const EXCLUSION_CODES = Object.freeze([
 ]);
 
 /** The only statuses a persisted candidate may carry. */
-const STATUSES = Object.freeze(['candidate', 'accepted', 'absorbed']);
+// [::TICKET::] PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-490 --for-spec --no-implementation-order`.
+const STATUSES = Object.freeze(['candidate', 'accepted', 'absorbed', 'operated']);
+
+/** The only status the generated Markdown view renders. */
+const RENDERABLE_STATUS = 'candidate';
 const IMPACTS = Object.freeze(['high', 'medium', 'low']);
 const CONFIDENCES = Object.freeze(['high', 'medium', 'low']);
 const RISK_LEVELS = Object.freeze(['low', 'medium', 'high']);
@@ -81,6 +85,7 @@ const UPDATABLE_FIELDS = Object.freeze([
 /** How many candidates the Markdown view shows before the explicit remainder. */
 const DISPLAY_LIMIT = 50;
 
+// [::TICKET::] PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-490 --for-spec --no-implementation-order`.
 module.exports = {
   SCHEMA_VERSION,
   CRITERIA_VERSION,
@@ -88,6 +93,7 @@ module.exports = {
   VALUE_CATEGORIES,
   EXCLUSION_CODES,
   STATUSES,
+  RENDERABLE_STATUS,
   IMPACTS,
   CONFIDENCES,
   RISK_LEVELS,

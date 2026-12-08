@@ -78573,6 +78573,149 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-08",
           "reviewed_at": "2026-12-08T01:50:21.934Z"
+        },
+        {
+          "id": 490,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Add /prepare-conver-update command and candidate-only ledger rendering",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-490.md",
+          "background": "### Goal\nAdd a /prepare-conver-update command that consumes CONVER-UPDATE-CANDIDATES.md from multiple directories and, when from= or to= is present, re-checks dated git commits under each directory .claude; report only changes worth generic conver absorption; mark every read candidate operated; re-render each Markdown candidate-only. Make the pickup ledger accept operated and render status=candidate only. Keep command Markdown English, terminology-dense, telegraphic, high-compression, high-density, non-redundant, information-lossless and minimal.\n\n### Purpose\nClose the producer-consumer loop: pickup records generically useful local fixes; prepare drains the pending queue across workspaces, verifies the current commits instead of trusting stale candidates, and separates generic absorption targets from workspace-specific optimizations.\n\n### Motivation\nCandidate ledgers accumulate in every conver workspace while conver.js runs. Without a consumer the same candidate is re-read indefinitely, accepted or absorbed entries still appear in the human Markdown, and the operated state does not exist. Dated git re-checking prevents a stale candidate from masking a changed or reverted implementation.\n\n### Constraints\nNo workspace-specific name, path, stack branch, ticket id, business rule or credential enters conver behavior. Git findings never write the ledger. Each directory failure is named and isolated; other directories continue. JSON remains the only truth; the Markdown is generated. criteriaVersion stays 1.0.0 because the ledger shape is unchanged. No new CLI subcommand for git history.",
+          "scope": [
+            "**Scope of changes (describe each change comprehensively):**\n  - [File/module] tools/conver/.claude/commands/prepare-conver-update.md — add; tools/conver/.claude/scripts/pickup-conver-update-candidates/criteria.js — modify; tools/conver/.claude/scripts/pickup-conver-update-candidates/render.js — modify; tools/conver/tests/pickup-conver-update-candidates/{criteria,render,crud,schema,command-doc}.test.cjs — modify; tools/conver/tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs — add; tools/conver/tests/commands/candidate-ledger.test.mjs — modify; tools/conver/README.md — modify; mirror the command, script and README into .claude and crates/siprs/.claude.\n  - [Action] Add the prepare command; extend the status enum; filter the Markdown renderer; correct the renderer comment; update the stale test expectations; add command-document parity tests; document the command.\n  - [Detail] prepare reads each D/CONVER-UPDATE-CANDIDATES.md, snapshots candidate ids with list --status=candidate --json, optionally runs git log over the from..to window restricted to D/.claude, judges every candidate and commit change with G1-G6 and X1-X8, reports only generic absorption targets, updates every read candidate to operated, and runs render. The renderer selects status=candidate before sorting, capping at DISPLAY_LIMIT and summarizing.\n  - [Before → After] renderMarkdown emitted all statuses and summarized all; it emits only status=candidate and summarizes that set. STATUSES had candidate, accepted, absorbed; it gains operated. The absent command now exists.\n  - [API contract] No CLI subcommand is added. The CLI update contract gains the operated value; render output semantics narrows to candidate-only.\n  - [Data schema] Ledger schemaVersion stays 1; criteriaVersion stays 1.0.0. The status enum expands.\n  - [Config/env] None.\n  - [Dependency] None.",
+            "**Out of scope (items intentionally excluded, with justification):**\n  - [Excluded] A new git-history CLI subcommand — excluded; the command Markdown drives git directly per the user decision.\n  - [Why] The command is a prompt; only the ledger renderer and status enum need deterministic script changes.\n  - [Excluded] Implementing the reported generic changes in conver — excluded; prepare reports and operates the ledger, implementation follows the normal ticket pipeline.\n  - [Excluded] Changing accepted or absorbed semantics, schemaVersion, criteriaVersion, or the pickup scan — unchanged; no requirement and no ledger shape change.",
+            "**Affected areas (components/systems impacted, even without direct modification):**\n  - [Component] pickup-conver-update-candidates CLI and its JSON sidecar; installed copies at .claude and crates/siprs/.claude; README command catalog.\n  - [Nature] Human Markdown surface narrows from all-status to candidate-only; accepted, absorbed and operated records remain visible only in JSON. Installed projects that use pickup see the same narrower Markdown.\n  - [Response] Update the README and the pickup command comment; mirror the script, command and README into both installed copies; run the impacted node --test surfaces."
+          ],
+          "default_files": [
+            "tools/conver/.claude/commands/prepare-conver-update.md",
+            "tools/conver/.claude/scripts/pickup-conver-update-candidates/criteria.js",
+            "tools/conver/.claude/scripts/pickup-conver-update-candidates/render.js",
+            "tools/conver/tests/pickup-conver-update-candidates/criteria.test.cjs",
+            "tools/conver/tests/pickup-conver-update-candidates/render.test.cjs",
+            "tools/conver/tests/pickup-conver-update-candidates/crud.test.cjs",
+            "tools/conver/tests/pickup-conver-update-candidates/schema.test.cjs",
+            "tools/conver/tests/pickup-conver-update-candidates/command-doc.test.cjs",
+            "tools/conver/tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs",
+            "tools/conver/tests/commands/candidate-ledger.test.mjs",
+            "tools/conver/README.md",
+            ".claude/commands/prepare-conver-update.md",
+            ".claude/scripts/pickup-conver-update-candidates/criteria.js",
+            ".claude/scripts/pickup-conver-update-candidates/render.js",
+            ".claude/README.md",
+            "crates/siprs/.claude/commands/prepare-conver-update.md",
+            "crates/siprs/.claude/scripts/pickup-conver-update-candidates/criteria.js",
+            "crates/siprs/.claude/scripts/pickup-conver-update-candidates/render.js",
+            "crates/siprs/.claude/README.md"
+          ],
+          "acceptanceCriteria": [
+            "Happy: /prepare-conver-update D1 D2 from=2026-12-01 to=2026-12-08 reads both CONVER-UPDATE-CANDIDATES.md files, snapshots candidate ids, re-checks D1/.claude and D2/.claude commits in the window, reports only generic absorption targets with G1-G6/X1-X8 verdicts, marks every read candidate operated, and writes candidate-only Markdown for both.",
+            "Error: a missing ledger or Markdown, a non-git directory, an invalid or reversed date yields a named per-directory finding; no ledger write occurs for that directory from git findings; the other directories still complete.",
+            "Edge: only from or only to is honored; neither skips git scanning. A directory with zero candidates completes with no ledger mutation. A ledger with accepted, absorbed and operated entries renders none of them and retains all in JSON."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "candidate-only rendering",
+              "precondition": "Ledger candidates array contains mixed statuses candidate accepted absorbed operated.",
+              "postcondition": "renderMarkdown emits sections only for status candidate and summary counts candidate only.",
+              "invariant": "renderMarkdown does not mutate the ledger and JSON retains every candidate."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "operated status",
+              "precondition": "A persisted candidate carries status candidate.",
+              "postcondition": "updateCandidate with status operated persists operated and render omits its section.",
+              "invariant": "An unknown status is rejected with ERROR:invalid-enum and no ledger write."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "prepare command inputs",
+              "precondition": "Arguments supply one or more directories and optional from and to dates.",
+              "postcondition": "Each directory candidate Markdown is read and git commits in range are inspected only under D .claude.",
+              "invariant": "Git findings never write the ledger and a per-directory failure does not abort other directories."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "command document format",
+              "precondition": "Command document prepare-conver-update md exists.",
+              "postcondition": "Document is English-only telegraphic terminology-dense non-redundant information-lossless and names directories from to .claude operated render G1-G6 X1-X8.",
+              "invariant": "No placeholder markers and the line budget is respected."
+            }
+          ],
+          "notes": "### Implementation steps\n1. Red: add the render filter tests, the status enum expectation, the updated ledger CRUD expectation, and the prepare command-document parity tests; confirm each fails for absence of implementation.\n2. Green: add operated to criteria.STATUSES; select status=candidate in renderMarkdown before sort/cap/summarize; update the false comment.\n3. Green: add .claude/commands/prepare-conver-update.md in English telegraphic form with the argument line, path anchors, both input sources, G1-G6/X1-X8 judgment, operated transition, render, invariants and final Japanese report.\n4. Green: update README.md and the pickup command candidate-only statement.\n5. Refactor: extract the renderable-candidate predicate/selector; keep one responsibility; re-run green.\n6. Mirror the command, criteria.js, render.js and README into the root .claude and crates/siprs/.claude copies; run the impacted node --test surfaces and the static quality check.\n\n### Risks\n- A stale test asserts an absorbed candidate appears in the Markdown; it must be corrected to the new intended behavior, not weakened to pass an implementation.\n- A target workspace may carry an older pickup script; the command must resolve the script as the pickup command does and fail closed per directory rather than silently skip operated.\n- Filtering before the cap changes the remainder count; a test must pin candidate-only accounting.\n\n### Caveats\n- criteriaVersion stays 1.0.0; the ledger shape is unchanged, only the status enum expands.\n- The generic-absorption decision is AI judgment; deterministic command-document tests pin the required inputs and criteria, not the verdict.\n- Git scanning is commit history, not the working tree; uncommitted changes are out of scope.\n\n### Open items\nNone; the user resolved the one-sided date, operated scope, ledger-write prohibition and version questions.\n\n### Future improvements\nIf a bulk operated transition becomes common, add a CLI bulk update subcommand rather than a shell loop.\nImplementation summary (PX-490):\n- Changed files: .claude/commands/prepare-conver-update.md (new); .claude/commands/pickup-conver-update-candidates.md; .claude/scripts/pickup-conver-update-candidates/{criteria.js,render.js}; tests/pickup-conver-update-candidates/{criteria,render,crud,command-doc,prepare-command-doc}.test.cjs; tests/commands/candidate-ledger.test.mjs; README.md; root and crates/siprs mirrors.\n- Key changes: operated status; RENDERABLE_STATUS; candidate-only Markdown; renderable-candidate predicate/selector; MINIMUM_FENCE_LENGTH; prepare command with directory arguments, optional from/to, D/.claude git re-check, G1-G6/X1-X8 judgment, operated transition and render.\n- Test results: 94 impacted tools/conver tests pass; 7 root installed tests pass; 7 crates/siprs installed tests pass; node --check all changed JS; quality checks 0 issues; red coverage 4/4; reverify findings 0 twice with certificate.\n- Stubs: none added; scan-crimes 0 and find-all-stubs 0.\n- Law: not applicable; target paths are .claude/** and tests/**.\nReview report (PX-490):\n- Static quality check: passed (0 issues) on criteria.js, render.js and the five impacted test files\n- Translatability: no generic variables, no debug output, numeric literals are named constants; fenceFor is a pre-existing exported factory name and was not renamed because that is a public API change outside this ticket\n- Dependencies: none added\n- Tests: 94 impacted tools/conver tests pass; 7 root installed and 7 crates/siprs installed tests pass; node --check clean; make check-conventions passes\n- Annotation: 12 files verified, 0 missing, 0 ambiguous\n- Law: not applicable; applies exit 3 (no crates/** interface unit)\n- Issues found and fixed during review: the command document now states the one-sided git log forms explicitly (both / from only / to only) and names a missing Markdown as a per-D error\n- Stubs/crimes: 0 open; no ambiguous markers\n- Formula obligations: no Dirs-Tree or Formula sidecar exists in this project; G7c is not applicable",
+          "invariants": "- [Normal establishment] JSON is the only ledger truth. A ledger write goes through a temp file and rename. A successful render emits only status=candidate entries. A read candidate transitions to operated through the CLI and is re-rendered.\n- [Error invariant] An unknown status is rejected with ERROR:invalid-enum and no ledger write. A per-directory failure (missing ledger or Markdown, non-git directory, invalid date) is named and does not abort other directories. Git findings never mutate the ledger.\n- [Internal state invariant] criteria.STATUSES is frozen and equals candidate, accepted, absorbed, operated. renderMarkdown never mutates the ledger. allocateId remains max existing id plus one.\n- [Boundary invariant] DISPLAY_LIMIT 50 applies to status=candidate entries only. from and to are inclusive day bounds; either may be omitted; neither disables git scanning. A zero-candidate directory completes without a ledger mutation.",
+          "testUnit": [
+            "UT: [C001][Normal] tests/pickup-conver-update-candidates/render.test.cjs — ledger candidates array contains mixed statuses candidate accepted absorbed operated; renderMarkdown emits sections only for status candidate and the summary counts candidate only.",
+            "UT: [C001][Invariant] tests/pickup-conver-update-candidates/render.test.cjs — renderMarkdown does not mutate the ledger and the JSON retains every candidate.",
+            "UT: [C001][Boundary] tests/pickup-conver-update-candidates/render.test.cjs — 55 status=candidate entries plus 5 non-candidate entries render 50 sections and the line …and 5 more candidates; non-candidate entries contribute nothing.",
+            "UT: [C002][Normal] tests/pickup-conver-update-candidates/crud.test.cjs — a persisted candidate carries status candidate; updateCandidate with status operated persists operated and render omits its section.",
+            "UT: [C002][Error] tests/pickup-conver-update-candidates/crud.test.cjs — an unknown status is rejected with ERROR:invalid-enum and no ledger write.",
+            "UT: [C002][Normal] tests/pickup-conver-update-candidates/crud.test.cjs — createCandidate still defaults status to candidate and the pickup create-render path is unchanged for a new candidate.",
+            "UT: [C003][Normal] tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs — arguments supply one or more directories and optional from and to dates; each directory candidate Markdown is read and git commits in range are inspected only under D .claude.",
+            "UT: [C003][Invariant] tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs — git findings never write the ledger and a per-directory failure does not abort other directories.",
+            "UT: [C003][Edge] tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs — edge: only from or only to is honored; neither skips git scanning; a directory with zero candidates completes with no ledger mutation; a ledger with accepted, absorbed and operated entries renders none of them and retains all in JSON.",
+            "UT: [C004][Normal] tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs — command document prepare-conver-update md exists; the command document is English-only, telegraphic, terminology-dense, non-redundant, information-lossless, and names directories, from, .claude, operated and render.",
+            "UT: [C004][Boundary] tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs — no placeholder markers and the line budget is respected; the document is English-only with no CJK characters.",
+            "UT: [C004][Invariant] tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs — README.md documents /prepare-conver-update and the candidate-only Markdown rule; every gate id and exclusion code in criteria.js appears in the command document."
+          ],
+          "testIntegration": [
+            "IT: [C001] tests/commands/candidate-ledger.test.mjs — in a temp workspace create three candidates; update one to operated and one to absorbed via the CLI; render; the Markdown contains exactly the remaining candidate and the JSON contains all three records with their statuses.",
+            "IT: [C002] tests/pickup-conver-update-candidates/crud.test.cjs — the pickup create, update and render path emits a candidate-only Markdown and keeps criteriaVersion 1.0.0 in the ledger.",
+            "IT: [C003] tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs — command-document parity against criteria.js ADMISSION_GATES, EXCLUSION_CODES, VALUE_CATEGORIES and STATUSES; the document names each id and each category.",
+            "IT: [C004] tests/pickup-conver-update-candidates/command-doc.test.cjs — README.md names /prepare-conver-update next to /pickup-conver-update-candidates and states that the Markdown view writes status=candidate only."
+          ],
+          "testExceptions": [
+            "LLM generic-absorption judgment over dated git commits cannot test deterministically; it is a non-deterministic judgment, not a design defect. The command-document tests pin the required criteria, evidence fields and report shape instead."
+          ],
+          "instrumentation": "- [Logging] No runtime logging; the CLI emits Markdown or one JSON line. The prepare command reports per-directory counts (read, operated, generic, excluded with X codes).\n- [Metrics] Per-directory candidate count, operated count, generic absorption count, exclusion count by code, commit count inspected.\n- [Error tracking] Named codes only (ERROR:invalid-enum, ERROR:ledger-unparseable, ERROR:candidate-not-found, per-directory git/date failures); no stack traces for expected failures.\n- [Health check] node --test over tests/pickup-conver-update-candidates, tests/commands/candidate-ledger.test.mjs and the new prepare-command-doc test; mirror identity check for the three copies.\nStatic quality check: passed (0 issues)\nTranslatability: no issues\nTests: 94 impacted tools/conver tests, 7 root installed tests, 7 crates/siprs installed tests passed",
+          "investigation": "Concrete findings, all read from tools/conver:\n- .claude/scripts/pickup-conver-update-candidates/criteria.js:53 declares STATUSES as candidate, accepted, absorbed; operated is absent, so update would reject it.\n- render.js:80-116 sorts every candidate, slices DISPLAY_LIMIT, summarizes every candidate and prints every section; no status filter exists. The file comment at render.js:3-9 describes a cap-only view and becomes false under the new rule.\n- schema.js:77 validates status against criteria.STATUSES; describeSchema at schema.js:308 derives the enum, so the enum change propagates without a second edit.\n- cli.js:179-211 updateCandidate merges a whitelisted patch and re-persists the ledger; UPDATABLE_FIELDS includes status. cli.js:62-66 persistLedger writes JSON then Markdown, so every update already re-renders.\n- store.js:16-17 names the sidecars at the workspace root; cli.js takes --workspace and --claude-dir, so a command can target each directory independently.\n- tests/pickup-conver-update-candidates/criteria.test.cjs:60 asserts the exact STATUSES array.\n- tests/commands/candidate-ledger.test.mjs:82 asserts Status: absorbed appears in the Markdown, which contradicts the new candidate-only rule.\n- tests/pickup-conver-update-candidates/render.test.cjs C008/C009 pin determinism, the 50-entry cap, sorting, summary and fencing.\n- tests/pickup-conver-update-candidates/command-doc.test.cjs C013/C014/C015 show the parity pattern: gates, exclusions, categories, criteriaVersion, README and English-only line budget.\n- README.md:530 carries the pickup section; it states JSON all, Markdown capped, and must be updated to candidate-only plus the new prepare command.\n- The command, scripts and README are byte-identical in .claude, crates/siprs/.claude and tools/conver/.claude; all three are tracked, so all three need the change.",
+          "boyScoutPlan": "- Extract a named predicate isRenderableCandidate(candidate) and a selectRenderableCandidates(candidates) helper in render.js so the status filter reads as prose; do not inline the comparison in the sort chain.\n- Replace the false render.js header comment with the candidate-only truth (M2/M3).\n- Keep renderMarkdown a pure function of the ledger; no mutation, no wall-clock, no globals.\n- Name the DISPLAY_LIMIT and status constant through criteria.js; add no new hardcoded value.\n- In touched tests, replace literal status arrays with the criteria exported constant where the test intent is parity, keeping one exact-array assertion as the contract.\n- No swallowed errors: every CLI failure keeps its named code and repair action.",
+          "created_at": "2026-12-08",
+          "updated_at": "2026-12-08",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-08T01:58:24.788Z",
+          "planTestCode": [
+            "C001 candidate-only rendering — tests/pickup-conver-update-candidates/render.test.cjs\n```js\nconst ledger = makeLedger([\n  { ...makeCandidates(1)[0], id: 'CUC-0001', status: 'candidate' },\n  { ...makeCandidates(1)[0], id: 'CUC-0002', status: 'accepted' },\n  { ...makeCandidates(1)[0], id: 'CUC-0003', status: 'absorbed' },\n  { ...makeCandidates(1)[0], id: 'CUC-0004', status: 'operated' },\n]);\nconst before = JSON.stringify(ledger);\nconst markdown = render.renderMarkdown(ledger);\nassert.deepEqual([...markdown.matchAll(/^### (CUC-\\d+)/gm)].map((m) => m[1]), ['CUC-0001']);\nassert.equal(markdown.includes('CUC-0002'), false);\nassert.equal(JSON.stringify(ledger), before);\nassert.equal(ledger.candidates.length, 4);\n```",
+            "C001 summary and remainder — tests/pickup-conver-update-candidates/render.test.cjs\n```js\nconst ledger = makeLedger([\n  { ...makeCandidates(1)[0], id: 'CUC-0001', status: 'candidate', primaryCriterion: 'safety' },\n  { ...makeCandidates(1)[0], id: 'CUC-0002', status: 'absorbed', primaryCriterion: 'correctness' },\n]);\nconst markdown = render.renderMarkdown(ledger);\nassert.ok(markdown.includes('| safety | 1 |'));\nassert.equal(markdown.includes('| correctness | 1 |'), false);\n```",
+            "C002 operated status — tests/pickup-conver-update-candidates/crud.test.cjs\n```js\nconst { workspace } = initRepoWithUpstream();\ncli.createCandidate({ workspace, candidate: baseCandidate() });\nconst updated = cli.updateCandidate({ workspace, id: 'CUC-0001', patch: { status: 'operated' } });\nassert.equal(updated.ok, true);\nassert.equal(store.loadLedger(workspace).ledger.candidates[0].status, 'operated');\nconst markdown = fs.readFileSync(store.markdownPath(workspace), 'utf8');\nassert.equal(markdown.includes('### CUC-0001'), false);\nconst before = fs.readFileSync(store.ledgerPath(workspace), 'utf8');\nconst rejected = cli.updateCandidate({ workspace, id: 'CUC-0001', patch: { status: 'rejected' } });\nassert.equal(rejected.ok, false);\nassert.equal(rejected.findings.some((f) => f.field === 'status'), true);\nassert.equal(fs.readFileSync(store.ledgerPath(workspace), 'utf8'), before);\n```",
+            "C003 prepare command inputs — tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs\n```js\nconst document = fs.readFileSync(COMMAND_PATH, 'utf8');\nfor (const token of ['from=', 'to=', '.claude', 'git log', 'operated', 'render']) {\n  assert.ok(document.includes(token), token);\n}\nassert.match(document, /git findings never write the ledger/i);\nassert.match(document, /per-directory failure/i);\nassert.match(document, /neither .* skip|both .* absent/i);\n```",
+            "C004 command document format — tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs\n```js\nconst document = fs.readFileSync(COMMAND_PATH, 'utf8');\nassert.ok(document.startsWith('---\\n'));\nassert.ok(document.includes('disable-model-invocation: true'));\nassert.equal(/[ぁ-んァ-ン一-龥]/.test(document), false);\nassert.equal(document.split('\\n').length <= 120, true);\nfor (const token of ['NON-INTERACTIVE', 'Language Protocol', 'G1', 'G6', 'X1', 'X8']) {\n  assert.ok(document.includes(token), token);\n}\nfor (const token of ['TO' + 'DO', 'FIX' + 'ME']) assert.equal(document.includes(token), false);\n```",
+            "C004 README — tests/pickup-conver-update-candidates/command-doc.test.cjs\n```js\nconst readme = fs.readFileSync(README_PATH, 'utf8');\nassert.ok(readme.includes('/prepare-conver-update'));\nassert.ok(readme.includes('status=candidate'));\n```"
+          ],
+          "planned_at": "2026-12-08T02:00:27.455Z",
+          "startedAt": "2026-12-08",
+          "changes": [
+            {
+              "before": "criteria.STATUSES = candidate, accepted, absorbed",
+              "after": "criteria.STATUSES = candidate, accepted, absorbed, operated; criteria.RENDERABLE_STATUS = candidate",
+              "description": "Add the operated status the prepare command writes and name the only rendered status."
+            },
+            {
+              "before": "renderMarkdown rendered and summarized every status",
+              "after": "renderMarkdown selects status=candidate before sort, cap and summary; accepted/absorbed/operated stay in JSON only",
+              "description": "Make the generated Markdown the pending-candidate queue."
+            },
+            {
+              "before": "prepare command absent",
+              "after": ".claude/commands/prepare-conver-update.md added (113 lines, English telegraphic)",
+              "description": "Consume multiple ledgers, optionally re-check dated .claude commits, report generic absorptions, mark read candidates operated, re-render."
+            },
+            {
+              "before": "candidate-ledger and criteria tests pinned all-status rendering",
+              "after": "Tests pin candidate-only rendering, the operated status, command-document tokens, and README documentation",
+              "description": "Correct the intended behavior and add command parity coverage."
+            },
+            {
+              "before": "root and crates/siprs installed copies lagged the source",
+              "after": "command, criteria.js, render.js, pickup command and README byte-identical in all three .claude trees",
+              "description": "Mirror the source of truth."
+            }
+          ],
+          "done_at": "2026-12-08T02:05:46.272Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-08",
+          "reviewed_at": "2026-12-08T02:07:48.035Z"
         }
       ]
     },

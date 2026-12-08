@@ -534,10 +534,21 @@ conver がインストールされたプロジェクトの `.claude` に生じ�
 - **走査範囲**: リポジトリ直下の `.claude` のみ。`git diff --stat @{u} -- .claude` が空でも untracked ファイルがあれば候補対象になります。`.claude` 外は完全に対象外です。`scan` は変更ファイルごとに差分本体を fenced block で出力するため、AI は別コマンドで差分を取り直す必要がありません
 - **判定**: G1〜G6 の必須ゲート、10 の価値カテゴリ、X1〜X8 の除外基準、S-R-G-R-V（Symptom / Remedy / Generality / Risk / Verification）の完全性をハンク単位で適用します。汎用吸収すべきと判断したものだけが候補になります
 - **スキーマ参照**: `schema` サブコマンドが、全ゲート・除外の規則文、価値カテゴリ、必須の location / evidence フィールド、enum、`create` が自動計算する項目、`update` のホワイトリストを出力します。`criteria.js` と `schema.js` から導出されるため、実装ファイルを読まずに候補を書けます
-- **出力**: ワークスペース直下の `CONVER-UPDATE-CANDIDATES.json`（厳格スキーマ・全件）と `CONVER-UPDATE-CANDIDATES.md`（JSON から自動生成・上限付き表示）。JSON が唯一の真実で、Markdown は手編集しません
+- **出力**: ワークスペース直下の `CONVER-UPDATE-CANDIDATES.json`（厳格スキーマ・全件）と `CONVER-UPDATE-CANDIDATES.md`（JSON から自動生成・`status=candidate` のみ・上限付き表示）。JSON が唯一の真実で、Markdown は手編集しません
 - **記録**: 候補は `criteriaVersion 1.0.0` とともに記録され、`sha256` の内容指紋で重複を排除します。基準外の変更は stdout にだけ表示され、JSON には残しません
 - **fail-closed**: upstream が未設定なら推測せず停止します。`.claude` 外を指すパスは symlink を含めて拒否します
 - **CRUD**: `scan` / `schema` / `create` / `list` / `show` / `update` / `delete` / `render`。`create` は `--candidate=-`、`update` は `--patch=-` で stdin から JSON を読めるため、一時ファイルが不要です。失敗はすべて修復指示（Cause / Artifact / Field / Action / Verify）付きで返ります
+
+#### `/prepare-conver-update`
+
+複数の conver ワークスペースに溜まった `CONVER-UPDATE-CANDIDATES.md` を消費し、conver 本体へ**汎用吸収**すべき変更だけを報告する自己進化ループの出口です。
+
+- **引数**: スペース区切りの複数ディレクトリ。`from=YYYY-MM-DD` / `to=YYYY-MM-DD` はオプショナルで、片側のみ可。両方なしは git 走査を行いません
+- **入力 A**: 各ディレクトリの `CONVER-UPDATE-CANDIDATES.md` と `CONVER-UPDATE-CANDIDATES.json`。候補 ID は `list --status=candidate --json` でスナップショットします
+- **入力 B**: `from`/`to` 指定時のみ、各ディレクトリの `.claude` 配下に限定して `git log` を再確認します。候補を鵜呑みにせず、現在のコミットを検証するための入力で、git 由来の変更は台帳へ書き込みません
+- **判定**: `criteria.js` の G1〜G6 / X1〜X8 を再利用。プロジェクト固有名・パス・チケット ID・業務規則・資格情報の持ち込みを禁止し、あらゆる conver プロジェクトで安全かつ正確に動く汎用変更だけを報告します
+- **遷移**: 読み取った候補はすべて `operated` に変更し、各ディレクトリの Markdown を再出力します。Markdown は `status=candidate` の要素だけを描画し、accepted / absorbed / operated は JSON にのみ残ります
+- **分離**: ディレクトリ単位の失敗（台帳・Markdown 欠落、非 git、不正な日付、from > to）は名前付きで報告し、他のディレクトリの処理は継続します
 
 ### ナレッジスキル生成（AI 自動実行）
 

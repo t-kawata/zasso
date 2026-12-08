@@ -1,3 +1,4 @@
+// [::TICKET::] PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-490 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-458 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-458 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
 'use strict';
@@ -248,5 +249,27 @@ test('update --patch=- with an unknown field writes nothing', () => {
   );
   assert.equal(run.status, 1);
   assert.ok(run.stderr.includes('ERROR:field-not-updatable'));
+  assert.equal(fs.readFileSync(store.ledgerPath(workspace), 'utf8'), before);
+});
+
+test('C002 update to operated persists the status and removes the Markdown section', () => {
+  const { workspace } = initRepoWithUpstream();
+  cli.createCandidate({ workspace, candidate: baseCandidate() });
+  const updated = cli.updateCandidate({ workspace, id: 'CUC-0001', patch: { status: 'operated' } });
+  assert.equal(updated.ok, true);
+  assert.equal(store.loadLedger(workspace).ledger.candidates[0].status, 'operated');
+  const markdown = fs.readFileSync(store.markdownPath(workspace), 'utf8');
+  assert.equal(markdown.includes('### CUC-0001'), false);
+});
+
+test('C002 an unknown status is rejected and leaves the ledger unchanged', () => {
+  const { workspace } = initRepoWithUpstream();
+  cli.createCandidate({ workspace, candidate: baseCandidate() });
+  const before = fs.readFileSync(store.ledgerPath(workspace), 'utf8');
+  const result = cli.updateCandidate({ workspace, id: 'CUC-0001', patch: { status: 'rejected' } });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'ERROR:candidate-invalid');
+  const statusFinding = result.findings.find((finding) => finding.field === 'status');
+  assert.equal(statusFinding.code, 'ERROR:invalid-enum');
   assert.equal(fs.readFileSync(store.ledgerPath(workspace), 'utf8'), before);
 });
