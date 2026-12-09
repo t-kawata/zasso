@@ -1,0 +1,702 @@
+{
+  "schemaVersion": 1,
+  "decisions": [
+    {
+      "id": "D1",
+      "title": "In-process crate coupling and one unified build",
+      "decision": "The Tauri application host and loom compose gaia, crystal, doors and rtx as Rust crates in one Cargo build. Upstream REST, CLI, WebSocket, gRPC, MCP and A2A are external boundary interfaces, never internal RPC.",
+      "subdecisions": [
+        [
+          "D1.1",
+          "In-process crate coupling is the default composition."
+        ],
+        [
+          "D1.2",
+          "One Cargo build graph and one BUNDLE-MANIFEST pin the five systems."
+        ],
+        [
+          "D1.3",
+          "No internal use of upstream transport interfaces."
+        ],
+        [
+          "D1.4",
+          "Only four hard reasons permit a process or transport exception, recorded in an ADR."
+        ],
+        [
+          "D1.5",
+          "Convenience servers and second databases are prohibited."
+        ]
+      ],
+      "ownerRules": [
+        "SRV-001",
+        "SRV-002",
+        "SRV-003",
+        "SRV-004",
+        "SRV-005"
+      ],
+      "gates": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "D2",
+      "title": "Single RDB plus LadyBugDB database set",
+      "decision": "One RDB instance per service deployment is shared by all five systems through one SeaORM v2.x connection and one migration runner. LadyBugDB remains crystal graph storage, one per individual and one writer. The pair is the database set.",
+      "subdecisions": [
+        [
+          "D2.1",
+          "One RDB instance per service deployment."
+        ],
+        [
+          "D2.2",
+          "LadyBugDB is first-class and remains per individual with one writer."
+        ],
+        [
+          "D2.3",
+          "One shared SeaORM connection and pool is injected into every store adapter."
+        ],
+        [
+          "D2.4",
+          "Table ownership uses fixed prefixes or schemas."
+        ],
+        [
+          "D2.5",
+          "One migration runner orders all system migrations."
+        ],
+        [
+          "D2.6",
+          "Cross-owner atomicity uses outbox or saga, not distributed transactions."
+        ],
+        [
+          "D2.7",
+          "Tenant isolation is enforced in every store adapter."
+        ],
+        [
+          "D2.8",
+          "Backup, disaster recovery and encryption cover the RDB and LadyBugDB as a set."
+        ],
+        [
+          "D2.9",
+          "Single means one per deployment boundary, not one global Gaia database."
+        ]
+      ],
+      "ownerRules": [
+        "DB-001",
+        "DB-002",
+        "DB-003",
+        "DB-004",
+        "DB-005",
+        "DB-006",
+        "DB-007",
+        "DB-008",
+        "DB-009",
+        "DB-010"
+      ],
+      "gates": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "D3",
+      "title": "Gaia is the only personality authority",
+      "decision": "Soul, Body, incarnation, lease, trust epoch, keys and eKYC are gaia. Every other system identifier is a reference or a business actor bound to gaia. The GUI has no local account or password store.",
+      "subdecisions": [
+        [
+          "D3.1",
+          "Gaia owns all personality and identity roots."
+        ],
+        [
+          "D3.2",
+          "Loom Party, crystal Individual, rtx Principal/LegalEntity/OrgUnit and doors Account map to gaia."
+        ],
+        [
+          "D3.3",
+          "Local accounts, brand accounts and password identities are prohibited."
+        ],
+        [
+          "D3.4",
+          "Lease, trust epoch, unlink and revocation propagate to every reference."
+        ],
+        [
+          "D3.5",
+          "Brand has no identity; brand membership is an authorization grant."
+        ]
+      ],
+      "ownerRules": [
+        "ID-001",
+        "ID-002",
+        "ID-003",
+        "ID-004",
+        "ID-005"
+      ],
+      "gates": [
+        "coverage",
+        "consistency",
+        "decisions"
+      ]
+    },
+    {
+      "id": "D4",
+      "title": "Common crypto and zero avoidable frontend leakage",
+      "decision": "Gaia roots identity keys, signatures and envelope encryption. app-security is the single application crypto facade. Brand packs contain no secrets. Local caches and sensitive database fields are encrypted, and remote wipe is mandatory.",
+      "subdecisions": [
+        [
+          "D4.1",
+          "Gaia is the root of identity and signing keys."
+        ],
+        [
+          "D4.2",
+          "app-security is the single application crypto facade."
+        ],
+        [
+          "D4.3",
+          "DeviceAppKeyEnvelope and LocalStoreKeyGrant extend gaia minimally."
+        ],
+        [
+          "D4.4",
+          "One symmetric suite is used across brands."
+        ],
+        [
+          "D4.5",
+          "Local cache and sensitive DB fields are encrypted at rest."
+        ],
+        [
+          "D4.6",
+          "Remote wipe and key rotation follow gaia revocation."
+        ],
+        [
+          "D4.7",
+          "Zero avoidable leakage is the target; residual platform risks are documented."
+        ]
+      ],
+      "ownerRules": [
+        "CRY-001",
+        "CRY-002",
+        "CRY-003",
+        "CRY-004",
+        "CRY-005",
+        "CRY-006",
+        "CRY-007",
+        "SEC-001",
+        "SEC-003",
+        "SEC-002",
+        "CRY-008"
+      ],
+      "gates": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "D5",
+      "title": "Unified Operation Gateway for complete external operation exposure",
+      "decision": "The Tauri app host exposes every externally exposable operation of all five systems through one Unified Operation Gateway. Loom alone is insufficient because its 154 operations do not cover all upstream public operations. The gateway derives descriptors from native catalogues, dispatches to native crate operations and serves REST, CLI, WebSocket, gRPC, MCP and A2A.",
+      "subdecisions": [
+        [
+          "D5.1",
+          "One Unified Operation Gateway in the app host."
+        ],
+        [
+          "D5.2",
+          "Operation Descriptor Registry derived from native catalogues."
+        ],
+        [
+          "D5.3",
+          "Dispatcher calls native crate-level operations without business logic."
+        ],
+        [
+          "D5.4",
+          "Six transport frontends share one dispatcher."
+        ],
+        [
+          "D5.5",
+          "Operation IDs are namespaced by system."
+        ],
+        [
+          "D5.6",
+          "External, Ops, Admin, Internal and HostOnly are classified; Internal and HostOnly are never exposed."
+        ],
+        [
+          "D5.7",
+          "App identity, user consent and short-lived tokens gate external apps."
+        ],
+        [
+          "D5.8",
+          "Coverage and drift gates prove every public operation is reachable."
+        ],
+        [
+          "D5.9",
+          "Future SDKs are generated from the descriptor registry."
+        ]
+      ],
+      "ownerRules": [
+        "OPS-001",
+        "OPS-002",
+        "OPS-003",
+        "OPS-004",
+        "OPS-005",
+        "OPS-006",
+        "OPS-007",
+        "OPS-008",
+        "OPS-009",
+        "SEC-004",
+        "SEC-005"
+      ],
+      "gates": [
+        "coverage",
+        "consistency",
+        "links"
+      ]
+    },
+    {
+      "id": "D6",
+      "title": "App Event Fabric with exhaustive durable capture and subscription",
+      "decision": "Every committed domain event is captured in the commit transaction into app_event_log, then fanned out to external WebSocket and gRPC subscribers and the Tauri webview by subscription. Capture completeness, delivery completeness and visibility are distinct. Doors lossy broadcast is not a capture source.",
+      "subdecisions": [
+        [
+          "D6.1",
+          "One App Event Fabric in the app host."
+        ],
+        [
+          "D6.2",
+          "Per-system source taps or in-transaction sinks."
+        ],
+        [
+          "D6.3",
+          "In-transaction append is the primary capture mechanism."
+        ],
+        [
+          "D6.4",
+          "app_event_log carries a versioned envelope, cursor, dedup and retention."
+        ],
+        [
+          "D6.5",
+          "Subscription uses snapshot barrier, ack, resume and multiple independent cursors."
+        ],
+        [
+          "D6.6",
+          "WebSocket and gRPC are the external event transports."
+        ],
+        [
+          "D6.7",
+          "Tauri IPC bridges the same event log to the webview."
+        ],
+        [
+          "D6.8",
+          "ReplayGap is explicit when retention is exceeded."
+        ],
+        [
+          "D6.9",
+          "Slow subscribers receive bounded queues and gaps, never block the source."
+        ],
+        [
+          "D6.10",
+          "Media frames use stream channels, not the event bus."
+        ],
+        [
+          "D6.11",
+          "Capture, delivery and visibility are separate guarantees."
+        ]
+      ],
+      "ownerRules": [
+        "EVT-001",
+        "EVT-002",
+        "EVT-003",
+        "EVT-004",
+        "EVT-005",
+        "EVT-006",
+        "EVT-007",
+        "EVT-008",
+        "EVT-009",
+        "EVT-010",
+        "EVT-011",
+        "EVT-012"
+      ],
+      "gates": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "D7",
+      "title": "Brand packs and capability manifests for unbounded rebranding",
+      "decision": "A brand is signed data plus a capability manifest. Invariant behavior stays in the surface kernel; brand packs vary tokens, copy, locales, navigation, legal text and telemetry namespaces. No brand code forks, brand secrets or per-brand identity, database or crypto exist.",
+      "subdecisions": [
+        [
+          "D7.1",
+          "Brand packs are the unit of rebranding."
+        ],
+        [
+          "D7.2",
+          "Invariant and variant layers are separated."
+        ],
+        [
+          "D7.3",
+          "Brand packs contain data only."
+        ],
+        [
+          "D7.4",
+          "Brand code forks are prohibited."
+        ],
+        [
+          "D7.5",
+          "Capability manifests declare exposed operations and features."
+        ],
+        [
+          "D7.6",
+          "Per-brand locales, contrast and accessibility are verified."
+        ],
+        [
+          "D7.7",
+          "Runtime brand packs are signed and rollback-capable."
+        ],
+        [
+          "D7.8",
+          "Brand is not tenant, Forum or identity."
+        ]
+      ],
+      "ownerRules": [
+        "BRD-001",
+        "BRD-002",
+        "BRD-003",
+        "BRD-004",
+        "BRD-005",
+        "BRD-006",
+        "BRD-007",
+        "BRD-008"
+      ],
+      "gates": [
+        "coverage",
+        "consistency"
+      ]
+    },
+    {
+      "id": "D8",
+      "title": "Strong optimization to the loom family",
+      "decision": "The specification is the Conver Service-Layer and GUI Surface Integration Specification for the loom family and this business. It is not a generic framework. Minimal structural slots remain, but the five systems are the primary target and the reference profile.",
+      "subdecisions": [
+        [
+          "D8.1",
+          "Strong optimization to gaia, crystal, doors, rtx and loom."
+        ],
+        [
+          "D8.2",
+          "No generic framework or universal backend abstraction."
+        ],
+        [
+          "D8.3",
+          "The five systems are the reference profile for future conver backends."
+        ]
+      ],
+      "ownerRules": [
+        "SRV-001",
+        "BRD-004",
+        "VER-001"
+      ],
+      "gates": [
+        "consistency"
+      ]
+    },
+    {
+      "id": "D9",
+      "title": "Current channel scope excludes Slack, Teams and Email translation",
+      "decision": "Slack, Teams and Email translation surfaces are not implemented now. The document defines only a future loom channel-binding extension point. The GUI must not claim an external channel is available unless the capability probe reports it.",
+      "subdecisions": [
+        [
+          "D9.1",
+          "No Slack, Teams or Email translation in this scope."
+        ],
+        [
+          "D9.2",
+          "Future channel bindings are loom bindings, not GUI-specific integrations."
+        ],
+        [
+          "D9.3",
+          "Capability probes control availability and truthfulness."
+        ]
+      ],
+      "ownerRules": [
+        "OPS-006",
+        "OPS-007",
+        "SEC-006"
+      ],
+      "gates": [
+        "consistency"
+      ]
+    },
+    {
+      "id": "D10",
+      "title": "Exception ADR for process or transport separation",
+      "decision": "Separation is permitted only for technical impossibility of embedding, hard real-time or fault isolation, contract-mandated security isolation, or cross-machine product requirements. Local IPC is preferred, a second database is forbidden, and every exception is reviewed.",
+      "subdecisions": [
+        [
+          "D10.1",
+          "Four hard exception reasons only."
+        ],
+        [
+          "D10.2",
+          "Local IPC or sidecar is preferred over network."
+        ],
+        [
+          "D10.3",
+          "No second database and no bypass of the single database set."
+        ],
+        [
+          "D10.4",
+          "Every exception has an ADR, evidence and periodic review."
+        ]
+      ],
+      "ownerRules": [
+        "EXC-001",
+        "EXC-002",
+        "EXC-003",
+        "EXC-004"
+      ],
+      "gates": [
+        "consistency"
+      ]
+    },
+    {
+      "id": "D11",
+      "title": "Surface kernel for communication, strict routine and evidence",
+      "decision": "The GUI surface is organized around communication, request interpretation, strict routine approval and commit, identity and consent and disclosure, obligations and handoff and evidence, and a full state lattice. Generic admin dashboards are not the default.",
+      "subdecisions": [
+        [
+          "D11.1",
+          "Communication canvas over Activity, Interaction, Session, Content, Stream, Delivery and Context."
+        ],
+        [
+          "D11.2",
+          "Request interpretation canvas for crystal."
+        ],
+        [
+          "D11.3",
+          "Strict routine canvas for rtx Prepare, Validate, Approve, Commit and Reconcile."
+        ],
+        [
+          "D11.4",
+          "Identity, consent and disclosure canvas for gaia and loom."
+        ],
+        [
+          "D11.5",
+          "Obligation, handoff and evidence canvas."
+        ],
+        [
+          "D11.6",
+          "State lattice includes Unknown, Partial, Disputed, Stale, Queued, AwaitingConsent, AwaitingApproval and Unsupported."
+        ]
+      ],
+      "ownerRules": [
+        "SUR-001",
+        "SUR-002",
+        "SUR-003",
+        "SUR-004",
+        "SUR-005",
+        "SUR-006"
+      ],
+      "gates": [
+        "coverage"
+      ]
+    },
+    {
+      "id": "D12",
+      "title": "Zero-gap verification gates",
+      "decision": "Coverage, consistency, preservation, decisions, links and run-all validate the specification. The original baseline must be red for semantic reasons, negative fixtures must prove every finding code, and the final report must record exit zero with preservation percentage.",
+      "subdecisions": [
+        [
+          "D12.1",
+          "Five validators plus run-all."
+        ],
+        [
+          "D12.2",
+          "Baseline Red evidence for the right reasons."
+        ],
+        [
+          "D12.3",
+          "Negative fixtures for every dangerous class."
+        ],
+        [
+          "D12.4",
+          "Named findings with asset, expected, actual, line and remediation."
+        ],
+        [
+          "D12.5",
+          "CI runs run-all and blocks on nonzero."
+        ],
+        [
+          "D12.6",
+          "Preservation manifest accounts for every original asset."
+        ]
+      ],
+      "ownerRules": [
+        "VER-001",
+        "VER-002",
+        "VER-003",
+        "VER-004",
+        "VER-005",
+        "VER-006",
+        "VER-007",
+        "VER-008",
+        "VER-009",
+        "VER-010"
+      ],
+      "gates": [
+        "coverage",
+        "consistency",
+        "preservation",
+        "decisions",
+        "links",
+        "run-all"
+      ]
+    },
+    {
+      "id": "D13",
+      "title": "Implementation blueprint",
+      "decision": "Parts 11-16 and Appendices F-I fix the workspace, APIs, schemas, vertical slices, conver ticket order and traceability so implementation needs no redesign.",
+      "subdecisions": [
+        [
+          "D13.1",
+          "workspace tree"
+        ],
+        [
+          "D13.2",
+          "Cargo and BUNDLE-MANIFEST"
+        ],
+        [
+          "D13.3",
+          "in-process API contracts"
+        ],
+        [
+          "D13.4",
+          "AppStores and migrations"
+        ],
+        [
+          "D13.5",
+          "identity and crypto API"
+        ],
+        [
+          "D13.6",
+          "UOG and AEF wire schemas"
+        ],
+        [
+          "D13.7",
+          "surface screens and vertical slices"
+        ],
+        [
+          "D13.8",
+          "conver execution map and traceability"
+        ]
+      ],
+      "ownerRules": [
+        "IMP-001",
+        "IMP-002",
+        "IMP-003",
+        "IMP-004",
+        "IMP-005",
+        "IMP-006",
+        "IMP-007",
+        "IMP-008",
+        "IMP-009",
+        "IMP-010",
+        "IMP-011",
+        "IMP-012",
+        "IMP-013",
+        "IMP-014",
+        "IMP-015",
+        "IMP-016",
+        "IMP-017",
+        "IMP-018",
+        "IMP-019",
+        "IMP-020"
+      ],
+      "gates": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    },
+    {
+      "id": "D14",
+      "title": "Implementation closure and corrections",
+      "decision": "Part 17 closes the implementation-readiness audit by superseding the conflicting clauses and adding the corrected DDL, event registry, subscription, types, server and CLI, tests, Makefile, native pins, ticket dependencies, schemas, auth, UI and operations.",
+      "subdecisions": [
+        [
+          "D14.1",
+          "tenant keys and DDL"
+        ],
+        [
+          "D14.2",
+          "event registry and retention"
+        ],
+        [
+          "D14.3",
+          "subscription, certainty and errors"
+        ],
+        [
+          "D14.4",
+          "crypto and identity types"
+        ],
+        [
+          "D14.5",
+          "server, CLI, tests and Makefile"
+        ],
+        [
+          "D14.6",
+          "native pins and slice IDs"
+        ],
+        [
+          "D14.7",
+          "ticket dependencies"
+        ],
+        [
+          "D14.8",
+          "brand and capability schemas"
+        ],
+        [
+          "D14.9",
+          "admin, token, scopes and consent"
+        ],
+        [
+          "D14.10",
+          "Tauri, router, i18n and CSP"
+        ],
+        [
+          "D14.11",
+          "performance, backup and mobile"
+        ],
+        [
+          "D14.12",
+          "appendices, traceability and open items"
+        ],
+        [
+          "D14.13",
+          "upstream pin register and start conditions"
+        ]
+      ],
+      "ownerRules": [
+        "IMP-021",
+        "IMP-022",
+        "IMP-023",
+        "IMP-024",
+        "IMP-025",
+        "IMP-026",
+        "IMP-027",
+        "IMP-028",
+        "IMP-029",
+        "IMP-030",
+        "IMP-031",
+        "IMP-032",
+        "IMP-033"
+      ],
+      "gates": [
+        "coverage",
+        "consistency",
+        "decisions",
+        "links"
+      ]
+    }
+  ]
+}

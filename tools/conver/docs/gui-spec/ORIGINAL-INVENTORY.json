@@ -1,0 +1,1148 @@
+{
+  "schemaVersion": 1,
+  "baseline": {
+    "sha256": "81e798c0fa954309eb70e75fd458c783fb49f6a7388ecb9f6223e71ce3a5a0e0",
+    "bytes": 109941,
+    "lines": 2693
+  },
+  "headings": [
+    {
+      "id": "H-001",
+      "level": 1,
+      "text": "Complete AI-Driven GUI Design & Implementation Specification (Tauri v2.13 × Liquid Glass × Multi-Platform × i18n)",
+      "line": 1,
+      "anchor": "complete-ai-driven-gui-design-implementation-specification-tauri-v213-liquid-glass-multi-platform-i18n"
+    },
+    {
+      "id": "H-002",
+      "level": 2,
+      "text": "Chapter 0: AI Agent Behavioral Directives & Hard Constraints (System Directives & Guardrails)",
+      "line": 5,
+      "anchor": "chapter-0-ai-agent-behavioral-directives-hard-constraints-system-directives-guardrails"
+    },
+    {
+      "id": "H-003",
+      "level": 3,
+      "text": "0.1 Pinned Tech Stack Matrix (As of Dec 2026 Latest Stable)",
+      "line": 7,
+      "anchor": "01-pinned-tech-stack-matrix-as-of-dec-2026-latest-stable"
+    },
+    {
+      "id": "H-004",
+      "level": 3,
+      "text": "0.2 16 Ironclad Directives of AI-Driven Development (Mandatory Hard Constraints)",
+      "line": 29,
+      "anchor": "02-16-ironclad-directives-of-ai-driven-development-mandatory-hard-constraints"
+    },
+    {
+      "id": "H-005",
+      "level": 3,
+      "text": "0.3 Primary-Source Discovery & Self-Resolution Protocol",
+      "line": 48,
+      "anchor": "03-primary-source-discovery-self-resolution-protocol"
+    },
+    {
+      "id": "H-006",
+      "level": 2,
+      "text": "Chapter 1: Cross-Platform CLI-Only Workspace Bootstrap",
+      "line": 76,
+      "anchor": "chapter-1-cross-platform-cli-only-workspace-bootstrap"
+    },
+    {
+      "id": "H-007",
+      "level": 3,
+      "text": "1.1 Non-Interactive Host-OS System Dependency Installation",
+      "line": 78,
+      "anchor": "11-non-interactive-host-os-system-dependency-installation"
+    },
+    {
+      "id": "H-008",
+      "level": 4,
+      "text": "A. Ubuntu Desktop (24.04 / 26.04 LTS) Full Setup",
+      "line": 80,
+      "anchor": "a-ubuntu-desktop-2404-2604-lts-full-setup"
+    },
+    {
+      "id": "H-009",
+      "level": 4,
+      "text": "B. macOS (Apple Silicon / Intel) Full Setup",
+      "line": 128,
+      "anchor": "b-macos-apple-silicon-intel-full-setup"
+    },
+    {
+      "id": "H-010",
+      "level": 4,
+      "text": "C. Windows 11 (Admin PowerShell) Full Setup",
+      "line": 144,
+      "anchor": "c-windows-11-admin-powershell-full-setup"
+    },
+    {
+      "id": "H-011",
+      "level": 3,
+      "text": "1.2 Workspace Initialization & Strict Directory Tree",
+      "line": 156,
+      "anchor": "12-workspace-initialization-strict-directory-tree"
+    },
+    {
+      "id": "H-012",
+      "level": 3,
+      "text": "1.3 Batch CLI Installation of Frontend Core & Latest Packages",
+      "line": 263,
+      "anchor": "13-batch-cli-installation-of-frontend-core-latest-packages"
+    },
+    {
+      "id": "H-013",
+      "level": 3,
+      "text": "1.4 Tailwind CSS v4.3 Fully Aligned `shadcn` v4 & Liquid Glass Registry Expansion",
+      "line": 434,
+      "anchor": "14-tailwind-css-v43-fully-aligned-shadcn-v4-liquid-glass-registry-expansion"
+    },
+    {
+      "id": "H-014",
+      "level": 3,
+      "text": "1.5 Tauri v2.13 Backend, SeaORM v2.x Abstraction, Pure Rust Config, `tauri.conf.json` & Mobile Init",
+      "line": 497,
+      "anchor": "15-tauri-v213-backend-seaorm-v2x-abstraction-pure-rust-config-tauriconfjson-mobile-init"
+    },
+    {
+      "id": "H-015",
+      "level": 3,
+      "text": "1.6 Workspace Deployment of AI Agent Context & Skills",
+      "line": 657,
+      "anchor": "16-workspace-deployment-of-ai-agent-context-skills"
+    },
+    {
+      "id": "H-016",
+      "level": 2,
+      "text": "Chapter 2: Liquid Glass Design System & Cross-Platform Shell Implementation",
+      "line": 668,
+      "anchor": "chapter-2-liquid-glass-design-system-cross-platform-shell-implementation"
+    },
+    {
+      "id": "H-017",
+      "level": 3,
+      "text": "2.1 Tailwind CSS v4.3 `@theme` (Light/Dark Dual-Mode + Full shadcn Variable Integration) & `@utility` Glass Definitions",
+      "line": 670,
+      "anchor": "21-tailwind-css-v43-theme-lightdark-dual-mode-full-shadcn-variable-integration-utility-glass-definitions"
+    },
+    {
+      "id": "H-018",
+      "level": 3,
+      "text": "2.2 Platform, Safe Area, Virtual Keyboard & Native Glass Detection Hook (`src/hooks/usePlatform.ts`)",
+      "line": 828,
+      "anchor": "22-platform-safe-area-virtual-keyboard-native-glass-detection-hook-srchooksuseplatformts"
+    },
+    {
+      "id": "H-019",
+      "level": 3,
+      "text": "2.3 Zustand Global UI Store (`src/stores/uiStore.ts`) & OS-Independent Floating Glass Shell (`src/components/shell/AppShell.tsx`)",
+      "line": 886,
+      "anchor": "23-zustand-global-ui-store-srcstoresuistorets-os-independent-floating-glass-shell-srccomponentsshellappshelltsx"
+    },
+    {
+      "id": "H-020",
+      "level": 3,
+      "text": "2.4 WebKitGTK (Ubuntu Desktop) Rendering Performance Optimization Rules",
+      "line": 1130,
+      "anchor": "24-webkitgtk-ubuntu-desktop-rendering-performance-optimization-rules"
+    },
+    {
+      "id": "H-021",
+      "level": 3,
+      "text": "2.5 GUI Screen Design Standards & UI Component Patterns (Desktop / Mobile Unified Baseline)",
+      "line": 1135,
+      "anchor": "25-gui-screen-design-standards-ui-component-patterns-desktop-mobile-unified-baseline"
+    },
+    {
+      "id": "H-022",
+      "level": 2,
+      "text": "Chapter 3: Complete Internationalization (i18n) Implementation Standard (Japanese, English, Simplified Chinese)",
+      "line": 1167,
+      "anchor": "chapter-3-complete-internationalization-i18n-implementation-standard-japanese-english-simplified-chinese"
+    },
+    {
+      "id": "H-023",
+      "level": 3,
+      "text": "3.1 Supported Language Codes & `i18next` v27 / `react-i18next` v18 Initialization Spec (DB Persistent Sync)",
+      "line": 1169,
+      "anchor": "31-supported-language-codes-i18next-v27-react-i18next-v18-initialization-spec-db-persistent-sync"
+    },
+    {
+      "id": "H-024",
+      "level": 3,
+      "text": "3.2 Initial Translation JSON Resources (3-Language Fully Synchronized Baseline)",
+      "line": 1274,
+      "anchor": "32-initial-translation-json-resources-3-language-fully-synchronized-baseline"
+    },
+    {
+      "id": "H-025",
+      "level": 3,
+      "text": "3.3 Language Switcher Component, `src/App.tsx`, Screens & `src/main.tsx`",
+      "line": 1422,
+      "anchor": "33-language-switcher-component-srcapptsx-screens-srcmaintsx"
+    },
+    {
+      "id": "H-026",
+      "level": 2,
+      "text": "Chapter 4: Rust ⇄ TypeScript Type-Safe IPC, SeaORM v2.x Persistence & Platform Branching Standard",
+      "line": 1785,
+      "anchor": "chapter-4-rust-typescript-type-safe-ipc-seaorm-v2x-persistence-platform-branching-standard"
+    },
+    {
+      "id": "H-027",
+      "level": 3,
+      "text": "4.1 Structured Errors (`src-tauri/src/error.rs`), SeaORM v2.x Abstraction Layer & Migrations",
+      "line": 1787,
+      "anchor": "41-structured-errors-src-taurisrcerrorrs-seaorm-v2x-abstraction-layer-migrations"
+    },
+    {
+      "id": "H-028",
+      "level": 3,
+      "text": "4.2 Commands, Events, Streaming & Binary Transfer Implementation (`src-tauri/src/commands/mod.rs` & `lib.rs`)",
+      "line": 2001,
+      "anchor": "42-commands-events-streaming-binary-transfer-implementation-src-taurisrccommandsmodrs-librs"
+    },
+    {
+      "id": "H-029",
+      "level": 3,
+      "text": "4.3 `tauri-specta` × TanStack Query v5 Unified Wrapper (`src/hooks/useTauriQuery.ts`)",
+      "line": 2224,
+      "anchor": "43-tauri-specta-tanstack-query-v5-unified-wrapper-srchooksusetauriqueryts"
+    },
+    {
+      "id": "H-030",
+      "level": 3,
+      "text": "4.4 Tauri v2.13 `capabilities` Least-Privilege Design (Desktop / Mobile Isolation)",
+      "line": 2273,
+      "anchor": "44-tauri-v213-capabilities-least-privilege-design-desktop-mobile-isolation"
+    },
+    {
+      "id": "H-031",
+      "level": 2,
+      "text": "Chapter 5: Autonomous AI Testing, Playwright E2E & Visual/Contrast Verification Pipeline",
+      "line": 2332,
+      "anchor": "chapter-5-autonomous-ai-testing-playwright-e2e-visualcontrast-verification-pipeline"
+    },
+    {
+      "id": "H-032",
+      "level": 3,
+      "text": "5.1 Initial Smoke & i18n Parity Unit Test (`src/App.test.tsx`)",
+      "line": 2334,
+      "anchor": "51-initial-smoke-i18n-parity-unit-test-srcapptesttsx"
+    },
+    {
+      "id": "H-033",
+      "level": 3,
+      "text": "5.2 Playwright E2E, IPC Mocking & Automated WCAG 2.1 AA Contrast Verification (`playwright.config.ts` & `e2e/app.spec.ts`)",
+      "line": 2370,
+      "anchor": "52-playwright-e2e-ipc-mocking-automated-wcag-21-aa-contrast-verification-playwrightconfigts-e2eappspects"
+    },
+    {
+      "id": "H-034",
+      "level": 3,
+      "text": "5.3 OS-Independent Single-Command Comprehensive Quality Gate (`scripts/verify-all.mjs`)",
+      "line": 2481,
+      "anchor": "53-os-independent-single-command-comprehensive-quality-gate-scriptsverify-allmjs"
+    },
+    {
+      "id": "H-035",
+      "level": 3,
+      "text": "5.4 Device / Emulator CLI Execution & Troubleshooting Matrix",
+      "line": 2547,
+      "anchor": "54-device-emulator-cli-execution-troubleshooting-matrix"
+    },
+    {
+      "id": "H-036",
+      "level": 2,
+      "text": "Chapter 6: Multi-Platform Release Build & CI/CD Automation",
+      "line": 2562,
+      "anchor": "chapter-6-multi-platform-release-build-cicd-automation"
+    },
+    {
+      "id": "H-037",
+      "level": 3,
+      "text": "6.1 Single-Source Version Sync & App Icon Generation One-Liner",
+      "line": 2564,
+      "anchor": "61-single-source-version-sync-app-icon-generation-one-liner"
+    },
+    {
+      "id": "H-038",
+      "level": 3,
+      "text": "6.2 Platform-Specific Production Build & Code Signing CLI Commands",
+      "line": 2586,
+      "anchor": "62-platform-specific-production-build-code-signing-cli-commands"
+    },
+    {
+      "id": "H-039",
+      "level": 2,
+      "text": "Chapter 7: Project-Specific Functional Requirements, SeaORM Entities & Screen Specs (Implementation Target Section)",
+      "line": 2612,
+      "anchor": "chapter-7-project-specific-functional-requirements-seaorm-entities-screen-specs-implementation-target-section"
+    },
+    {
+      "id": "H-040",
+      "level": 3,
+      "text": "7.1 Screen List & Navigation Design Matrix (Template)",
+      "line": 2621,
+      "anchor": "71-screen-list-navigation-design-matrix-template"
+    },
+    {
+      "id": "H-041",
+      "level": 3,
+      "text": "7.2 SeaORM Database Table Definition Matrix (Template)",
+      "line": 2629,
+      "anchor": "72-seaorm-database-table-definition-matrix-template"
+    },
+    {
+      "id": "H-042",
+      "level": 3,
+      "text": "7.3 IPC Command, Event & Stream Definition Matrix (Template)",
+      "line": 2637,
+      "anchor": "73-ipc-command-event-stream-definition-matrix-template"
+    },
+    {
+      "id": "H-043",
+      "level": 2,
+      "text": "Appendix: Official Primary-Source Index & `CLAUDE.md` Master Template",
+      "line": 2647,
+      "anchor": "appendix-official-primary-source-index-claudemd-master-template"
+    },
+    {
+      "id": "H-044",
+      "level": 3,
+      "text": "Appendix A: Complete Index of Official Primary Documentation & Registry URLs",
+      "line": 2649,
+      "anchor": "appendix-a-complete-index-of-official-primary-documentation-registry-urls"
+    },
+    {
+      "id": "H-045",
+      "level": 3,
+      "text": "Appendix B: Workspace-Root `CLAUDE.md` Master Template",
+      "line": 2665,
+      "anchor": "appendix-b-workspace-root-claudemd-master-template"
+    }
+  ],
+  "fences": [
+    {
+      "id": "F-001",
+      "language": "bash",
+      "startLine": 82,
+      "endLine": 126,
+      "firstLine": "sudo apt-get update && sudo apt-get install -y \\",
+      "normalizedHash": "bc94a8e814695d9543ab4f15c875945100bed654b9b0adc18d77a8e692a043d0"
+    },
+    {
+      "id": "F-002",
+      "language": "bash",
+      "startLine": 130,
+      "endLine": 142,
+      "firstLine": "brew install node pnpm rustup-init openjdk@17",
+      "normalizedHash": "7fb8681271dc54f0c4ccbb295cf7e411c705b56667a96482f6939f16f03e2aa5"
+    },
+    {
+      "id": "F-003",
+      "language": "powershell",
+      "startLine": 146,
+      "endLine": 154,
+      "firstLine": "winget install --id Rustlang.Rustup -e --silent",
+      "normalizedHash": "563a7ff4caa2fb6e408dbd5f7223e088078e20494f52e254205d0ddfe6701fe7"
+    },
+    {
+      "id": "F-004",
+      "language": "bash",
+      "startLine": 160,
+      "endLine": 168,
+      "firstLine": "mkdir -p <WORKSPACE_DIR> && cd <WORKSPACE_DIR>",
+      "normalizedHash": "b3cfae1695bfb4837b36bd43ca7925cffcc91db1fbee9a88a6768774387da2b0"
+    },
+    {
+      "id": "F-005",
+      "language": "bash",
+      "startLine": 172,
+      "endLine": 190,
+      "firstLine": "cat << 'EOF' > .gitignore",
+      "normalizedHash": "e30f62cdd3623e38fed573b2e7139afcbc720085521d6fbb4747d4a9813ba9cc"
+    },
+    {
+      "id": "F-006",
+      "language": "text",
+      "startLine": 194,
+      "endLine": 261,
+      "firstLine": "<WORKSPACE_DIR>/",
+      "normalizedHash": "a72c483a8b31fc52497ee44eef3dabf1b6a7ab8d46e22c5edc1f21999465d5d3"
+    },
+    {
+      "id": "F-007",
+      "language": "bash",
+      "startLine": 265,
+      "endLine": 286,
+      "firstLine": "# Batch install latest stable packages (omit plugin-sql/plugin-fs; consolidate DB/FS ops into Rust commands)",
+      "normalizedHash": "a33386c8f7d18fe8b57684b5759a528ab4e7cbed3d6952cd823e2e11674a4055"
+    },
+    {
+      "id": "F-008",
+      "language": "html",
+      "startLine": 290,
+      "endLine": 308,
+      "firstLine": "<!doctype html>",
+      "normalizedHash": "e972fbc44a72e34554926612712c792637a0251a66237161e00452671598d530"
+    },
+    {
+      "id": "F-009",
+      "language": "json",
+      "startLine": 312,
+      "endLine": 340,
+      "firstLine": "{",
+      "normalizedHash": "9c6154f247157d9064dc93069d633229db1467d2abfd8db62ab8582f0a1cadd1"
+    },
+    {
+      "id": "F-010",
+      "language": "typescript",
+      "startLine": 344,
+      "endLine": 373,
+      "firstLine": "import { defineConfig } from \"vite\";",
+      "normalizedHash": "c7c579fe9051131c8da33f5d481001d86cf3d9a72d3389ca37e8fe7c6235b25a"
+    },
+    {
+      "id": "F-011",
+      "language": "typescript",
+      "startLine": 377,
+      "endLine": 398,
+      "firstLine": "import { defineConfig } from \"vitest/config\";",
+      "normalizedHash": "71f0bce7f7628b6156752d2408fd5f8a8362fbee52ad398b6c88259f0bd01f37"
+    },
+    {
+      "id": "F-012",
+      "language": "json",
+      "startLine": 402,
+      "endLine": 432,
+      "firstLine": "{",
+      "normalizedHash": "1e38ee40f60bf5158881e4ca222bfd2a288ebba6541f88cf8f667da97761f44d"
+    },
+    {
+      "id": "F-013",
+      "language": "bash",
+      "startLine": 441,
+      "endLine": 495,
+      "firstLine": "cat << 'EOF' > components.json",
+      "normalizedHash": "255f4aa057d1fda608f07606120ad96725bd2c64195b74715069c18cb03178c2"
+    },
+    {
+      "id": "F-014",
+      "language": "toml",
+      "startLine": 501,
+      "endLine": 569,
+      "firstLine": "[package]",
+      "normalizedHash": "25d4fe1ed90ae7ed10c36ef2f794d801ddcf0edccfa4d94e05f19040b39f9253"
+    },
+    {
+      "id": "F-015",
+      "language": "rust",
+      "startLine": 573,
+      "endLine": 591,
+      "firstLine": "#![cfg_attr(not(debug_assertions), windows_subsystem = \"windows\")]",
+      "normalizedHash": "5874d8c0a40ec50500b9cf69a48c19a2f3c912e15790df508b8893f121a65bb9"
+    },
+    {
+      "id": "F-016",
+      "language": "json",
+      "startLine": 595,
+      "endLine": 644,
+      "firstLine": "{",
+      "normalizedHash": "26038ce2b1383cfc99848e16e9a42a291aaf89deb96a689e3409840257f9b7e8"
+    },
+    {
+      "id": "F-017",
+      "language": "bash",
+      "startLine": 648,
+      "endLine": 655,
+      "firstLine": "pnpm tauri android init",
+      "normalizedHash": "46fb51da2fe3f8809c6d41dd03a6a0448ae884c1a98e6914239cb551449fdaac"
+    },
+    {
+      "id": "F-018",
+      "language": "bash",
+      "startLine": 659,
+      "endLine": 664,
+      "firstLine": "npx skills add full-stack-skills/tauri-skills --yes || true",
+      "normalizedHash": "e220552f51f69689ed479a2bcdd97771e5b317914e6bcb21aa64b44346862f0c"
+    },
+    {
+      "id": "F-019",
+      "language": "css",
+      "startLine": 674,
+      "endLine": 826,
+      "firstLine": "@import \"tailwindcss\";",
+      "normalizedHash": "c4e05f66a3b0a6df9abff9a8ec976f1970af201997feb1c28561167af0f532f8"
+    },
+    {
+      "id": "F-020",
+      "language": "typescript",
+      "startLine": 830,
+      "endLine": 884,
+      "firstLine": "import { useEffect, useState } from \"react\";",
+      "normalizedHash": "e30f9f0de8fd38a0e521943022f96614e2e4287e67af25653be6c872b4c3bc30"
+    },
+    {
+      "id": "F-021",
+      "language": "typescript",
+      "startLine": 888,
+      "endLine": 929,
+      "firstLine": "import { create } from \"zustand\";",
+      "normalizedHash": "eb56326459f4cf632b8607111201ad970fbe57d11fcf5828a9aa3b2d47ba8234"
+    },
+    {
+      "id": "F-022",
+      "language": "tsx",
+      "startLine": 933,
+      "endLine": 1128,
+      "firstLine": "import { type ReactNode, useEffect } from \"react\";",
+      "normalizedHash": "7d0a973ed771d0dd16eee25b1b0197e347c093e29436f139928dbed543be5d22"
+    },
+    {
+      "id": "F-023",
+      "language": "typescript",
+      "startLine": 1173,
+      "endLine": 1272,
+      "firstLine": "import i18n from \"i18next\";",
+      "normalizedHash": "4a01e508066295f60361ad59d5e2d676c4f9e55b131616511213c84f58e05b7d"
+    },
+    {
+      "id": "F-024",
+      "language": "json",
+      "startLine": 1280,
+      "endLine": 1324,
+      "firstLine": "{",
+      "normalizedHash": "de74c8a74ed5657f49d8cfb991a33541e4dc72fac94cc2863a5f9315d4fedc60"
+    },
+    {
+      "id": "F-025",
+      "language": "json",
+      "startLine": 1328,
+      "endLine": 1372,
+      "firstLine": "{",
+      "normalizedHash": "07e38154c2162eb811cdffc869ee19cb68f561a6dbf7a95be5655171af2c3c06"
+    },
+    {
+      "id": "F-026",
+      "language": "json",
+      "startLine": 1376,
+      "endLine": 1420,
+      "firstLine": "{",
+      "normalizedHash": "68667bb4e6ace93287dac2c7cb7ecb1ea76275517a119e219ae0efb263742447"
+    },
+    {
+      "id": "F-027",
+      "language": "tsx",
+      "startLine": 1426,
+      "endLine": 1476,
+      "firstLine": "import { Globe } from \"lucide-react\";",
+      "normalizedHash": "65fd81d1c24bdd8696694c5f4e517e91707c0308c082724af1e2efb9d29356de"
+    },
+    {
+      "id": "F-028",
+      "language": "tsx",
+      "startLine": 1480,
+      "endLine": 1508,
+      "firstLine": "import { FolderKanban, Home, Settings } from \"lucide-react\";",
+      "normalizedHash": "8d49761c0ee4eb15090167babbb09cbb6e82a5be8e0946acea8543be111ea003"
+    },
+    {
+      "id": "F-029",
+      "language": "tsx",
+      "startLine": 1512,
+      "endLine": 1577,
+      "firstLine": "// src/screens/HomeScreen.tsx",
+      "normalizedHash": "548a4f730b4ee610eaa115549c790e80137e8baa1c68ac988068cc5697ef382d"
+    },
+    {
+      "id": "F-030",
+      "language": "tsx",
+      "startLine": 1579,
+      "endLine": 1708,
+      "firstLine": "// src/screens/WorkspaceScreen.tsx",
+      "normalizedHash": "f2dd262456f1f124a39ede7d2e7ddf0da4336644c08b493703e8c6e1c4f8c1e9"
+    },
+    {
+      "id": "F-031",
+      "language": "tsx",
+      "startLine": 1710,
+      "endLine": 1749,
+      "firstLine": "// src/screens/SettingsScreen.tsx",
+      "normalizedHash": "08225a53f5f692849627bb80b4ab01dee0ceca5f1370d3085cf0c9bad6370e38"
+    },
+    {
+      "id": "F-032",
+      "language": "tsx",
+      "startLine": 1753,
+      "endLine": 1781,
+      "firstLine": "import React from \"react\";",
+      "normalizedHash": "49a8f36599b0fbc9550aff93303c038b8ca2d456c04846a60f37bbff886a873e"
+    },
+    {
+      "id": "F-033",
+      "language": "rust",
+      "startLine": 1791,
+      "endLine": 1828,
+      "firstLine": "use serde::Serialize;",
+      "normalizedHash": "b911595955a616f0aae1d04e5d43e9345f10bfa1fd98642c1d02a89605fa2c62"
+    },
+    {
+      "id": "F-034",
+      "language": "rust",
+      "startLine": 1832,
+      "endLine": 1837,
+      "firstLine": "// src-tauri/src/db/entities/mod.rs",
+      "normalizedHash": "84205382293ca9ebdd557a1b0c32798e54bd3d36cf44960082b499435e4efa8b"
+    },
+    {
+      "id": "F-035",
+      "language": "rust",
+      "startLine": 1839,
+      "endLine": 1859,
+      "firstLine": "// src-tauri/src/db/entities/app_setting.rs",
+      "normalizedHash": "401691b63f40222d253e7194ec017ceb7d044a5c7c162fbafbb072946ebfd98d"
+    },
+    {
+      "id": "F-036",
+      "language": "rust",
+      "startLine": 1863,
+      "endLine": 1881,
+      "firstLine": "// src-tauri/src/db/migrator/mod.rs",
+      "normalizedHash": "03c22908f2c4d64cc0a69035a397d21532f4292b082ac21237c40390d9cb2574"
+    },
+    {
+      "id": "F-037",
+      "language": "rust",
+      "startLine": 1883,
+      "endLine": 1931,
+      "firstLine": "// src-tauri/src/db/migrator/m20261201_000001_create_app_settings.rs",
+      "normalizedHash": "97c31e0b2d0b2818b1eb8a8ee7cebd05c6fb3601568981dacb092f9f709f2b11"
+    },
+    {
+      "id": "F-038",
+      "language": "rust",
+      "startLine": 1935,
+      "endLine": 1999,
+      "firstLine": "pub mod entities;",
+      "normalizedHash": "f8292060f9d85593911b21fb79a6d4448d4c98722adbe5b24a8b1d66c4dd0a53"
+    },
+    {
+      "id": "F-039",
+      "language": "rust",
+      "startLine": 2005,
+      "endLine": 2121,
+      "firstLine": "use chrono::Utc;",
+      "normalizedHash": "28d093fa8bda8fe4994879a86c5b8479db96661668a3218f039f2a8bfc4e489f"
+    },
+    {
+      "id": "F-040",
+      "language": "rust",
+      "startLine": 2125,
+      "endLine": 2222,
+      "firstLine": "pub mod commands;",
+      "normalizedHash": "f1b45836180cada2a66d3f0aa73256040e7d009a0be170f789ca36d949fafc59"
+    },
+    {
+      "id": "F-041",
+      "language": "typescript",
+      "startLine": 2226,
+      "endLine": 2271,
+      "firstLine": "import { useMutation, useQuery, type UseQueryOptions } from \"@tanstack/react-query\";",
+      "normalizedHash": "d62c1f68d20655764e356970c837f90970a6c4ec941f83e7368ed2db116d9830"
+    },
+    {
+      "id": "F-042",
+      "language": "json",
+      "startLine": 2277,
+      "endLine": 2292,
+      "firstLine": "{",
+      "normalizedHash": "32a9cf257626b1149726f940061d94cd610e118efb377f0a4f0f2dbc06b79f89"
+    },
+    {
+      "id": "F-043",
+      "language": "json",
+      "startLine": 2296,
+      "endLine": 2312,
+      "firstLine": "{",
+      "normalizedHash": "f05be25067ca9b6d645615414d60b52a369acc7123d87e8a0e1c4177754f91e3"
+    },
+    {
+      "id": "F-044",
+      "language": "json",
+      "startLine": 2316,
+      "endLine": 2328,
+      "firstLine": "{",
+      "normalizedHash": "a5546f357019e0c568f606bb31d6411001dedd48c4aa638f594842e37059407d"
+    },
+    {
+      "id": "F-045",
+      "language": "typescript",
+      "startLine": 2336,
+      "endLine": 2368,
+      "firstLine": "import { describe, expect, it } from \"vitest\";",
+      "normalizedHash": "45530c228170fe4b8fc35be5097007cad4be9c17c003006363dd929a6d1ffc83"
+    },
+    {
+      "id": "F-046",
+      "language": "typescript",
+      "startLine": 2374,
+      "endLine": 2406,
+      "firstLine": "import { defineConfig, devices } from \"@playwright/test\";",
+      "normalizedHash": "c548a016b8e87c5ee11ef0fdb34e136074cbb16d1258ee8870827975905af046"
+    },
+    {
+      "id": "F-047",
+      "language": "typescript",
+      "startLine": 2410,
+      "endLine": 2479,
+      "firstLine": "import { expect, test } from \"@playwright/test\";",
+      "normalizedHash": "7a4ba2b1cd7894fc787c5b89addb89caaa1806bb8dac481a9499438c60d56a45"
+    },
+    {
+      "id": "F-048",
+      "language": "javascript",
+      "startLine": 2485,
+      "endLine": 2545,
+      "firstLine": "import { execSync } from \"node:child_process\";",
+      "normalizedHash": "f5afe0db90e37f96ea40bdb60b4afdb0ff061a27a12a05f7e407fef643b070b8"
+    },
+    {
+      "id": "F-049",
+      "language": "bash",
+      "startLine": 2566,
+      "endLine": 2584,
+      "firstLine": "# 1. Sync package.json version into tauri.conf.json / Cargo.toml",
+      "normalizedHash": "69b930a3478eb09502384aeb339c43448c16901158b0915220fe5e33529de18f"
+    },
+    {
+      "id": "F-050",
+      "language": "bash",
+      "startLine": 2588,
+      "endLine": 2608,
+      "firstLine": "# Ubuntu Desktop (.deb / .AppImage)",
+      "normalizedHash": "f32a2277a61803543e4d2937edd5f7d9b834010bbd2db451732fcffea98b7075"
+    },
+    {
+      "id": "F-051",
+      "language": "markdown",
+      "startLine": 2667,
+      "endLine": 2692,
+      "firstLine": "# Project Directives (Tauri v2.13 + Liquid Glass + SeaORM v2.x + Multi-Platform + i18n)",
+      "normalizedHash": "fa03f3c976fda34e0b64484e68251198323372e62556d1797d44ebffe80383b9"
+    }
+  ],
+  "directives": [
+    {
+      "id": "D-01",
+      "title": "CLI-Only Execution Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-02",
+      "title": "Direct Code Ownership & Registry Fallback Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-03",
+      "title": "Single-Source Design Token & CSS Layer Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-04",
+      "title": "Type-Safe IPC & Full-Duplex Communication Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-05",
+      "title": "Single Backend Boundary & Full ORM Abstraction (Zero Raw SQL) Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-06",
+      "title": "Frontend Node.js Isolation Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-07",
+      "title": "i18n Hardcoding Prohibition & IME Guard Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-08",
+      "title": "Sandbox & Path Normalization Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-09",
+      "title": "Least Privilege, Secrets & Storage Safety Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-10",
+      "title": "Pure Rust / Cross-Compilation & Async Send Safety Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-11",
+      "title": "i18next v27 / react-i18next v18 Breaking Changes Compliance Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-12",
+      "title": "TypeScript 7.0 Compatibility Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-13",
+      "title": "Glass Nesting Prohibition & Portal Isolation Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-14",
+      "title": "State Management Responsibility Separation Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-15",
+      "title": "Accessibility & Light/Dark Dual-Mode Principle:",
+      "text": ""
+    },
+    {
+      "id": "D-16",
+      "title": "Autonomous E2E, Visual & WCAG AA Contrast Verification Principle:",
+      "text": ""
+    }
+  ],
+  "stackPins": [
+    {
+      "id": "S-001",
+      "layer": "Core Runtime",
+      "technology": "`tauri` / `tauri-build`",
+      "constraint": "`^2.13.0` (`2`)"
+    },
+    {
+      "id": "S-002",
+      "layer": "Rust Toolchain",
+      "technology": "`rustc` / `cargo`",
+      "constraint": "`1.100.1+` (`edition = \"2024\"`)"
+    },
+    {
+      "id": "S-003",
+      "layer": "Type-Safe IPC",
+      "technology": "`tauri-specta` / `specta` / `specta-typescript`",
+      "constraint": "`^2.0.0-rc.29` / `^2.0.0-rc.25` / `^0.0.12`"
+    },
+    {
+      "id": "S-004",
+      "layer": "Package Manager",
+      "technology": "`pnpm`",
+      "constraint": "`^12.26.0`"
+    },
+    {
+      "id": "S-005",
+      "layer": "Build Tool",
+      "technology": "`vite` / `@vitejs/plugin-react`",
+      "constraint": "`^8.4.0` / `latest`"
+    },
+    {
+      "id": "S-006",
+      "layer": "UI Framework",
+      "technology": "`react` / `react-dom`",
+      "constraint": "`^19.3.1`"
+    },
+    {
+      "id": "S-007",
+      "layer": "Language",
+      "technology": "`typescript`",
+      "constraint": "`^7.0.0` (Go native `tsc`)"
+    },
+    {
+      "id": "S-008",
+      "layer": "Styling Engine",
+      "technology": "`tailwindcss` / `@tailwindcss/vite`",
+      "constraint": "`^4.3.5`"
+    },
+    {
+      "id": "S-009",
+      "layer": "UI Components",
+      "technology": "`shadcn` CLI / `tw-animate-css` / `lucide-react`",
+      "constraint": "`^4.22.1` / `latest` / `^1.88.0`"
+    },
+    {
+      "id": "S-010",
+      "layer": "Liquid Glass",
+      "technology": "glasscn + LiquiKit",
+      "constraint": "Registry Direct (`@glasscn`, `@liquikit` + standard fallback)"
+    },
+    {
+      "id": "S-011",
+      "layer": "Native Glass",
+      "technology": "`tauri-plugin-liquid-glass`",
+      "constraint": "`^0.1.6`"
+    },
+    {
+      "id": "S-012",
+      "layer": "State & Data",
+      "technology": "`@tanstack/react-query` / `zustand` / `vaul`",
+      "constraint": "`^5.108.5` / `^5.1.0` / `^1.1.2`"
+    },
+    {
+      "id": "S-013",
+      "layer": "i18n (JA/EN/ZH)",
+      "technology": "`i18next` / `react-i18next` / `i18next-cli`",
+      "constraint": "`^27.2.11` / `^18.0.3` / `latest`"
+    },
+    {
+      "id": "S-014",
+      "layer": "Persistence",
+      "technology": "`sea-orm` / `sea-orm-migration` / `libsqlite3-sys`",
+      "constraint": "`^2.0.3` / `^2.0.3` / `bundled`"
+    },
+    {
+      "id": "S-015",
+      "layer": "Testing & E2E",
+      "technology": "`vitest` / `@testing-library/react` / `@playwright/test` / `@axe-core/playwright`",
+      "constraint": "`^5.1.2` / `latest` / `latest` / `latest`"
+    }
+  ],
+  "keyTerms": [
+    {
+      "term": "Liquid Glass",
+      "count": 13,
+      "lineNumbers": [
+        1,
+        22,
+        299,
+        434,
+        479,
+        556,
+        668,
+        679,
+        1283,
+        1331,
+        1379,
+        2654,
+        2668
+      ]
+    },
+    {
+      "term": "SeaORM",
+      "count": 52,
+      "lineNumbers": [
+        35,
+        44,
+        66,
+        217,
+        238,
+        247,
+        248,
+        252,
+        255,
+        497,
+        499,
+        1171,
+        1214,
+        1301,
+        1313,
+        1349,
+        1361,
+        1397,
+        1409,
+        1785,
+        1787,
+        1830,
+        1861,
+        1933,
+        1986,
+        1987,
+        1988,
+        2003,
+        2123,
+        2158,
+        2424,
+        2445,
+        2447,
+        2524,
+        2526,
+        2612,
+        2617,
+        2629,
+        2631,
+        2641,
+        2652,
+        2668,
+        2673,
+        2682
+      ]
+    },
+    {
+      "term": "tauri-specta",
+      "count": 19,
+      "lineNumbers": [
+        15,
+        34,
+        71,
+        215,
+        230,
+        247,
+        527,
+        2224,
+        2659,
+        2673,
+        2681
+      ]
+    },
+    {
+      "term": "i18next",
+      "count": 44,
+      "lineNumbers": [
+        9,
+        25,
+        37,
+        41,
+        61,
+        72,
+        217,
+        272,
+        280,
+        936,
+        1169,
+        1174,
+        1175,
+        1428,
+        1514,
+        1584,
+        1712,
+        2228,
+        2497,
+        2516,
+        2660,
+        2674,
+        2683
+      ]
+    },
+    {
+      "term": "Playwright",
+      "count": 9,
+      "lineNumbers": [
+        46,
+        202,
+        282,
+        2332,
+        2370,
+        2539,
+        2540,
+        2558,
+        2675
+      ]
+    },
+    {
+      "term": "axe-core",
+      "count": 7,
+      "lineNumbers": [
+        27,
+        46,
+        207,
+        280,
+        2408,
+        2412,
+        2675
+      ]
+    },
+    {
+      "term": "BigIntExportBehavior",
+      "count": 5,
+      "lineNumbers": [
+        15,
+        34,
+        2130,
+        2202,
+        2684
+      ]
+    },
+    {
+      "term": "16 Ironclad",
+      "count": 1,
+      "lineNumbers": [
+        29
+      ]
+    },
+    {
+      "term": "glass-panel",
+      "count": 33,
+      "lineNumbers": [
+        32,
+        33,
+        43,
+        214,
+        439,
+        786,
+        818,
+        1017,
+        1036,
+        1075,
+        1098,
+        1132,
+        1133,
+        1141,
+        1157,
+        1162,
+        1540,
+        1556,
+        1562,
+        1655,
+        1670,
+        1682,
+        1696,
+        1730,
+        2672,
+        2680,
+        2686
+      ]
+    },
+    {
+      "term": "verify-all.mjs",
+      "count": 3,
+      "lineNumbers": [
+        209,
+        2481,
+        2690
+      ]
+    },
+    {
+      "term": "capabilities",
+      "count": 11,
+      "lineNumbers": [
+        39,
+        65,
+        241,
+        2273,
+        2275,
+        2281,
+        2294,
+        2314,
+        2651
+      ]
+    },
+    {
+      "term": "WCAG",
+      "count": 14,
+      "lineNumbers": [
+        27,
+        46,
+        202,
+        207,
+        282,
+        796,
+        2370,
+        2408,
+        2442,
+        2468,
+        2539,
+        2540,
+        2675
+      ]
+    }
+  ]
+}
