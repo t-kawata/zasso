@@ -27,7 +27,10 @@ cd /Users/kawata/shyme/gaia/crates/protocol/gaia-operation
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 2. gaia-ports
@@ -44,7 +47,10 @@ cd /Users/kawata/shyme/gaia/crates/ports/gaia-ports
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 3. gaia-soul
@@ -61,7 +67,10 @@ cd /Users/kawata/shyme/gaia/crates/protocol/gaia-soul
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 4. gaia-certificates
@@ -78,7 +87,10 @@ cd /Users/kawata/shyme/gaia/crates/protocol/gaia-certificates
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 5. crystal-operation
@@ -95,7 +107,10 @@ cd /Users/kawata/shyme/crystal/crates/crystal-operation
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 6. doors-operation
@@ -112,7 +127,10 @@ cd /Users/kawata/shyme/doors/crates/doors-operation
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 7. doors-store-port
@@ -129,7 +147,10 @@ cd /Users/kawata/shyme/doors/crates/doors-store-port
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 8. rtx-contract
@@ -146,7 +167,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-contract
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 9. rtx-operation
@@ -163,7 +187,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-operation
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 10. rtx-identity
@@ -180,7 +207,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-identity
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 11. rtx-tenant
@@ -197,7 +227,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-tenant
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 12. rtx-store-port
@@ -214,7 +247,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-store-port
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 13. loom-operation
@@ -231,7 +267,10 @@ cd /Users/kawata/shyme/loom/crates/loom-operation
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 14. loom-store
@@ -248,7 +287,10 @@ cd /Users/kawata/shyme/loom/crates/loom-store
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 15. loom-identity
@@ -265,7 +307,10 @@ cd /Users/kawata/shyme/loom/crates/loom-identity
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ## Wave 2 — core, stores and event sources
@@ -284,7 +329,10 @@ cd /Users/kawata/shyme/gaia/crates/core/gaia-core
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 17. crystal-core
@@ -301,7 +349,10 @@ cd /Users/kawata/shyme/crystal/crates/crystal-core
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 18. crystal-bootstrap
@@ -318,7 +369,10 @@ cd /Users/kawata/shyme/crystal/crates/crystal-bootstrap
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 19. doors-store-sqlite
@@ -335,7 +389,10 @@ cd /Users/kawata/shyme/doors/crates/doors-store-sqlite
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 20. doors-store-postgres
@@ -352,7 +409,10 @@ cd /Users/kawata/shyme/doors/crates/doors-store-postgres
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 21. doors-store-mysql
@@ -369,7 +429,10 @@ cd /Users/kawata/shyme/doors/crates/doors-store-mysql
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 22. doors-core
@@ -386,7 +449,10 @@ cd /Users/kawata/shyme/doors/crates/doors-core
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 23. rtx-store-seaorm
@@ -403,7 +469,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-store-seaorm
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 24. rtx-store-sqlite
@@ -420,7 +489,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-store-sqlite
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 25. rtx-store-postgres
@@ -437,7 +509,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-store-postgres
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 26. rtx-store-mysql
@@ -454,7 +529,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-store-mysql
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 27. rtx-eventbus
@@ -471,7 +549,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-eventbus
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 28. rtx-core
@@ -488,7 +569,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-core
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 29. rtx-sdk-rust
@@ -505,7 +589,10 @@ cd /Users/kawata/shyme/rtx/crates/rtx-sdk-rust
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 30. loom-upstream-contract
@@ -522,7 +609,10 @@ cd /Users/kawata/shyme/loom/crates/loom-upstream-contract
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 31. loom-store-seaorm-shared
@@ -539,7 +629,10 @@ cd /Users/kawata/shyme/loom/crates/loom-store-seaorm-shared
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 32. loom-sqlite
@@ -556,7 +649,10 @@ cd /Users/kawata/shyme/loom/crates/loom-sqlite
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 33. loom-postgres
@@ -573,7 +669,10 @@ cd /Users/kawata/shyme/loom/crates/loom-postgres
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 34. loom-mysql
@@ -590,7 +689,10 @@ cd /Users/kawata/shyme/loom/crates/loom-mysql
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 35. loom-core
@@ -607,7 +709,10 @@ cd /Users/kawata/shyme/loom/crates/loom-core
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ## Wave 3 — loom upstream bindings
@@ -626,7 +731,10 @@ cd /Users/kawata/shyme/loom/crates/loom-binding-gaia
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 37. loom-binding-crystal
@@ -643,7 +751,10 @@ cd /Users/kawata/shyme/loom/crates/loom-binding-crystal
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 38. loom-binding-rtx
@@ -660,7 +771,10 @@ cd /Users/kawata/shyme/loom/crates/loom-binding-rtx
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
+
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
 ```
 
 ### 39. loom-binding-doors
@@ -677,6 +791,8 @@ cd /Users/kawata/shyme/loom/crates/loom-binding-doors
 6. Change only this package and same-repository Cross-package impacts. app-* and other repositories are reference only.
 7. Do not implement GUI/UOG/AEF; do not create a second database or migration runner; do not change upstream semantic ownership, finality, approval or evidence rules.
 8. Create the implementation tickets named in the amendment and drive them with conver.js.
-人間に意見・作業を求めるな。全て自分で判断し自走完走。
-```
 
+この amend は、gaia, crystal, doors, rtx を loom にて束ねた共有バックエンドに対して無数のフロントエンドアプリケーション層を共通規則で安全に実装するために定められた `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` に対して gaia, crystal, doors, rtx, loom の各パッケージの設計及び実装計画等が、その条件を満たしていないか契約を成立させられない可能性がある箇所に対してアプリケーション層の実装を規則通りに成立させられるものに更新するための amend である。
+
+十分な情報を与えた。他のパッケージとの間で漏れ・矛盾・不足・危険を発生させる、またはその可能性のあるものは、他のパッケージに跨って漏れ・矛盾・不足・危険を解消し、この amend を完了させよ。。人間に意見・作業を求めるな。十分な調査を行い、全て自分で判断し自走完走。実装には入るな。amend 完了まで。
+```
