@@ -373,3 +373,8 @@ test('run.mjs C001: a package without responsibilities blocks the reference bloc
     rmSync(fixture.dir, { recursive: true, force: true });
   }
 });
+
+test('PX-498 authoring surface allows zero seeds only for a zero-seed workspace', () => {
+  assert.equal(validateDecisionsAuthoringSurface({ seeds: [] }, 0).ok, true);
+  assert.equal(validateDecisionsAuthoringSurface({ seeds: [] }, 2).ok, false);
+});

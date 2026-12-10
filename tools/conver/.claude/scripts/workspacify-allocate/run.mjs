@@ -142,7 +142,7 @@ function loadLockedInput(manifestPath) {
 }
 
 // [::TICKET::] PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-231 --for-spec --no-implementation-order`.
-function loadDecisions(decisionsPath) {
+function loadDecisions(decisionsPath, expectedSeedCount = null) {
   const absPath = path.resolve(decisionsPath);
   let decisions;
   try {
@@ -155,13 +155,16 @@ function loadDecisions(decisionsPath) {
   if (!report.valid) {
     throw new WorkSpacifyTreeError(report.errors.map((entry) => entry.message).join('; '), { gateId: 'G3' });
   }
-  const surface = validateDecisionsAuthoringSurface(decisions);
+  const surface = validateDecisionsAuthoringSurface(decisions, expectedSeedCount);
   if (!surface.ok) {
     throw new WorkSpacifyTreeError(surface.errors.join('; '), { gateId: 'G3' });
   }
   return decisions;
 }
 
+function expectedSeedCountFor(manifest) {
+  return (manifest.workspace?.packages ?? []).filter((pkg) => pkg.seed_required !== false).length;
+}
 function packageDecisionByPackageId(decisions, packageId) {
   return (decisions.seeds ?? []).find((seed) => seed.packageId === packageId) ?? null;
 }
@@ -584,7 +587,7 @@ export function runGate(args, cwd = process.cwd()) {
   const manifestPath = resolveForwardManifest(args[1], cwd);
   const { manifest, manifestDir } = loadLockedInput(manifestPath);
   const decisionsPath = reservedAllocateDecisionsPath(manifestDir);
-  const decisions = loadDecisions(decisionsPath);
+  const decisions = loadDecisions(decisionsPath, expectedSeedCountFor(manifest));
   ensureAllocateRoles({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
   ensureAllocatePersistence({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
   const { expectedByPackage } = deriveExpectedAllocation({ ownershipEntries: manifest.workspace?.ownership?.entries ?? [], packages: manifest.workspace?.packages ?? [] });
@@ -602,7 +605,7 @@ export function runFinalize(args, cwd = process.cwd()) {
   const manifestPath = resolveForwardManifest(args[1], cwd);
   const { manifest, manifestDir } = loadLockedInput(manifestPath);
   const decisionsPath = reservedAllocateDecisionsPath(manifestDir);
-  const decisions = loadDecisions(decisionsPath);
+  const decisions = loadDecisions(decisionsPath, expectedSeedCountFor(manifest));
   ensureAllocateRoles({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
   const packages = ensureAllocatePersistence({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
 
@@ -817,7 +820,7 @@ export function runExtend(args, cwd = process.cwd()) {
   const manifestPath = resolveForwardManifest(args[1], cwd);
   const { manifest, manifestDir } = loadLockedInput(manifestPath);
   const decisionsPath = reservedAllocateDecisionsPath(manifestDir);
-  const decisions = loadDecisions(decisionsPath);
+  const decisions = loadDecisions(decisionsPath, expectedSeedCountFor(manifest));
   ensureAllocateRoles({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
   ensureAllocatePersistence({ manifest, manifestPath, manifestDir, decisions, decisionsPath });
   const packages = manifest.workspace?.packages ?? [];
@@ -945,7 +948,7 @@ export function runReverse(args) {
   const manifestPath = path.join(manifestDir, TREE_MANIFEST_FILE_NAME);
   const decisionsPath = reservedAllocateDecisionsPath(manifestDir);
   const { manifest, sourceText } = loadLockedInput(manifestPath);
-  const decisions = loadDecisions(decisionsPath);
+  const decisions = loadDecisions(decisionsPath, expectedSeedCountFor(manifest));
   const packages = manifest.workspace?.packages ?? [];
 
   const plan = buildDirectoryPlan({ tree: manifest.workspace?.tree, packages });

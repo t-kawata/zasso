@@ -230,10 +230,13 @@ export function isReasonlessNotApplicable(body) {
  * @param {object} decisions - decisions payload
  * @returns {{ ok: boolean, errors: string[] }}
  */
-export function validateDecisionsAuthoringSurface(decisions) {
+export function validateDecisionsAuthoringSurface(decisions, expectedSeedCount = null) {
   const errors = [];
   const seeds = Array.isArray(decisions?.seeds) ? decisions.seeds : [];
-  if (seeds.length === 0) {
+  // An empty workspace (stage-1 COMPLETE with zero packages) legitimately has
+  // zero seeds; coverage proof then requires zero material/inventory. When the
+  // expected count is known, an empty payload for a non-empty workspace fails.
+  if (seeds.length === 0 && expectedSeedCount !== null && expectedSeedCount > 0) {
     errors.push('the decisions payload must declare at least one seed');
   }
   for (const seed of seeds) {

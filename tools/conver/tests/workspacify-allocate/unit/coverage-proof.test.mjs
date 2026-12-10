@@ -149,3 +149,14 @@ test('PX-389 C001: inventory and formula material on one segment count once', ()
   assert.deepEqual(proof.material_segments, ['s-000001']);
   assert.deepEqual(proof.uncovered, []);
 });
+
+test('PX-498 empty workspace (0 material, 0 inventory) is covered with zero seeds', () => {
+  const proof = buildCoverageProof({
+    manifest: { structure: { segments: [{ id: 's-000001', owned_inventory_ids: [] }] }, inventory: {} },
+    expectedAllocation: new Map(),
+    parsedByPackage: new Map(),
+  });
+  assert.deepEqual(proof.uncovered, []);
+  assert.deepEqual(proof.unallocated_items, []);
+  assert.doesNotThrow(() => assertSegmentCoverage(proof));
+});
