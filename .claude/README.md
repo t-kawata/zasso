@@ -693,9 +693,12 @@ workspacify 起点の計画は `SYSTEM-DESIGN.md` の存在だけを、educe 起
 | `-c`, `--count` | ワークスペース全体で処理するチケット数の上限 | `999999` |
 | `-r`, `--resolve-every` | パッケージごとに N チケット完了ごとに resolve | `3` |
 | `-p`, `--push` | resolve 後に `/epush-branch` を実行（0/1） | `1` |
-| `-m`, `--model` | 使用モデル | `deepseek-flash` |
+| `-M`, `--mode` | プロバイダープリセット。`muse` は Muse Ember 1.1（`https://api.meta.ai`）、`deepseek` は従来の DeepSeek（`deepseek-flash` / `https://api.deepseek.com/anthropic`）。`-m`/`-u` を併記した場合はその値がプリセットより優先され、指定していない項目だけプリセット値が使われます。未知の値は起動前に拒否されます | `muse` |
+| `-m`, `--model` | 使用モデル | `muse-ember-1.1`（`-M deepseek` 時は `deepseek-flash`） |
+| `-u`, `--url` | Anthropic 互換 base URL | `https://api.meta.ai`（`-M deepseek` 時は `https://api.deepseek.com/anthropic`） |
 | `-v`, `--verbose` | 詳細表示（0/1） | `1` |
-| `--timeout` | 各コマンドのタイムアウト（秒） | `5400` |
+| `--timeout` | 各コマンドの総タイムアウト（秒）。無応答な待ち時間も含めて超過時に `CommandTimeoutError` で失敗し、セッション層では再試行しない（tick 層の間隔制御に委ねる） | `5400` |
+| `--idle-timeout` | コマンドの無活動（セッション更新なし）タイムアウト（秒）。`0` で無効。長い無言ツール実行を誤殺しないため既定は無効 | `0` |
 | `-b`, `--bind-review-in-one-session` | make/plan/start/review を同一セッションに結合（0/1） | `1` |
 | `-w`, `--watcher` | Watcher 設定ファイルのパス（指定時は Watcher モード起動。`runMode: "recurring"`（既定）は各 tick で選択した計画を実行し、計画完了で exit 0。`"once"` は窓内で1回だけ実行して終了） | — |
 | `-S`, `--session` | 明示的なセッションID。`-w` 指定時は必須、`-w` なしでは拒否。半角英数字・`-`・`_`、1..64文字（小文字に正規化）。同じ ID は進行中バッチを再開し、完了済み ID は拒否 | — |
@@ -712,6 +715,8 @@ workspacify 起点の計画は `SYSTEM-DESIGN.md` の存在だけを、educe 起
 | `--version` | バージョン表示 | — |
 
 チケットはパッケージごとに導出し、再送は3回のエスカレーションに固定されています。
+
+プロバイダーは既定で Muse（`muse-ember-1.1` / `https://api.meta.ai`）です。従来の DeepSeek で実行したい場合は `-M deepseek` を指定してください（`-k` の API キーは使用するプロバイダーのものを渡します）。`-m` / `-u` は `-M` の有無にかかわらず効き、指定した項目だけプリセット値を上書きします（例: `-M deepseek -m deepseek-v4-pro`、モデルだけを変えて既定 URL のまま実行する `-m <model>`）。起動バナーに `mode=` / `model=` / `baseUrl=` が表示されるため、実際に解決された組み合わせを起動直後に確認できます。
 
 ### `-T` — パイプライン全体の選択実行
 
@@ -807,7 +812,7 @@ stateDiagram-v2
 
 `-w <config.json>` を指定すると、通常の 1 回実行ではなく **Watcher モード** で起動します。node-cron を用いて一定間隔で選択した計画を実行し、いずれかのフィルターにマッチしたときだけ動作します。`-T` の既定は通常モードと同じ全段計画です。実装グループ計画ならチケット実装ループのみ、それ以外は上流→実装→出荷→進化を実行し、計画の完了（`workspace-complete`）で exit 0 します。起動時の endpoint ショートカットは実装グループ計画のみに適用されます。
 
-`runMode` は watcher が計画を起動する回数を明示します。`"recurring"`（既定）は計画が settle するまで tick ごとに実行します。`"once"` は最初の一致窓まで待ち、計画を**正確に1回**実行して exit 0（settle）または exit 1（stopped/例外）で終了します。`-w` には `-S` が必須です。`+M` を含む相対計画も `-S` の durable カーソルで tick ごとの増幅を防ぎ、`"recurring"` のまま安全に再開できます。`"once"` は自動再試行しませんが、同じ `-S` での再実行は記録から再開します。
+`runMode` は watcher が計画を起動する回数を明示します。`"recurring"`（既定）は計画が settle するまで tick ごとに実行します。`"once"` は最初の一致窓まで待ち、計画を**正確に1回**実行して exit 0（settle）または exit 1（stopped/例外）で終了します（`repair-required` の間だけ指数間隔で上限回まで再試行し、上限到達で stopped 終了します。下記「長時間無人運転のための耐障害性」参照）。`-w` には `-S` が必須です。`+M` を含む相対計画も `-S` の durable カーソルで tick ごとの増幅を防ぎ、同一 `-S` での再実行は記録から再開します。
 
 `-P` / `config.packages` は**すべてのパッケージスコープ段**（explain〜drill）の実行集合を決めます。解決は起動時に1回だけ行い、以後の再読込で広がりません。選択外のパッケージでパッケージスコープコマンドは実行されません。実行順は CLI の列挙順ではなく、ワークスペースのビルド順/実装順です。
 
@@ -822,6 +827,10 @@ workspacify 起点の計画では、パッケージ一覧がまだ存在しな�
   "timezone": "Asia/Tokyo",
   "intervalMinutes": 5,
   "runMode": "recurring",
+  "backoffMaxMinutes": 60,
+  "backoffNotifyAfterFailures": 4,
+  "idleTimeoutMinutes": 180,
+  "onceRepairMaxRetries": 3,
   "packages": ["doors-core", "doors-operation"],
   "filters": [
     {
@@ -847,6 +856,10 @@ workspacify 起点の計画では、パッケージ一覧がまだ存在しな�
 | `timezone` | IANA タイムゾーン名 | 例: `"Asia/Tokyo"`, `"America/New_York"` |
 | `intervalMinutes` | **トップレベルに1つだけ**。cron の発火間隔（分） | 1 以上、525,600（1年）以下、整数 |
 | `runMode` | watcher が計画を起動する回数。`"recurring"`（既定）は settle まで tick、`"once"` は窓内で1回だけ実行して終了 | `"recurring"` または `"once"`。`-w` には `-S` が必須 |
+| `backoffMaxMinutes` | tick 失敗時の再試行間隔の上限（分）。間隔は `intervalMinutes` から指数的に延び、この上限で頭打ち | `intervalMinutes` 以上。既定 `60` |
+| `backoffNotifyAfterFailures` | 連続失敗がこの回数に達したら Slack へ劣化通知を1回送る | 1以上の整数。既定 `4` |
+| `idleTimeoutMinutes` | tick 実行中の無活動（更新・コマンド遷移なし）がこの分数続いたらウォッチドッグが発動。`0` で無効 | 0以上。既定 `180` |
+| `onceRepairMaxRetries` | `once` モードで `repair-required` をこの回数まで指数間隔で再試行し、上限で stopped 終了 | 0以上の整数。既定 `3` |
 | `packages` | 対象パッケージ名（任意）。CLI `-P` と同じ解決規則で、全パッケージスコープ段に適用 | 空配列不可、重複不可。workspace スコープ段を含む計画では `--allow-workspace-scope` が必要 |
 | `filters` | 優先順に評価するフィルター配列。**低いindexが優先** | 非空 |
 | `filters[].days` | 実行を許可する日付（`YYYY-MM-DD`） | 実在日付のみ、重複不可、空配列不可 |
@@ -858,6 +871,12 @@ workspacify 起点の計画では、パッケージ一覧がまだ存在しな�
 - `days` と `daysOfWeek` は AND です。どちらも**その瞬間の現地の日付・曜日**で判定します。日跨ぎ窓では両側が別の暦日になるため、両側を動かしたい場合は両方の日付・曜日を列挙します。
 - 旧形式（トップレベルの `intervalMinutes` + `startTime` + `endTime` + `daysOfWeek`）は1要素の `filters` に正規化して受け入れます。既存ワークスペースの設定を編集する必要はありません。
 - `runMode` の既定は `"recurring"` です。`-w` には `-S` が必須で、`-S` なしは起動時に拒否されます。`+M` を含む相対計画はセッション記録の durable カーソルで再開し、tick ごとに M 回増幅しません。同梱の `.claude/scripts/conver/watcher-specific-days.json` は相対バッチ用に `"once"`、その他の `watcher-*.json` は `"recurring"` です。
+- **長時間無人運転のための耐障害性**（PX-493）:
+  - **コマンドの硬い上限**: `--timeout` はメッセージ間の空白だけでなく無応答な待ち時間も含めた総上限として強制されます。超過したコマンドはセッション層で再試行されず、その tick が失敗として扱われます。`--idle-timeout` を設定すると「更新が来ない時間」の上限も追加できます（既定は無効。長い無言ツール実行を誤殺しないため）。
+  - **tick 失敗の指数バックオフ**: 継続扱いの失敗（修復可能エラー等）が続くと、次の tick 実行は `intervalMinutes` の指数倍（上限 `backoffMaxMinutes`）だけ遅延します。状態はセッション記録の `watcherBackoff` に永続化され、再起動後も再開します。成功した tick でリセットされます。
+  - **通知**: 連続失敗が `backoffNotifyAfterFailures` に達すると Slack へ劣化通知を1回、回復した tick で回復通知を1回送ります（通知の送信失敗で tick は止まりません）。
+  - **ウォッチドッグ**: 窓内・tick 実行中に `idleTimeoutMinutes` 分の無活動が続くと Slack 通知を1回送り、さらに30分猶予しても活動がなければ `WATCHDOG_IDLE_TIMEOUT` の停止詳細付きで stopped 終了します（詳細はセッション記録に残るため、同じ `-S` での再実行で再開できます）。窓外の待機中は発動しません。
+  - **`once` の修復再試行**: `repair-required` の間、1秒から指数的に延びる間隔（上限60秒＋ジッタ）で `onceRepairMaxRetries` 回まで再試行し、上限到達で `REPAIR_REQUIRED_EXHAUSTED` として stopped 終了します。例外時は従来どおり即座に stopped です。
 - `intervalMinutes` はフィルター単位には設定できません。時間帯ごとに異なる間隔が必要になった場合は別チケットで拡張します。
 
 **動作フロー**:
@@ -888,7 +907,7 @@ flowchart TD
 - **境界が走る条件**: 全 terminal でも、次は adopt しません — 完了した find の digest が現在の ticket set と不一致（ticket set が変わった）、または boundary が未開始で `lastReviewedAt` / `reviewedSinceResolve` が残っている（review が境界を負っている）場合。この2つだけ consolidate/find を実行します。
 - **起動時の resolve**: パッケージ開始時に `reviewedSinceResolve` が cadence に達していても、未 terminal チケットがあれば最初のチケットコマンドを優先し、resolve はその後の iteration で実行します。全 terminal でチケットコマンドが無い場合のみ resolve が先に走ります。`-r 0` は従来どおり resolve を無効化します。
 - **完了記録**: 各パッケージの `Tickets.json` の隣に `.conver-boundary.json` を置きます。最終 review の ticket key と時刻、`reviewedSinceResolve`、consolidate/find の状態と終了時刻、post-find の ticket-set digest、`completionSource`（`boundary` / `legacy`）と `adoptedAt` を保存します。write は temp file + rename で行い、途中で落ちても古い有効な document を読みます。
-- **watcher の終了**: 選択した全パッケージが endpoint になった時点で scheduler を止め、exit 0 で終了します。`-P` で明示選択した場合は、未完了の先行パッケージがあっても何も処理しないため、endpoint 判定を ORDER_CROSSING より先に行います。`-P` を指定しない場合はワークスペース全体が endpoint になったときに終了します。
+- **watcher の終了**: 選択した全パッケージが endpoint になった時点で scheduler を止め、exit 0 で終了します。`-P` で明示選択した場合は、未完了の先行パッケージがあっても何も処理しないため、endpoint 判定を ORDER_CROSSING より先に行います。`-P` を指定しない場合はワークスペース全体が endpoint になったときに終了します。修復できない停止（`LoopStoppedError` 等）やウォッチドッグの無活動停止は exit 1 で終了し、停止詳細がセッション記録に残ります。
 - **境界 Slack**: consolidate と find の完了時に 1 通だけ、`[workspace] package consolidate HH:mm / find HH:mm TZ (last: KEY) — added N` を送ります。find が追加したチケットがあれば `added N` で示し、`-n 1` で find を省略した場合は `find skipped` と表示します。
 - **`-n 1` の注意**: `-n 1` は find のみを省略し、consolidate は実行します。endpoint 判定では find を `SKIPPED` として記録します。
 
@@ -1522,6 +1541,25 @@ are uppercase and set larger so they stay readable when the GIF is scaled down.
   grill even when its artifact is measured later, and no synthetic zero-time duplicate is
   added per package.
 - Noto Sans JP is bundled under the SIL Open Font License 1.1.
+- ICOD (title-bar token/cost readout) aggregates Claude Code JSONL logs under
+  `<configDir>/projects` (`CLAUDE_CONFIG_DIR` wins over `~/.claude`) into
+  `<workspace>/progress-gif/snapshots/usage-cache.json`
+  (`conver-usage-ledger-v1`, one section per machine, deterministic lines so
+  machines merge in git without conflicts). Records keep model + timestamp +
+  tokens; prices are applied at calculation time, never persisted, so an old
+  cache reprices correctly.
+- Token totals (cache-miss input / cache-hit input / output) are model-blind.
+  Only the USD component is priced per model internally (PX-495): `muse-ember-1.1`
+  bills one flat rate — miss $0.07, hit $0.002, output $0.35 per 1M tokens — in
+  both peak and off-peak buckets; `deepseek-flash` keeps its peak/off-peak-capped
+  table (peak $0.30 / $0.006 / $1.20, off-peak $0.15 / $0.003 / $0.60 per 1M).
+  Unregistered models fall back to the legacy DeepSeek table. Display never
+  splits models: the title bar and the monthly table each show one combined
+  USD sum with the existing ceiling rounding.
+- Monthly totals: `node .claude/scripts/conver/calc-monthly-icods.js -t <workspace>
+  [--from YYYY-MM] [--to YYYY-MM]` (default: latest six months incl. current).
+  Verified against independent recomputation across installed projects,
+  including workspaces that have never run muse (DeepSeek-only totals unchanged).
 
 ## Appendix
 - skills や plugin は、完全に内容を理解しているもの以外は絶対に入れるな
