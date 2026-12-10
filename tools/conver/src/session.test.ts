@@ -18,9 +18,11 @@ import {
   shutdownChildProcess,
   runSession,
   buildSpawnEnv,
+  selectAllowedPermissionOption,
   spawnAgent,
   setAgentStderrSink,
 } from "./session.js";
+import * as acp from "@agentclientprotocol/sdk";
 import type { AcpSession, RunCommandOptions, SessionConfig } from "./session.js";
 import * as childProcess from "node:child_process";
 import { CommandTimeoutError } from "./error.js";
@@ -386,7 +388,7 @@ describe("runCommand", () => {
       proc: mockProc({ exitCode: 3 }),
       session: {
         sessionId: "s",
-// [::TICKET::] PX-149, PX-150, PX-151, PX-404, PX-473, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-149|PX-150|PX-151|PX-404|PX-473|PX-493)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-149, PX-150, PX-151, PX-404, PX-473, PX-493, PX-496 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-149|PX-150|PX-151|PX-404|PX-473|PX-493|PX-496)' --for-spec --no-implementation-order`.
         prompt() { promptCalled = true; },
         nextUpdate: () => new Promise(() => {}),
 // [::TICKET::] PX-149, PX-150, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-149|PX-150|PX-404) --for-spec --no-implementation-order`.
@@ -481,6 +483,155 @@ describe("runSession", () => {
       process.removeListener("unhandledRejection", onUnhandled);
     }
     assert.deepStrictEqual(unhandled, []);
+  });
+});
+
+// --- runSession bypass enforcement (PX-496) ---
+// Auto mode is strictly prohibited: every session must confirm
+// bypassPermissions via session/set_mode before the callback and first prompt.
+
+describe("runSession bypass enforcement (PX-496)", () => {
+// [::TICKET::] PX-496 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-496 --for-spec --no-implementation-order`.
+  function makeScriptedCtx(order: string[], options?: { failSetMode?: boolean }) {
+    let setModeMethod: unknown;
+    const ctx = {
+      request: async (method: unknown, params: any) => {
+        if (params?.modeId !== undefined) {
+          setModeMethod = method;
+          order.push(`set-mode:${params.modeId}`);
+          if (options?.failSetMode) {
+            throw new Error("Invalid Mode: bypassPermissions is not available in this session");
+          }
+          return {};
+        }
+        order.push(`request:${String(method)}`);
+        return {};
+      },
+      buildSession: (_cwd: string) => ({
+        start: async () => {
+          order.push("buildSession.start");
+          return { sessionId: "s-1", dispose: () => {} };
+        },
+      }),
+    };
+    return { ctx, getSetModeMethod: () => setModeMethod };
+  }
+
+// [::TICKET::] PX-496 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-496 --for-spec --no-implementation-order`.
+  function makeScriptedApp(ctx: unknown): any {
+    return {
+      connectWith: async (_stream: unknown, cb: (c: any) => Promise<void>) => cb(ctx as any),
+    };
+  }
+
+  // @verifies C001
+  it("requests set_mode bypassPermissions exactly once before the callback (C001)", async () => {
+    const order: string[] = [];
+    const { ctx, getSetModeMethod } = makeScriptedCtx(order);
+    const result = await runSession(makeScriptedApp(ctx), {} as any, mockProc(), "/tmp/x", async () => {
+      order.push("callback");
+      return "ok";
+    });
+    assert.equal(result, "ok");
+    assert.strictEqual(getSetModeMethod(), acp.methods.agent.session.setMode);
+    assert.deepEqual(
+      order.filter((o) => o.startsWith("set-mode:")),
+      ["set-mode:bypassPermissions"],
+    );
+    assert.ok(order.indexOf("set-mode:bypassPermissions") < order.indexOf("callback"));
+    assert.ok(order.indexOf("buildSession.start") < order.indexOf("set-mode:bypassPermissions"));
+  });
+
+  // @verifies C002
+  it("rejects initialization and never invokes the callback when set_mode fails (C002)", async () => {
+    const order: string[] = [];
+    const { ctx } = makeScriptedCtx(order, { failSetMode: true });
+    let callbackCalled = false;
+    await assert.rejects(
+      runSession(makeScriptedApp(ctx), {} as any, mockProc(), "/tmp/x", async () => {
+        callbackCalled = true;
+      }),
+      /bypassPermissions is not available/,
+    );
+    assert.equal(callbackCalled, false);
+  });
+
+  // @verifies C003
+  // C003 postcondition: the returned env contains no ACP_PERMISSION_MODE key and all other keys keep their previous values
+  it("buildSpawnEnv returned env contains no ACP_PERMISSION_MODE key and all other keys keep their previous values (C003)", () => {
+    const env = buildSpawnEnv({
+      apiKey: "sk-test",
+      model: "m",
+      baseUrl: "https://example.invalid",
+    });
+    assert.equal("ACP_PERMISSION_MODE" in env, false);
+    assert.equal(env.ANTHROPIC_MODEL, "m[1m]");
+    assert.equal(env.ANTHROPIC_DEFAULT_SONNET_MODEL, "m[1m]");
+    assert.equal(env.ANTHROPIC_DEFAULT_HAIKU_MODEL, "m[1m]");
+    assert.equal(env.CLAUDE_CODE_SUBAGENT_MODEL, "m[1m]");
+    assert.equal(env.ANTHROPIC_BASE_URL, "https://example.invalid");
+    assert.equal(env.ANTHROPIC_AUTH_TOKEN, "sk-test");
+    assert.equal(env.ANTHROPIC_API_KEY, "");
+  });
+
+  // @verifies C004
+  // C004 postcondition: the handler selects the allow_always option when offered, otherwise allow_once, otherwise the first option
+  it("handler selects the allow_always option when offered, otherwise allow_once, otherwise the first option (C004)", () => {
+    assert.equal(
+      selectAllowedPermissionOption([
+        { optionId: "once-1", kind: "allow_once" },
+        { optionId: "always-1", kind: "allow_always" },
+      ]),
+      "always-1",
+    );
+    assert.equal(
+      selectAllowedPermissionOption([{ optionId: "once-1", kind: "allow_once" }]),
+      "once-1",
+    );
+    assert.equal(
+      selectAllowedPermissionOption([{ optionId: "other-1", kind: "reject_once" }]),
+      "other-1",
+    );
+    assert.equal(selectAllowedPermissionOption([]), "");
+  });
+
+  // @verifies C005
+  // C005 precondition: two or more sessions are started sequentially through runSession in one process
+  it("enforces bypassPermissions when two or more sessions are started sequentially through runSession in one process (C005)", async () => {
+    const order: string[] = [];
+    for (const label of ["first", "second"]) {
+      const { ctx } = makeScriptedCtx(order);
+      await runSession(makeScriptedApp(ctx), {} as any, mockProc(), "/tmp/x", async () => {
+        order.push(`callback:${label}`);
+      });
+    }
+    assert.deepEqual(order, [
+      "request:initialize",
+      "buildSession.start",
+      "set-mode:bypassPermissions",
+      "callback:first",
+      "request:initialize",
+      "buildSession.start",
+      "set-mode:bypassPermissions",
+      "callback:second",
+    ]);
+  });
+
+  // @verifies C001
+  // @verifies C005
+  it("IT: set_mode precedes the first prompt through runSession + runCommand", async () => {
+    const order: string[] = [];
+    const { ctx } = makeScriptedCtx(order);
+    await runSession(makeScriptedApp(ctx), {} as any, mockProc(), "/tmp/x", async (acpSession) => {
+      const inner = mockSessionWithUpdates(
+        [{ kind: "stop", response: { stopReason: "end_turn" } }],
+        () => { order.push("prompt"); },
+      );
+      (acpSession.session as any).prompt = inner.prompt;
+      (acpSession.session as any).nextUpdate = inner.nextUpdate;
+      await runCommand(acpSession, "/test-cmd", { timeoutMs: 5000, verbose: false });
+    });
+    assert.ok(order.indexOf("set-mode:bypassPermissions") < order.indexOf("prompt"));
   });
 });
 

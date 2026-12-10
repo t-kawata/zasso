@@ -1,9 +1,11 @@
 // session.ts — ACP セッション管理
 // claude-agent-acp の起動から dispose までの全ライフサイクルを管理する。
 //
-// 権限ハンドリングは二重の安全策を取る：
-//   1) 環境変数 ACP_PERMISSION_MODE=bypassPermissions
-//   2) onRequest(session/request_permission) ハンドラで allow_always 自動選択
+// Permission handling is two-layered, both layers converge on bypass:
+//   1) runSession requires bypassPermissions via session/set_mode before the
+//      first prompt (auto mode is strictly prohibited; see PX-496)
+//   2) onRequest(session/request_permission) auto-selects allow_always for the
+//      bypass-immune safety-check asks that still reach the client
 //
 // dispose エラーは握りつぶす — セッション破棄の失敗がプロセス全体の停止を
 // 引き起こしてはならない。
@@ -46,6 +48,11 @@ export const CHILD_GRACE_MS = 2000;
 
 // Timeout (ms) for ACP session initialization (spawn + connect + buildSession).
 const SESSION_INIT_TIMEOUT_MS = 30000;
+
+// The only permission mode conver sessions may run in. Auto mode is strictly
+// prohibited: its in-CLI classifier gates tool calls and stalls unattended
+// runs whenever the classifier model is unavailable (PX-496).
+const REQUIRED_PERMISSION_MODE = "bypassPermissions";
 
 // ACP セッションの状態を保持するインターフェース
 // [::TICKET::] PX-149 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-149 --for-spec --no-implementation-order`.
@@ -136,7 +143,6 @@ export function buildSpawnEnv(config: SessionConfig): NodeJS.ProcessEnv {
   delete inheritedEnv.CLAUDE_CODE_DISABLE_1M_CONTEXT;
   return {
     ...inheritedEnv,
-    ACP_PERMISSION_MODE: "bypassPermissions",
     ANTHROPIC_BASE_URL: config.baseUrl,
     ANTHROPIC_AUTH_TOKEN:
       config.apiKey === "" ? KEYLESS_AUTH_TOKEN : config.apiKey,
@@ -227,22 +233,49 @@ export function spawnAgent(
   return { proc, stream };
 }
 
+/** One permission option offered by the agent on a permission ask. */
+// [::TICKET::] PX-496 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-496 --for-spec --no-implementation-order`.
+interface PermissionOptionLike {
+  optionId: string;
+  kind: string;
+}
+
+/** Select the option conver auto-approves: allow_always, then allow_once, then the first offered. */
+export function selectAllowedPermissionOption(options: readonly PermissionOptionLike[]): string {
+  const preferred =
+    options.find((option) => option.kind === "allow_always") ??
+    options.find((option) => option.kind === "allow_once");
+  return preferred?.optionId ?? options[0]?.optionId ?? "";
+}
+
+/**
+ * Require bypassPermissions on a freshly started session. A rejection
+ * propagates so session initialization fails instead of continuing in
+ * whatever mode the agent defaulted to (PX-496 C001/C002).
+ */
+// [::TICKET::] PX-496 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-496 --for-spec --no-implementation-order`.
+async function requestBypassPermissionMode(ctx: acp.ClientContext, sessionId: string): Promise<void> {
+  await ctx.request(acp.methods.agent.session.setMode, {
+    sessionId,
+    modeId: REQUIRED_PERMISSION_MODE,
+  });
+}
+
 // ClientApp を構築し、permission 自動承認ハンドラを設定する
 //
 // ACP の session/request_permission に対して allow_always を自動選択する。
-// このハンドラは環境変数 ACP_PERMISSION_MODE が効かないケースへの
-// 二重の安全策として機能する。
+// これは PX-496 の層2であり、bypassPermissions の下でもクライアントまで
+// 届くバイパス免除の安全確認に対して機能する。層1は runSession が
+// 初回プロンプト前に session/set_mode で bypassPermissions を要求することであり、
+// これにより auto モードの分類器を経路から完全に外す。
 export function buildClientApp(): acp.ClientApp {
   return acp
     .client({ name: "conver" })
     .onRequest(acp.methods.client.session.requestPermission, ({ params }) => {
-      const option = params.options.find(
-        (o) => o.kind === "allow_always" || o.kind === "allow_once",
-      );
       return {
         outcome: {
           outcome: "selected" as const,
-          optionId: option?.optionId ?? params.options[0]?.optionId ?? "",
+          optionId: selectAllowedPermissionOption(params.options),
         },
       };
     })
@@ -303,6 +336,12 @@ export async function runSession<T>(
 
         const startedSession = await ctx.buildSession(cwd).start();
         activeSession = startedSession;
+
+        // Auto mode is strictly prohibited: confirm bypassPermissions before
+        // the callback (and therefore any prompt) can run (PX-496 C001/C002).
+        // The init timer stays armed across this request so a hung set_mode
+        // fails initialization instead of hanging the session start forever.
+        await requestBypassPermissionMode(ctx, startedSession.sessionId);
         clearTimeout(timeout);
 
         const acpSession: AcpSession = {
