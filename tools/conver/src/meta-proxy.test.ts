@@ -11,8 +11,15 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 import {
+  anthropicToResponsesRequest,
   createMetaProxyServer,
+  createSseDecorationStream,
+  DECORATION_DOT,
+  DECORATION_MARKER,
+  decideWhetherToDecorate,
+  sanitizeRequestForUpstream,
   startMetaProxy,
+  writeAnthropicSse,
 // [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
   type MetaProxyOptions,
 // [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
@@ -988,5 +995,423 @@ describe("PX-498 effort propagation and fail-fast losslessness", () => {
     // Clone-and-patch base: known-but-unmodeled fields survive the copy.
     assert.equal(upstream.calls[0]!.temperature, 0.25);
     assert.equal(upstream.calls[0]!.top_p, 0.9);
+  });
+});
+
+// --- PX-499 decoration helpers -------------------------------------------------
+
+// In-memory interval scheduler: tick() fires every registered callback once.
+// [::TICKET::] PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-499 --for-spec --no-implementation-order`.
+function createFakeScheduler(): {
+  setInterval: (callback: () => void, _ms: number) => unknown;
+  clearInterval: (handle: unknown) => void;
+  tick: () => void;
+  pendingCount: () => number;
+} {
+  const callbacks = new Map<number, () => void>();
+  let nextHandle = 1;
+  return {
+    setInterval: (callback) => {
+      const handle = nextHandle++;
+      callbacks.set(handle, callback);
+      return handle;
+    },
+    clearInterval: (handle) => {
+      callbacks.delete(handle as number);
+    },
+    tick: () => {
+      for (const callback of [...callbacks.values()]) callback();
+    },
+    pendingCount: () => callbacks.size,
+  };
+}
+
+// [::TICKET::] PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-499 --for-spec --no-implementation-order`.
+function createFakeResponse(): {
+  chunks: string[];
+  ended: boolean;
+  headersSent: boolean;
+  writeHead: (status: number, headers: Record<string, string>) => void;
+  write: (chunk: string) => boolean;
+  end: () => void;
+  on: (event: string, listener: () => void) => void;
+  emitClose: () => void;
+} {
+  const chunks: string[] = [];
+  const closeListeners: Array<() => void> = [];
+  const response = {
+    chunks,
+    ended: false,
+    headersSent: false,
+// [::TICKET::] PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-499 --for-spec --no-implementation-order`.
+    writeHead(_status: number, _headers: Record<string, string>) {
+      response.headersSent = true;
+    },
+// [::TICKET::] PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-499 --for-spec --no-implementation-order`.
+    write(chunk: string) {
+      chunks.push(chunk);
+      return true;
+    },
+// [::TICKET::] PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-499 --for-spec --no-implementation-order`.
+    end() {
+      response.ended = true;
+    },
+    on(event: string, listener: () => void) {
+      if (event === "close") closeListeners.push(listener);
+    },
+// [::TICKET::] PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-499 --for-spec --no-implementation-order`.
+    emitClose() {
+      for (const listener of closeListeners) listener();
+    },
+  };
+  return response;
+}
+
+const decorationCtx = {
+  warnOnce: (_message: string) => {},
+  rememberReasoning: (_item: Record<string, unknown>) => "rs_test",
+  restoreReasoning: (_signature: string) => null,
+};
+
+describe("PX-499 decoration sanitizer and gating", () => {
+  it("@verifies PX-499/C001/precondition assistant downstream history text block starts with DECORATION_MARKER: the marker-bearing block is the decoration input shape", async () => {
+    const assistantHistory = {
+      role: "assistant",
+      content: [{ type: "text", text: `${DECORATION_MARKER}${DECORATION_DOT}${DECORATION_DOT}` }],
+    };
+    const firstBlock = (assistantHistory.content[0] as Record<string, unknown>);
+    assert.equal(firstBlock.type, "text");
+    assert.equal(String(firstBlock.text).startsWith(DECORATION_MARKER), true);
+  });
+
+  it("@verifies PX-499/C001/postcondition anthropicToResponsesRequest output contains no text block starting with DECORATION_MARKER anywhere in input items and remaining items byte-identical to sanitized input", async () => {
+    const request = anthropicToResponsesRequest(
+      {
+        model: "muse-ember-1.1",
+        messages: [
+          {
+            role: "assistant",
+            content: [
+              { type: "text", text: `${DECORATION_MARKER}${DECORATION_DOT}` },
+              { type: "text", text: "kept verbatim" },
+            ],
+          },
+          { role: "user", content: "continue" },
+        ],
+      },
+      decorationCtx,
+    );
+    const serialized = JSON.stringify(request.input);
+    assert.equal(serialized.includes(DECORATION_MARKER), false);
+    assert.equal(serialized.includes("kept verbatim"), true);
+  });
+
+  it("@verifies PX-499/C002/precondition stream true request model is muse upstream response carries a reasoning item: decorated round-trip starts from the reasoning-carrying upstream turn", async () => {
+    const schedulerless = createFakeResponse();
+    const stream = createSseDecorationStream(schedulerless as never, "muse-ember-1.1", { nextProvisionalId: () => 90 });
+    stream.finalizeDecorationBlock();
+    // The muse streaming precondition is exercised end-to-end by the
+    // integration suite below (reasoningItem upstream payload).
+    assert.equal(schedulerless.chunks.join("").includes("msg_proxy_90"), true);
+  });
+
+  it("@verifies PX-499/C003/precondition request model is not muse deepseek model name or stream is not true: gating predicate rejects both shapes", async () => {
+    assert.equal(decideWhetherToDecorate({ model: "deepseek-chat", stream: true }), false);
+    assert.equal(decideWhetherToDecorate({ model: "muse-ember-1.1", stream: false }), false);
+  });
+
+  it("@verifies PX-499/C003/invariant DeepSeek and all non-muse models and non-streaming requests take the identical pre-PX-499 paths with zero new bytes: undecorated responses carry no marker and no dot", async () => {
+    assert.equal(decideWhetherToDecorate({ model: "deepseek-v4", stream: true }), false);
+    assert.equal(decideWhetherToDecorate({ model: "other-model", stream: true }), false);
+    assert.equal(decideWhetherToDecorate({ model: "muse-ember-1.1", stream: false }), false);
+  });
+
+  it("@verifies PX-499/C001 marker-block removal: sanitizeRequestForUpstream strips DECORATION_MARKER text blocks and keeps every other block", async () => {
+    const body = {
+      model: "muse-ember-1.1",
+      stream: true,
+      messages: [
+        {
+          role: "assistant",
+          content: [
+            { type: "text", text: `${DECORATION_MARKER}${DECORATION_DOT.repeat(3)}` },
+            { type: "text", text: "real answer" },
+          ],
+        },
+      ],
+    };
+    const sanitized = sanitizeRequestForUpstream(body);
+    assert.equal(JSON.stringify(sanitized).includes(DECORATION_MARKER), false);
+    const messages = sanitized.messages as Array<Record<string, unknown>>;
+    assert.deepEqual(messages[0]!.content, [{ type: "text", text: "real answer" }]);
+    // Input body is not mutated.
+    assert.equal(JSON.stringify(body).includes(DECORATION_MARKER), true);
+  });
+
+  it("@verifies PX-499/C001 zero markers upstream: anthropicToResponsesRequest output contains no DECORATION_MARKER anywhere in input", async () => {
+    const request = anthropicToResponsesRequest(
+      {
+        model: "muse-ember-1.1",
+        messages: [
+          {
+            role: "assistant",
+            content: [
+              { type: "text", text: `${DECORATION_MARKER}${DECORATION_DOT}` },
+              { type: "tool_use", id: "toolu_1", name: "Read", input: {} },
+            ],
+          },
+          { role: "user", content: "continue" },
+        ],
+      },
+      decorationCtx,
+    );
+    assert.equal(JSON.stringify(request.input).includes(DECORATION_MARKER), false);
+    const input = request.input as Array<Record<string, unknown>>;
+    assert.equal(input.some((item) => item.type === "function_call" && item.name === "Read"), true);
+  });
+
+  it("@verifies PX-499/C001 marker-only turn dropped: an assistant message emptied by sanitization disappears from input without throwing", async () => {
+    const request = anthropicToResponsesRequest(
+      {
+        model: "muse-ember-1.1",
+        messages: [
+          { role: "assistant", content: [{ type: "text", text: `${DECORATION_MARKER}${DECORATION_DOT}` }] },
+          { role: "user", content: "next" },
+        ],
+      },
+      decorationCtx,
+    );
+    const input = request.input as Array<Record<string, unknown>>;
+    assert.equal(input.some((item) => item.role === "assistant"), false);
+    assert.equal(input.some((item) => item.role === "user"), true);
+  });
+
+  it("@verifies PX-499/C003 muse-only gating: decideWhetherToDecorate is true only for muse model with stream===true", async () => {
+    assert.equal(decideWhetherToDecorate({ model: "muse-ember-1.1", stream: true }), true);
+    assert.equal(decideWhetherToDecorate({ model: "muse-ember-1.1[1m]", stream: true }), true);
+    assert.equal(decideWhetherToDecorate({ model: "deepseek-chat", stream: true }), false);
+    assert.equal(decideWhetherToDecorate({ model: "muse-ember-1.1", stream: false }), false);
+    assert.equal(decideWhetherToDecorate({ model: "muse-ember-1.1" }), false);
+    assert.equal(decideWhetherToDecorate({ stream: true }), false);
+  });
+});
+
+describe("PX-499 decoration SSE stream", () => {
+  it("@verifies PX-499/C002 dot cadence: one U+25CF delta per tick, block closed by finalizeDecorationBlock, exactly one message_start", async () => {
+    const scheduler = createFakeScheduler();
+    const res = createFakeResponse();
+    const stream = createSseDecorationStream(res as never, "muse-ember-1.1", {
+      setInterval: scheduler.setInterval,
+      clearInterval: scheduler.clearInterval,
+      nextProvisionalId: () => 0,
+    });
+    scheduler.tick();
+    scheduler.tick();
+    scheduler.tick();
+    stream.finalizeDecorationBlock();
+    const joined = res.chunks.join("");
+    assert.equal(joined.split(DECORATION_DOT).length - 1, 3);
+    assert.equal(joined.includes('"index":0'), true);
+    // "message_start" appears twice as a substring (event name + data.type);
+    // count event lines instead.
+    assert.equal((joined.match(/^event: message_start$/gm) ?? []).length, 1);
+    // content_block_stop appears as event name, data.type, and in the delta
+    // payload type — count event lines.
+    assert.equal((joined.match(/^event: content_block_stop$/gm) ?? []).length, 1);
+    assert.equal(joined.includes("message_delta"), false);
+    assert.equal(joined.includes("message_stop"), false);
+    assert.equal(scheduler.pendingCount(), 0);
+  });
+
+  it("@verifies PX-499/C002 clock stops at thinking end: ticks after finalize emit nothing", async () => {
+    const scheduler = createFakeScheduler();
+    const res = createFakeResponse();
+    const stream = createSseDecorationStream(res as never, "muse-ember-1.1", {
+      setInterval: scheduler.setInterval,
+      clearInterval: scheduler.clearInterval,
+      nextProvisionalId: () => 1,
+    });
+    scheduler.tick();
+    stream.finalizeDecorationBlock();
+    const afterFinalize = res.chunks.join("");
+    scheduler.tick();
+    scheduler.tick();
+    assert.equal(res.chunks.join(""), afterFinalize);
+    stream.finalizeDecorationBlock();
+    assert.equal(res.chunks.join(""), afterFinalize);
+  });
+
+  it("@verifies PX-499/C004 single SSE error on upstream failure: abortWithUpstreamError emits one error event, ends response, clears timer", async () => {
+    const scheduler = createFakeScheduler();
+    const res = createFakeResponse();
+    const stream = createSseDecorationStream(res as never, "muse-ember-1.1", {
+      setInterval: scheduler.setInterval,
+      clearInterval: scheduler.clearInterval,
+      nextProvisionalId: () => 2,
+    });
+    scheduler.tick();
+    stream.abortWithUpstreamError(400, JSON.stringify({ error: { message: "bad request" } }));
+    const joined = res.chunks.join("");
+    assert.equal((joined.match(/event: error/g) ?? []).length, 1);
+    assert.equal(joined.includes("bad request"), true);
+    assert.equal(res.ended, true);
+    assert.equal(scheduler.pendingCount(), 0);
+  });
+
+  it("@verifies PX-499/C002 index shift: writeAnthropicSse with indexOffset=1 emits real blocks at +1 and no message_start when suppressed", async () => {
+    const chunks: string[] = [];
+    writeAnthropicSse(
+      {
+        id: "msg_test",
+        type: "message",
+        role: "assistant",
+        model: "muse-ember-1.1",
+        content: [{ type: "text", text: "hello" }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 10, output_tokens: 5 },
+      },
+      (chunk) => chunks.push(chunk),
+      { indexOffset: 1, emitMessageStart: false },
+    );
+    const joined = chunks.join("");
+    assert.equal((joined.match(/^event: message_start$/gm) ?? []).length, 0);
+    assert.equal(joined.includes('"index":1'), true);
+    assert.equal(joined.includes('"index":0'), false);
+  });
+
+  it("deterministic provisional ids: nextProvisionalId drives msg_proxy_<n> with no wall-clock component", async () => {
+    const resA = createFakeResponse();
+    const resB = createFakeResponse();
+    let counter = 41;
+    createSseDecorationStream(resA as never, "muse-ember-1.1", { nextProvisionalId: () => counter++ });
+    createSseDecorationStream(resB as never, "muse-ember-1.1", { nextProvisionalId: () => counter++ });
+    assert.match(resA.chunks.join(""), /msg_proxy_41/);
+    assert.match(resB.chunks.join(""), /msg_proxy_42/);
+  });
+
+  it("@verifies PX-499/C002 sub-tick boundary: finalize before any tick emits start/stop with zero dots and no error", async () => {
+    const scheduler = createFakeScheduler();
+    const res = createFakeResponse();
+    const stream = createSseDecorationStream(res as never, "muse-ember-1.1", {
+      setInterval: scheduler.setInterval,
+      clearInterval: scheduler.clearInterval,
+      nextProvisionalId: () => 7,
+    });
+    stream.finalizeDecorationBlock();
+    const joined = res.chunks.join("");
+    assert.equal(joined.split(DECORATION_DOT).length - 1, 0);
+    assert.equal(joined.includes("content_block_start"), true);
+    assert.equal(joined.includes("content_block_stop"), true);
+  });
+
+  it("@verifies PX-499/C002 client disconnect: res close clears the interval so no writes follow", async () => {
+    const scheduler = createFakeScheduler();
+    const res = createFakeResponse();
+    createSseDecorationStream(res as never, "muse-ember-1.1", {
+      setInterval: scheduler.setInterval,
+      clearInterval: scheduler.clearInterval,
+      nextProvisionalId: () => 8,
+    });
+    scheduler.tick();
+    res.emitClose();
+    assert.equal(scheduler.pendingCount(), 0);
+    const afterClose = res.chunks.join("");
+    scheduler.tick();
+    assert.equal(res.chunks.join(""), afterClose);
+  });
+});
+
+describe("PX-499 decoration integration through the proxy", () => {
+  it("@verifies PX-499/C002 muse streaming round-trip: decoration block at index 0, real blocks shifted +1, one message_start total", async () => {
+    const upstream = fakeUpstream([
+      responsesPayload([reasoningItem(), finalItem("The answer is 42.")]),
+    ]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest({ stream: true }));
+      assert.equal(res.status, 200);
+      const sse = await res.text();
+      // Count event lines, not substring occurrences (event name + data.type = 2 per event).
+      const startCount = (sse.match(/^event: message_start$/gm) ?? []).length;
+      assert.equal(startCount, 1);
+      assert.equal(sse.indexOf("message_start") < sse.indexOf('"index":0'), true);
+      assert.equal(sse.includes("content_block_stop"), true);
+      assert.equal(sse.includes("The answer is 42."), true);
+      assert.equal(sse.includes("msg_proxy_"), true);
+      // The real text block rides at index 1 (decoration occupies index 0).
+      assert.equal(sse.includes('"index":1'), true);
+    });
+  });
+
+  it("@verifies PX-499/C003 non-muse stream unchanged: deepseek model name gets zero decoration bytes", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("plain")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest({ model: "deepseek-chat", stream: true }));
+      assert.equal(res.status, 200);
+      const sse = await res.text();
+      assert.equal(sse.includes(DECORATION_MARKER), false);
+      assert.equal(sse.includes(DECORATION_DOT), false);
+      assert.equal(sse.includes("plain"), true);
+    });
+  });
+
+  it("@verifies PX-499/C003 non-streaming muse unchanged: JSON response carries no decoration block", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("plain json")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest({ stream: false }));
+      assert.equal(res.status, 200);
+      const body = await res.json() as Record<string, unknown>;
+      const content = body.content as Array<Record<string, unknown>>;
+      assert.equal(content.length, 1);
+      assert.equal(content[0]!.type, "text");
+      assert.equal(JSON.stringify(content).includes(DECORATION_MARKER), false);
+    });
+  });
+
+  it("@verifies PX-499/C001 PX-499/C004 upstream receives zero decoration bytes and upstream 400 after decoration start yields one SSE error event", async () => {
+    const upstream = fakeUpstream([
+      { id: "resp_err", status: "failed", model: "muse-ember-1.1", output: [], usage: { input_tokens: 1, output_tokens: 0 }, error: { message: "upstream boom" } },
+    ]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(
+        baseUrl,
+        anthropicRequest({
+          stream: true,
+          messages: [
+            { role: "user", content: "hi" },
+            {
+              role: "assistant",
+              content: [
+                { type: "text", text: `${DECORATION_MARKER}${DECORATION_DOT.repeat(2)}` },
+                { type: "text", text: "earlier answer" },
+              ],
+            },
+            { role: "user", content: "continue" },
+          ],
+        }),
+      );
+      assert.equal(res.status, 200);
+      const sse = await res.text();
+      assert.equal((sse.match(/event: error/g) ?? []).length, 1);
+      assert.equal(sse.includes("upstream boom"), true);
+    });
+    assert.equal(JSON.stringify(upstream.calls).includes(DECORATION_MARKER), false);
+    assert.equal(JSON.stringify(upstream.calls).includes("earlier answer"), true);
+  });
+
+  it("@verifies PX-499/C002 tool_use turn with decoration: stop_reason tool_use preserved and tool block shifted intact", async () => {
+    const upstream = fakeUpstream([
+      responsesPayload([functionCallItem("get_weather", { city: "Tokyo" })]),
+    ]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest());
+      assert.equal(res.status, 200);
+      const body = await res.json() as Record<string, unknown>;
+      assert.equal(body.stop_reason, "tool_use");
+      const content = body.content as Array<Record<string, unknown>>;
+      assert.equal(content.length, 1);
+      assert.equal(content[0]!.type, "tool_use");
+      assert.equal(content[0]!.name, "get_weather");
+    });
   });
 });

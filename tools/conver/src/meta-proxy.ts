@@ -31,7 +31,7 @@ export interface UpstreamResult {
 }
 
 /** The slice of fetch the proxy depends on; tests inject a fake upstream. */
-// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498, PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-499)' --for-spec --no-implementation-order`.
 export type UpstreamFetch = (
   url: string,
   init: { method: string; headers: Record<string, string>; body: string },
@@ -112,9 +112,28 @@ const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
 
 const DEFAULT_MODEL = "muse-ember-1.1";
 
+// --- PX-499 decoration constants ----------------------------------------------
+// Safety contract (docs/PROXY-DECORATION-STREAMING.md SS1-SS4): the decoration
+// is a protocol-normal text block, never a fabricated thinking block, and its
+// invisible marker prefix lets the request sanitizer strip it before any
+// upstream send. Upstream bytes therefore stay identical whether or not a
+// decoration was rendered downstream.
+
+/** Invisible prefix (ZWSP + ZWNJ + ZWJ + word joiner) marking proxy-injected decoration text. */
+export const DECORATION_MARKER = String.fromCharCode(0x200b, 0x200c, 0x200d, 0x2060);
+
+/** One dot appended per tick while the upstream turn is thinking. */
+export const DECORATION_DOT = String.fromCharCode(0x25cf);
+
+/** Tick cadence for decoration dots. */
+export const DECORATION_TICK_MS = 1000;
+
+/** Block index the decoration occupies; real blocks shift by one. */
+const DECORATION_BLOCK_INDEX = 0;
+
 // --- Anthropic -> Responses conversion -------------------------------------
 
-// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498, PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-499)' --for-spec --no-implementation-order`.
 type JsonRecord = Record<string, unknown>;
 
 // [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
@@ -177,6 +196,56 @@ function toolResultOutput(content: unknown): string | JsonRecord[] {
 // [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
 function stripContextTag(model: string): string {
   return model.replace(/\[1m\]$/i, "");
+}
+
+/**
+ * PX-499 request sanitizer (docs/PROXY-DECORATION-STREAMING.md SS3).
+ *
+ * R21 enumerated exception, declared here and in ticket PX-499: assistant
+ * text blocks whose text starts with DECORATION_MARKER are proxy-injected
+ * decoration rendered downstream in an earlier turn. They are removed from
+ * the cloned request body before conversion so the upstream provider
+ * receives zero decoration bytes on every path (tool round-trips, next
+ * turns, compaction). No other content is touched: non-marker blocks,
+ * non-text blocks, and every top-level field pass through byte-identical.
+ * An assistant turn emptied by removal is dropped, because an empty
+ * assistant message is not a valid Responses input item.
+ */
+export function sanitizeRequestForUpstream(body: JsonRecord): JsonRecord {
+  const sanitized: JsonRecord = JSON.parse(JSON.stringify(body)) as JsonRecord;
+  const messages = sanitized.messages;
+  if (!Array.isArray(messages)) return sanitized;
+  const keptMessages: unknown[] = [];
+  for (const message of messages) {
+    const record = asRecord(message);
+    if (record.role !== "assistant" || !Array.isArray(record.content)) {
+      keptMessages.push(message);
+      continue;
+    }
+    const keptContent = (record.content as unknown[]).filter((block) => {
+      const blockRecord = asRecord(block);
+      return !(
+        blockRecord.type === "text" &&
+        typeof blockRecord.text === "string" &&
+        blockRecord.text.startsWith(DECORATION_MARKER)
+      );
+    });
+    if (keptContent.length === 0) continue;
+    keptMessages.push({ ...record, content: keptContent });
+  }
+  sanitized.messages = keptMessages;
+  return sanitized;
+}
+
+/**
+ * PX-499 decoration gate (C003): decoration exists only on the muse
+ * streaming path. DeepSeek and every other model name, and every
+ * non-streaming request, keep the pre-PX-499 code paths byte-for-byte.
+ */
+export function decideWhetherToDecorate(body: JsonRecord): boolean {
+  if (body.stream !== true) return false;
+  const model = typeof body.model === "string" ? stripContextTag(body.model) : "";
+  return model.toLowerCase().includes("muse");
 }
 
 /**
@@ -413,10 +482,13 @@ function assistantItems(content: unknown, ctx: ConversionContext): JsonRecord[] 
 
 /** Convert one Anthropic Messages request body into a Responses request body. */
 export function anthropicToResponsesRequest(
-  body: JsonRecord,
+  rawBody: JsonRecord,
   ctx: ConversionContext,
 ): JsonRecord {
-  assertKnownTopLevelFields(body);
+  assertKnownTopLevelFields(rawBody);
+  // PX-499: strip proxy-injected decoration blocks first so they never
+  // enter input items or reach the provider on any path (C001).
+  const body = sanitizeRequestForUpstream(rawBody);
   const input: JsonRecord[] = [];
   // Claude Code may carry system text both as the top-level system field and
   // as role:"system" messages; both are instructions and neither may be
@@ -669,21 +741,29 @@ function sseEvent(event: string, data: JsonRecord): string {
 }
 
 /** Emit one complete AnthropicMessage as an SSE stream, block by block. */
-export function writeAnthropicSse(message: AnthropicMessage, write: (chunk: string) => void): void {
-  write(sseEvent("message_start", {
-    type: "message_start",
-    message: {
-      id: message.id,
-      type: "message",
-      role: "assistant",
-      model: message.model,
-      content: [],
-      stop_reason: null,
-      stop_sequence: null,
-      usage: { input_tokens: message.usage.input_tokens, output_tokens: 1 },
-    },
-  }));
-  message.content.forEach((block, index) => {
+export function writeAnthropicSse(
+  message: AnthropicMessage,
+  write: (chunk: string) => void,
+  options?: { indexOffset?: number; emitMessageStart?: boolean },
+): void {
+  const indexOffset = options?.indexOffset ?? 0;
+  if (options?.emitMessageStart !== false) {
+    write(sseEvent("message_start", {
+      type: "message_start",
+      message: {
+        id: message.id,
+        type: "message",
+        role: "assistant",
+        model: message.model,
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage: { input_tokens: message.usage.input_tokens, output_tokens: 1 },
+      },
+    }));
+  }
+  message.content.forEach((block, position) => {
+    const index = position + indexOffset;
     if (block.type === "text") {
       write(sseEvent("content_block_start", { type: "content_block_start", index, content_block: { type: "text", text: "" } }));
       write(sseEvent("content_block_delta", { type: "content_block_delta", index, delta: { type: "text_delta", text: String(block.text ?? "") } }));
@@ -718,6 +798,123 @@ export function writeAnthropicSse(message: AnthropicMessage, write: (chunk: stri
     usage: { output_tokens: message.usage.output_tokens },
   }));
   write(sseEvent("message_stop", { type: "message_stop" }));
+}
+
+/**
+ * PX-499 decoration stream: owns the SSE headers, the single message_start,
+ * and decoration block index 0 while the upstream turn is in flight.
+ *
+ * Safety invariants (C002/C004):
+ * - decoration is a `text` block only; a `thinking` block is never fabricated;
+ * - exactly one dot per DECORATION_TICK_MS tick, and nothing after finalize;
+ * - the interval is cleared on finalize, abort, and client close;
+ * - provisional ids come from the caller-supplied counter (deterministic,
+ *   no wall clock) so serialization stays reproducible (R11).
+ */
+// [::TICKET::] PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-499 --for-spec --no-implementation-order`.
+export interface SseDecorationStreamOptions {
+  /** Interval scheduler seam for tests; defaults to the global timers. */
+  setInterval?: (callback: () => void, ms: number) => unknown;
+  clearInterval?: (handle: unknown) => void;
+  /** Deterministic provisional-id source, e.g. `msg_proxy_<n>`. */
+  nextProvisionalId?: () => number;
+  tickMs?: number;
+}
+
+// [::TICKET::] PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-499 --for-spec --no-implementation-order`.
+export interface SseDecorationStream {
+  finalizeDecorationBlock(): void;
+  abortWithUpstreamError(statusCode: number, rawErrorBody: string): void;
+}
+
+// [::TICKET::] PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-499 --for-spec --no-implementation-order`.
+export function createSseDecorationStream(
+  res: http.ServerResponse,
+  requestedModel: string,
+  options?: SseDecorationStreamOptions,
+): SseDecorationStream {
+  const setTimer = options?.setInterval ?? ((callback: () => void, ms: number) => setInterval(callback, ms));
+  const clearTimer = options?.clearInterval ?? ((handle: unknown) => clearInterval(handle as ReturnType<typeof setInterval>));
+  const nextId = options?.nextProvisionalId ?? (() => 0);
+  const tickMs = options?.tickMs ?? DECORATION_TICK_MS;
+  let decorationTimer: unknown = null;
+  let decorationClosed = false;
+
+  const writeEvent = (eventName: string, data: JsonRecord): void => {
+    if (decorationClosed && eventName !== "error") return;
+    if (res.writableEnded || res.destroyed) return;
+    res.write(sseEvent(eventName, data));
+  };
+
+  const stopTimer = (): void => {
+    if (decorationTimer !== null) {
+      clearTimer(decorationTimer);
+      decorationTimer = null;
+    }
+  };
+
+  if (!res.headersSent) {
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+  }
+  writeEvent("message_start", {
+    type: "message_start",
+    message: {
+      id: `msg_proxy_${nextId()}`,
+      type: "message",
+      role: "assistant",
+      content: [],
+      model: requestedModel,
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: 0, output_tokens: 0 },
+    },
+  });
+  writeEvent("content_block_start", {
+    type: "content_block_start",
+    index: DECORATION_BLOCK_INDEX,
+    content_block: { type: "text", text: DECORATION_MARKER },
+  });
+  decorationTimer = setTimer(() => {
+    writeEvent("content_block_delta", {
+      type: "content_block_delta",
+      index: DECORATION_BLOCK_INDEX,
+      delta: { type: "text_delta", text: DECORATION_DOT },
+    });
+  }, tickMs);
+  res.on("close", stopTimer);
+
+  const stream: SseDecorationStream = {
+    finalizeDecorationBlock(): void {
+      if (decorationClosed) return;
+      stopTimer();
+      decorationClosed = true;
+      if (!res.writableEnded && !res.destroyed) {
+        res.write(sseEvent("content_block_stop", { type: "content_block_stop", index: DECORATION_BLOCK_INDEX }));
+      }
+    },
+    abortWithUpstreamError(statusCode: number, rawErrorBody: string): void {
+      stream.finalizeDecorationBlock();
+      let errorPayload: JsonRecord = { type: "api_error", message: `upstream returned HTTP ${statusCode}` };
+      try {
+        const parsed = asRecord(JSON.parse(rawErrorBody) as unknown);
+        const upstreamError = asRecord(parsed.error);
+        if (typeof upstreamError.message === "string") {
+          errorPayload = { type: typeof upstreamError.type === "string" ? upstreamError.type : "api_error", message: upstreamError.message };
+        }
+      } catch {
+        if (rawErrorBody.length > 0) errorPayload = { type: "api_error", message: rawErrorBody };
+      }
+      if (!res.writableEnded && !res.destroyed) {
+        res.write(sseEvent("error", { type: "error", error: errorPayload }));
+        res.end();
+      }
+    },
+  };
+  return stream;
 }
 
 // --- HTTP server ---------------------------------------------------------------
@@ -875,6 +1072,10 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
   // bounded capacity keeps memory flat, evictions warn once per entry.
   const reasoningByKey = new Map<string, JsonRecord>();
   let generatedReasoningCounter = 0;
+  // PX-499: deterministic provisional message ids for decoration streams.
+  // Counter-only (no wall clock, no randomness) so serialization is
+  // reproducible; uniqueness within the process is all the client needs.
+  let nextProvisionalMessageId = 0;
   // PX-498: assistant text -> upstream phase, bounded like the reasoning
   // LRU. Losing an entry degrades only the phase attribute on replay; the
   // text itself is always preserved.
@@ -921,7 +1122,7 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
     });
   });
 
-// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498, PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-499)' --for-spec --no-implementation-order`.
   async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
     if (req.method === "GET" && pathname === "/health") {
@@ -958,13 +1159,33 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
       }
       throw error;
     }
+    // PX-499: start decoration BEFORE awaiting the buffered upstream turn so
+    // thinking-interval dots flow while the provider is still working. The
+    // gate is conjunctive (muse model AND streaming); every other request
+    // takes the pre-PX-499 path byte-for-byte (C003).
+    const decoration = decideWhetherToDecorate(parsed)
+      ? createSseDecorationStream(res, typeof parsed.model === "string" ? parsed.model : DEFAULT_MODEL, {
+          nextProvisionalId: () => nextProvisionalMessageId++,
+        })
+      : null;
     const outcome = await runUpstreamTurn(upstreamRequest, resolved, ctx, bearerFrom(req.headers));
     if ("errorBody" in outcome) {
+      if (decoration !== null) {
+        // Headers already went out as SSE; surface the failure in-band (C004).
+        decoration.abortWithUpstreamError(outcome.errorStatus, JSON.stringify(outcome.errorBody));
+        return;
+      }
       res.writeHead(outcome.errorStatus, { "content-type": "application/json" });
       res.end(JSON.stringify(outcome.errorBody));
       return;
     }
     if (parsed.stream === true) {
+      if (decoration !== null) {
+        decoration.finalizeDecorationBlock();
+        writeAnthropicSse(outcome.message, (chunk) => res.write(chunk), { indexOffset: 1, emitMessageStart: false });
+        res.end();
+        return;
+      }
       res.writeHead(200, {
         "content-type": "text/event-stream",
         "cache-control": "no-cache",
