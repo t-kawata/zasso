@@ -30,7 +30,7 @@ list-active-tickets:
 build-conver:
 		node scripts/build-conver.mjs --increment --outfile=dist/conver.js && \
 		mkdir -p .claude/scripts/conver && \
-		cp dist/conver.js .claude/scripts/conver/conver.js
+		cp dist/conver.js dist/meta-proxy.js .claude/scripts/conver/
 
 # typecheck: TypeScript の型チェックのみ
 typecheck:
@@ -42,7 +42,7 @@ run-conver:
 
 # test-conver: 全ユニットテストを実行する（テストファイルは tsc でコンパイル）
 test-conver:
-		npx tsc && node --experimental-test-module-mocks --test dist/error.test.js dist/stage-plan.test.js dist/stage-engine.test.js dist/cli.test.js dist/tickets.test.js dist/notifier.test.js dist/session.test.js dist/session-window.test.js dist/line-writer.test.js dist/runner.test.js dist/conver.test.js dist/session-ledger.test.js dist/locks.test.js dist/checkpoint-push.test.js dist/stage-notifier.test.js dist/watcher.test.js dist/time-window.test.js dist/cron-scheduler.test.js dist/check-and-start-loop.test.js dist/step-timer.test.js dist/workspace.test.js dist/package-selection.test.js dist/package-scope.test.js dist/boundary-state.test.js dist/next-action.test.js dist/command-history.test.js dist/stage-counters.test.js dist/pipeline-snapshot.test.js dist/pipeline-action.test.js dist/stage-progress.test.js dist/pickup-at-boundary.test.js dist/runtime-dependencies.test.js dist/display/events.test.js dist/display/terminal-text.test.js dist/display/thought-line.test.js dist/display/lifecycle.test.js dist/display/renderer.test.js dist/progress/model.test.js dist/progress/short-name.test.js dist/progress/layout.test.js dist/progress/dashboard.test.js dist/progress/workspace-source.test.js dist/progress/stage-progress.test.js
+		npx tsc && node --experimental-test-module-mocks --test dist/error.test.js dist/stage-plan.test.js dist/stage-engine.test.js dist/cli.test.js dist/tickets.test.js dist/notifier.test.js dist/session.test.js dist/session-window.test.js dist/line-writer.test.js dist/runner.test.js dist/conver.test.js dist/session-ledger.test.js dist/locks.test.js dist/checkpoint-push.test.js dist/stage-notifier.test.js dist/watcher.test.js dist/time-window.test.js dist/cron-scheduler.test.js dist/check-and-start-loop.test.js dist/step-timer.test.js dist/workspace.test.js dist/package-selection.test.js dist/package-scope.test.js dist/boundary-state.test.js dist/next-action.test.js dist/command-history.test.js dist/stage-counters.test.js dist/pipeline-snapshot.test.js dist/pipeline-action.test.js dist/stage-progress.test.js dist/pickup-at-boundary.test.js dist/runtime-dependencies.test.js dist/display/events.test.js dist/display/terminal-text.test.js dist/display/thought-line.test.js dist/display/lifecycle.test.js dist/display/renderer.test.js dist/progress/model.test.js dist/progress/short-name.test.js dist/progress/layout.test.js dist/progress/dashboard.test.js dist/progress/workspace-source.test.js dist/progress/stage-progress.test.js dist/meta-proxy.test.js
 
 # test: リポジトリのテストを1コマンドで実行する（3面の合併）
 #   PX-204: 集約器が discovery を行い、面ごとに実行して欠落を照合する。

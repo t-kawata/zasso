@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 import chalk from "chalk";
 
 // [::TICKET::] PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454, PX-471, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-471|PX-474) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-471, PX-474, PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-471|PX-474|PX-497)' --for-spec --no-implementation-order`.
 interface MockCli {
   apiKey: string;
+  mode?: string;
   model: string;
   baseUrl: string;
   packages: string[];
@@ -125,6 +126,9 @@ const state: {
   sessionExitReason: string | null;
   sessionResumed: boolean;
   sessionOpenError: Error | null;
+  metaProxyStarts: Array<{ upstream: string }>;
+  metaProxyStops: number;
+  metaProxyError: Error | null;
   stageInitialProgress: unknown;
   stageActionCommit: ((record: unknown) => Promise<void>) | null;
   harnessDriftReadings: Array<{ changed: boolean; paths: string[] }>;
@@ -191,6 +195,9 @@ const state: {
   sessionExitReason: null,
   sessionResumed: false,
   sessionOpenError: null,
+  metaProxyStarts: [],
+  metaProxyStops: 0,
+  metaProxyError: null,
   stageInitialProgress: null,
   stageActionCommit: null,
   harnessDriftReadings: [],
@@ -638,6 +645,26 @@ mock.module("./session.js", {
   },
 });
 
+// Muse mode spawns the turn-coalescing proxy as a child process; the mock
+// records starts/stops so main() wiring (baseUrl rewrite, fail-closed,
+// stop on completion) is exercised without a real socket.
+mock.module("./meta-proxy.js", {
+  exports: {
+    startMetaProxy: async (options: { upstream: string }) => {
+      if (state.metaProxyError !== null) throw state.metaProxyError;
+      state.metaProxyStarts.push({ upstream: options.upstream });
+      return {
+        port: 54321,
+        child: { pid: 424242 },
+        stop: () => {
+          state.metaProxyStops += 1;
+        },
+      };
+    },
+    metaProxyRemedyCommands: () => "remedy commands",
+  },
+});
+
 const { main, reportFatalError, installCrashHandlers } = await import("./conver.js");
 
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
@@ -717,6 +744,10 @@ beforeEach(() => {
   state.stageActionCommit = null;
   state.harnessDriftReadings = [];
   state.harnessDriftIndex = 0;
+  state.metaProxyStarts = [];
+  state.metaProxyStops = 0;
+  state.metaProxyError = null;
+  delete state.cli.mode;
 });
 
 // @verifies C003 — endpoint exit and non-endpoint continuation
@@ -728,6 +759,35 @@ describe("main", () => {
     assert.ok(state.runOptions !== null);
     const workspace = state.runOptions?.workspace as MockWorkspace;
     assert.strictEqual(workspace.name, "ws");
+  });
+
+  it("@verifies C001 muse mode starts the proxy and rewrites baseUrl for every child", async () => {
+    mockExit();
+    state.cli.mode = "muse";
+    state.cli.baseUrl = "https://api.meta.ai";
+    await main();
+    assert.deepStrictEqual(state.metaProxyStarts, [{ upstream: "https://api.meta.ai" }]);
+    assert.strictEqual(state.runOptions?.baseUrl, "http://127.0.0.1:54321");
+    assert.ok(state.metaProxyStops >= 1, "proxy stop() must run when main() completes");
+  });
+
+  it("@verifies C001+C004 deepseek mode never starts the proxy", async () => {
+    mockExit();
+    state.cli.mode = "deepseek";
+    state.cli.baseUrl = "https://api.deepseek.com/anthropic";
+    await main();
+    assert.deepStrictEqual(state.metaProxyStarts, []);
+    assert.strictEqual(state.runOptions?.baseUrl, "https://api.deepseek.com/anthropic");
+  });
+
+  it("@verifies C001+C005 proxy start failure fails closed before any loop work", async () => {
+    mockExit();
+    state.cli.mode = "muse";
+    state.cli.baseUrl = "https://api.meta.ai";
+    state.metaProxyError = new Error("meta-proxy.js is missing\n  node --version    # Node >= 22 required");
+    await main();
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    assert.strictEqual(state.runOptions, null);
   });
 
   it("exits 1 when a normal-mode run introduces .claude drift", async () => {

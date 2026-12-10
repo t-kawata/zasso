@@ -57,6 +57,8 @@ import {
 } from "./locks.js";
 import type { LockHandle, LockOptions } from "./locks.js";
 import { processSessionEvents, SessionFatalError } from "./stage-notifier.js";
+import { startMetaProxy } from "./meta-proxy.js";
+import type { StartedMetaProxy } from "./meta-proxy.js";
 import type { SessionEventDeps } from "./stage-notifier.js";
 import {
   collectCheckpointRepoRoots,
@@ -491,7 +493,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   return { reason, ...(detail === undefined ? {} : { detail }) };
 }
 
-// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472, PX-474, PX-478, PX-494 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472|PX-474|PX-478|PX-494)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472, PX-474, PX-478, PX-494, PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472|PX-474|PX-478|PX-494|PX-497)' --for-spec --no-implementation-order`.
 type WatcherModeResult = "terminated" | "endpoint" | "stopped" | "config-error";
 
 /** What one stage-mode call completed with, plus the stop detail when stopped. */
@@ -1532,6 +1534,39 @@ export async function main(): Promise<void> {
     return;
   }
 
+  // Muse mode routes every Claude Code child through the turn-coalescing
+  // meta proxy: without it, Meta's Anthropic-compatible endpoint flattens
+  // muse's commentary-only Responses items into a mid-work "end_turn" and
+  // the turn stops before the required status transition. The proxy is a
+  // loopback child owned by this process — exit/signal handlers stop it,
+  // and the child also watches this pid so even SIGKILL cannot orphan it.
+  // CONVER_META_PROXY=0 opts out (direct upstream; premature turns return).
+  let metaProxy: StartedMetaProxy | undefined;
+  if (options.mode === "muse" && process.env.CONVER_META_PROXY !== "0") {
+    const upstreamBaseUrl = options.baseUrl;
+    try {
+      metaProxy = await startMetaProxy({ upstream: upstreamBaseUrl });
+    } catch (error) {
+      process.stderr.write(
+        `conver.js — meta proxy failed to start; refusing to run muse mode unproxied:\n${error instanceof Error ? error.message : String(error)}\n`,
+      );
+      process.exit(1);
+      return;
+    }
+    options.baseUrl = `http://127.0.0.1:${metaProxy.port}`;
+    process.stderr.write(
+      `conver.js — meta proxy listening on ${options.baseUrl} (upstream ${upstreamBaseUrl})\n`,
+    );
+    const stopMetaProxy = (): void => metaProxy?.stop();
+    process.once("exit", stopMetaProxy);
+    for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] as const) {
+      process.once(signal, () => {
+        stopMetaProxy();
+        process.exit(code);
+      });
+    }
+  }
+
   const richDisplay = process.stdout.isTTY === true;
   const dashboardEnabled = richDisplay && !options.noDashboard;
   const renderer = richDisplay
@@ -1717,7 +1752,9 @@ export async function main(): Promise<void> {
     }
   } finally {
     // Normal completion must release the poll timer; watcher mode exits via
-    // shutdown(), whose exit handler also stops the dashboard.
+    // shutdown(), whose exit handler also stops the dashboard. The proxy
+    // stops here on every return path and again on process exit (idempotent).
+    metaProxy?.stop();
     lifecycle.stop();
   }
 }

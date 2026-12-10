@@ -60,7 +60,7 @@ function parseArguments(argv) {
   return options;
 }
 
-// [::TICKET::] PX-460 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-460 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-460, PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-460|PX-497)' --for-spec --no-implementation-order`.
 async function main() {
   const options = parseArguments(process.argv.slice(2));
   const currentVersion = readVersionFile(options.versionFile);
@@ -102,6 +102,26 @@ async function main() {
     },
     define: {
       __CONVER_VERSION__: JSON.stringify(`v${targetVersion}`),
+    },
+  });
+
+  // The meta proxy ships as a standalone bundle beside conver.js: conver
+  // spawns it as a child process in muse mode (see src/meta-proxy.ts), and
+  // the Zed launcher starts the same file, so both entry points share one
+  // implementation. It must sit in the same directory as the outfile.
+  await build({
+    entryPoints: [path.join(PROJECT_ROOT, "src", "meta-proxy.ts")],
+    bundle: true,
+    platform: "node",
+    external: ["node:*"],
+    outfile: path.join(path.dirname(options.outfile), "meta-proxy.js"),
+    format: "esm",
+    minify: true,
+    logLevel: "silent",
+    // The ticket annotation lives in the banner: minification strips the
+    // source comments, and provenance checks read the shipped bundle.
+    banner: {
+      js: '// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.',
     },
   });
 

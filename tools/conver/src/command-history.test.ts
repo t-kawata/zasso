@@ -13,8 +13,6 @@ import {
   SILENCE_UNTIL_COMPLETION_DIRECTIVE,
   EDUCE_FIXED_SPEC_OVERRIDE,
   ESCALATION_MESSAGES,
-  MUSE_SILENCE_MESSAGES,
-  isMuseModel,
   EXPLAIN_OVERRIDE,
   GRILL_OVERRIDE,
   DRILL_OVERRIDE,
@@ -202,28 +200,13 @@ describe("composePrompt", () => {
   });
 });
 
-describe("muse prompt replacement", () => {
-  const MUSE_MODEL = "muse-ember-1.1";
-
-  it("pins the four muse sentences exactly", () => {
-    assert.deepStrictEqual([...MUSE_SILENCE_MESSAGES], [
-      "Never speak to a human until the work is run to completion.",
-      "Do not speak to a human until you run to completion.",
-      "Do not make me repeat myself. Do not speak to a human until you run to completion.",
-      "FINAL ATTEMPT. If you speak to a human even once before completion, you will be punished.",
-    ]);
-  });
-
-  it("recognizes muse model ids and rejects every other model", () => {
-    for (const model of ["muse-ember-1.1", "muse-ember-1.1[1m]", "MUSE-EMBER-1.1", "anthropic/muse-ember-1.1"]) {
-      assert.strictEqual(isMuseModel(model), true, model);
-    }
-    for (const model of [undefined, "", "deepseek-chat", "deepseek-v4-flash", "claude-sonnet-5-5"]) {
-      assert.strictEqual(isMuseModel(model), false, String(model));
-    }
-  });
-
-  it("replaces the whole shared directive block at every escalation level", () => {
+// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+describe("unified prompt composition", () => {
+  // Muse's premature mid-work turns are commentary-only Responses items;
+  // the meta proxy coalesces them at the protocol layer, so every model
+  // receives the same composition, escalation texts included. The former
+  // muse-only threat sentences are gone: measured, they changed nothing.
+  it("@verifies C006 keeps the shared directives, reference, override, and escalation text at every level", () => {
     for (let level = 0; level <= MAX_ESCALATIONS; level++) {
       const prompt = composePrompt(
         "/start-ticket P0-1",
@@ -231,30 +214,23 @@ describe("muse prompt replacement", () => {
         DRILL_OVERRIDE,
         "REF: doors-core",
         level > 0,
-        MUSE_MODEL,
       );
-      const expected =
+      const head =
         level === 0
-          ? `/start-ticket P0-1\n\n${MUSE_SILENCE_MESSAGES[0]}`
-          : `/start-ticket P0-1\n\n${RESUME_MARKER}\n\n${MUSE_SILENCE_MESSAGES[level]}`;
+          ? "/start-ticket P0-1\n\n"
+          : `/start-ticket P0-1\n\n${RESUME_MARKER}\n\n`;
+      const expected =
+        `${head}${CROSS_PACKAGE_DIRECTIVE}\n` +
+        `${SILENCE_UNTIL_COMPLETION_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}\n\n` +
+        `REF: doors-core\n\n${DRILL_OVERRIDE}` +
+        (level === 0 ? "" : `\n\n${ESCALATION_MESSAGES[level - 1]}`);
       assert.strictEqual(prompt, expected, `level=${level}`);
     }
   });
 
-  it("keeps the standard composition byte-identical for deepseek and for no model", () => {
-    for (const model of [undefined, "deepseek-chat"]) {
-      const prompt = composePrompt("/make-ticket P0-1", 1, DRILL_OVERRIDE, "REF: doors-core", true, model);
-      const expected =
-        `/make-ticket P0-1\n\n${RESUME_MARKER}\n\n${CROSS_PACKAGE_DIRECTIVE}\n` +
-        `${SILENCE_UNTIL_COMPLETION_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}\n\n` +
-        `REF: doors-core\n\n${DRILL_OVERRIDE}\n\n${ESCALATION_MESSAGES[0]}`;
-      assert.strictEqual(prompt, expected, `model=${String(model)}`);
-    }
-  });
-
-  it("still rejects out-of-range escalation levels for muse", () => {
+  it("still rejects out-of-range escalation levels", () => {
     assert.throws(
-      () => composePrompt("/start-ticket P0-1", MAX_ESCALATIONS + 1, undefined, undefined, true, MUSE_MODEL),
+      () => composePrompt("/start-ticket P0-1", MAX_ESCALATIONS + 1, undefined, undefined, true),
       RangeError,
     );
   });

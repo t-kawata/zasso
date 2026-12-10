@@ -67,7 +67,7 @@ export interface AcpSession {
 }
 
 // runCommand のオプション
-// [::TICKET::] PX-403, PX-404, PX-454, PX-466, P28-1, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-454|PX-466|P28-1|PX-493)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-454, PX-466, P28-1, PX-493, PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-454|PX-466|P28-1|PX-493|PX-497)' --for-spec --no-implementation-order`.
 export interface RunCommandOptions {
   timeoutMs: number;
   /**
@@ -91,7 +91,7 @@ export interface RunCommandOptions {
   packageReference?: string;
   /** True when this send repeats a command that was already sent (undefined = first send). */
   isResume?: boolean;
-  /** Provider model id; a muse id replaces the shared prompt directives with one blunt sentence. */
+  /** Provider model id, carried for call-site parity; prompt composition is model-independent (see composePrompt). */
   model?: string;
   /** Receives every session/update notification before it is interpreted. */
   onUpdate?: (update: acp.SessionUpdate) => void;
@@ -449,7 +449,6 @@ export async function runCommand(
           options.promptOverride,
           options.packageReference,
           options.isResume ?? false,
-          options.model,
         ),
       ),
     ).catch(() => {

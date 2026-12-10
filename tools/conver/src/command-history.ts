@@ -107,32 +107,6 @@ export const ESCALATION_MESSAGES: readonly [string, string, string] = Object.fre
     "exist, and emit the required status transition immediately.",
 ]);
 
-/**
- * The only directive a muse model receives, by escalation level (0 = first send).
- *
- * A muse model told once, bluntly, not to speak to a human until the work is
- * run to completion runs to completion; surrounded by the shared long-form
- * directives it stops and addresses a human instead. The muse prompt
- * therefore replaces the whole shared block with this one sentence instead
- * of appending the sentence to the standard message.
- */
-export const MUSE_SILENCE_MESSAGES: readonly [string, string, string, string] = Object.freeze([
-  SILENCE_UNTIL_COMPLETION_DIRECTIVE,
-  "Do not speak to a human until you run to completion.",
-  "Do not make me repeat myself. Do not speak to a human until you run to completion.",
-  "FINAL ATTEMPT. If you speak to a human even once before completion, you will be punished.",
-]);
-
-/**
- * Whether a model id names a muse model, with or without a provider prefix
- * (`anthropic/muse-...`) or the `[1m]` context tag.
- */
-export function isMuseModel(modelId: string | undefined): boolean {
-  if (modelId === undefined) return false;
-  const normalizedModelId = modelId.toLowerCase().replace(/\[1m\]$/, "");
-  return normalizedModelId.startsWith("muse-") || normalizedModelId.includes("/muse-");
-}
-
 /** The location and reason recorded when the loop must stop. */
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
@@ -210,28 +184,28 @@ function withResumeMarker(command: string): string {
  * composition every existing caller already receives. A resume send adds one
  * marker line between the command and the shared directives.
  *
- * A muse model id replaces that whole composition — shared directives,
- * package reference and stage override alike — with the single blunt
- * sentence for the escalation level, because the long form is what makes
- * the model stop and address a human. Every other model (and no model at
- * all) keeps the standard composition byte-identical.
+ * Composition is deliberately model-independent. Muse's premature turns are
+ * commentary-only Responses items that Meta's Anthropic-compatible endpoint
+ * flattens into a mid-work "end_turn"; the meta proxy (meta-proxy.ts)
+ * coalesces those at the protocol layer, so the prompt no longer fights a
+ * symptom it cannot reach. Measured on muse-ember-1.1, threat-only rewrite
+ * texts changed nothing (a level-1 send used zero tools and still ended the
+ * turn), while the standard escalation texts carry the one instruction that
+ * matters here — emit the required status transition — for every model.
  */
 // [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
 export function composePrompt(
   command: string,
   escalationLevel: number,
   promptOverride?: string,
   packageReference?: string,
   isResume = false,
-  modelId?: string,
 ): string {
   if (!Number.isInteger(escalationLevel) || escalationLevel < 0 || escalationLevel > MAX_ESCALATIONS) {
     throw new RangeError(`escalation level must be 0..${MAX_ESCALATIONS}: ${escalationLevel}`);
   }
   const composedCommand = isResume ? withResumeMarker(command) : command;
-  if (isMuseModel(modelId)) {
-    return `${composedCommand}\n\n${MUSE_SILENCE_MESSAGES[escalationLevel]}`;
-  }
   const base = `${composedCommand}\n\n${CROSS_PACKAGE_DIRECTIVE}\n${SILENCE_UNTIL_COMPLETION_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}`;
   const withReference =
     packageReference === undefined || packageReference === ""
