@@ -9,9 +9,49 @@ import {
 import type { StageHookSelection, StageName } from "./stage-plan.js";
 import { SessionLedgerError, canonicalizeSessionId } from "./session-ledger.js";
 
-// プロバイダー非依存化（PX-151）: -u/--url 未指定時の既定の Anthropic 互換エンドポイント。
-// 後方互換のため従来の DeepSeek エンドポイントを維持する。
-export const DEFAULT_BASE_URL = "https://api.deepseek.com/anthropic";
+// Provider presets (PX-151, PX-494): -M/--mode selects the default model/baseUrl
+// pair; explicit -m/--model and -u/--url override the preset per field.
+// Muse is the default; deepseek keeps the legacy DeepSeek pair selectable.
+export const MUSE_BASE_URL = "https://api.meta.ai";
+export const MUSE_MODEL = "muse-ember-1.1";
+export const DEEPSEEK_BASE_URL = "https://api.deepseek.com/anthropic";
+export const DEEPSEEK_MODEL = "deepseek-flash";
+export const DEFAULT_BASE_URL = MUSE_BASE_URL;
+
+// [::TICKET::] PX-494 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-494 --for-spec --no-implementation-order`.
+export type ProviderMode = "muse" | "deepseek";
+
+// [::TICKET::] PX-494 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-494 --for-spec --no-implementation-order`.
+export interface ProviderPreset {
+  mode: ProviderMode;
+  model: string;
+  baseUrl: string;
+}
+
+const PROVIDER_PRESETS: Record<ProviderMode, ProviderPreset> = {
+  muse: { mode: "muse", model: MUSE_MODEL, baseUrl: MUSE_BASE_URL },
+  deepseek: { mode: "deepseek", model: DEEPSEEK_MODEL, baseUrl: DEEPSEEK_BASE_URL },
+};
+
+/** Raised when -M/--mode names no known preset; never falls back silently. */
+// [::TICKET::] PX-494 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-494 --for-spec --no-implementation-order`.
+export class ProviderModeError extends Error {
+// [::TICKET::] PX-494 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-494 --for-spec --no-implementation-order`.
+  constructor(readonly rejectedMode: string) {
+    super(`unsupported provider mode: ${rejectedMode} (expected muse or deepseek)`);
+    this.name = "ProviderModeError";
+  }
+}
+
+/** Resolve the -M/--mode preset; absent mode means the muse default. */
+export function resolveProviderPreset(rawMode: string | undefined): ProviderPreset {
+  if (rawMode === undefined) return PROVIDER_PRESETS.muse;
+  const normalizedMode = rawMode.trim().toLowerCase();
+  if (normalizedMode === "muse" || normalizedMode === "deepseek") {
+    return PROVIDER_PRESETS[normalizedMode];
+  }
+  throw new ProviderModeError(rawMode);
+}
 
 // Wall-clock budget for one slash command, from prompt dispatch to the stop
 // message. Long resolve/build phases exceed 30 minutes, so the default is 90.
@@ -19,19 +59,21 @@ const DEFAULT_COMMAND_TIMEOUT_SECONDS = 5400;
 
 /**
  * baseUrl を正規化する。
- * - 空文字・空白のみはデフォルトへフォールバック
+ * - 空文字・空白のみは fallbackBaseUrl（選択中プリセットのURL）へフォールバック
  * - 末尾スラッシュは除去（OpenRouter は末尾スラッシュを拒否する）
  * - スキーマなし（localhost:11434 等）はそのまま透過（プロバイダー検出マジックは行わない）
  */
-export function normalizeBaseUrl(rawUrl: string): string {
+export function normalizeBaseUrl(rawUrl: string, fallbackBaseUrl: string = DEFAULT_BASE_URL): string {
   const trimmed = rawUrl.trim();
-  return trimmed === "" ? DEFAULT_BASE_URL : trimmed.replace(/\/+$/, "");
+  return trimmed === "" ? fallbackBaseUrl : trimmed.replace(/\/+$/, "");
 }
 
 // [::TICKET::] PX-145, PX-146, PX-151, PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-145|PX-146|PX-151|PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454, PX-474, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-474|PX-493)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-474, PX-493, PX-494 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-474|PX-493|PX-494)' --for-spec --no-implementation-order`.
 export interface CliOptions {
   apiKey: string;
+  /** Selected provider preset; explicit -m/-u may still override its fields. */
+  mode: ProviderMode;
   model: string;
   baseUrl: string;
   /** Partial package names; empty means every package. */
@@ -91,8 +133,9 @@ Options:
   -c, --count <number>       Max tickets to process in this workspace (default: 999999)
   -r, --resolve-every <num>  Resolve interval per package (default: 3)
   -p, --push <0|1>           Auto epush-branch after resolve (default: 1)
-  -m, --model <name>         AI model (default: deepseek-flash)
-  -u, --url <url>            Anthropic-compatible base URL (default: https://api.deepseek.com/anthropic)
+  -M, --mode <muse|deepseek> Provider preset (default: muse)
+  -m, --model <name>         AI model (default: muse-ember-1.1; deepseek-flash with -M deepseek)
+  -u, --url <url>            Anthropic-compatible base URL (default: https://api.meta.ai; https://api.deepseek.com/anthropic with -M deepseek)
   -s, --slack-url <url>      Slack Incoming Webhook URL (required)
   -v, --verbose <0|1>        Verbose output (default: 1)
   --timeout <seconds>        Command timeout in seconds (default: ${DEFAULT_COMMAND_TIMEOUT_SECONDS})
@@ -153,8 +196,9 @@ export function parseCliOptions(argv: string[]): CliOptions {
     args: argv.slice(2),
     options: {
       "api-key": { type: "string", short: "k" },
-      model: { type: "string", short: "m", default: "deepseek-flash" },
-      url: { type: "string", short: "u", default: DEFAULT_BASE_URL },
+      mode: { type: "string", short: "M" },
+      model: { type: "string", short: "m" },
+      url: { type: "string", short: "u" },
       package: { type: "string", short: "P", multiple: true },
       "allow-workspace-scope": { type: "string", default: "0" },
       count: { type: "string", short: "c", default: "999999" },
@@ -198,10 +242,21 @@ export function parseCliOptions(argv: string[]): CliOptions {
     process.exit(1);
   }
 
+  let selectedPreset: ProviderPreset;
+  try {
+    selectedPreset = resolveProviderPreset(parsed.values.mode);
+  } catch (error) {
+    if (!(error instanceof ProviderModeError)) throw error;
+    console.error(`エラー: ${error.message}`);
+    showUsage();
+    process.exit(1);
+  }
+
   return {
     apiKey: parsed.values["api-key"] ?? "",
-    model: parsed.values.model,
-    baseUrl: normalizeBaseUrl(parsed.values.url),
+    mode: selectedPreset.mode,
+    model: parsed.values.model ?? selectedPreset.model,
+    baseUrl: normalizeBaseUrl(parsed.values.url ?? "", selectedPreset.baseUrl),
     packages: (parsed.values.package ?? [])
       .flatMap((value) => value.split(","))
       .map((value) => value.trim())

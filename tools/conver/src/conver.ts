@@ -490,7 +490,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   return { reason, ...(detail === undefined ? {} : { detail }) };
 }
 
-// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472, PX-474, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472|PX-474|PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472, PX-474, PX-478, PX-494 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472|PX-474|PX-478|PX-494)' --for-spec --no-implementation-order`.
 type WatcherModeResult = "terminated" | "endpoint" | "stopped" | "config-error";
 
 /** What one stage-mode call completed with, plus the stop detail when stopped. */
@@ -1612,6 +1612,7 @@ export async function main(): Promise<void> {
   process.stdout.write(`  workspace=${model.name}\n`);
   process.stdout.write(`  packages=${model.packages.length}\n`);
   process.stdout.write(`  targetPackages=${formatTargetPackages(options.packages)}\n`);
+  process.stdout.write(`  mode=${options.mode}\n`);
   process.stdout.write(`  model=${options.model}\n`);
   process.stdout.write(`  baseUrl=${options.baseUrl}\n`);
   process.stdout.write(`  maxCount=${options.maxCount}\n`);
