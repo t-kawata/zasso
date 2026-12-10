@@ -91,6 +91,8 @@ export interface RunCommandOptions {
   packageReference?: string;
   /** True when this send repeats a command that was already sent (undefined = first send). */
   isResume?: boolean;
+  /** Provider model id; a muse id replaces the shared prompt directives with one blunt sentence. */
+  model?: string;
   /** Receives every session/update notification before it is interpreted. */
   onUpdate?: (update: acp.SessionUpdate) => void;
   /** Called when the prompt turn ends, so a renderer can flush buffered text. */
@@ -447,6 +449,7 @@ export async function runCommand(
           options.promptOverride,
           options.packageReference,
           options.isResume ?? false,
+          options.model,
         ),
       ),
     ).catch(() => {

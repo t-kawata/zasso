@@ -315,6 +315,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
     timeoutMs: cli.timeoutMs,
     idleTimeoutMs: cli.idleTimeoutMs,
     verbose: cli.verbose,
+    model: cli.model,
     ...(display === undefined
       ? {}
       : { onUpdate: display.onUpdate, onFlush: display.onFlush }),
@@ -1052,6 +1053,9 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
   }
 
   let isLoopRunning = false;
+  // Only the first skipped fire of each tick episode is announced; repeating
+  // the same notice every interval hides real failures without adding facts.
+  let hasNotifiedSkippedTick = false;
   let exitReason: "terminated" | "endpoint" | "stopped" = "terminated";
   let stopDetail: StopDetail | undefined;
   const terminationHandle = createTerminationHandle();
@@ -1246,7 +1250,12 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
   const scheduler = new CronScheduler(config);
   scheduler.start(() => {
     if (isLoopRunning) {
-      console.warn("Watcher mode: 前回の runLoop が未完了のためスキップします");
+      if (!hasNotifiedSkippedTick) {
+        hasNotifiedSkippedTick = true;
+        process.stdout.write(
+          "[watcher] previous tick still running; skipping this scheduled tick\n",
+        );
+      }
       return;
     }
     if (
@@ -1259,6 +1268,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
       return;
     }
     isLoopRunning = true;
+    hasNotifiedSkippedTick = false;
     registerWatcherActivity();
     runTick()
       .then((tick) => {

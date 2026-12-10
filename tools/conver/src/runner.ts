@@ -432,6 +432,7 @@ function toRunCommandOptions(
     timeoutMs: options.timeoutMs,
     idleTimeoutMs: options.idleTimeoutMs ?? 0,
     verbose: options.verbose,
+    model: options.model,
     ...(options.watcherConfig === undefined ? {} : { watcherConfig: options.watcherConfig }),
     ...(options.display === undefined
       ? {}

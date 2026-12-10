@@ -1467,6 +1467,69 @@ describe("watcher runMode", () => {
     assert.strictEqual(state.schedulerStopped, true);
   });
 
+  it("notifies only the first skipped tick while a tick runs, once per tick", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "grill";
+    state.stageOutcome = "budget-exhausted";
+    const flush = async (): Promise<void> => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    };
+    const countOccurrences = (text: string, needle: string): number =>
+      text.split(needle).length - 1;
+    const stdout = captureStream(process.stdout);
+    const stderr = captureStream(process.stderr);
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.strictEqual(state.schedulerStarted, true);
+      assert.ok(state.callback !== null);
+
+      // The first tick stays pending in the window wait, so every later
+      // cron fire is a skipped tick.
+      state.waitGate = createDeferred();
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      state.callback?.();
+      state.callback?.();
+
+      const notice = "[watcher] previous tick still running; skipping this scheduled tick";
+      assert.equal(countOccurrences(stdout.chunks.join(""), notice), 1);
+      assert.equal(countOccurrences(stderr.chunks.join(""), notice), 0);
+      assert.equal(
+        countOccurrences(stdout.chunks.join("") + stderr.chunks.join(""), "前回の runLoop"),
+        0,
+      );
+
+      state.waitGate.resolve();
+      state.waitGate = null;
+      await flush();
+
+      // The next tick episode notifies again on its first skipped tick.
+      state.waitGate = createDeferred();
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      state.callback?.();
+      assert.equal(countOccurrences(stdout.chunks.join(""), notice), 2);
+
+      state.waitGate.resolve();
+      state.waitGate = null;
+      await flush();
+    } finally {
+      state.waitGate?.resolve();
+      state.waitGate = null;
+      stdout.restore();
+      stderr.restore();
+      state.termination.resolve();
+      await running;
+    }
+
+    assert.deepStrictEqual(state.exitCalls, [0]);
+  });
+
   it("C003: a LoopStoppedError closes the session and prints the full context", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
