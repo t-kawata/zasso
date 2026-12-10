@@ -22,9 +22,10 @@ Keys:
                   The proxy receives it from the client, never stores it.
 
 Scope:
-  This launcher is muse-only: every logical model maps to muse-ember-1.1.
-  Use zed-deepseek-launch.sh for one session that offers deepseek-flash
-  (default) and muse-ember-1.1 together, with a literal DeepSeek pass-through.
+  This launcher is muse-only: every logical model maps to muse-ember-1.1 at
+  max reasoning effort. Use zed-deepseek-launch.sh for one session that offers
+  deepseek-flash (default, high effort) and muse-ember-1.1 together, with a
+  literal DeepSeek pass-through.
 
 What it does:
   - starts the Meta turn-coalescing proxy (loopback, ephemeral port)
@@ -65,8 +66,9 @@ REPO_ROOT=$(dirname -- "$SCRIPT_DIR")
 zed_require_node
 zed_proxy_traps
 
-# PX-498: the proxy resolves the effort intent at startup, before the children.
-export CLAUDE_CODE_EFFORT_LEVEL="high"
+# This launcher serves only muse-ember-1.1, so the client intent is max.
+# The proxy also enforces max upstream for muse.
+export CLAUDE_CODE_EFFORT_LEVEL="max"
 zed_proxy_start "$ZED_META_UPSTREAM" "" ""
 
 export ANTHROPIC_BASE_URL="http://127.0.0.1:$ZED_PROXY_PORT"

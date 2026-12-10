@@ -35,6 +35,8 @@ Routing:
 Model picker (Zed Claude Agent):
   Default / sonnet / opus / fable = deepseek-flash
   haiku                           = muse-ember-1.1
+  Effort: deepseek-flash = high; muse-ember-1.1 = max (the proxy enforces
+  max upstream for muse; DeepSeek keeps the client effort).
   Select the row once; the request model chooses the route automatically.
 
 Compatibility:

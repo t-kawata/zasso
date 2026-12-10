@@ -39,6 +39,7 @@ function fakeZedEnvironment(): { dir: string; envFile: string } {
   printf 'ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME=%s\\n' "\${ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME-}"
   printf 'ANTHROPIC_DEFAULT_FABLE_MODEL=%s\\n' "\${ANTHROPIC_DEFAULT_FABLE_MODEL-}"
   printf 'CLAUDE_CODE_SUBAGENT_MODEL=%s\\n' "\${CLAUDE_CODE_SUBAGENT_MODEL-}"
+  printf 'CLAUDE_CODE_EFFORT_LEVEL=%s\\n' "\${CLAUDE_CODE_EFFORT_LEVEL-}"
   if [ "\${META_API_KEY+x}" = x ]; then printf 'META_API_KEY=present\\n'; else printf 'META_API_KEY=absent\\n'; fi
 } > "\${ZED_ENV_FILE:?}"
 exit 0
@@ -113,6 +114,8 @@ describe("PX-500 zed-deepseek-launch.sh", () => {
     assert.match(text, /proxy only/i);
     assert.match(text, /deepseek-flash/);
     assert.match(text, /muse-ember-1\.1/);
+    assert.match(text, /Effort:/);
+    assert.match(text, /max/);
   });
 
   it("@verifies C001 missing keys fail non-zero with the complete usage", () => {
@@ -152,6 +155,7 @@ describe("PX-500 zed-deepseek-launch.sh", () => {
     assert.match(agentEnv, /^ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME=muse-ember-1\.1$/m);
     assert.match(agentEnv, /^ANTHROPIC_DEFAULT_FABLE_MODEL=deepseek-flash$/m);
     assert.match(agentEnv, /^CLAUDE_CODE_SUBAGENT_MODEL=deepseek-flash$/m);
+    assert.match(agentEnv, /^CLAUDE_CODE_EFFORT_LEVEL=high$/m);
     assert.equal(fs.readFileSync(proxy.keyFile, "utf8"), "meta-key");
     const proxyArgv = fs.readFileSync(proxy.argvFile, "utf8");
     assert.match(proxyArgv, /--deepseek-upstream/);
@@ -162,6 +166,31 @@ describe("PX-500 zed-deepseek-launch.sh", () => {
 });
 
 describe("PX-500 zed-meta-launch.sh", () => {
+  it("@verifies C004 pins the muse-only launcher to max effort", () => {
+    const zed = fakeZedEnvironment();
+    const proxy = fakeProxy();
+    const result = spawnSync("sh", [META_LAUNCHER, "meta-key"], {
+      encoding: "utf8",
+      timeout: 20_000,
+      env: {
+        ...process.env,
+        PATH: `${zed.dir}:${process.env.PATH ?? ""}`,
+        ZED_ENV_FILE: zed.envFile,
+        ZED_PROXY_JS: proxy.path,
+        FAKE_PROXY_KEY_FILE: proxy.keyFile,
+        FAKE_PROXY_ARGV_FILE: proxy.argvFile,
+        FAKE_PROXY_PID_FILE: proxy.pidFile,
+        ZED_LAUNCH_WAIT_SECONDS: "0",
+        ZED_LAUNCH_TICK_SECONDS: "0",
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const agentEnv = fs.readFileSync(zed.envFile, "utf8");
+    assert.match(agentEnv, /^CLAUDE_CODE_EFFORT_LEVEL=max$/m);
+    assert.match(agentEnv, /^ANTHROPIC_AUTH_TOKEN=meta-key$/m);
+    assert.match(agentEnv, /^ANTHROPIC_MODEL=muse-ember-1\.1$/m);
+  });
+
   it("@verifies C004 keeps the muse-only single-key usage", () => {
     const help = spawnSync("sh", [META_LAUNCHER, "--help"], { encoding: "utf8" });
     assert.equal(help.status, 0);

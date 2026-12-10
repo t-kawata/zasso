@@ -564,5 +564,6 @@ describe("PX-500 credential flags", () => {
     assert.ok(usage.includes("muse"));
     assert.ok(usage.includes("deepseek-flash"));
     assert.ok(usage.includes("api.deepseek.com/anthropic"));
+    assert.match(usage, /muse-ember-1\.1 is forced to max/i);
   });
 });

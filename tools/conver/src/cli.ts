@@ -162,6 +162,9 @@ Options:
                              Routing: deepseek-* passes through to
                              https://api.deepseek.com/anthropic unchanged; muse-*
                              uses the local Meta proxy with conversion and decoration
+                             Effort: muse-ember-1.1 is forced to max on the Meta
+                             proxy; deepseek-* keeps the operator effort
+                             (CLAUDE_CODE_EFFORT_LEVEL, default high)
   -P, --package <name>       Package name (repeatable or comma-separated; default: all)
                              Applies to every package-scoped stage; workspace-scoped
                              stages need --allow-workspace-scope

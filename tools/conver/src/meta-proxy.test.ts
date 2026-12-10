@@ -264,12 +264,12 @@ describe("meta proxy request conversion", () => {
       responsesPayload([finalItem("done")]),
     ]);
     await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
-      const res = await postMessage(baseUrl, anthropicRequest());
+      const res = await postMessage(baseUrl, anthropicRequest({ model: "test-model[1m]" }));
       assert.equal(res.status, 200);
     });
     assert.equal(upstream.calls.length, 1);
     const sent = upstream.calls[0]!;
-    assert.equal(sent.model, "muse-ember-1.1");
+    assert.equal(sent.model, "test-model");
     assert.equal(sent.instructions, "You are a test agent.");
     assert.equal(sent.max_output_tokens, 512);
     assert.equal(sent.stream, false);
@@ -796,7 +796,7 @@ describe("PX-498 effort propagation and fail-fast losslessness", () => {
     await withProxy(
       { upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl, defaultEffort: "low" },
       async (baseUrl) => {
-        const res = await postMessage(baseUrl, anthropicRequest({ output_config: { effort: "high" } }));
+        const res = await postMessage(baseUrl, anthropicRequest({ model: "test-model", output_config: { effort: "high" } }));
         assert.equal(res.status, 200);
         await res.json();
       },
@@ -809,7 +809,7 @@ describe("PX-498 effort propagation and fail-fast losslessness", () => {
     await withProxy(
       { upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl, defaultEffort: "high" },
       async (baseUrl) => {
-        const res = await postMessage(baseUrl, anthropicRequest());
+        const res = await postMessage(baseUrl, anthropicRequest({ model: "test-model" }));
         assert.equal(res.status, 200);
         await res.json();
       },
@@ -820,11 +820,39 @@ describe("PX-498 effort propagation and fail-fast losslessness", () => {
   it("@verifies C003 model suffix :max resolves to reasoning.effort=max with the suffix stripped from the model", async () => {
     const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
     await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
-      const res = await postMessage(baseUrl, anthropicRequest({ model: "muse-ember-1.1:max" }));
+      const res = await postMessage(baseUrl, anthropicRequest({ model: "test-model:max" }));
       assert.equal(res.status, 200);
       await res.json();
     });
+    assert.equal(upstream.calls[0]!.model, "test-model");
+    assert.deepEqual(upstream.calls[0]!.reasoning, { effort: "max" });
+  });
+
+  it("@verifies C003 muse-ember-1.1 forces reasoning.effort=max even when the client sends high", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy(
+      { upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl, defaultEffort: "low" },
+      async (baseUrl) => {
+        const res = await postMessage(baseUrl, anthropicRequest({ output_config: { effort: "high" } }));
+        assert.equal(res.status, 200);
+        await res.json();
+      },
+    );
     assert.equal(upstream.calls[0]!.model, "muse-ember-1.1");
+    assert.deepEqual(upstream.calls[0]!.reasoning, { effort: "max" });
+    assert.equal(upstream.calls[0]!.max_output_tokens, 32768);
+  });
+
+  it("@verifies C003 muse-ember-1.1 forces max over a high defaultEffort when the client sends no effort", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy(
+      { upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl, defaultEffort: "high" },
+      async (baseUrl) => {
+        const res = await postMessage(baseUrl, anthropicRequest());
+        assert.equal(res.status, 200);
+        await res.json();
+      },
+    );
     assert.deepEqual(upstream.calls[0]!.reasoning, { effort: "max" });
   });
 
@@ -853,6 +881,7 @@ describe("PX-498 effort propagation and fail-fast losslessness", () => {
       const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
       await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
         const res = await postMessage(baseUrl, anthropicRequest({
+          model: "test-model",
           max_tokens: testCase.maxTokens,
           output_config: { effort: testCase.effort },
         }));
@@ -869,11 +898,13 @@ describe("PX-498 effort propagation and fail-fast losslessness", () => {
       { upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl, defaultEffort: "high" },
       async (baseUrl) => {
         const converted = await postMessage(baseUrl, anthropicRequest({
+          model: "test-model",
           thinking: { type: "enabled", budget_tokens: 32768 },
         }));
         assert.equal(converted.status, 200);
         await converted.json();
         const adaptive = await postMessage(baseUrl, anthropicRequest({
+          model: "test-model",
           thinking: { type: "adaptive" },
         }));
         assert.equal(adaptive.status, 200);

@@ -132,6 +132,14 @@ const DEFAULT_DEEPSEEK_UPSTREAM = "https://api.deepseek.com/anthropic";
 /** PX-500: only model names containing this marker take the Meta Responses path. */
 const MUSE_MODEL_MARKER = "muse";
 
+/**
+ * PX-500: muse-ember-1.1 always runs at max reasoning effort. The operator
+ * requirement is model-level, so the proxy enforces it upstream even when the
+ * client (or the inherited effort default) asks for a lower level. DeepSeek
+ * traffic is never touched and keeps the client's own effort.
+ */
+const MUSE_EFFORT = "max";
+
 /** Read buffer for the inherited credential FD; one page is ample for a key. */
 const API_KEY_READ_BUFFER_BYTES = 4096;
 
@@ -600,7 +608,11 @@ export function anthropicToResponsesRequest(
       baseModel = stripContextTag(baseModel.slice(0, colon));
     }
   }
-  const resolvedEffort = resolveEffort(body, ctx, suffixEffort);
+  // PX-500: validate the client intent first (an invalid value still fails
+  // fast), then force max for muse. The DeepSeek path never reaches this
+  // conversion and therefore keeps its own effort untouched.
+  const requestedEffort = resolveEffort(body, ctx, suffixEffort);
+  const resolvedEffort = isMuseModel(baseModel) ? MUSE_EFFORT : requestedEffort;
   request.model = baseModel;
   request.stream = false;
   request.max_output_tokens = floorMaxOutputTokens(body.max_tokens, resolvedEffort);
