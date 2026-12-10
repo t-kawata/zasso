@@ -32,7 +32,7 @@ export const CROSS_PACKAGE_DIRECTIVE =
  * completion of the work itself.
  */
 export const SILENCE_UNTIL_COMPLETION_DIRECTIVE =
-  "Absolutely never speak to a human until the work is run to completion.";
+  "Never speak to a human until the work is run to completion.";
 
 /**
  * Appended to every command sent to the agent: how to report the finished work.

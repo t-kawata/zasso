@@ -151,7 +151,7 @@ describe("composePrompt", () => {
   it("pins the silence-until-completion rule", () => {
     assert.strictEqual(
       SILENCE_UNTIL_COMPLETION_DIRECTIVE,
-      "Absolutely never speak to a human until the work is run to completion.",
+      "Never speak to a human until the work is run to completion.",
     );
   });
 
