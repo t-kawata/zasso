@@ -354,3 +354,31 @@ describe("markSessionExit", () => {
     assert.equal(exited.lastExitDetail, undefined);
   });
 });
+
+// PX-493 C006: watcherBackoff persists on the record and resumes; absent means zero state.
+// @verifies C006
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+describe("watcherBackoff persistence (PX-493)", () => {
+  it("C006: watcherBackoff round-trips through writeSession/readSession with version 1", () => {
+    const io = memoryIo();
+    const withBackoff = baseRecord({
+      watcherBackoff: { consecutiveFailures: 3, nextTickNotBefore: "2026-12-11T00:00:00.000Z", degradedNotified: true },
+    });
+    writeSession(ROOT, withBackoff, io);
+    const loaded = readSession(ROOT, "s-0001", io);
+    assert.equal(loaded?.version, SESSION_VERSION);
+    assert.deepEqual(loaded?.watcherBackoff, {
+      consecutiveFailures: 3,
+      nextTickNotBefore: "2026-12-11T00:00:00.000Z",
+      degradedNotified: true,
+    });
+  });
+
+  it("C006: a record without watcherBackoff stays readable (zero state at resume)", () => {
+    const io = memoryIo();
+    writeSession(ROOT, baseRecord(), io);
+    const loaded = readSession(ROOT, "s-0001", io);
+    assert.equal(loaded?.watcherBackoff, undefined);
+  });
+});
+

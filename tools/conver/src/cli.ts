@@ -29,7 +29,7 @@ export function normalizeBaseUrl(rawUrl: string): string {
 }
 
 // [::TICKET::] PX-145, PX-146, PX-151, PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-145|PX-146|PX-151|PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-474) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-474, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-474|PX-493)' --for-spec --no-implementation-order`.
 export interface CliOptions {
   apiKey: string;
   model: string;
@@ -48,6 +48,8 @@ export interface CliOptions {
   slackWebhookUrl: string;
   verbose: boolean;
   timeoutMs: number;
+  /** Per-command inactivity bound in ms; 0 disables the idle bound. */
+  idleTimeoutMs: number;
   bindReviewInOneSession: boolean;
   noFind: boolean;
   /** Find executions allowed per package before the run stops. */
@@ -94,6 +96,7 @@ Options:
   -s, --slack-url <url>      Slack Incoming Webhook URL (required)
   -v, --verbose <0|1>        Verbose output (default: 1)
   --timeout <seconds>        Command timeout in seconds (default: ${DEFAULT_COMMAND_TIMEOUT_SECONDS})
+  --idle-timeout <seconds>   Per-command inactivity timeout in seconds; 0 disables (default: 0)
   -b, --bind-review-in-one-session <0|1>
                              Bind review in same session (default: 1)
   -w, --watcher <path>       Watcher config JSON path. runMode "recurring" (default)
@@ -160,6 +163,7 @@ export function parseCliOptions(argv: string[]): CliOptions {
       "slack-url": { type: "string", short: "s" },
       verbose: { type: "string", short: "v", default: "1" },
       timeout: { type: "string", default: String(DEFAULT_COMMAND_TIMEOUT_SECONDS) },
+      "idle-timeout": { type: "string", default: "0" },
       "bind-review-in-one-session": { type: "string", short: "b", default: "1" },
       "no-find": { type: "string", short: "n", default: "0" },
       tasks: { type: "string", short: "T" },
@@ -211,6 +215,7 @@ export function parseCliOptions(argv: string[]): CliOptions {
     slackWebhookUrl: parsed.values["slack-url"],
     verbose: parsed.values.verbose === "1",
     timeoutMs: parseInt(parsed.values.timeout, 10) * 1000,
+    idleTimeoutMs: Math.max(0, parseInt(parsed.values["idle-timeout"] ?? "0", 10) || 0) * 1000,
     bindReviewInOneSession: parsed.values["bind-review-in-one-session"] === "1",
     noFind: parsed.values["no-find"] === "1",
     maxFindRounds: parseMaxFindRounds(parsed.values["max-find-rounds"]),

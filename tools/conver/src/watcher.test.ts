@@ -244,7 +244,10 @@ describe("isWithinAnyFilter", () => {
     const shipped = loadWatcherConfig(shippedPath);
     assert.strictEqual(isWithinAnyFilter(shipped, new Date("2026-11-15T11:00:00Z")), true);
     assert.strictEqual(isWithinAnyFilter(shipped, new Date("2026-11-15T15:00:00Z")), true);
-    assert.strictEqual(isWithinAnyFilter(shipped, new Date("2026-11-16T00:31:00Z")), false);
+    // Execution-day attribution (PX-435): Monday 09:31 JST is inside the
+    // weekday cross-midnight window; the remaining gap is 09:45-13:05.
+    assert.strictEqual(isWithinAnyFilter(shipped, new Date("2026-11-16T00:31:00Z")), true);
+    assert.strictEqual(isWithinAnyFilter(shipped, new Date("2026-11-16T01:00:00Z")), false);
     assert.strictEqual(isWithinAnyFilter(shipped, new Date("2026-11-16T04:00:00Z")), false);
     assert.strictEqual(isWithinAnyFilter(shipped, new Date("2026-11-16T10:05:00Z")), true);
   });
@@ -301,3 +304,89 @@ describe("runMode", () => {
     assert.throws(() => loadWatcherConfig(join(directory, "package.json")));
   });
 });
+
+// PX-493 C004/C005/C007/C009: backoff state machine, watchdog decision, config schema.
+// @verifies C004
+// @verifies C005
+// @verifies C007
+// @verifies C009
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+describe("watcher resilience (PX-493)", () => {
+  it("C009: absent resilience fields resolve to defaults 60/4/180/3 and valid configs still parse", async () => {
+    const { resolveWatcherResilienceConfig } = await import("./watcher.js");
+    const resolved = resolveWatcherResilienceConfig(config());
+    assert.equal(resolved.backoffMaxMinutes, 60);
+    assert.equal(resolved.backoffNotifyAfterFailures, 4);
+    assert.equal(resolved.idleTimeoutMinutes, 180);
+    assert.equal(resolved.onceRepairMaxRetries, 3);
+    assert.equal(validateWatcherConfig(config()).valid, true);
+    assert.equal(validateWatcherConfig({ ...config(), backoffMaxMinutes: 3 }).valid, false); // < intervalMinutes(5)
+    assert.equal(validateWatcherConfig({ ...config(), backoffNotifyAfterFailures: 0 }).valid, false);
+    assert.equal(validateWatcherConfig({ ...config(), idleTimeoutMinutes: -1 }).valid, false);
+    assert.equal(validateWatcherConfig({ ...config(), onceRepairMaxRetries: -1 }).valid, false);
+  });
+
+  it("C004: failure deferrals grow exponentially and cap at backoffMaxMinutes", async () => {
+    const { createWatcherBackoffState, registerTickFailure } = await import("./watcher.js");
+    let state = createWatcherBackoffState();
+    const cfg = config({ intervalMinutes: 5, backoffMaxMinutes: 60, backoffNotifyAfterFailures: 100 });
+    const delays: number[] = [];
+    let now = 1_700_000_000_000;
+    for (let i = 0; i < 5; i++) {
+      const failureResult = registerTickFailure(state, now, cfg);
+      state = failureResult.state;
+      delays.push(state.nextTickNotBeforeMs! - now);
+      now = state.nextTickNotBeforeMs!;
+    }
+    assert.deepEqual(delays, [5, 10, 20, 40, 60].map((m) => m * 60_000));
+    assert.equal(state.consecutiveFailures, 5);
+  });
+
+  it("C005: degraded notification fires exactly once at threshold; success resets and recovers once", async () => {
+    const { createWatcherBackoffState, registerTickFailure, registerTickSuccess } = await import("./watcher.js");
+    const cfg = config({ intervalMinutes: 5, backoffNotifyAfterFailures: 3 });
+    let state = createWatcherBackoffState();
+    let now = 1_700_000_000_000;
+    const flags: boolean[] = [];
+    for (let i = 0; i < 4; i++) {
+      const failureResult = registerTickFailure(state, now, cfg);
+      state = failureResult.state; flags.push(failureResult.shouldNotifyDegraded); now = (state.nextTickNotBeforeMs ?? now) + 1;
+    }
+    assert.deepEqual(flags, [false, false, true, false]);
+    const recovered = registerTickSuccess(state);
+    assert.equal(recovered.shouldNotifyRecovery, true);
+    assert.equal(recovered.state.consecutiveFailures, 0);
+    assert.equal(recovered.state.nextTickNotBeforeMs, null);
+    assert.equal(registerTickSuccess(recovered.state).shouldNotifyRecovery, false);
+  });
+
+  it("C007: watchdog escalates notify then stop, and stays silent off-window or when idle is disabled", async () => {
+    const { evaluateIdleWatchdog } = await import("./watcher.js");
+    const base = { nowMs: 2000, lastActivityMs: 0, tickRunning: true, isWithinWindow: true, idleTimeoutMinutes: 1, alreadyNotified: false } as const;
+    const MIN = 60_000;
+    assert.equal(evaluateIdleWatchdog({ ...base, nowMs: 30_000 }), "none");
+    assert.equal(evaluateIdleWatchdog({ ...base, nowMs: 61_000 }), "notify");
+    assert.equal(evaluateIdleWatchdog({ ...base, nowMs: 61_000 + 31 * MIN, alreadyNotified: true }), "stop");
+    assert.equal(evaluateIdleWatchdog({ ...base, nowMs: 61_000 + 31 * MIN }), "notify"); // first sighting notifies before stopping
+    assert.equal(evaluateIdleWatchdog({ ...base, nowMs: 999 * MIN, isWithinWindow: false }), "none");
+    assert.equal(evaluateIdleWatchdog({ ...base, nowMs: 999 * MIN, tickRunning: false }), "none");
+    assert.equal(evaluateIdleWatchdog({ ...base, nowMs: 999 * MIN, idleTimeoutMinutes: 0 }), "none");
+    assert.equal(evaluateIdleWatchdog({ ...base, nowMs: 999 * MIN, lastActivityMs: 999 * MIN - 1000 }), "none");
+  });
+});
+
+// PX-493 C008: once repair delay pacing (pure helper behind the repair loop).
+// @verifies C008
+describe("once repair delay (PX-493)", () => {
+  it("C008: delays double from 1s and cap at 60s with bounded jitter", async () => {
+    const { computeOnceRepairDelayMs } = await import("./watcher.js");
+    assert.equal(computeOnceRepairDelayMs(1, 0), 1000);
+    assert.equal(computeOnceRepairDelayMs(2, 0), 2000);
+    assert.equal(computeOnceRepairDelayMs(3, 0), 4000);
+    assert.equal(computeOnceRepairDelayMs(10, 0), 60_000);
+    assert.ok(computeOnceRepairDelayMs(1, 0.999) <= 1500);
+    assert.ok(computeOnceRepairDelayMs(1, 0.999) >= 1000);
+    assert.equal(computeOnceRepairDelayMs(1, 2), 1500); // random unit clamped to <=1
+  });
+});
+

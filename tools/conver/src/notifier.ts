@@ -390,6 +390,54 @@ export async function sendSlackStop(
   });
 }
 
+/** Context for a watcher degraded/recovered notice (PX-493 C005). */
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+export interface WatcherDegradedContext {
+  workspace: string;
+  consecutiveFailures: number;
+  lastError: string;
+  nextRetryAtIso: string;
+  remedy: string;
+}
+
+export function buildSlackWatcherDegradedMessage(context: WatcherDegradedContext): string {
+  return [
+    `[${context.workspace}] watcher degraded: ${context.consecutiveFailures} consecutive tick failures`,
+    `last error: ${context.lastError}`,
+    `next retry: ${context.nextRetryAtIso}`,
+    `remedy: ${context.remedy}`,
+  ].join("\n");
+}
+
+export function buildSlackWatcherRecoveredMessage(
+  context: Pick<WatcherDegradedContext, "workspace" | "consecutiveFailures">,
+): string {
+  return `[${context.workspace}] watcher recovered after ${context.consecutiveFailures} consecutive tick failures`;
+}
+
+/** Post a degraded notice; webhook failures are logged by the sender, never thrown. */
+export async function sendSlackWatcherDegraded(
+  webhookUrl: string,
+  context: WatcherDegradedContext,
+): Promise<void> {
+  await sendSlackWithRetry(webhookUrl, {
+    username: "conver",
+    icon_emoji: ":warning:",
+    text: buildSlackWatcherDegradedMessage(context),
+  });
+}
+
+export async function sendSlackWatcherRecovered(
+  webhookUrl: string,
+  context: Pick<WatcherDegradedContext, "workspace" | "consecutiveFailures">,
+): Promise<void> {
+  await sendSlackWithRetry(webhookUrl, {
+    username: "conver",
+    icon_emoji: ":white_check_mark:",
+    text: buildSlackWatcherRecoveredMessage(context),
+  });
+}
+
 /** A package whose previous find stopped before completion. */
 // [::TICKET::] P27-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-2 --for-spec --no-implementation-order`.
 export interface FindUnfinishedContext {

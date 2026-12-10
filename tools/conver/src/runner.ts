@@ -14,7 +14,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { buildDiagnostic, LoopRepairError } from "./error.js";
+import { buildDiagnostic, CommandTimeoutError, LoopRepairError } from "./error.js";
 import { withSession, runCommand } from "./session.js";
 import type { RunCommandOptions, AcpSession, SessionConfig } from "./session.js";
 import {
@@ -105,7 +105,7 @@ export interface DisplayHooks {
   onPackageScopeResolved?(packageNames: readonly string[]): void;
 }
 
-// [::TICKET::] PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-404|PX-454) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-404, PX-454, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-404|PX-454|PX-493)' --for-spec --no-implementation-order`.
 export interface LoopOptions {
   apiKey: string;
   model: string;
@@ -117,6 +117,8 @@ export interface LoopOptions {
   slackWebhookUrl: string;
   verbose: boolean;
   timeoutMs: number;
+  /** Inactivity bound per command in ms; 0/absent disables the idle bound. */
+  idleTimeoutMs?: number;
   bindReviewInOneSession: boolean;
   noFind?: boolean;
   /** Overrides {@link MAX_FIND_ROUNDS} for every package in this run. */
@@ -372,6 +374,10 @@ async function detectUnfinishedFindForPackage(
 }
 
 export function isRecoverableError(err: unknown): boolean {
+  // Deadline failures already consumed their full time bound; retrying the
+  // identical command at session level would multiply that bound. The tick
+  // layer paces the next attempt instead (PX-493 C003).
+  if (err instanceof CommandTimeoutError) return false;
   const msg = err instanceof Error ? err.message : String(err);
   return RECOVERABLE_ERROR_MARKERS.some((marker) => msg.includes(marker));
 }
@@ -406,7 +412,7 @@ function toSessionConfig(options: LoopOptions): SessionConfig {
   return { apiKey: options.apiKey, model: options.model, baseUrl: options.baseUrl };
 }
 
-// [::TICKET::] PX-403, PX-404, PX-466, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-466|P28-1) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-466, P28-1, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-466|P28-1|PX-493)' --for-spec --no-implementation-order`.
 function toRunCommandOptions(
   options: WorkspaceLoopOptions,
   pkg?: WorkspacePackage,
@@ -424,6 +430,7 @@ function toRunCommandOptions(
     });
   return {
     timeoutMs: options.timeoutMs,
+    idleTimeoutMs: options.idleTimeoutMs ?? 0,
     verbose: options.verbose,
     ...(options.watcherConfig === undefined ? {} : { watcherConfig: options.watcherConfig }),
     ...(options.display === undefined
@@ -1448,6 +1455,9 @@ export async function runPackageLoop(
     return processed;
   } catch (error) {
     if (error instanceof LoopStoppedError) throw error;
+    // A diagnostic already built at the failure site keeps its specific code;
+    // re-wrapping it as PACKAGE_LOOP_FAILED would erase the actionable cause.
+    if (error instanceof LoopRepairError) throw error;
     // A selection block is a package-local result, not a stop reason; the
     // workspace loop must see the typed error to aggregate it.
     // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.

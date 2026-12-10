@@ -35,7 +35,7 @@ export type SessionEventStatus = "pending" | "sent" | "pushed" | "failed";
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
 export type SessionEventKind = "slack" | "push";
 
-// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-493)' --for-spec --no-implementation-order`.
 export type SessionLedgerErrorCode =
   | "INVALID_SESSION_ID"
   | "SESSION_CORRUPT"
@@ -81,7 +81,15 @@ export interface SessionEvent {
 }
 
 /** The complete durable session document. */
-// [::TICKET::] PX-474, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-474|PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-478, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-478|PX-493)' --for-spec --no-implementation-order`.
+/** Tick-failure pacing persisted across watcher restarts (PX-493 C006). */
+export interface PersistedWatcherBackoff {
+  consecutiveFailures: number;
+  nextTickNotBefore: string | null;
+  degradedNotified: boolean;
+}
+
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
 export interface SessionRecord {
   version: 1;
   sessionId: string;
@@ -100,6 +108,8 @@ export interface SessionRecord {
   /** The code, stage, package, ticket and remedy of the last stop. */
   // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
   lastExitDetail?: StopDetail;
+  /** Tick backoff state resumed by the next watcher run; absent means zero state. */
+  watcherBackoff?: PersistedWatcherBackoff;
   createdAt: string;
   updatedAt: string;
 }
@@ -209,7 +219,7 @@ export interface SessionBatchScope {
   readonly names: readonly string[];
 }
 
-// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-493)' --for-spec --no-implementation-order`.
 export interface CreateSessionInput {
   readonly sessionId: string;
   readonly workspaceRoot: string;
@@ -219,6 +229,7 @@ export interface CreateSessionInput {
   readonly packageScope: SessionBatchScope;
   readonly allowWorkspaceScope: boolean;
   readonly at: string;
+  readonly watcherBackoff?: PersistedWatcherBackoff;
 }
 
 /** Build a fresh in-progress record. */
@@ -241,6 +252,7 @@ export function createSessionRecord(input: CreateSessionInput): SessionRecord {
     events: {},
     lastAction: null,
     lastExitReason: null,
+    ...(input.watcherBackoff === undefined ? {} : { watcherBackoff: { ...input.watcherBackoff } }),
     createdAt: input.at,
     updatedAt: input.at,
   };

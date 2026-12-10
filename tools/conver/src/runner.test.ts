@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LoopRepairError } from "./error.js";
 import {
   LoopStoppedError,
   MAX_FIND_ROUNDS,
@@ -772,7 +773,12 @@ describe("runPackageLoop — strict order and cwd", () => {
           options(),
           deps(fixture, recorded, () => {}),
         ),
-      (error: unknown) => error instanceof LoopStoppedError,
+      // PX-484: exhausted escalation is a repairable failure with a diagnostic,
+      // not a hard stop; the watcher prints it and retries on the next tick.
+      (error: unknown) =>
+        error instanceof LoopRepairError
+        && error.diagnostic.code === "ESCALATION_EXHAUSTED"
+        && /three escalations/.test(error.diagnostic.problem),
     );
     assert.deepStrictEqual(
       recorded.commands.map((entry) => entry.escalationLevel),
@@ -782,8 +788,7 @@ describe("runPackageLoop — strict order and cwd", () => {
       recorded.commands.map((entry) => entry.isResume),
       [false, true, true, true],
     );
-    assert.strictEqual(recorded.stops.length, 1);
-    assert.match(recorded.stops[0]?.reason ?? "", /three escalations/);
+    assert.strictEqual(recorded.stops.length, 0);
   });
 
   it("restores the previous cwd when the loop stops", async () => {
@@ -1129,14 +1134,15 @@ describe("runPackageLoop — durable boundary completion", () => {
           options(),
           deps(fixture, recorded, advance),
         ),
-      (error: unknown) => error instanceof LoopStoppedError,
+      (error: unknown) =>
+        error instanceof LoopRepairError && error.diagnostic.problem === "find failed",
     );
 
     const state = readBoundaryState(fixture.directory);
     assert.strictEqual(state?.consolidate?.status, "COMPLETE");
     assert.strictEqual(state?.find?.status, "IN_PROGRESS");
     assert.strictEqual(recorded.boundaries.length, 0);
-    assert.strictEqual(recorded.stops.length, 1);
+    assert.strictEqual(recorded.stops.length, 0);
   });
 
   it("records a skipped find when noFind is set and reaches the endpoint", async () => {
@@ -1591,7 +1597,8 @@ describe("runPackageLoop — unfinished find recovery", () => {
           options(),
           deps(fixture, recorded, advanceStatus),
         ),
-      (error: unknown) => error instanceof LoopStoppedError,
+      (error: unknown) =>
+        error instanceof LoopRepairError && error.diagnostic.code === "INVALID_TICKET_STATUS",
     );
     assert.strictEqual(findCommandsOf(recorded).length, 0);
     assert.strictEqual(recorded.findUnfinished?.length ?? 0, 0);
@@ -1648,7 +1655,8 @@ describe("runPackageLoop — unfinished find recovery", () => {
             }),
           }),
         ),
-      (error: unknown) => error instanceof LoopStoppedError,
+      (error: unknown) =>
+        error instanceof LoopRepairError && error.diagnostic.code === "INVALID_TICKET_STATUS",
     );
     assert.strictEqual(findCommandsOf(recorded).length, 0);
   });
@@ -1677,12 +1685,14 @@ describe("runPackageLoop — unfinished find recovery", () => {
             }),
           }),
         ),
-      (error: unknown) => error instanceof LoopStoppedError,
+      (error: unknown) =>
+        error instanceof LoopRepairError
+        && error.diagnostic.code === "FIND_ROUND_LIMIT"
+        && /reaching the limit/.test(error.diagnostic.problem),
     );
     assert.strictEqual(findCommandsOf(recorded).length, MAX_FIND_ROUNDS);
-    assert.ok(
-      recorded.stops.some((stop) => /reaching the limit/.test(stop.reason)),
-    );
+    // Each recovery round notifies the remanded stop before resuming find.
+    assert.strictEqual(recorded.stops.length, MAX_FIND_ROUNDS);
   });
 
   it("C004: 既定の探索ラウンド上限は5", () => {
@@ -1713,12 +1723,13 @@ describe("runPackageLoop — unfinished find recovery", () => {
             }),
           }),
         ),
-      (error: unknown) => error instanceof LoopStoppedError,
+      (error: unknown) =>
+        error instanceof LoopRepairError
+        && error.diagnostic.code === "FIND_ROUND_LIMIT"
+        && /reaching the limit of 2/.test(error.diagnostic.problem),
     );
     assert.strictEqual(findCommandsOf(recorded).length, 2);
-    assert.ok(
-      recorded.stops.some((stop) => /limit of 2 rounds/.test(stop.reason)),
-    );
+    assert.strictEqual(recorded.stops.length, 2);
   });
 
   // [::TICKET::] PX-446 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-446 --for-spec --no-implementation-order`.
@@ -1860,3 +1871,28 @@ describe("package reference dispatch", () => {
     assert.equal(epush?.packageReference, undefined);
   });
 });
+
+// PX-493 C003: deadline timeouts are excluded from session-level retry.
+// @verifies C003
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+describe("isRecoverableError timeout exclusion (PX-493)", () => {
+  it("C003: CommandTimeoutError is not retryable and the operation runs exactly once", async () => {
+    const { CommandTimeoutError } = await import("./error.js");
+    const { isRecoverableError, retryWithBackoff, retryPolicy } = await import("./runner.js");
+    assert.equal(isRecoverableError(new CommandTimeoutError("コマンドがタイムアウトしました: /x (120ms)")), false);
+    let calls = 0;
+    await assert.rejects(retryWithBackoff(async () => {
+      calls += 1;
+      throw new CommandTimeoutError("コマンドがタイムアウトしました: /x (120ms)");
+    }, { ...retryPolicy, baseDelayMs: 1, maxDelayMs: 1, jitterMs: 0, isRetryable: isRecoverableError }));
+    assert.equal(calls, 1);
+  });
+
+  it("C003: plain timeout-marker errors (session init) stay retryable", async () => {
+    const { isRecoverableError } = await import("./runner.js");
+    assert.equal(isRecoverableError(new Error("ACPセッション初期化タイムアウト")), true);
+    assert.equal(isRecoverableError(new Error("ACP connection closed")), true);
+    assert.equal(isRecoverableError(new Error("API Error: 429 rate_limit_error")), false);
+  });
+});
+

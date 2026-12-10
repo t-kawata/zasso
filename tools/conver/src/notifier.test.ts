@@ -403,3 +403,55 @@ describe("formatStopContext", () => {
     assert.equal(printed, "[ws] stopped: plain stop (pkg-a)");
   });
 });
+
+// PX-493 C005: degraded/recovery Slack builders and sender.
+// @verifies C005
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+describe("sendSlackWatcherDegraded (PX-493)", () => {
+  it("builders render workspace, failures, last error, next retry and remedy", async () => {
+    const { buildSlackWatcherDegradedMessage, buildSlackWatcherRecoveredMessage } = await import("./notifier.js");
+    const degraded = buildSlackWatcherDegradedMessage({
+      workspace: "ws-a",
+      consecutiveFailures: 4,
+      lastError: "API Error: 429 rate_limit_error",
+      nextRetryAtIso: "2026-12-11T00:30:00.000Z",
+      remedy: "wait for the provider window; no action needed unless failures persist past the window",
+    });
+    assert.match(degraded, /ws-a/);
+    assert.match(degraded, /4/);
+    assert.match(degraded, /429/);
+    assert.match(degraded, /2026-12-11T00:30:00\.000Z/);
+    const recovered = buildSlackWatcherRecoveredMessage({ workspace: "ws-a", consecutiveFailures: 4 });
+    assert.match(recovered, /ws-a/);
+    assert.match(recovered, /recover/i);
+  });
+
+  it("posts through the retrying sender and a webhook failure does not throw", async () => {
+    const { sendSlackWatcherDegraded } = await import("./notifier.js");
+    const bodies: string[] = [];
+    const server = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => { body += chunk; });
+      req.on("end", () => { bodies.push(body); res.writeHead(200); res.end("ok"); });
+    });
+    await new Promise<void>((resolve) => server.listen(0, () => resolve()));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    try {
+      await sendSlackWatcherDegraded(`http://localhost:${port}`, {
+        workspace: "ws-a", consecutiveFailures: 4, lastError: "boom",
+        nextRetryAtIso: "2026-12-11T00:30:00.000Z", remedy: "wait",
+      });
+      assert.equal(bodies.length, 1);
+      assert.match(bodies[0] ?? "", /ws-a/);
+    } finally {
+      server.close();
+    }
+    // Unreachable webhook: must resolve (logged), never throw into the tick.
+    await sendSlackWatcherDegraded("http://127.0.0.1:1", {
+      workspace: "ws-a", consecutiveFailures: 4, lastError: "boom",
+      nextRetryAtIso: "2026-12-11T00:30:00.000Z", remedy: "wait",
+    });
+  });
+});
+

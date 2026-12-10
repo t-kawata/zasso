@@ -433,3 +433,15 @@ describe("session and upstream hook flags", () => {
     assert.throws(() => parseStageHookSelection("make"), /upstream/);
   });
 });
+
+// PX-493: --idle-timeout maps seconds to idleTimeoutMs (default 0 = disabled).
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+describe("--idle-timeout (PX-493)", () => {
+  it("defaults to 0 and maps seconds to milliseconds", () => {
+    const base = ["node", "conver.js", "-k", "k", "-s", "s"];
+    assert.strictEqual(parseCliOptions(base).idleTimeoutMs, 0);
+    assert.strictEqual(parseCliOptions([...base, "--idle-timeout", "300"]).idleTimeoutMs, 300_000);
+    assert.strictEqual(parseCliOptions([...base, "--idle-timeout", "0"]).idleTimeoutMs, 0);
+  });
+});
+

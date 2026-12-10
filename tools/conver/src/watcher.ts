@@ -34,7 +34,7 @@ export type WatcherRunMode = "recurring" | "once";
 export const DEFAULT_WATCHER_RUN_MODE: WatcherRunMode = "recurring";
 
 /** The watcher configuration consumed by conver. */
-// [::TICKET::] PX-403, PX-404, PX-470, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-470|PX-474) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-470, PX-474, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-470|PX-474|PX-493)' --for-spec --no-implementation-order`.
 export interface WatcherConfig {
   /** IANA timezone name. */
   timezone: string;
@@ -49,6 +49,14 @@ export interface WatcherConfig {
    * from that durable cursor across ticks and restarts.
    */
   runMode?: WatcherRunMode;
+  /** Upper bound for tick-failure backoff, in minutes. Default 60. */
+  backoffMaxMinutes?: number;
+  /** Consecutive tick failures before a Slack degraded notice. Default 4. */
+  backoffNotifyAfterFailures?: number;
+  /** Inactivity minutes before watchdog escalation; 0 disables. Default 180. */
+  idleTimeoutMinutes?: number;
+  /** once-mode repair retries before a stopped outcome. Default 3. */
+  onceRepairMaxRetries?: number;
   /** Optional package selection; empty or absent means every package. */
   packages?: string[];
   /** Ordered filters; lower index has higher priority. */
@@ -116,6 +124,10 @@ export function normalizeWatcherConfig(raw: unknown): WatcherConfig {
     ...(record.runMode === "recurring" || record.runMode === "once"
       ? { runMode: record.runMode }
       : {}),
+    ...(typeof record.backoffMaxMinutes === "number" ? { backoffMaxMinutes: record.backoffMaxMinutes } : {}),
+    ...(typeof record.backoffNotifyAfterFailures === "number" ? { backoffNotifyAfterFailures: record.backoffNotifyAfterFailures } : {}),
+    ...(typeof record.idleTimeoutMinutes === "number" ? { idleTimeoutMinutes: record.idleTimeoutMinutes } : {}),
+    ...(typeof record.onceRepairMaxRetries === "number" ? { onceRepairMaxRetries: record.onceRepairMaxRetries } : {}),
     ...(Array.isArray(record.packages) ? { packages: record.packages as string[] } : {}),
     filters,
   };
@@ -234,6 +246,46 @@ export function validateWatcherConfig(config: unknown): ValidationResult {
   ) {
     errors.push('runMode must be "recurring" or "once"');
   }
+  if (
+    config.backoffMaxMinutes !== undefined
+    && (
+      typeof config.backoffMaxMinutes !== "number"
+      || !Number.isFinite(config.backoffMaxMinutes)
+      || config.backoffMaxMinutes < normalized.intervalMinutes
+    )
+  ) {
+    errors.push("backoffMaxMinutes must be a finite number >= intervalMinutes");
+  }
+  if (
+    config.backoffNotifyAfterFailures !== undefined
+    && (
+      typeof config.backoffNotifyAfterFailures !== "number"
+      || !Number.isInteger(config.backoffNotifyAfterFailures)
+      || config.backoffNotifyAfterFailures < 1
+    )
+  ) {
+    errors.push("backoffNotifyAfterFailures must be an integer >= 1");
+  }
+  if (
+    config.idleTimeoutMinutes !== undefined
+    && (
+      typeof config.idleTimeoutMinutes !== "number"
+      || !Number.isFinite(config.idleTimeoutMinutes)
+      || config.idleTimeoutMinutes < 0
+    )
+  ) {
+    errors.push("idleTimeoutMinutes must be a finite number >= 0 (0 disables the watchdog)");
+  }
+  if (
+    config.onceRepairMaxRetries !== undefined
+    && (
+      typeof config.onceRepairMaxRetries !== "number"
+      || !Number.isInteger(config.onceRepairMaxRetries)
+      || config.onceRepairMaxRetries < 0
+    )
+  ) {
+    errors.push("onceRepairMaxRetries must be an integer >= 0");
+  }
   if (typeof config.timezone !== "string" || config.timezone.trim() === "") {
     errors.push("timezone must be a non-empty string");
   } else if (!isValidTimezone(config.timezone)) {
@@ -288,4 +340,143 @@ export function isWithinAnyFilter(config: WatcherConfig, now: Date): boolean {
     return true;
   }
   return false;
+}
+
+/** Effective resilience settings after defaults are applied (PX-493). */
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+export interface WatcherResilienceConfig {
+  backoffMaxMinutes: number;
+  backoffNotifyAfterFailures: number;
+  idleTimeoutMinutes: number;
+  onceRepairMaxRetries: number;
+}
+
+export const DEFAULT_BACKOFF_MAX_MINUTES = 60;
+export const DEFAULT_BACKOFF_NOTIFY_AFTER_FAILURES = 4;
+export const DEFAULT_IDLE_TIMEOUT_MINUTES = 180;
+export const DEFAULT_ONCE_REPAIR_MAX_RETRIES = 3;
+/** Extra inactivity beyond the idle threshold before the watchdog stops the watcher. */
+export const WATCHDOG_GRACE_MINUTES = 30;
+
+/** once-mode repair pacing bounds (PX-493 C008). */
+export const ONCE_REPAIR_BASE_DELAY_MS = 1000;
+export const ONCE_REPAIR_MAX_DELAY_MS = 60_000;
+export const ONCE_REPAIR_JITTER_MS = 500;
+
+/** Delay before once-mode repair retry number `retryIndex` (1-based). */
+export function computeOnceRepairDelayMs(retryIndex: number, randomUnit: number): number {
+  const exponentialMs = Math.min(
+    ONCE_REPAIR_BASE_DELAY_MS * 2 ** Math.max(0, retryIndex - 1),
+    ONCE_REPAIR_MAX_DELAY_MS,
+  );
+  return exponentialMs + Math.min(1, Math.max(0, randomUnit)) * ONCE_REPAIR_JITTER_MS;
+}
+
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+function finiteOrDefault(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+/** Resolve the effective resilience settings; absent fields take the defaults. */
+export function resolveWatcherResilienceConfig(config: WatcherConfig): WatcherResilienceConfig {
+  return {
+    backoffMaxMinutes: finiteOrDefault(config.backoffMaxMinutes, DEFAULT_BACKOFF_MAX_MINUTES),
+    backoffNotifyAfterFailures: finiteOrDefault(config.backoffNotifyAfterFailures, DEFAULT_BACKOFF_NOTIFY_AFTER_FAILURES),
+    idleTimeoutMinutes: finiteOrDefault(config.idleTimeoutMinutes, DEFAULT_IDLE_TIMEOUT_MINUTES),
+    onceRepairMaxRetries: finiteOrDefault(config.onceRepairMaxRetries, DEFAULT_ONCE_REPAIR_MAX_RETRIES),
+  };
+}
+
+/** Mutable tick-failure pacing state held by the watcher loop (PX-493 C004/C005). */
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+export interface WatcherBackoffState {
+  consecutiveFailures: number;
+  nextTickNotBeforeMs: number | null;
+  degradedNotified: boolean;
+}
+
+export function createWatcherBackoffState(
+  restored?: Partial<WatcherBackoffState> | null,
+): WatcherBackoffState {
+  return {
+    consecutiveFailures: restored?.consecutiveFailures ?? 0,
+    nextTickNotBeforeMs: restored?.nextTickNotBeforeMs ?? null,
+    degradedNotified: restored?.degradedNotified ?? false,
+  };
+}
+
+/** Delay before the next tick body after the given consecutive failure count. */
+export function computeTickBackoffDelayMs(
+  intervalMinutes: number,
+  consecutiveFailures: number,
+  backoffMaxMinutes: number,
+): number {
+  const exponent = Math.max(0, consecutiveFailures - 1);
+  const minutes = Math.min(intervalMinutes * 2 ** exponent, backoffMaxMinutes);
+  return minutes * 60_000;
+}
+
+/** Record one failed tick: grow the deferral and report whether to notify. */
+export function registerTickFailure(
+  state: WatcherBackoffState,
+  nowMs: number,
+  config: WatcherConfig,
+): { state: WatcherBackoffState; shouldNotifyDegraded: boolean } {
+  const resilience = resolveWatcherResilienceConfig(config);
+  const consecutiveFailures = state.consecutiveFailures + 1;
+  const shouldNotifyDegraded = !state.degradedNotified
+    && consecutiveFailures >= resilience.backoffNotifyAfterFailures;
+  return {
+    state: {
+      consecutiveFailures,
+      nextTickNotBeforeMs: nowMs + computeTickBackoffDelayMs(
+        config.intervalMinutes,
+        consecutiveFailures,
+        resilience.backoffMaxMinutes,
+      ),
+      degradedNotified: state.degradedNotified || shouldNotifyDegraded,
+    },
+    shouldNotifyDegraded,
+  };
+}
+
+/** Record a successful tick: reset pacing and report whether to notify recovery. */
+export function registerTickSuccess(
+  state: WatcherBackoffState,
+): { state: WatcherBackoffState; shouldNotifyRecovery: boolean } {
+  return {
+    state: createWatcherBackoffState(),
+    shouldNotifyRecovery: state.degradedNotified,
+  };
+}
+
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+export type IdleWatchdogDecision = "none" | "notify" | "stop";
+
+/**
+ * Decide the watchdog escalation for a running tick. Off-window waits and a
+ * disabled idleTimeoutMinutes never escalate; the first sighting past the
+ * threshold notifies, and only a later check past threshold+grace stops.
+ */
+export function evaluateIdleWatchdog(input: {
+  nowMs: number;
+  lastActivityMs: number;
+  tickRunning: boolean;
+  isWithinWindow: boolean;
+  idleTimeoutMinutes: number;
+  alreadyNotified: boolean;
+}): IdleWatchdogDecision {
+  if (!input.tickRunning || !input.isWithinWindow || input.idleTimeoutMinutes <= 0) {
+    return "none";
+  }
+  const idleMs = input.nowMs - input.lastActivityMs;
+  if (idleMs < input.idleTimeoutMinutes * 60_000) {
+    return "none";
+  }
+  if (!input.alreadyNotified) {
+    return "notify";
+  }
+  return idleMs >= (input.idleTimeoutMinutes + WATCHDOG_GRACE_MINUTES) * 60_000
+    ? "stop"
+    : "none";
 }

@@ -67,10 +67,21 @@ import {
   formatStopContext,
   sendSlackCheckpointFailure,
   sendSlackStageRoundComplete,
+  sendSlackWatcherDegraded,
+  sendSlackWatcherRecovered,
 } from "./notifier.js";
 import type { StopContext, StopDetail } from "./notifier.js";
-import { DEFAULT_WATCHER_RUN_MODE, loadWatcherConfig } from "./watcher.js";
-import type { WatcherConfig } from "./watcher.js";
+import {
+  computeOnceRepairDelayMs,
+  createWatcherBackoffState,
+  DEFAULT_WATCHER_RUN_MODE,
+  evaluateIdleWatchdog,
+  loadWatcherConfig,
+  registerTickFailure,
+  registerTickSuccess,
+  resolveWatcherResilienceConfig,
+} from "./watcher.js";
+import type { WatcherBackoffState, WatcherConfig } from "./watcher.js";
 import { isWithinTimeWindow, waitForWindow } from "./step-timer.js";
 import type { PipelineCompletionReason } from "./pipeline-action.js";
 import { CronScheduler } from "./cron-scheduler.js";
@@ -283,7 +294,7 @@ interface StageModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475, P28-1, PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475|P28-1|PX-478|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475, P28-1, PX-478, PX-484, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475|P28-1|PX-478|PX-484|PX-493)' --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   const {
     cli,
@@ -302,6 +313,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   const sessionConfig = { apiKey: cli.apiKey, model: cli.model, baseUrl: cli.baseUrl };
   const runOptions = {
     timeoutMs: cli.timeoutMs,
+    idleTimeoutMs: cli.idleTimeoutMs,
     verbose: cli.verbose,
     ...(display === undefined
       ? {}
@@ -605,7 +617,7 @@ interface WatcherOnceInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-470, PX-474, PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-470|PX-474|PX-478|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-470, PX-474, PX-478, PX-484, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-470|PX-474|PX-478|PX-484|PX-493)' --for-spec --no-implementation-order`.
 async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutcome> {
   const {
     cli,
@@ -654,9 +666,32 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
       ...(onPackageScopeResolved === undefined ? {} : { onPackageScopeResolved }),
       ...(sessionRuntime === undefined ? {} : { sessionRuntime }),
     });
+    let repairRetries = 0;
     while (outcome.reason === "repair-required") {
+      const maxRepairRetries = resolveWatcherResilienceConfig(config).onceRepairMaxRetries;
+      repairRetries += 1;
+      if (repairRetries > maxRepairRetries) {
+        process.stderr.write(
+          "Watcher mode: once repair required; retry limit reached\n",
+        );
+        return {
+          outcome: "stopped",
+          detail: {
+            code: "REPAIR_REQUIRED_EXHAUSTED",
+            stage: null,
+            packageId: null,
+            packageName: null,
+            ticketKey: null,
+            command: null,
+            round: null,
+            reason: outcome.detail?.reason ?? "repair-required persisted across retries",
+            remedy: "inspect the diagnostic above, repair the reported state, then rerun with the same session id",
+          },
+        };
+      }
+      const repairDelayMs = computeOnceRepairDelayMs(repairRetries, Math.random());
       process.stdout.write("Watcher mode: once repair required; retrying the plan\n");
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, repairDelayMs));
       outcome = await runStageMode({
         cli,
         plan,
@@ -946,7 +981,7 @@ interface WatcherModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-472|PX-474|PX-475|PX-478|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493)' --for-spec --no-implementation-order`.
 async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutcome> {
   const { cli, plan, model, display, config, packageScopeRequest, resolvedPackageScope, sessionRuntime } = input;
   const requested = packageScopeRequest.names;
@@ -1021,6 +1056,140 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
   let stopDetail: StopDetail | undefined;
   const terminationHandle = createTerminationHandle();
 
+  // Tick-failure pacing and inactivity watchdog state (PX-493). The backoff
+  // state resumes from the durable session record; the watchdog is a backstop
+  // for ticks that never settle, which the per-command deadline cannot reach.
+  const resilience = resolveWatcherResilienceConfig(config);
+  const restoredBackoff = sessionRuntime?.record.watcherBackoff;
+  let backoffState: WatcherBackoffState = createWatcherBackoffState(
+    restoredBackoff === undefined
+      ? null
+      : {
+          consecutiveFailures: restoredBackoff.consecutiveFailures,
+          nextTickNotBeforeMs: restoredBackoff.nextTickNotBefore === null
+            ? null
+            : (Number.isFinite(Date.parse(restoredBackoff.nextTickNotBefore))
+                ? Date.parse(restoredBackoff.nextTickNotBefore)
+                : null),
+          degradedNotified: restoredBackoff.degradedNotified,
+        },
+  );
+  let lastActivityMs = Date.now();
+  let watchdogNotified = false;
+  const registerWatcherActivity = (): void => {
+    lastActivityMs = Date.now();
+  };
+  const activityDisplay = display === undefined
+    ? undefined
+    : {
+        ...display,
+        onUpdate: (update: Parameters<NonNullable<typeof display.onUpdate>>[0]) => {
+          registerWatcherActivity();
+          display.onUpdate?.(update);
+        },
+      };
+  if (loopOptions.display !== undefined) {
+    loopOptions.display = activityDisplay;
+  }
+  const persistBackoffState = (): void => {
+    if (sessionRuntime === undefined) return;
+    try {
+      sessionRuntime.persist({
+        ...sessionRuntime.record,
+        watcherBackoff: {
+          consecutiveFailures: backoffState.consecutiveFailures,
+          nextTickNotBefore: backoffState.nextTickNotBeforeMs === null
+            ? null
+            : new Date(backoffState.nextTickNotBeforeMs).toISOString(),
+          degradedNotified: backoffState.degradedNotified,
+        },
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      process.stderr.write(
+        `[watcher] failed to persist tick backoff state: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+    }
+  };
+  const sendDegradedNotice = (lastError: string): void => {
+    void sendSlackWatcherDegraded(cli.slackWebhookUrl, {
+      workspace: model.name,
+      consecutiveFailures: backoffState.consecutiveFailures,
+      lastError,
+      nextRetryAtIso: backoffState.nextTickNotBeforeMs === null
+        ? new Date().toISOString()
+        : new Date(backoffState.nextTickNotBeforeMs).toISOString(),
+      remedy: "wait for the provider window; inspect the package state if failures persist past it",
+    }).catch((error: unknown) => {
+      process.stderr.write(
+        `[watcher] degraded notice failed: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+    });
+  };
+  const recordTickFailure = (err: unknown): void => {
+    const result = registerTickFailure(backoffState, Date.now(), config);
+    backoffState = result.state;
+    persistBackoffState();
+    const message = err instanceof Error ? err.message : String(err);
+    process.stdout.write(
+      `[watcher] tick deferred until ${backoffState.nextTickNotBeforeMs === null ? "now" : new Date(backoffState.nextTickNotBeforeMs).toISOString()} after ${backoffState.consecutiveFailures} consecutive failures (last error: ${message})\n`,
+    );
+    if (result.shouldNotifyDegraded) {
+      sendDegradedNotice(message);
+    }
+  };
+  const recordTickSuccess = (): void => {
+    const previousFailures = backoffState.consecutiveFailures;
+    const result = registerTickSuccess(backoffState);
+    backoffState = result.state;
+    if (previousFailures > 0) {
+      persistBackoffState();
+    }
+    if (result.shouldNotifyRecovery) {
+      void sendSlackWatcherRecovered(cli.slackWebhookUrl, {
+        workspace: model.name,
+        consecutiveFailures: previousFailures,
+      }).catch((error: unknown) => {
+        process.stderr.write(
+          `[watcher] recovery notice failed: ${error instanceof Error ? error.message : String(error)}\n`,
+        );
+      });
+    }
+  };
+  const WATCHDOG_CHECK_INTERVAL_MS = 60_000;
+  const watchdogTimer = setInterval(() => {
+    const decision = evaluateIdleWatchdog({
+      nowMs: Date.now(),
+      lastActivityMs,
+      tickRunning: isLoopRunning,
+      isWithinWindow: isWithinTimeWindow(config),
+      idleTimeoutMinutes: resilience.idleTimeoutMinutes,
+      alreadyNotified: watchdogNotified,
+    });
+    if (decision === "notify") {
+      watchdogNotified = true;
+      process.stderr.write("[watcher] watchdog: no tick activity past the idle threshold\n");
+      sendDegradedNotice("watchdog: no tick activity past the idle threshold");
+    } else if (decision === "stop") {
+      process.stderr.write("[watcher] watchdog: inactivity grace exhausted; stopping\n");
+      exitReason = "stopped";
+      stopDetail = {
+        code: "WATCHDOG_IDLE_TIMEOUT",
+        stage: null,
+        packageId: null,
+        packageName: null,
+        ticketKey: null,
+        command: null,
+        round: null,
+        reason: `no tick activity for over ${resilience.idleTimeoutMinutes} minutes`,
+        remedy: "inspect the stuck command or session state, then rerun with the same session id",
+      };
+      scheduler.stop();
+      terminationHandle.stop();
+    }
+  }, WATCHDOG_CHECK_INTERVAL_MS);
+  watchdogTimer.unref?.();
+
   // One tick runs the selected plan: the implementation group keeps its ticket
   // loop, and every other plan runs the stage engine from upstream to evolution.
   // [::TICKET::] PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-456 --for-spec --no-implementation-order`.
@@ -1043,7 +1212,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
       plan,
       root: model.root,
       initialModel: model,
-      display,
+      display: activityDisplay,
       watcherConfig: config,
       packageScopeRequest,
       ...(scope === undefined ? {} : { resolvedPackageScope: scope }),
@@ -1080,7 +1249,17 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
       console.warn("Watcher mode: 前回の runLoop が未完了のためスキップします");
       return;
     }
+    if (
+      backoffState.nextTickNotBeforeMs !== null
+      && Date.now() < backoffState.nextTickNotBeforeMs
+    ) {
+      process.stdout.write(
+        `[watcher] tick deferred until ${new Date(backoffState.nextTickNotBeforeMs).toISOString()} after ${backoffState.consecutiveFailures} consecutive failures\n`,
+      );
+      return;
+    }
     isLoopRunning = true;
+    registerWatcherActivity();
     runTick()
       .then((tick) => {
         if (tick.outcome === "settled") {
@@ -1092,6 +1271,8 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
           stopDetail = tick.detail;
           scheduler.stop();
           terminationHandle.stop();
+        } else {
+          recordTickSuccess();
         }
       })
       .catch((err) => {
@@ -1103,6 +1284,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
           terminationHandle.stop();
         } else if (err instanceof LoopRepairError) {
           process.stdout.write(`${formatDiagnostic(err.diagnostic)}\n`);
+          recordTickFailure(err);
           // A repairable package failure is retried on the next tick.
         } else if (err instanceof StageEngineError) {
           if (classifyFailure(err, { kind: "stage" }) === "REPAIRABLE") {
@@ -1110,6 +1292,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
             process.stdout.write(
               `${diagnostic === undefined ? err.message : formatDiagnostic(diagnostic)}\n`,
             );
+            recordTickFailure(err);
             // The next tick re-derives the same action: a repairable failure
             // never stops the scheduler.
           } else {
@@ -1130,15 +1313,18 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
             recheck: "the checkpoint push succeeds and the session record advances",
           });
           process.stdout.write(`${formatDiagnostic(diagnostic)}\n`);
+          recordTickFailure(err);
           // A transient push failure repairs on the next tick; it does not stop.
         } else {
           const message = err instanceof Error ? err.message : String(err);
           const stack = err instanceof Error ? err.stack ?? "" : "";
           process.stderr.write(`Watcher tick error: ${message}\n${stack}\n`);
+          recordTickFailure(err);
         }
       })
       .finally(() => {
         isLoopRunning = false;
+        registerWatcherActivity();
       });
   });
 
@@ -1154,6 +1340,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
   // endpoint. Returning early without this wait would stop the dashboard while
   // cron still fires.
   await terminationHandle.wait();
+  clearInterval(watchdogTimer);
   scheduler.stop();
   return {
     outcome: exitReason,

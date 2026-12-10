@@ -363,7 +363,7 @@ describe("runCommand", () => {
 // [::TICKET::] PX-149 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-149 --for-spec --no-implementation-order`.
         prompt() {},
         nextUpdate: () => new Promise(() => {}),
-// [::TICKET::] PX-149 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-149 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-149, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-149|PX-493)' --for-spec --no-implementation-order`.
         dispose() {},
       } as any,
     });
@@ -386,7 +386,7 @@ describe("runCommand", () => {
       proc: mockProc({ exitCode: 3 }),
       session: {
         sessionId: "s",
-// [::TICKET::] PX-149, PX-150, PX-151, PX-404, PX-473 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-149|PX-150|PX-151|PX-404|PX-473) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-149, PX-150, PX-151, PX-404, PX-473, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-149|PX-150|PX-151|PX-404|PX-473|PX-493)' --for-spec --no-implementation-order`.
         prompt() { promptCalled = true; },
         nextUpdate: () => new Promise(() => {}),
 // [::TICKET::] PX-149, PX-150, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-149|PX-150|PX-404) --for-spec --no-implementation-order`.
@@ -893,3 +893,59 @@ describe("spawnAgent", () => {
     assert.strictEqual(env.ANTHROPIC_MODEL, "deepseek-flash[1m]");
   });
 });
+
+// PX-493 C001/C002: timeoutMs must bound waits, not only gaps between messages.
+// @verifies C001
+// @verifies C002
+describe("runCommand deadline enforcement (PX-493)", () => {
+  it("C001: rejects at timeoutMs when nextUpdate never settles and the child stays alive", async () => {
+    const session = mockSession(); // nextUpdate never settles (src/session.test.ts mockSession default)
+    const startedAt = Date.now();
+    await assert.rejects(
+      runCommand(session, "/resolve-ticket", { timeoutMs: 120, verbose: false }),
+      (err: Error) => err instanceof CommandTimeoutError && err.message.includes("タイムアウト"),
+    );
+    assert.ok(Date.now() - startedAt < 2000, "deadline must fire near timeoutMs instead of hanging");
+  });
+
+  it("C002: idle bound rejects when updates stop arriving, well before the total timeout", async () => {
+    const session = mockSession({
+      session: mockSessionWithUpdates([
+        { kind: "session_update", update: { sessionUpdate: "agent_message_chunk", content: { text: "hi" } } },
+      ]) as any,
+    });
+    await assert.rejects(
+      runCommand(session, "/resolve-ticket", { timeoutMs: 60_000, idleTimeoutMs: 120, verbose: false }),
+      (err: Error) => err instanceof CommandTimeoutError && err.message.includes("タイムアウト"),
+    );
+  });
+
+  it("C002: arriving updates reset the idle window so a steadily streaming command completes", async () => {
+    let calls = 0;
+    const session = mockSession({
+      session: {
+        sessionId: "mock-sid",
+        prompt: () => {},
+        dispose: () => {},
+        nextUpdate: () => new Promise((resolve) => {
+          calls += 1;
+          const stop = calls >= 4;
+          setTimeout(() => resolve(stop
+            ? { kind: "stop", response: { stopReason: "end_turn" } }
+            : { kind: "session_update", update: { sessionUpdate: "agent_message_chunk", content: { text: "x" } } }), 60);
+        }),
+      } as any,
+    });
+    const text = await runCommand(session, "/resolve-ticket", { timeoutMs: 60_000, idleTimeoutMs: 150, verbose: false });
+    assert.equal(text, "xxx");
+  });
+
+  it("C001/C002: idleTimeoutMs=0 disables only the idle bound; the total deadline still fires", async () => {
+    const session = mockSession();
+    await assert.rejects(
+      runCommand(session, "/resolve-ticket", { timeoutMs: 120, idleTimeoutMs: 0, verbose: false }),
+      CommandTimeoutError,
+    );
+  });
+});
+

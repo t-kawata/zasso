@@ -60,9 +60,15 @@ export interface AcpSession {
 }
 
 // runCommand のオプション
-// [::TICKET::] PX-403, PX-404, PX-454, PX-466, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454|PX-466|P28-1) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-454, PX-466, P28-1, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-454|PX-466|P28-1|PX-493)' --for-spec --no-implementation-order`.
 export interface RunCommandOptions {
   timeoutMs: number;
+  /**
+   * Inactivity bound in milliseconds: the command fails when no session update
+   * arrives within this span. 0 or undefined disables only the idle bound; the
+   * total timeoutMs bound always applies (PX-493 C002).
+   */
+  idleTimeoutMs?: number;
   verbose: boolean;
   /**
    * Watcher window applied before this command is sent.
@@ -409,19 +415,59 @@ export async function runCommand(
     });
 
     const startTime = Date.now();
+    let lastActivityAt = startTime;
+    const idleTimeoutMs = options.idleTimeoutMs ?? 0;
     let responseText = "";
 
-    for (;;) {
-      if (Date.now() - startTime >= options.timeoutMs) {
-        throw new CommandTimeoutError(
-          `コマンドがタイムアウトしました: ${command} (${options.timeoutMs}ms)`,
-        );
-      }
+    // Race each wait against the nearer of the total deadline and the idle
+    // deadline, so timeoutMs bounds silent waits as well as gaps between
+    // messages (PX-493 C001/C002). The timer is cleared on every settle.
+    const createDeadlineError = (idleExpired: boolean): CommandTimeoutError => {
+      process.stderr.write(
+        `[command-timeout] command=${command} timeoutMs=${options.timeoutMs} idleTimeoutMs=${idleTimeoutMs}\n`,
+      );
+      return idleExpired
+        ? new CommandTimeoutError(
+            `コマンドが無応答タイムアウトしました: ${command} (idle ${idleTimeoutMs}ms)`,
+          )
+        : new CommandTimeoutError(
+            `コマンドがタイムアウトしました: ${command} (${options.timeoutMs}ms)`,
+          );
+    };
 
-      const msg = await Promise.race([
-        acpSession.session.nextUpdate(),
-        childExited,
-      ]);
+    for (;;) {
+      const now = Date.now();
+      const elapsedMs = now - startTime;
+      if (elapsedMs >= options.timeoutMs) {
+        throw createDeadlineError(false);
+      }
+      const idleRemainingMs = idleTimeoutMs > 0
+        ? idleTimeoutMs - (now - lastActivityAt)
+        : Number.POSITIVE_INFINITY;
+      if (idleRemainingMs <= 0) {
+        throw createDeadlineError(true);
+      }
+      const totalRemainingMs = options.timeoutMs - elapsedMs;
+      const idleExpiresFirst = idleRemainingMs <= totalRemainingMs;
+      const waitMs = Math.min(totalRemainingMs, idleRemainingMs);
+      let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<never>((_, reject) => {
+        deadlineTimer = setTimeout(
+          () => reject(createDeadlineError(idleExpiresFirst)),
+          waitMs,
+        );
+      });
+      let msg;
+      try {
+        msg = await Promise.race([
+          acpSession.session.nextUpdate(),
+          childExited,
+          deadline,
+        ]);
+      } finally {
+        clearTimeout(deadlineTimer);
+      }
+      lastActivityAt = Date.now();
       // msg が空（初期化未完など）の場合はスキップする
       if (!msg) {
         continue;

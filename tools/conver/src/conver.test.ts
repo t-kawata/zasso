@@ -284,10 +284,59 @@ mock.module("./runner.js", {
     },
     LoopStoppedError: MockLoopStoppedError,
   },
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
 });
 mock.module("./watcher.js", {
   exports: {
     DEFAULT_WATCHER_RUN_MODE: "recurring",
+    // PX-493 resilience helpers: faithful miniatures of src/watcher.ts so the
+    // watcher wiring in conver.ts runs against the same state transitions.
+    resolveWatcherResilienceConfig: (cfg: Record<string, number | undefined>) => ({
+      backoffMaxMinutes: cfg.backoffMaxMinutes ?? 60,
+      backoffNotifyAfterFailures: cfg.backoffNotifyAfterFailures ?? 4,
+      idleTimeoutMinutes: cfg.idleTimeoutMinutes ?? 180,
+      onceRepairMaxRetries: cfg.onceRepairMaxRetries ?? 3,
+    }),
+    createWatcherBackoffState: (restored?: { consecutiveFailures?: number; nextTickNotBeforeMs?: number | null; degradedNotified?: boolean } | null) => ({
+      consecutiveFailures: restored?.consecutiveFailures ?? 0,
+      nextTickNotBeforeMs: restored?.nextTickNotBeforeMs ?? null,
+      degradedNotified: restored?.degradedNotified ?? false,
+    }),
+    registerTickFailure: (
+      state: { consecutiveFailures: number; degradedNotified: boolean },
+      nowMs: number,
+      cfg: { intervalMinutes: number; backoffMaxMinutes?: number; backoffNotifyAfterFailures?: number },
+    ) => {
+      const consecutiveFailures = state.consecutiveFailures + 1;
+      const shouldNotifyDegraded = !state.degradedNotified && consecutiveFailures >= (cfg.backoffNotifyAfterFailures ?? 4);
+      const delayMinutes = Math.min(cfg.intervalMinutes * 2 ** (consecutiveFailures - 1), cfg.backoffMaxMinutes ?? 60);
+      return {
+        state: {
+          consecutiveFailures,
+          nextTickNotBeforeMs: nowMs + delayMinutes * 60_000,
+          degradedNotified: state.degradedNotified || shouldNotifyDegraded,
+        },
+        shouldNotifyDegraded,
+      };
+    },
+    registerTickSuccess: (state: { degradedNotified: boolean }) => ({
+      state: { consecutiveFailures: 0, nextTickNotBeforeMs: null, degradedNotified: false },
+      shouldNotifyRecovery: state.degradedNotified,
+    }),
+    evaluateIdleWatchdog: (input: {
+      nowMs: number; lastActivityMs: number; tickRunning: boolean;
+      isWithinWindow: boolean; idleTimeoutMinutes: number; alreadyNotified: boolean;
+    }) => {
+      if (!input.tickRunning || !input.isWithinWindow || input.idleTimeoutMinutes <= 0) return "none";
+      const idleMs = input.nowMs - input.lastActivityMs;
+      if (idleMs < input.idleTimeoutMinutes * 60_000) return "none";
+      if (!input.alreadyNotified) return "notify";
+      return idleMs >= (input.idleTimeoutMinutes + 30) * 60_000 ? "stop" : "none";
+    },
+    computeOnceRepairDelayMs: (retryIndex: number, randomUnit: number) => {
+      const exponentialMs = Math.min(1000 * 2 ** Math.max(0, retryIndex - 1), 60_000);
+      return exponentialMs + Math.min(1, Math.max(0, randomUnit)) * 500;
+    },
     loadWatcherConfig: () => {
       if (state.watcherError) throw state.watcherError;
       return {
@@ -1381,6 +1430,7 @@ describe("watcher runMode", () => {
     assert.deepStrictEqual(state.exitCalls, [1]);
   });
 
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
   it("continues a recurring watcher after a REPAIRABLE StageEngineError", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
@@ -1401,10 +1451,18 @@ describe("watcher runMode", () => {
 
     state.stageError = null;
     state.stageOutcome = "workspace-complete";
-    state.callback?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    await running;
+    // PX-493: the failed tick deferred the next attempt by one interval; the
+    // manual cron fire below simulates that interval having elapsed.
+    const realNow = Date.now;
+    Date.now = () => realNow() + 10 * 60_000;
+    try {
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await running;
+    } finally {
+      Date.now = realNow;
+    }
 
     assert.strictEqual(state.schedulerStopped, true);
   });
@@ -1449,6 +1507,7 @@ describe("watcher runMode", () => {
     assert.match(text, /remedy: add make to -T/);
   });
 
+// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
   it("continues a recurring watcher after the run introduces .claude drift", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
@@ -1466,10 +1525,17 @@ describe("watcher runMode", () => {
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.strictEqual(state.schedulerStopped, false, "drift is repairable and must not stop the scheduler");
 
-    state.callback?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    await running;
+    // PX-493: simulate the deferred interval elapsing before the manual refire.
+    const realNow = Date.now;
+    Date.now = () => realNow() + 10 * 60_000;
+    try {
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await running;
+    } finally {
+      Date.now = realNow;
+    }
 
     assert.strictEqual(state.schedulerStopped, true);
   });
