@@ -1,5 +1,5 @@
 // conver.ts — process entry: the 5-layer workspace gate, watcher and loop.
-import { parseCliOptions, validateSessionFlag, SessionCliError } from "./cli.js";
+import { parseCliOptions, validateSessionFlag, SessionCliError, DEEPSEEK_BASE_URL } from "./cli.js";
 import type { CliOptions } from "./cli.js";
 import {
   allPackagesAreEndpoint,
@@ -493,7 +493,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   return { reason, ...(detail === undefined ? {} : { detail }) };
 }
 
-// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472, PX-474, PX-478, PX-494, PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472|PX-474|PX-478|PX-494|PX-497|PX-498)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472, PX-474, PX-478, PX-494, PX-497, PX-498, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472|PX-474|PX-478|PX-494|PX-497|PX-498|PX-500)' --for-spec --no-implementation-order`.
 type WatcherModeResult = "terminated" | "endpoint" | "stopped" | "config-error";
 
 /** What one stage-mode call completed with, plus the stop detail when stopped. */
@@ -1551,6 +1551,10 @@ export async function main(): Promise<void> {
       metaProxy = await startMetaProxy({
         upstream: upstreamBaseUrl,
         effortLevel: process.env.CLAUDE_CODE_EFFORT_LEVEL ?? "high",
+        // PX-500: the Meta key is proxy-only; without one, the legacy -k
+        // credential is the Meta fallback. DeepSeek models pass through raw.
+        metaApiKey: options.metaApiKey.length > 0 ? options.metaApiKey : options.apiKey,
+        deepseekUpstream: DEEPSEEK_BASE_URL,
       });
     } catch (error) {
       process.stderr.write(

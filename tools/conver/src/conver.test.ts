@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 import chalk from "chalk";
 
 // [::TICKET::] PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454, PX-471, PX-474, PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-471|PX-474|PX-497)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-471, PX-474, PX-497, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-471|PX-474|PX-497|PX-500)' --for-spec --no-implementation-order`.
 interface MockCli {
   apiKey: string;
+  metaApiKey: string;
   mode?: string;
   model: string;
   baseUrl: string;
@@ -126,7 +127,7 @@ const state: {
   sessionExitReason: string | null;
   sessionResumed: boolean;
   sessionOpenError: Error | null;
-  metaProxyStarts: Array<{ upstream: string }>;
+  metaProxyStarts: Array<{ upstream: string; metaApiKey?: string; deepseekUpstream?: string }>;
   metaProxyStops: number;
   metaProxyError: Error | null;
   stageInitialProgress: unknown;
@@ -136,6 +137,7 @@ const state: {
 } = {
   cli: {
     apiKey: "k",
+    metaApiKey: "",
     model: "m",
     baseUrl: "http://localhost",
     packages: [],
@@ -204,7 +206,7 @@ const state: {
   harnessDriftIndex: 0,
 };
 
-// [::TICKET::] PX-403, PX-404, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-474) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-474, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-474|PX-500)' --for-spec --no-implementation-order`.
 class MockWorkspaceGateError extends Error {}
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
 class MockLoopStoppedError extends Error {
@@ -237,6 +239,7 @@ mock.module("./cli.js", {
       }
     },
     SessionCliError: MockSessionCliError,
+    DEEPSEEK_BASE_URL: "https://api.deepseek.com/anthropic",
     parseStageHookSelection: (raw: string | undefined) => {
       if (raw === undefined || raw === "" || raw === "off") return "off";
       if (raw === "all") return "all";
@@ -650,9 +653,13 @@ mock.module("./session.js", {
 // stop on completion) is exercised without a real socket.
 mock.module("./meta-proxy.js", {
   exports: {
-    startMetaProxy: async (options: { upstream: string }) => {
+    startMetaProxy: async (options: { upstream: string; metaApiKey?: string; deepseekUpstream?: string }) => {
       if (state.metaProxyError !== null) throw state.metaProxyError;
-      state.metaProxyStarts.push({ upstream: options.upstream });
+      state.metaProxyStarts.push({
+        upstream: options.upstream,
+        metaApiKey: options.metaApiKey,
+        deepseekUpstream: options.deepseekUpstream,
+      });
       return {
         port: 54321,
         child: { pid: 424242 },
@@ -766,9 +773,36 @@ describe("main", () => {
     state.cli.mode = "muse";
     state.cli.baseUrl = "https://api.meta.ai";
     await main();
-    assert.deepStrictEqual(state.metaProxyStarts, [{ upstream: "https://api.meta.ai" }]);
+    assert.deepStrictEqual(state.metaProxyStarts, [{
+      upstream: "https://api.meta.ai",
+      metaApiKey: "k",
+      deepseekUpstream: "https://api.deepseek.com/anthropic",
+    }]);
     assert.strictEqual(state.runOptions?.baseUrl, "http://127.0.0.1:54321");
     assert.ok(state.metaProxyStops >= 1, "proxy stop() must run when main() completes");
+  });
+
+  it("@verifies C002 muse mode passes an explicit Meta key and the DeepSeek upstream", async () => {
+    mockExit();
+    state.cli.mode = "muse";
+    state.cli.baseUrl = "https://api.meta.ai";
+    state.cli.apiKey = "deepseek-key";
+    state.cli.metaApiKey = "meta-key";
+    await main();
+    assert.deepStrictEqual(state.metaProxyStarts, [{
+      upstream: "https://api.meta.ai",
+      metaApiKey: "meta-key",
+      deepseekUpstream: "https://api.deepseek.com/anthropic",
+    }]);
+  });
+
+  it("@verifies C002 deepseek mode accepts a Meta key but never starts the proxy", async () => {
+    mockExit();
+    state.cli.mode = "deepseek";
+    state.cli.baseUrl = "https://api.deepseek.com/anthropic";
+    state.cli.metaApiKey = "meta-key";
+    await main();
+    assert.deepStrictEqual(state.metaProxyStarts, []);
   });
 
   it("@verifies C001+C004 deepseek mode never starts the proxy", async () => {

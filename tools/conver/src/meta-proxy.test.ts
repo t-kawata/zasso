@@ -7,9 +7,13 @@
 // commentary-only upstream response must never reach the client as
 // stop_reason "end_turn" while a tool call is still coming.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
+import http from "node:http";
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   anthropicToResponsesRequest,
   createMetaProxyServer,
@@ -144,6 +148,113 @@ async function postMessage(baseUrl: string, body: Record<string, unknown>): Prom
       "anthropic-version": "2023-06-01",
     },
     body: JSON.stringify(body),
+  });
+}
+
+/** A real HTTP upstream that records the raw request bytes and headers. */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
+interface RecordingHttpUpstream {
+  baseUrl: string;
+  requests: Array<{ method: string; url: string; headers: http.IncomingHttpHeaders; body: Buffer }>;
+  responseBytes: Buffer;
+  close(): Promise<void>;
+}
+
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
+async function startRecordingHttpUpstream(
+  chunks: Buffer[] = [Buffer.from(JSON.stringify(responsesPayload([finalItem("ok")])))],
+  status = 200,
+  headers: Record<string, string> = { "content-type": "application/json" },
+): Promise<RecordingHttpUpstream> {
+  const requests: RecordingHttpUpstream["requests"] = [];
+  const server = http.createServer((req, res) => {
+    const bodyChunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => bodyChunks.push(chunk));
+    req.on("end", () => {
+      requests.push({
+        method: req.method ?? "",
+        url: req.url ?? "",
+        headers: req.headers,
+        body: Buffer.concat(bodyChunks),
+      });
+      res.writeHead(status, headers);
+      for (const chunk of chunks) res.write(chunk);
+      res.end();
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    requests,
+    responseBytes: Buffer.concat(chunks),
+    close: () => new Promise<void>((resolve) => {
+      server.closeAllConnections?.();
+      server.close(() => resolve());
+    }),
+  };
+}
+
+/** Send a raw request body and return the raw response bytes. */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
+interface RawRequest {
+  method: string;
+  path: string;
+  body?: string;
+  headers?: Record<string, string>;
+}
+
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
+async function requestRaw(
+  baseUrl: string,
+  request: RawRequest,
+): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
+  const body = request.body ?? "";
+  return new Promise((resolve, reject) => {
+    const target = new URL(request.path, baseUrl);
+    const upstreamRequest = http.request(
+      {
+        hostname: target.hostname,
+        port: target.port,
+        path: `${target.pathname}${target.search}`,
+        method: request.method,
+        headers: {
+          "content-type": "application/json",
+          ...request.headers,
+          "content-length": Buffer.byteLength(body),
+        },
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        response.on("data", (chunk: Buffer) => chunks.push(chunk));
+        response.on("end", () => resolve({
+          status: response.statusCode ?? 0,
+          headers: response.headers,
+          body: Buffer.concat(chunks),
+        }));
+      },
+    );
+    upstreamRequest.on("error", reject);
+    upstreamRequest.end(body);
+  });
+}
+
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
+async function waitForReadyLine(child: ReturnType<typeof spawn>): Promise<{ port: number }> {
+  let buffer = "";
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("proxy ready timeout")), 5000);
+    child.stdout?.on("data", (chunk: Buffer) => {
+      buffer += chunk.toString();
+      const newline = buffer.indexOf("\n");
+      if (newline < 0) return;
+      const parsed = JSON.parse(buffer.slice(0, newline)) as { ready?: boolean; port?: number };
+      if (parsed.ready === true && typeof parsed.port === "number") {
+        clearTimeout(timer);
+        resolve({ port: parsed.port });
+      }
+    });
+    child.once("error", reject);
   });
 }
 
@@ -347,6 +458,32 @@ describe("meta proxy response shapes", () => {
     });
   });
 
+  it("final message_delta carries full usage so the client context meter is not zeroed by decoration", () => {
+    const chunks: string[] = [];
+    writeAnthropicSse(
+      {
+        id: "msg_usage",
+        type: "message",
+        role: "assistant",
+        model: "muse-ember-1.1",
+        content: [{ type: "text", text: "ok" }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 1234, output_tokens: 56, cache_read_input_tokens: 7 },
+      },
+      (chunk) => chunks.push(chunk),
+    );
+    const deltaData = chunks
+      .join("")
+      .split("\n")
+      .filter((line) => line.startsWith("data: ") && line.includes('"type":"message_delta"'))
+      .map((line) => JSON.parse(line.slice("data: ".length)) as Record<string, unknown>)[0];
+    const usage = deltaData!.usage as Record<string, unknown>;
+    assert.equal(usage.input_tokens, 1234);
+    assert.equal(usage.output_tokens, 56);
+    assert.equal(usage.cache_read_input_tokens, 7);
+  });
+
   it("@verifies C003 maps an upstream error to the Anthropic error shape", async () => {
     const failing: UpstreamFetch = async () => ({
       status: 404,
@@ -412,6 +549,28 @@ describe("startMetaProxy lifecycle", () => {
     }
     assert.notEqual(started.child.exitCode, null, "proxy child must be dead after stop()");
     void os;
+  });
+
+  it("@verifies C003 delivers the Meta key to the proxy on stdin", async () => {
+    const meta = await startRecordingHttpUpstream();
+    const proxyPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "meta-proxy.js");
+    const started = await startMetaProxy({
+      upstream: meta.baseUrl,
+      proxyPath,
+      metaApiKey: "parent-secret",
+    });
+    try {
+      const response = await postMessage(`http://127.0.0.1:${started.port}`, anthropicRequest());
+      assert.equal(response.status, 200);
+      await response.text();
+      assert.equal(meta.requests.length, 1);
+      assert.equal(meta.requests[0]!.headers.authorization, "Bearer parent-secret");
+    } finally {
+      const exited = once(started.child, "exit");
+      started.stop();
+      await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
+      await meta.close();
+    }
   });
 });
 
@@ -1186,6 +1345,97 @@ describe("PX-499 decoration sanitizer and gating", () => {
     assert.equal(input.some((item) => item.role === "user"), true);
   });
 
+  it("purges marker-less pure-dot assistant blocks from replayed history (decoration must never re-enter upstream)", async () => {
+    const body = {
+      model: "muse-ember-1.1",
+      stream: true,
+      messages: [
+        {
+          role: "assistant",
+          content: [
+            { type: "text", text: `${DECORATION_DOT.repeat(64)}\n` },
+            { type: "text", text: "real answer" },
+          ],
+        },
+        { role: "user", content: "next" },
+      ],
+    };
+    const sanitized = sanitizeRequestForUpstream(body);
+    const messages = sanitized.messages as Array<Record<string, unknown>>;
+    assert.deepEqual(messages[0]!.content, [{ type: "text", text: "real answer" }]);
+    assert.equal(JSON.stringify(sanitized).includes(DECORATION_DOT), false);
+  });
+
+  it("purges dot blocks padded with whitespace and newlines even without the marker", async () => {
+    const body = {
+      model: "muse-ember-1.1",
+      messages: [
+        {
+          role: "assistant",
+          content: [{ type: "text", text: `  ${DECORATION_DOT} ${DECORATION_DOT}\n${DECORATION_DOT}\t` }],
+        },
+        { role: "user", content: "go" },
+      ],
+    };
+    const sanitized = sanitizeRequestForUpstream(body);
+    const messages = sanitized.messages as Array<Record<string, unknown>>;
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0]!.role, "user");
+  });
+
+  it("keeps assistant prose that merely mentions dots", async () => {
+    const prose = `The decoration is ${DECORATION_DOT}${DECORATION_DOT}${DECORATION_DOT} here.`;
+    const body = {
+      model: "muse-ember-1.1",
+      messages: [{ role: "assistant", content: [{ type: "text", text: prose }] }],
+    };
+    const sanitized = sanitizeRequestForUpstream(body);
+    const messages = sanitized.messages as Array<Record<string, unknown>>;
+    assert.deepEqual(messages[0]!.content, [{ type: "text", text: prose }]);
+  });
+
+  it("keeps user-authored dot text untouched", async () => {
+    const body = {
+      model: "muse-ember-1.1",
+      messages: [{ role: "user", content: `${DECORATION_DOT}${DECORATION_DOT}${DECORATION_DOT}` }],
+    };
+    const sanitized = sanitizeRequestForUpstream(body);
+    const messages = sanitized.messages as Array<Record<string, unknown>>;
+    assert.equal(messages[0]!.content, `${DECORATION_DOT}${DECORATION_DOT}${DECORATION_DOT}`);
+  });
+
+  it("purges decoration blocks that carry only part of the invisible marker prefix", async () => {
+    const partialMarker = String.fromCharCode(0x200b);
+    const body = {
+      model: "muse-ember-1.1",
+      messages: [
+        {
+          role: "assistant",
+          content: [{ type: "text", text: `${partialMarker}${DECORATION_DOT.repeat(3)}${partialMarker}` }],
+        },
+        { role: "user", content: "go" },
+      ],
+    };
+    const sanitized = sanitizeRequestForUpstream(body);
+    const messages = sanitized.messages as Array<Record<string, unknown>>;
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0]!.role, "user");
+  });
+
+  it("purges an assistant message serialized as a plain dot string", async () => {
+    const body = {
+      model: "muse-ember-1.1",
+      messages: [
+        { role: "assistant", content: DECORATION_DOT.repeat(5) },
+        { role: "user", content: "go" },
+      ],
+    };
+    const sanitized = sanitizeRequestForUpstream(body);
+    const messages = sanitized.messages as Array<Record<string, unknown>>;
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0]!.role, "user");
+  });
+
   it("@verifies PX-499/C003 muse-only gating: decideWhetherToDecorate is true only for muse model with stream===true", async () => {
     assert.equal(decideWhetherToDecorate({ model: "muse-ember-1.1", stream: true }), true);
     assert.equal(decideWhetherToDecorate({ model: "muse-ember-1.1[1m]", stream: true }), true);
@@ -1399,6 +1649,33 @@ describe("PX-499 decoration integration through the proxy", () => {
     assert.equal(JSON.stringify(upstream.calls).includes("earlier answer"), true);
   });
 
+  it("through the proxy: marker-less decoration history never reaches the upstream body", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("continued")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(
+        baseUrl,
+        anthropicRequest({
+          stream: true,
+          messages: [
+            { role: "user", content: "hi" },
+            {
+              role: "assistant",
+              content: [
+                { type: "text", text: `${DECORATION_DOT.repeat(70)}` },
+                { type: "text", text: "earlier answer" },
+              ],
+            },
+            { role: "user", content: "continue" },
+          ],
+        }),
+      );
+      assert.equal(res.status, 200);
+      await res.text();
+    });
+    assert.equal(JSON.stringify(upstream.calls).includes(DECORATION_DOT), false);
+    assert.equal(JSON.stringify(upstream.calls).includes("earlier answer"), true);
+  });
+
   it("@verifies PX-499/C002 tool_use turn with decoration: stop_reason tool_use preserved and tool block shifted intact", async () => {
     const upstream = fakeUpstream([
       responsesPayload([functionCallItem("get_weather", { city: "Tokyo" })]),
@@ -1413,5 +1690,159 @@ describe("PX-499 decoration integration through the proxy", () => {
       assert.equal(content[0]!.type, "tool_use");
       assert.equal(content[0]!.name, "get_weather");
     });
+  });
+});
+
+describe("deepseek literal passthrough and dual-upstream routing", () => {
+  it("@verifies C003 forwards deepseek-flash byte-identically and never calls Meta", async () => {
+    const deepseek = await startRecordingHttpUpstream(
+      [Buffer.from("data: first\n\n"), Buffer.from("data: second\n\n")],
+      200,
+      { "content-type": "text/event-stream" },
+    );
+    try {
+      const meta = fakeUpstream([responsesPayload([finalItem("must-not-run")])]);
+      await withProxy(
+        {
+          upstreamBase: "https://api.meta.ai",
+          deepseekBase: `${deepseek.baseUrl}/anthropic`,
+          metaApiKey: "proxy-meta-key",
+          fetchImpl: meta.fetchImpl,
+        } as MetaProxyOptions,
+        async (baseUrl) => {
+          const body = '{"model":"deepseek-flash","messages":[{"role":"user","content":"hi"}]}';
+          const response = await requestRaw(baseUrl, {
+            method: "POST",
+            path: "/v1/messages?beta=true",
+            body,
+            headers: {
+              authorization: "Bearer deepseek-client-key",
+              "x-api-key": "legacy-client-key",
+              "anthropic-version": "2023-06-01",
+              "anthropic-beta": "test-beta",
+            },
+          });
+          assert.equal(response.status, 200);
+          assert.equal(deepseek.requests.length, 1);
+          assert.equal(deepseek.requests[0]!.method, "POST");
+          assert.equal(deepseek.requests[0]!.url, "/anthropic/v1/messages?beta=true");
+          assert.equal(deepseek.requests[0]!.body.toString("utf8"), body);
+          assert.equal(deepseek.requests[0]!.headers.authorization, "Bearer deepseek-client-key");
+          assert.equal(deepseek.requests[0]!.headers["x-api-key"], "legacy-client-key");
+          assert.equal(deepseek.requests[0]!.headers["anthropic-version"], "2023-06-01");
+          assert.equal(deepseek.requests[0]!.headers["anthropic-beta"], "test-beta");
+          assert.equal(response.body.toString("utf8"), deepseek.responseBytes.toString("utf8"));
+          assert.equal(response.headers["content-type"], "text/event-stream");
+          assert.equal(meta.calls.length, 0);
+          assert.equal(response.body.toString("utf8").includes(DECORATION_MARKER), false);
+        },
+      );
+    } finally {
+      await deepseek.close();
+    }
+  });
+
+  it("@verifies C003 routes muse to Meta with the proxy key and never calls DeepSeek", async () => {
+    const deepseek = await startRecordingHttpUpstream();
+    try {
+      const meta = fakeUpstream([responsesPayload([finalItem("done")])]);
+      await withProxy(
+        {
+          upstreamBase: "https://api.meta.ai",
+          deepseekBase: `${deepseek.baseUrl}/anthropic`,
+          metaApiKey: "proxy-meta-key",
+          fetchImpl: meta.fetchImpl,
+        } as MetaProxyOptions,
+        async (baseUrl) => {
+          const response = await postMessage(baseUrl, anthropicRequest());
+          assert.equal(response.status, 200);
+          await response.text();
+          assert.equal(meta.calls.length, 1);
+          assert.equal(meta.headersList[0]!.authorization, "Bearer proxy-meta-key");
+          assert.equal(deepseek.requests.length, 0);
+        },
+      );
+    } finally {
+      await deepseek.close();
+    }
+  });
+
+  it("@verifies C003 routes a missing model and HEAD /api/hello to DeepSeek", async () => {
+    const deepseek = await startRecordingHttpUpstream([Buffer.from("")], 204);
+    try {
+      const meta = fakeUpstream([responsesPayload([finalItem("must-not-run")])]);
+      await withProxy(
+        {
+          upstreamBase: "https://api.meta.ai",
+          deepseekBase: `${deepseek.baseUrl}/anthropic`,
+          fetchImpl: meta.fetchImpl,
+        } as MetaProxyOptions,
+        async (baseUrl) => {
+          const noModel = await requestRaw(baseUrl, { method: "POST", path: "/v1/messages", body: '{"messages":[]}' });
+          assert.equal(noModel.status, 204);
+          const head = await requestRaw(baseUrl, { method: "HEAD", path: "/api/hello" });
+          assert.equal(head.status, 204);
+          assert.equal(deepseek.requests.length, 2);
+          assert.equal(deepseek.requests[0]!.url, "/anthropic/v1/messages");
+          assert.equal(deepseek.requests[1]!.method, "HEAD");
+          assert.equal(deepseek.requests[1]!.url, "/anthropic/api/hello");
+          assert.equal(meta.calls.length, 0);
+        },
+      );
+    } finally {
+      await deepseek.close();
+    }
+  });
+
+  it("@verifies C003 forwards count_tokens for DeepSeek raw instead of estimating locally", async () => {
+    const deepseek = await startRecordingHttpUpstream([Buffer.from('{"input_tokens":7}')]);
+    try {
+      const meta = fakeUpstream([responsesPayload([finalItem("must-not-run")])]);
+      await withProxy(
+        {
+          upstreamBase: "https://api.meta.ai",
+          deepseekBase: `${deepseek.baseUrl}/anthropic`,
+          fetchImpl: meta.fetchImpl,
+        } as MetaProxyOptions,
+        async (baseUrl) => {
+          const body = '{"model":"deepseek-flash","messages":[{"role":"user","content":"hi"}]}';
+          const response = await requestRaw(baseUrl, { method: "POST", path: "/v1/messages/count_tokens", body });
+          assert.equal(response.status, 200);
+          assert.equal(deepseek.requests[0]!.url, "/anthropic/v1/messages/count_tokens");
+          assert.equal(deepseek.requests[0]!.body.toString("utf8"), body);
+          assert.equal(response.body.toString("utf8"), '{"input_tokens":7}');
+          assert.equal(meta.calls.length, 0);
+        },
+      );
+    } finally {
+      await deepseek.close();
+    }
+  });
+
+  it("@verifies C003 reads the Meta key from stdin and never prints it", async () => {
+    const meta = await startRecordingHttpUpstream();
+    const proxyPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "meta-proxy.js");
+    const child = spawn(
+      process.execPath,
+      [proxyPath, "--upstream", meta.baseUrl, "--port", "0", "--meta-api-key-fd", "0"],
+      { stdio: ["pipe", "pipe", "pipe"] },
+    );
+    let stderr = "";
+    child.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+    try {
+      child.stdin?.end("proxy-secret\n");
+      const ready = await waitForReadyLine(child);
+      assert.equal(JSON.stringify(ready).includes("proxy-secret"), false);
+      const response = await postMessage(`http://127.0.0.1:${ready.port}`, anthropicRequest());
+      assert.equal(response.status, 200);
+      await response.text();
+      assert.equal(meta.requests.length, 1);
+      assert.equal(meta.requests[0]!.headers.authorization, "Bearer proxy-secret");
+      assert.equal(stderr.includes("proxy-secret"), false);
+    } finally {
+      child.kill("SIGTERM");
+      await once(child, "exit");
+      await meta.close();
+    }
   });
 });

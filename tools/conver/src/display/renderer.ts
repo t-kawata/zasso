@@ -21,6 +21,17 @@ export interface RendererOptions {
 
 const MAX_DIFF_LINES = 20;
 
+// Decoration chunks from the Meta proxy carry one dot per tick. They must be
+// visible while the model is still thinking, so a dot-only chunk is written
+// immediately instead of joining the per-turn markdown buffer.
+const DECORATION_DOT = "●";
+
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
+function isDecorationChunk(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length > 0 && new RegExp(`^${DECORATION_DOT}+$`, "u").test(trimmed);
+}
+
 // Token counts arrive as raw integers from the ACP usage_update. The
 // dashboard shows one compact segment per update, with `???` where the
 // agent reported no usable value.
@@ -42,7 +53,7 @@ function formatTokensSegment(used: number, size: number): string | null {
   return `[TOKENS] ${formatTokenCount(used)}/${sizeText}`;
 }
 
-// [::TICKET::] PX-404, PX-408 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-404|PX-408) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-404, PX-408, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-404|PX-408|PX-500)' --for-spec --no-implementation-order`.
 export class DisplayRenderer {
   #messageBuffer = "";
   #marked: Marked | null = null;
@@ -98,6 +109,11 @@ export class DisplayRenderer {
     if (event.kind !== "message") this.#flushMessageBuffer();
     switch (event.kind) {
       case "message":
+        if (isDecorationChunk(event.text)) {
+          this.#flushMessageBuffer();
+          this.#options.write(event.text);
+          return;
+        }
         this.#messageBuffer += event.text;
         return;
       case "thought":

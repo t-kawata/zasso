@@ -11,12 +11,12 @@ import { SessionLedgerError, canonicalizeSessionId } from "./session-ledger.js";
 
 // Provider presets (PX-151, PX-494): -M/--mode selects the default model/baseUrl
 // pair; explicit -m/--model and -u/--url override the preset per field.
-// Muse is the default; deepseek keeps the legacy DeepSeek pair selectable.
+// DeepSeek is the default; muse remains selectable with -M muse.
 export const MUSE_BASE_URL = "https://api.meta.ai";
 export const MUSE_MODEL = "muse-ember-1.1";
 export const DEEPSEEK_BASE_URL = "https://api.deepseek.com/anthropic";
 export const DEEPSEEK_MODEL = "deepseek-flash";
-export const DEFAULT_BASE_URL = MUSE_BASE_URL;
+export const DEFAULT_BASE_URL = DEEPSEEK_BASE_URL;
 
 // [::TICKET::] PX-494 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-494 --for-spec --no-implementation-order`.
 export type ProviderMode = "muse" | "deepseek";
@@ -43,9 +43,34 @@ export class ProviderModeError extends Error {
   }
 }
 
-/** Resolve the -M/--mode preset; absent mode means the muse default. */
+/** Raised when -k/--api-key and --deepseek-api-key carry different values. */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
+export class ProviderKeyConflictError extends Error {
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
+  constructor() {
+    super("-k/--api-key and --deepseek-api-key disagree; supply one value or the same value for both");
+    this.name = "ProviderKeyConflictError";
+  }
+}
+
+/**
+ * Resolve the single client credential from its two spellings.
+ * PX-500: --deepseek-api-key is an explicit alias of -k, never a second
+ * credential. A disagreement is an operator error, not a last-wins choice.
+ */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
+export function resolveCredentialKeys(apiKey: string | undefined, deepseekApiKey: string | undefined): string {
+  const primary = apiKey ?? "";
+  const alias = deepseekApiKey ?? "";
+  if (primary.length > 0 && alias.length > 0 && primary !== alias) {
+    throw new ProviderKeyConflictError();
+  }
+  return alias.length > 0 ? alias : primary;
+}
+
+/** Resolve the -M/--mode preset; absent mode means the deepseek default. */
 export function resolveProviderPreset(rawMode: string | undefined): ProviderPreset {
-  if (rawMode === undefined) return PROVIDER_PRESETS.muse;
+  if (rawMode === undefined) return PROVIDER_PRESETS.deepseek;
   const normalizedMode = rawMode.trim().toLowerCase();
   if (normalizedMode === "muse" || normalizedMode === "deepseek") {
     return PROVIDER_PRESETS[normalizedMode];
@@ -69,9 +94,11 @@ export function normalizeBaseUrl(rawUrl: string, fallbackBaseUrl: string = DEFAU
 }
 
 // [::TICKET::] PX-145, PX-146, PX-151, PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-145|PX-146|PX-151|PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454, PX-474, PX-493, PX-494 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-474|PX-493|PX-494)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-474, PX-493, PX-494, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-474|PX-493|PX-494|PX-500)' --for-spec --no-implementation-order`.
 export interface CliOptions {
   apiKey: string;
+  /** PX-500: Meta credential used only by the muse proxy, never by the client. */
+  metaApiKey: string;
   /** Selected provider preset; explicit -m/-u may still override its fields. */
   mode: ProviderMode;
   model: string;
@@ -125,7 +152,16 @@ Usage:
   node dist/conver.js -k <api_key> -s <webhook_url> [options]
 
 Options:
-  -k, --api-key <key>        API key (optional; keyless providers use a placeholder)
+  -k, --api-key <key>        Client credential sent to the selected provider
+                             (default deepseek mode: the DeepSeek API key)
+  --deepseek-api-key <key>   Explicit alias of -k/--api-key; when both are supplied
+                             they must carry the same value
+  --meta-api-key <key>       Meta credential used only by the muse proxy. Never sent
+                             to the agent or the DeepSeek endpoint. In -M muse it
+                             defaults to -k when omitted (legacy fallback)
+                             Routing: deepseek-* passes through to
+                             https://api.deepseek.com/anthropic unchanged; muse-*
+                             uses the local Meta proxy with conversion and decoration
   -P, --package <name>       Package name (repeatable or comma-separated; default: all)
                              Applies to every package-scoped stage; workspace-scoped
                              stages need --allow-workspace-scope
@@ -133,9 +169,9 @@ Options:
   -c, --count <number>       Max tickets to process in this workspace (default: 999999)
   -r, --resolve-every <num>  Resolve interval per package (default: 3)
   -p, --push <0|1>           Auto epush-branch after resolve (default: 1)
-  -M, --mode <muse|deepseek> Provider preset (default: muse)
-  -m, --model <name>         AI model (default: muse-ember-1.1; deepseek-flash with -M deepseek)
-  -u, --url <url>            Anthropic-compatible base URL (default: https://api.meta.ai; https://api.deepseek.com/anthropic with -M deepseek)
+  -M, --mode <muse|deepseek> Provider preset (default: deepseek)
+  -m, --model <name>         AI model (default: deepseek-flash; muse-ember-1.1 with -M muse)
+  -u, --url <url>            Anthropic-compatible base URL (default: https://api.deepseek.com/anthropic; https://api.meta.ai with -M muse)
   -s, --slack-url <url>      Slack Incoming Webhook URL (required)
   -v, --verbose <0|1>        Verbose output (default: 1)
   --timeout <seconds>        Command timeout in seconds (default: ${DEFAULT_COMMAND_TIMEOUT_SECONDS})
@@ -196,6 +232,8 @@ export function parseCliOptions(argv: string[]): CliOptions {
     args: argv.slice(2),
     options: {
       "api-key": { type: "string", short: "k" },
+      "deepseek-api-key": { type: "string" },
+      "meta-api-key": { type: "string" },
       mode: { type: "string", short: "M" },
       model: { type: "string", short: "m" },
       url: { type: "string", short: "u" },
@@ -252,8 +290,19 @@ export function parseCliOptions(argv: string[]): CliOptions {
     process.exit(1);
   }
 
+  let apiKey: string;
+  try {
+    apiKey = resolveCredentialKeys(parsed.values["api-key"], parsed.values["deepseek-api-key"]);
+  } catch (error) {
+    if (!(error instanceof ProviderKeyConflictError)) throw error;
+    console.error(`エラー: ${error.message}`);
+    showUsage();
+    process.exit(1);
+  }
+
   return {
-    apiKey: parsed.values["api-key"] ?? "",
+    apiKey,
+    metaApiKey: parsed.values["meta-api-key"] ?? "",
     mode: selectedPreset.mode,
     model: parsed.values.model ?? selectedPreset.model,
     baseUrl: normalizeBaseUrl(parsed.values.url ?? "", selectedPreset.baseUrl),

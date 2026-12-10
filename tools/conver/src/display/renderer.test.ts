@@ -8,6 +8,7 @@ import type { DisplayEvent } from "./events.js";
 import { toDisplayEvent } from "./events.js";
 
 // [::TICKET::] PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-404 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
 function capture(width = 80): { renderer: DisplayRenderer; lines: string[] } {
   const lines: string[] = [];
   const renderer = new DisplayRenderer({
@@ -34,6 +35,46 @@ function captureRaw(width = 80): { renderer: DisplayRenderer; output: () => stri
 }
 
 describe("DisplayRenderer", () => {
+  it("streams decoration dot chunks immediately instead of waiting for a boundary event", () => {
+    const { renderer, output } = captureRaw();
+    renderer.handle({ kind: "message", text: "●" });
+    assert.equal(output().includes("●"), true);
+    renderer.handle({ kind: "message", text: "●" });
+    assert.equal((output().match(/●/g) ?? []).length, 2);
+  });
+
+  it("keeps buffering ordinary message chunks until a boundary event", () => {
+    const { renderer, output } = captureRaw();
+    renderer.handle({ kind: "message", text: "ordinary text" });
+    assert.equal(output().includes("ordinary"), false);
+    renderer.handle({
+      kind: "tool_call",
+      toolCallId: "t2",
+      title: "read file",
+      status: "pending",
+      kindName: "read",
+      content: [],
+    });
+    assert.equal(output().includes("ordinary text"), true);
+  });
+
+  it("prints dots immediately and still buffers following prose", () => {
+    const { renderer, output } = captureRaw();
+    renderer.handle({ kind: "message", text: "●" });
+    renderer.handle({ kind: "message", text: "real answer" });
+    assert.equal(output().includes("●"), true);
+    assert.equal(output().includes("real answer"), false);
+    renderer.handle({
+      kind: "tool_call",
+      toolCallId: "t3",
+      title: "read file",
+      status: "pending",
+      kindName: "read",
+      content: [],
+    });
+    assert.equal(output().includes("real answer"), true);
+  });
+
   it("buffers message chunks and flushes them before a tool call", () => {
     const { renderer, lines } = capture();
     renderer.handle({ kind: "message", text: "hello " });

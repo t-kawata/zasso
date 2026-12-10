@@ -80382,6 +80382,163 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-10",
           "reviewed_at": "2026-12-10T10:22:27.917Z"
+        },
+        {
+          "id": 500,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Two-key provider routing: DeepSeek pass-through and Meta proxy credential isolation",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-500.md",
+          "background": "Goal: one Zed session and one conver invocation can select deepseek-flash (default) or muse-ember-1.1 without changing credentials or restarting. Purpose: DeepSeek is the practical default; muse is selected only when needed. Motivation: the client (Claude Code/ACP) sends one ANTHROPIC_AUTH_TOKEN, so two provider keys cannot both live in the client; the Meta key must be confined to the local proxy. Constraints: DeepSeek traffic must be byte-identical to a direct connection to https://api.deepseek.com/anthropic; muse traffic keeps the PX-497/498/499 conversion, coalescing and decoration. The Meta key must never appear in the agent environment, argv, logs, stderr, ready files or any persisted file; it enters the proxy through an inherited anonymous FD (preferred) or a 0600 file. conver.js default was returned to deepseek-flash in this ticket's preparation; -k/--api-key remains the client credential. Help must explain the flags, routing, isolation and the -M muse fallback.",
+          "scope": [
+            "[change:path] src/meta-proxy.ts, src/cli.ts, src/conver.ts, src/cli.test.ts, src/conver.test.ts, src/meta-proxy.test.ts, scripts/zed-deepseek-launch.sh, scripts/zed-meta-launch.sh and a new scripts/lib/zed-proxy-launch.sh.",
+            "[change:action] Add a DeepSeek upstream and literal raw forwarding to the proxy; add Meta-key intake through an inherited FD; add --meta-api-key and --deepseek-api-key to conver; start the proxy from zed-deepseek-launch.sh with two keys; extract the shared launcher lifecycle.",
+            "[change:detail] The proxy reads the request body only to select the route, forwards the original Buffer bytes to DeepSeek, and pipes the upstream response bytes back unchanged. The Meta route keeps the existing anthropicToResponsesRequest, runUpstreamTurn and decoration path. The Meta key is used only as the Bearer credential on the Meta request.",
+            "[before-after] Before: zed-deepseek-launch.sh takes one key and points ANTHROPIC_BASE_URL directly at DeepSeek; the proxy has one Meta upstream and forwards the client bearer; conver has one -k. After: the launcher takes DeepSeek and Meta keys, starts the dual proxy, gives the agent only the DeepSeek token; conver accepts both keys; the proxy routes muse to Meta with the proxy key and everything else to DeepSeek byte-for-byte.",
+            "[api] New CLI flags --meta-api-key <key> and --deepseek-api-key <key>; --deepseek-api-key is an explicit alias of -k. New launcher positional arguments <DEEPSEEK_API_KEY> <META_API_KEY>. New proxy flags --deepseek-upstream <url> and --meta-api-key-fd <fd>. Existing -k, -M, -m, -u, --upstream and --watch-parent keep their meaning.",
+            "[schema] CliOptions gains metaApiKey: string and the client key resolution of apiKey/--deepseek-api-key. MetaProxyOptions gains deepseekBase?: string and metaApiKey?: string. StartMetaProxyOptions gains metaApiKey?: string and deepseekUpstream?: string. The launcher env keeps ANTHROPIC_MODEL, ANTHROPIC_DEFAULT_MODEL, ANTHROPIC_DEFAULT_OPUS_MODEL, ANTHROPIC_DEFAULT_SONNET_MODEL, ANTHROPIC_DEFAULT_HAIKU_MODEL, ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME, ANTHROPIC_DEFAULT_FABLE_MODEL and CLAUDE_CODE_SUBAGENT_MODEL.",
+            "[config] DeepSeek stays default: ANTHROPIC_MODEL=deepseek-flash and ANTHROPIC_DEFAULT_MODEL=deepseek-flash. The only muse alias is ANTHROPIC_DEFAULT_HAIKU_MODEL=muse-ember-1.1 with ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME=muse-ember-1.1. OPUS, SONNET, FABLE and the subagent model are deepseek-flash.",
+            "[dependency] Depends on the existing PX-497/498/499 proxy behavior and Node's http/https modules; no new runtime dependency and no Rust interface law (targets are TypeScript and POSIX shell).",
+            "[non-change] Do not change the muse decoration contract, the PX-498 lossless conversion rules or the PX-499 usage semantics. Do not implement progress-aware escalation in this ticket.",
+            "[impact:component] conver CLI, the meta proxy, both Zed launchers and their help output.",
+            "[impact:nature] Credential plumbing, request routing and the launcher lifecycle; no package, ticket or workspace data-model change.",
+            "[impact:response] A wrong or missing key must fail loudly at startup or on the first routed request; a DeepSeek transport failure returns a proxy error without touching the muse path.",
+            "[test-first] Red tests cover routing, byte equality, header preservation, key isolation, backward compatibility and help text before any implementation.",
+            "[security] The Meta key is memory-only, never argv, env of the agent, logs, stderr, ready file or temp file unless the 0600 fallback is chosen. Test children assert the absence."
+          ],
+          "testUnit": [
+            "UT: @verifies C002 parseCliOptions accepts --meta-api-key <key> and stores it in metaApiKey without mixing it into apiKey.",
+            "UT: @verifies C002 --deepseek-api-key is an explicit alias of -k: equal values are accepted; differing values exit non-zero with a message naming both flags.",
+            "UT: @verifies C002 the default remains mode=deepseek, model=deepseek-flash and baseUrl=https://api.deepseek.com/anthropic; -M muse selects muse-ember-1.1 and https://api.meta.ai.",
+            "UT: @verifies C002 -M muse without --meta-api-key passes -k to startMetaProxy as the Meta fallback; -M muse with --meta-api-key passes that value instead.",
+            "UT: @verifies C002 -M deepseek with --meta-api-key accepts the flag but never starts the Meta proxy.",
+            "UT: @verifies C001 zed-deepseek-launch.sh --help names <DEEPSEEK_API_KEY>, <META_API_KEY>, the agent-only DeepSeek token and the proxy-only Meta key.",
+            "UT: @verifies C001 a missing second key exits non-zero and prints the complete usage block; a missing first key does the same.",
+            "UT: @verifies C001 a fake zed records the agent environment: ANTHROPIC_AUTH_TOKEN equals the DeepSeek key and META_API_KEY is absent.",
+            "UT: @verifies C001 a fake proxy records that the Meta key arrived through FD 3 and not through argv or env.",
+            "UT: @verifies C001 the launcher removes the Meta key from the exported environment before launching zed and keeps it only in the proxy child.",
+            "UT: @verifies C003 routing sends model names containing muse (muse-ember-1.1, muse-ember-1.1[1m]) to the Meta fetch and never calls DeepSeek.",
+            "UT: @verifies C003 routing sends deepseek-flash, deepseek-v4-pro, [1m] variants and requests with no model to DeepSeek and never calls Meta.",
+            "UT: @verifies C003 the DeepSeek request preserves method, path, query, authorization, x-api-key, anthropic-version, anthropic-beta and content-type.",
+            "UT: @verifies C003 the DeepSeek request body bytes equal the client body bytes for formatting, whitespace and unicode cases.",
+            "UT: @verifies C003 the DeepSeek response status, headers and body bytes equal the fake upstream response, including multi-chunk SSE and 4xx/5xx bodies.",
+            "UT: @verifies C003 the DeepSeek path contains no DECORATION_MARKER and its JSON usage is not rewritten.",
+            "UT: @verifies C003 count_tokens for a deepseek model is forwarded raw; count_tokens for muse keeps the local estimate.",
+            "UT: @verifies C003 the Meta request carries the Meta key as Bearer when metaApiKey is set, and the client bearer otherwise.",
+            "UT: @verifies C003 the ready line, stderr and error messages never contain the Meta key.",
+            "UT: @verifies C004 conver usageText names -k, --meta-api-key, --deepseek-api-key, the deepseek default, the muse fallback and the routing rule.",
+            "UT: @verifies C004 Help case: both help screens name every key flag, the routing rule, the isolation rule and the fallback — assert usageText and zed-deepseek-launch.sh --help contain --meta-api-key/<META_API_KEY>, --deepseek-api-key/<DEEPSEEK_API_KEY>, routing, agent isolation, and the muse fallback.",
+            "UT: @verifies C004 The output names both keys, the routing, the isolation rule and the muse fallback; assert usageText and zed-deepseek-launch.sh --help."
+          ],
+          "testIntegration": [
+            "IT: @verifies C003 a fake Meta upstream and a fake DeepSeek HTTP server run behind one proxy; a muse-ember-1.1 request reaches Meta with decoration and the proxy key, and a deepseek-flash request reaches DeepSeek with identical request and response bytes.",
+            "IT: @verifies C001 zed-deepseek-launch.sh starts the proxy with dummy keys and a fake zed; the proxy answers /health, the agent environment carries only the DeepSeek token, and the launcher stops the proxy on exit.",
+            "IT: @verifies C002 conver muse mode with --meta-api-key starts the proxy with that key and the ACP child environment does not contain it; omitting the flag falls back to -k.",
+            "IT: @verifies C002 conver default deepseek mode without a Meta key keeps the existing direct path and never starts the proxy.",
+            "IT: @verifies C004 the rendered help of conver.js and zed-deepseek-launch.sh is asserted end to end."
+          ],
+          "testExceptions": [
+            "Cannot test actual Zed model-picker rendering headlessly because it depends on the Zed UI process and user interaction, an external UI dependency; not a design defect. Alternative: assert the launcher env and the SDK initialization model list and record one manual Zed check.",
+            "Cannot test live Meta and DeepSeek credential behavior without real provider accounts and network access, an external dependency; not a design defect. Alternative: fake upstreams for CI plus one recorded live smoke run.",
+            "Cannot test OS-specific ps exposure portably because it depends on the OS process inspector, an external platform behavior; not a design defect. Alternative: assert no key in argv, env, log or ready file of test children and record manual macOS and Git Bash checks.",
+            "Cannot test the Claude Code request shape deterministically because it is produced by an external CLI/SDK; this is an external dependency, not a design defect. Alternative: byte tests over recorded request bodies plus the fake-upstream integration."
+          ],
+          "default_files": [
+            "src/cli.ts",
+            "src/cli.test.ts",
+            "src/conver.ts",
+            "src/conver.test.ts",
+            "src/meta-proxy.ts",
+            "src/meta-proxy.test.ts",
+            "../../scripts/zed-deepseek-launch.sh",
+            "../../scripts/zed-meta-launch.sh",
+            "../../scripts/lib/zed-proxy-launch.sh"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: zed-deepseek-launch.sh <DeepSeek> <Meta> starts the proxy; the agent environment carries only the DeepSeek token; deepseek-flash requests reach the fake DeepSeek server byte-identically; muse-ember-1.1 requests reach Meta with the Meta key.",
+            "Error case: a missing second key, an unknown flag, a conflicting -k/--deepseek-api-key pair or a proxy start failure prints a complete remedy and exits non-zero.",
+            "Edge case: -M muse without --meta-api-key uses -k for Meta exactly as today; deepseek mode accepts a Meta key without using it; HEAD /api/hello and requests with no model route to DeepSeek.",
+            "Help case: both help screens name every key flag, the routing rule, the isolation rule and the fallback."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "zed-deepseek-launch.sh two-key intake",
+              "precondition": "The user supplies a DeepSeek key and a Meta key plus optional Zed arguments",
+              "postcondition": "The agent environment contains ANTHROPIC_AUTH_TOKEN=DeepSeek key; the proxy receives the Meta key through an inherited FD",
+              "invariant": "The Meta key never appears in the agent environment, argv, logs or the ready file"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "conver.js credential flags",
+              "precondition": "argv may contain -k, --deepseek-api-key, --meta-api-key and -M muse",
+              "postcondition": "The client key is -k or --deepseek-api-key; the Meta key is --meta-api-key or the -k fallback in muse mode",
+              "invariant": "Conflicting alias values fail fast; defaults remain deepseek-flash"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "proxy model routing",
+              "precondition": "A request body carries a model name and both upstreams are configured",
+              "postcondition": "muse names go to Meta conversion; every other model goes to DeepSeek raw",
+              "invariant": "The DeepSeek request and response bytes are unchanged and contain no decoration, usage rewrite or coalescing"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "help text",
+              "precondition": "The user runs conver.js --help or zed-deepseek-launch.sh --help",
+              "postcondition": "The output names both keys, the routing, the isolation rule and the muse fallback",
+              "invariant": "Every advertised flag is present in the parser or launcher"
+            }
+          ],
+          "notes": "Implementation order: Red tests first for routing, byte pass-through, key isolation, CLI parsing and help text; Green in meta-proxy, then cli/conver, then the launchers; Refactor the shared lifecycle. Risks: the 64MB body cap, transport-failure errors, Host/hop-by-hop rewrites, FD portability on Git Bash, Zed picker naming. The Meta key is memory-only and must never be persisted. Live e2e and the progress-aware escalation fix remain follow-up work. Law: not applicable (TypeScript and POSIX shell; no crates/** interface path).\nImplementation summary:\n- Changed files: src/meta-proxy.ts, src/cli.ts, src/conver.ts, src/cli.test.ts, src/conver.test.ts, src/meta-proxy.test.ts, src/zed-launch.test.ts, scripts/zed-deepseek-launch.sh, scripts/zed-meta-launch.sh, scripts/lib/zed-proxy-launch.sh; bundles rebuilt in dist and .claude/scripts/conver.\n- Meta key isolation: stdin anonymous pipe, never argv/env/log/ready file; tests assert the absence.\n- DeepSeek pass-through: routing reads only the model; original request bytes, headers, path+query and response bytes are forwarded unchanged; no decoration/usage rewrite/coalescing/count_tokens interception.\n- Help: both screens name -k, --deepseek-api-key, --meta-api-key, routing, isolation and the muse fallback.\n- Tests: cli+conver 92/0, meta-proxy 71/0, zed-launch 5/0 (168 total, 0 failures); tsc clean; quality checks 0 issues; Red coverage 4/4 contracts; certificate written.\n- Risks: 64MB body cap; transport failures return a proxy 502; Host/hop-by-hop headers are transport-managed; the launcher's own positional Meta key remains visible in the operator shell argv (the proxy argv/env/log do not contain it); -M muse with only -k cannot also route DeepSeek without a separate DeepSeek key.\nAdditional verification: a startMetaProxy stdin-key integration test was added after the first done transition; affected suites now 169/0 (cli+conver 92, meta-proxy 72, zed-launch 5); quality checks 0.\nReview report:\n- Static quality check: passed (0 issues)\n- Translatability: no generic variables, no debug output; read buffer extracted to API_KEY_READ_BUFFER_BYTES\n- Tests: 169/169 (cli+conver 92, meta-proxy 72, zed-launch 5)\n- Compile: tsc clean\n- Annotations: 11 source files verified, 0 missing, 0 ambiguous\n- Contracts: C001-C004 delivered and covered\n- Included prior PX-499 follow-up changes in renderer.ts/renderer.test.ts from the same uncommitted tree; they are annotated under the review ticket per the annotation gate\n- Residual risks: 64MB body cap, proxy 502 on transport failure, launcher positional Meta key visible in the operator argv, -M muse with only -k cannot route DeepSeek",
+          "invariants": "- 【Normal condition】The default provider is deepseek-flash at https://api.deepseek.com/anthropic; -M muse selects muse-ember-1.1 at https://api.meta.ai; both help screens list every key flag and the routing rule.\n- 【Error invariant】A missing second launcher key, an unknown flag, a conflicting -k/--deepseek-api-key pair, or a proxy start failure exits non-zero with a complete remedy; no silent fallback to the wrong provider.\n- 【Internal state invariant】The Meta key exists only in the proxy process memory: never in the agent environment, argv, logs, stderr, ready line or persisted file. The DeepSeek key is never used on the Meta branch, and the Meta key is never used on the DeepSeek branch.\n- 【Boundary invariant】A model name containing muse is the only Meta route; every other model, a missing model and HEAD /api/hello route to DeepSeek. DeepSeek request and response bytes equal a direct connection; no decoration, JSON re-serialization, usage rewrite, count_tokens interception or turn coalescing occurs.",
+          "instrumentation": "Logging: the proxy logs startup readiness with port only, route decisions at debug level without bodies or headers, and errors without credentials. Metrics: none. Error tracking: clear non-zero exits for missing keys, conflicting aliases and proxy start failures. Health check: the existing GET /health stays local and key-free; the launcher waits for the ready line and calls /health.\nStatic quality check: passed\nTranslatability: no issues\nTests: 169/169 passed",
+          "investigation": "Source evidence. src/cli.ts parseCliOptions defines api-key short k and no meta/deepseek key flags; resolveProviderPreset(undefined) now returns the deepseek preset; usageText documents -M/-m/-u. src/conver.ts:1545 starts startMetaProxy only for mode muse, passing upstream and effort; options.baseUrl is rewritten to the loopback proxy. src/meta-proxy.ts:41 MetaProxyOptions has upstreamBase/fetchImpl/reasoningLruCapacity/defaultEffort only; bearerFrom at :1002 prefers Authorization Bearer over x-api-key; runUpstreamTurn at :1033 builds only content-type and authorization; the CLI parser at :1245 accepts --port/--upstream/--host/--watch-parent; the ready line at :1282 contains port and pid only. scripts/zed-deepseek-launch.sh takes one key, sets ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic and exports ANTHROPIC_AUTH_TOKEN from that key; scripts/zed-meta-launch.sh takes one key, starts the proxy, waits for ready and /health, exports ANTHROPIC_BASE_URL=http://127.0.0.1:PORT and ANTHROPIC_AUTH_TOKEN from the Meta key. Measured: the SDK initialization model list under ANTHROPIC_MODEL=deepseek-flash, ANTHROPIC_DEFAULT_MODEL=deepseek-flash, OPUS/SONNET/FABLE=deepseek-flash, HAIKU=muse-ember-1.1 shows default and sonnet as deepseek-flash and haiku as muse-ember-1.1; --model haiku sends muse-ember-1.1 upstream and --model sonnet sends deepseek-flash. The current proxy handles only POST /v1/messages and /v1/messages/count_tokens, returns 404 for HEAD /api/hello, and has no raw-forward or dual-upstream path. The body cap is 64MB at :108. Tests: meta-proxy.test.ts uses a fetchImpl fake; conver.test.ts records metaProxyStarts at :764. These facts make the split credential and routing requirements concrete and testable.",
+          "boyScoutPlan": "Extract the duplicated launcher lifecycle into scripts/lib/zed-proxy-launch.sh with verb-phrase functions (start_proxy, wait_for_ready, check_health, stop_proxy) and named constants for the Meta and DeepSeek upstreams. In meta-proxy.ts, extract readApiKeyFromFd, routeProviderForModel, forwardRawRequest and injectMetaCredential with domain names; replace the stale key-transparent comment in the header with the two-key contract. Extract magic strings such as the /v1/messages paths and the muse model predicate into named constants. Do not swallow proxy or launcher errors; every failure names the remedy.",
+          "created_at": "2026-12-10",
+          "updated_at": "2026-12-10",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-10T12:05:08.371Z",
+          "planTestCode": [
+            "UT: @verifies C001 launcher two-key intake and Meta-key isolation\n```ts\n// Precondition: both keys and a Zed argument are supplied.\nconst run = spawnSync(\"sh\", [\"scripts/zed-deepseek-launch.sh\", \"deepseek-key\", \"meta-key\", \"--\", \"true\"], {\n  env: { ...process.env, PATH: `${fakeZedDir}:${process.env.PATH}`, ZED_PROXY_JS: fakeProxyPath },\n});\nassert.equal(run.status, 0);\n// Postcondition: the agent environment carries only the DeepSeek token.\nconst agentEnv = fs.readFileSync(fakeEnvPath, \"utf8\");\nassert.match(agentEnv, /^ANTHROPIC_AUTH_TOKEN=deepseek-key$/m);\nassert.doesNotMatch(agentEnv, /^META_API_KEY=/m);\n// Invariant: the proxy received the Meta key through the stdin pipe, not argv/env.\nassert.equal(fs.readFileSync(fakeProxyKeyPath, \"utf8\"), \"meta-key\");\nassert.doesNotMatch(fs.readFileSync(proxyLogPath, \"utf8\"), /meta-key/);\n```",
+            "UT: @verifies C002 conver credential flags, alias conflict and muse fallback\n```ts\n// Precondition: argv carries the client key, the Meta key and an explicit muse mode.\nconst options = parseCliOptions([\"node\", \"conver.js\", \"-k\", \"deepseek-key\", \"--meta-api-key\", \"meta-key\", \"-M\", \"muse\", \"-s\", \"https://hooks.slack.com/test\"]);\n// Postcondition: the client and Meta keys stay separate.\nassert.equal(options.apiKey, \"deepseek-key\");\nassert.equal(options.metaApiKey, \"meta-key\");\nassert.equal(options.mode, \"muse\");\n// Invariant: contradictory aliases fail fast, and an omitted --meta-api-key falls back to -k.\nassert.throws(() => resolveCredentialKeys(\"-k\", \"a\", \"b\"), /conflict/);\nconst fallback = parseCliOptions([\"node\", \"conver.js\", \"-k\", \"meta-key\", \"-M\", \"muse\", \"-s\", \"https://hooks.slack.com/test\"]);\nassert.equal(fallback.metaApiKey, \"meta-key\");\n```",
+            "UT: @verifies C003 literal DeepSeek pass-through and muse routing\n```ts\n// Precondition: one proxy with a recording DeepSeek HTTP upstream and a Meta fetch fake.\nconst deepseek = await startRecordingHttpUpstream();\nconst meta = fakeUpstream([responsesPayload([finalItem(\"ok\")])]);\nawait withProxy({ upstreamBase: \"https://api.meta.ai\", deepseekBase: deepseek.baseUrl, fetchImpl: meta.fetchImpl, metaApiKey: \"meta-key\" }, async (baseUrl) => {\n  const body = '{\"model\":\"deepseek-flash\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}';\n  const response = await postRaw(baseUrl + \"/v1/messages?beta=true\", body, { authorization: \"Bearer deepseek-key\" });\n  // Postcondition: the DeepSeek request and response bytes are unchanged and Meta is not called.\n  assert.equal(deepseek.requests[0].body.toString(\"utf8\"), body);\n  assert.equal(response.body.toString(\"utf8\"), deepseek.responseBytes.toString(\"utf8\"));\n  assert.equal(meta.calls.length, 0);\n  // Invariant: no decoration, usage rewrite or Meta credential on the DeepSeek path.\n  assert.doesNotMatch(response.body.toString(\"utf8\"), new RegExp(DECORATION_MARKER));\n  assert.equal(deepseek.requests[0].headers.authorization, \"Bearer deepseek-key\");\n  assert.equal(deepseek.requests[0].headers[\"x-api-key\"], undefined);\n});\n```",
+            "UT: @verifies C004 help text names both keys, routing and isolation\n```ts\n// Precondition: the user asks for help on both entry points.\nconst converHelp = usageText();\nconst launcherHelp = spawnSync(\"sh\", [\"scripts/zed-deepseek-launch.sh\", \"--help\"], { encoding: \"utf8\" }).stdout;\n// Postcondition and invariant: every advertised flag is documented and explains the split.\nassert.match(converHelp, /--meta-api-key/);\nassert.match(converHelp, /--deepseek-api-key/);\nassert.match(converHelp, /muse/);\nassert.match(launcherHelp, /<DEEPSEEK_API_KEY>/);\nassert.match(launcherHelp, /<META_API_KEY>/);\nassert.match(launcherHelp, /proxy only/);\nassert.doesNotMatch(launcherHelp, /export META_API_KEY/);\n```"
+          ],
+          "planned_at": "2026-12-10T12:06:20.381Z",
+          "startedAt": "2026-12-10",
+          "changes": [
+            {
+              "before": "The proxy had one Meta upstream and forwarded the client bearer to every request.",
+              "after": "The proxy routes model names containing muse to Meta and every other model to DeepSeek with literal byte pass-through; it accepts the Meta key on an inherited FD and never logs it.",
+              "description": "src/meta-proxy.ts: dual upstream, raw forwarding, FD key intake, CLI flags, startMetaProxy key pipe"
+            },
+            {
+              "before": "conver accepted one -k credential and had no Meta key flag.",
+              "after": "conver accepts -k/--deepseek-api-key as the client credential and --meta-api-key as the proxy-only Meta credential; conflicting aliases fail fast; both help screens document the routing and fallback.",
+              "description": "src/cli.ts: credential flags, ProviderKeyConflictError, resolveCredentialKeys, detailed usage"
+            },
+            {
+              "before": "The muse proxy forwarded the client credential to Meta.",
+              "after": "The muse proxy receives metaApiKey (explicit or the -k fallback) and the DeepSeek upstream; deepseek mode still never starts the proxy.",
+              "description": "src/conver.ts: startMetaProxy options"
+            },
+            {
+              "before": "Each launcher duplicated the proxy lifecycle and each accepted one key.",
+              "after": "scripts/lib/zed-proxy-launch.sh owns ready/health/watch-parent/cleanup; zed-deepseek-launch.sh takes DeepSeek and Meta keys, starts the dual proxy, exports only the DeepSeek token; zed-meta-launch.sh stays muse-only.",
+              "description": "scripts/lib/zed-proxy-launch.sh, scripts/zed-deepseek-launch.sh, scripts/zed-meta-launch.sh"
+            },
+            {
+              "before": "No tests covered routing, byte pass-through, key isolation or the new help.",
+              "after": "TDD Red tests cover C001-C004; 168 affected tests pass with zero failures; quality checks report zero issues.",
+              "description": "src/cli.test.ts, src/conver.test.ts, src/meta-proxy.test.ts, src/zed-launch.test.ts"
+            }
+          ],
+          "done_at": "2026-12-10T12:24:27.448Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-10",
+          "reviewed_at": "2026-12-10T12:28:49.493Z"
         }
       ]
     },

@@ -8,7 +8,15 @@
 // デフォルト値・型変換の確認に集中する。
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parseCliOptions, normalizeBaseUrl, resolveProviderPreset, ProviderModeError, usageText } from "./cli.js";
+import {
+  parseCliOptions,
+  normalizeBaseUrl,
+  resolveProviderPreset,
+  ProviderModeError,
+  ProviderKeyConflictError,
+  resolveCredentialKeys,
+  usageText,
+} from "./cli.js";
 import * as cliModule from "./cli.js";
 
 // [::TICKET::] PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-456 --for-spec --no-implementation-order`.
@@ -18,6 +26,7 @@ const FULL_STAGE_PLAN =
 // [::TICKET::] PX-494 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-494 --for-spec --no-implementation-order`.
 describe("parseCliOptions", () => {
 // [::TICKET::] PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-404 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-403 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-403 --for-spec --no-implementation-order`.
   it("全フラグ指定時のパース結果が期待値と一致する", () => {
     const argv = [
@@ -58,9 +67,9 @@ describe("parseCliOptions", () => {
   it("最小構成（必須フラグのみ）でデフォルト値が適用される", () => {
     const argv = ["node", "conver.js", "-k", "sk-test-key", "-s", "https://hooks.slack.com/test"];
     const options = parseCliOptions(argv);
-    assert.strictEqual(options.mode, "muse");
-    assert.strictEqual(options.model, "muse-ember-1.1");
-    assert.strictEqual(options.baseUrl, "https://api.meta.ai");
+    assert.strictEqual(options.mode, "deepseek");
+    assert.strictEqual(options.model, "deepseek-flash");
+    assert.strictEqual(options.baseUrl, "https://api.deepseek.com/anthropic");
     assert.deepStrictEqual(options.packages, []);
     assert.strictEqual(options.maxCount, 999999);
     assert.strictEqual(options.resolveEvery, 3);
@@ -138,7 +147,7 @@ describe("parseCliOptions", () => {
   it("最小構成 + -w 指定でデフォルト値 + watcherConfig が正しい", () => {
     const argv = ["node", "conver.js", "-k", "sk-test-key", "-s", "https://hooks.slack.com/test", "-w", "/min/watcher.json"];
     const options = parseCliOptions(argv);
-    assert.strictEqual(options.model, "muse-ember-1.1");
+    assert.strictEqual(options.model, "deepseek-flash");
     assert.strictEqual(options.watcherConfig, "/min/watcher.json");
   });
 
@@ -258,7 +267,7 @@ describe("parseCliOptions", () => {
   it("-u 空文字はデフォルト baseUrl にフォールバックする", () => {
     const argv = ["node", "conver.js", "-k", "k", "-s", "s", "-u", ""];
     const options = parseCliOptions(argv);
-    assert.strictEqual(options.baseUrl, "https://api.meta.ai");
+    assert.strictEqual(options.baseUrl, "https://api.deepseek.com/anthropic");
   });
 
   // @verifies C002
@@ -270,21 +279,28 @@ describe("parseCliOptions", () => {
 
   // @verifies C001
   it("normalizeBaseUrl: 空文字・空白はデフォルト、末尾スラッシュは除去、スキーマなしは透過", () => {
-    assert.strictEqual(normalizeBaseUrl(""), "https://api.meta.ai");
-    assert.strictEqual(normalizeBaseUrl("   "), "https://api.meta.ai");
+    assert.strictEqual(normalizeBaseUrl(""), "https://api.deepseek.com/anthropic");
+    assert.strictEqual(normalizeBaseUrl("   "), "https://api.deepseek.com/anthropic");
     assert.strictEqual(normalizeBaseUrl("https://x/"), "https://x");
     assert.strictEqual(normalizeBaseUrl("https://x//"), "https://x");
     assert.strictEqual(normalizeBaseUrl("localhost:11434"), "localhost:11434");
   });
 
   // @verifies C001
-  it("-M muse explicitly equals the unspecified default", () => {
-    const argv = ["node", "conver.js", "-k", "sk-test", "-s", "https://hooks.slack.com/test", "-M", "muse"];
-    const options = parseCliOptions(argv);
-    assert.strictEqual(options.mode, "muse");
-    assert.strictEqual(options.model, "muse-ember-1.1");
-    assert.strictEqual(options.baseUrl, "https://api.meta.ai");
-    assert.notStrictEqual(normalizeBaseUrl("   "), "https://api.deepseek.com/anthropic");
+  it("-M deepseek explicitly equals the unspecified default and -M muse stays available", () => {
+    const base = ["node", "conver.js", "-k", "sk-test", "-s", "https://hooks.slack.com/test"];
+    const defaultOptions = parseCliOptions(base);
+    const explicitDeepseek = parseCliOptions([...base, "-M", "deepseek"]);
+    for (const options of [defaultOptions, explicitDeepseek]) {
+      assert.strictEqual(options.mode, "deepseek");
+      assert.strictEqual(options.model, "deepseek-flash");
+      assert.strictEqual(options.baseUrl, "https://api.deepseek.com/anthropic");
+    }
+    const muse = parseCliOptions([...base, "-M", "muse"]);
+    assert.strictEqual(muse.mode, "muse");
+    assert.strictEqual(muse.model, "muse-ember-1.1");
+    assert.strictEqual(muse.baseUrl, "https://api.meta.ai");
+    assert.strictEqual(normalizeBaseUrl("   "), "https://api.deepseek.com/anthropic");
   });
 
   // @verifies C002
@@ -506,3 +522,47 @@ describe("--idle-timeout (PX-493)", () => {
   });
 });
 
+
+// PX-500: two provider credentials. -k/--deepseek-api-key is the client
+// credential; --meta-api-key is the proxy-only Meta credential.
+describe("PX-500 credential flags", () => {
+  it("@verifies C002 parseCliOptions keeps the Meta key separate from the client key", () => {
+    const options = parseCliOptions([
+      "node", "conver.js",
+      "-k", "deepseek-key",
+      "--meta-api-key", "meta-key",
+      "-s", "https://hooks.slack.com/test",
+    ]);
+    assert.equal(options.apiKey, "deepseek-key");
+    assert.equal(options.metaApiKey, "meta-key");
+  });
+
+  it("@verifies C002 --deepseek-api-key aliases -k and a disagreement is rejected", () => {
+    const options = parseCliOptions([
+      "node", "conver.js",
+      "-k", "same-key",
+      "--deepseek-api-key", "same-key",
+      "-s", "https://hooks.slack.com/test",
+    ]);
+    assert.equal(options.apiKey, "same-key");
+    assert.throws(() => resolveCredentialKeys("left", "right"), ProviderKeyConflictError);
+    assert.equal(resolveCredentialKeys("", "alias-only"), "alias-only");
+    assert.equal(resolveCredentialKeys("flag-only", ""), "flag-only");
+  });
+
+  it("@verifies C002 the default provider remains deepseek-flash and muse stays selectable", () => {
+    const base = ["node", "conver.js", "-k", "k", "-s", "s"];
+    assert.equal(parseCliOptions(base).mode, "deepseek");
+    assert.equal(parseCliOptions(base).model, "deepseek-flash");
+    assert.equal(parseCliOptions([...base, "-M", "muse"]).model, "muse-ember-1.1");
+  });
+
+  it("@verifies C004 usageText documents both credential flags and the routing", () => {
+    const usage = usageText().replace(/\s+/g, " ");
+    assert.ok(usage.includes("--meta-api-key"));
+    assert.ok(usage.includes("--deepseek-api-key"));
+    assert.ok(usage.includes("muse"));
+    assert.ok(usage.includes("deepseek-flash"));
+    assert.ok(usage.includes("api.deepseek.com/anthropic"));
+  });
+});

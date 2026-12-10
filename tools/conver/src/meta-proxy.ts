@@ -10,15 +10,19 @@
 // (bounded), then merges the pieces into one Anthropic response whose
 // stop_reason is "tool_use". Genuine final answers pass through untouched.
 //
-// The proxy is key-transparent: it forwards the client's own credential
-// (x-api-key or Authorization bearer) to Meta and never stores a secret.
-// It binds loopback only and uses nothing beyond the Node standard library,
+// On the Meta branch the proxy uses the proxy-only Meta credential when the
+// launcher supplies one (delivered on an inherited FD) and otherwise falls
+// back to the client's bearer/x-api-key. The key stays in memory and is never
+// logged. Non-muse models are forwarded byte-for-byte to DeepSeek with the
+// client credential untouched. The proxy binds loopback only and uses nothing
+// beyond the Node standard library,
 // so there is no dependency to install — a missing or too-old Node is the
 // only environment failure, and the launcher reports it with the exact
 // copy-paste remedy instead of failing silently.
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { close as closeFd, existsSync, read as readFd } from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -31,16 +35,26 @@ export interface UpstreamResult {
 }
 
 /** The slice of fetch the proxy depends on; tests inject a fake upstream. */
-// [::TICKET::] PX-497, PX-498, PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-499)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498, PX-499, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-499|PX-500)' --for-spec --no-implementation-order`.
 export type UpstreamFetch = (
   url: string,
   init: { method: string; headers: Record<string, string>; body: string },
 ) => Promise<UpstreamResult>;
 
-// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-500)' --for-spec --no-implementation-order`.
 export interface MetaProxyOptions {
   /** Meta base URL, with or without a trailing /v1 (default https://api.meta.ai). */
   upstreamBase: string;
+  /**
+   * PX-500: DeepSeek Anthropic-compatible base for literal pass-through.
+   * Empty disables routing and keeps the legacy Meta-only behavior.
+   */
+  deepseekBase?: string;
+  /**
+   * PX-500: Meta credential used only on the Meta branch. Empty falls back to
+   * the client's own bearer/x-api-key (legacy single-key behavior).
+   */
+  metaApiKey?: string;
   fetchImpl?: UpstreamFetch;
   /** Bound for the reasoning-item LRU that makes history replay lossless (default 512). */
   reasoningLruCapacity?: number;
@@ -112,6 +126,20 @@ const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
 
 const DEFAULT_MODEL = "muse-ember-1.1";
 
+/** PX-500: DeepSeek's Anthropic-compatible base, the pass-through target. */
+const DEFAULT_DEEPSEEK_UPSTREAM = "https://api.deepseek.com/anthropic";
+
+/** PX-500: only model names containing this marker take the Meta Responses path. */
+const MUSE_MODEL_MARKER = "muse";
+
+/** Read buffer for the inherited credential FD; one page is ample for a key. */
+const API_KEY_READ_BUFFER_BYTES = 4096;
+
+/** Transport-owned headers that must never cross the raw pass-through hop. */
+const HOP_BY_HOP_HEADERS: ReadonlySet<string> = new Set([
+  "connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "trailer", "upgrade",
+]);
+
 // --- PX-499 decoration constants ----------------------------------------------
 // Safety contract (docs/PROXY-DECORATION-STREAMING.md SS1-SS4): the decoration
 // is a protocol-normal text block, never a fabricated thinking block, and its
@@ -133,7 +161,7 @@ const DECORATION_BLOCK_INDEX = 0;
 
 // --- Anthropic -> Responses conversion -------------------------------------
 
-// [::TICKET::] PX-497, PX-498, PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-499)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498, PX-499, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-499|PX-500)' --for-spec --no-implementation-order`.
 type JsonRecord = Record<string, unknown>;
 
 // [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
@@ -211,6 +239,26 @@ function stripContextTag(model: string): string {
  * An assistant turn emptied by removal is dropped, because an empty
  * assistant message is not a valid Responses input item.
  */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
+function isDecorationText(text: string): boolean {
+  if (text.startsWith(DECORATION_MARKER)) return true;
+  // Real clients drop the marker carried in content_block_start.text, so the
+  // decoration block reaches history as bare dots. Clients may also persist
+  // only part of the invisible marker, so marker characters are ignored
+  // wherever they appear. A block of dots and whitespace (at least one dot)
+  // is decoration; prose that merely mentions dots is preserved.
+  let sawDot = false;
+  for (const character of text) {
+    if (DECORATION_MARKER.includes(character)) continue;
+    if (character === DECORATION_DOT) {
+      sawDot = true;
+      continue;
+    }
+    if (!/\s/.test(character)) return false;
+  }
+  return sawDot;
+}
+
 export function sanitizeRequestForUpstream(body: JsonRecord): JsonRecord {
   const sanitized: JsonRecord = JSON.parse(JSON.stringify(body)) as JsonRecord;
   const messages = sanitized.messages;
@@ -218,6 +266,11 @@ export function sanitizeRequestForUpstream(body: JsonRecord): JsonRecord {
   const keptMessages: unknown[] = [];
   for (const message of messages) {
     const record = asRecord(message);
+    // Assistant content is normally a block array, but a client may serialize
+    // the whole decoration as a plain string. Drop it rather than forwarding it.
+    if (record.role === "assistant" && typeof record.content === "string" && isDecorationText(record.content)) {
+      continue;
+    }
     if (record.role !== "assistant" || !Array.isArray(record.content)) {
       keptMessages.push(message);
       continue;
@@ -227,7 +280,7 @@ export function sanitizeRequestForUpstream(body: JsonRecord): JsonRecord {
       return !(
         blockRecord.type === "text" &&
         typeof blockRecord.text === "string" &&
-        blockRecord.text.startsWith(DECORATION_MARKER)
+        isDecorationText(blockRecord.text)
       );
     });
     if (keptContent.length === 0) continue;
@@ -792,10 +845,21 @@ export function writeAnthropicSse(
     }
     write(sseEvent("content_block_stop", { type: "content_block_stop", index }));
   });
+  // Anthropic clients treat message_delta usage as cumulative: input_tokens and
+  // cache fields omitted here fall back to message_start, which the decoration
+  // path synthesizes with zeros. Carrying the full usage keeps the client's
+  // context meter (ACP usage_update) equal to the upstream's real numbers.
+  const deltaUsage: JsonRecord = {
+    input_tokens: message.usage.input_tokens,
+    output_tokens: message.usage.output_tokens,
+  };
+  if (message.usage.cache_read_input_tokens !== undefined) {
+    deltaUsage.cache_read_input_tokens = message.usage.cache_read_input_tokens;
+  }
   write(sseEvent("message_delta", {
     type: "message_delta",
     delta: { stop_reason: message.stop_reason, stop_sequence: null },
-    usage: { output_tokens: message.usage.output_tokens },
+    usage: deltaUsage,
   }));
   write(sseEvent("message_stop", { type: "message_stop" }));
 }
@@ -939,8 +1003,8 @@ function errorTypeForStatus(status: number): string {
   return "invalid_request_error";
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
-function readBody(req: http.IncomingMessage): Promise<string> {
+// [::TICKET::] PX-497, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-500)' --for-spec --no-implementation-order`.
+function readBodyBuffer(req: http.IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let total = 0;
@@ -953,7 +1017,7 @@ function readBody(req: http.IncomingMessage): Promise<string> {
       }
       chunks.push(chunk);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
 }
@@ -988,6 +1052,135 @@ function estimateTokens(body: JsonRecord): number {
   }
   for (const tool of asArray(body.tools)) chars += JSON.stringify(tool).length;
   return Math.max(1, Math.ceil(chars / 4));
+}
+
+/** Read the model from the raw JSON body without altering the bytes. */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
+function modelFromRequestBody(rawBody: Buffer): string | null {
+  try {
+    const parsed = asRecord(JSON.parse(rawBody.toString("utf8")) as unknown);
+    return typeof parsed.model === "string" ? stripContextTag(parsed.model) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** PX-500: only muse model names take the Meta conversion path. */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-500 --for-spec --no-implementation-order`.
+function isMuseModel(model: string | null): boolean {
+  return model !== null && model.toLowerCase().includes(MUSE_MODEL_MARKER);
+}
+
+/** Join a configured upstream base with the client's exact path and query. */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-500 --for-spec --no-implementation-order`.
+function rawTargetUrl(base: string, requestUrl: string): URL {
+  const trimmed = base.replace(/\/+$/, "");
+  const suffix = requestUrl.startsWith("/") ? requestUrl : `/${requestUrl}`;
+  return new URL(`${trimmed}${suffix}`);
+}
+
+/** Copy client headers, replacing only the transport-owned ones. */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-500 --for-spec --no-implementation-order`.
+function forwardedRequestHeaders(req: http.IncomingMessage, target: URL): http.OutgoingHttpHeaders {
+  const headers: http.OutgoingHttpHeaders = {};
+  for (const [name, value] of Object.entries(req.headers)) {
+    if (value === undefined) continue;
+    const lower = name.toLowerCase();
+    if (lower === "host" || HOP_BY_HOP_HEADERS.has(lower)) continue;
+    headers[name] = value;
+  }
+  headers.host = target.host;
+  return headers;
+}
+
+/** Copy upstream response headers, dropping only transport-owned ones. */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-500 --for-spec --no-implementation-order`.
+function forwardedResponseHeaders(headers: http.IncomingHttpHeaders): http.OutgoingHttpHeaders {
+  const forwarded: http.OutgoingHttpHeaders = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (value === undefined) continue;
+    if (HOP_BY_HOP_HEADERS.has(name.toLowerCase())) continue;
+    forwarded[name] = value;
+  }
+  return forwarded;
+}
+
+/**
+ * PX-500: forward the original request bytes to DeepSeek and pipe the response
+ * back unchanged. The body was read once only to choose the route; this path
+ * never parses, re-serializes, decorates, coalesces or rewrites usage.
+ */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-500 --for-spec --no-implementation-order`.
+function forwardRawRequest(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  rawBody: Buffer,
+  deepseekBase: string,
+): Promise<void> {
+  return new Promise((resolve) => {
+    const target = rawTargetUrl(deepseekBase, req.url ?? "/");
+    const transport = target.protocol === "https:" ? https : http;
+    const upstream = transport.request(
+      {
+        protocol: target.protocol,
+        hostname: target.hostname,
+        port: target.port === "" ? undefined : target.port,
+        method: req.method,
+        path: `${target.pathname}${target.search}`,
+        headers: forwardedRequestHeaders(req, target),
+      },
+      (upstreamResponse) => {
+        res.writeHead(
+          upstreamResponse.statusCode ?? 502,
+          upstreamResponse.statusMessage,
+          forwardedResponseHeaders(upstreamResponse.headers),
+        );
+        upstreamResponse.pipe(res);
+        upstreamResponse.once("end", () => resolve());
+        upstreamResponse.once("error", () => {
+          res.destroy();
+          resolve();
+        });
+      },
+    );
+    upstream.once("error", () => {
+      if (!res.headersSent) {
+        res.writeHead(502, { "content-type": "application/json" });
+        res.end(JSON.stringify(anthropicError("api_error", "deepseek upstream unreachable")));
+      } else {
+        res.destroy();
+      }
+      resolve();
+    });
+    upstream.end(rawBody);
+  });
+}
+
+/**
+ * PX-500: read a secret from an inherited file descriptor. The key is never
+ * accepted as an argument or environment variable, so it cannot appear in ps.
+ */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-500 --for-spec --no-implementation-order`.
+export function readApiKeyFromFd(fd: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    const buffer = Buffer.alloc(API_KEY_READ_BUFFER_BYTES);
+    const readNext = (): void => {
+      readFd(fd, buffer, 0, buffer.length, null, (error, bytes) => {
+        if (error !== null) {
+          reject(error);
+          return;
+        }
+        if (bytes === 0) {
+          closeFd(fd, () => resolve(Buffer.concat(chunks).toString("utf8").replace(/\r?\n$/, "")));
+          return;
+        }
+        chunks.push(Buffer.from(buffer.subarray(0, bytes)));
+        readNext();
+      });
+    };
+    readNext();
+  });
 }
 
 /** Run the upstream conversation, coalescing commentary-only responses into one turn. */
@@ -1056,6 +1249,8 @@ async function runUpstreamTurn(
 export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
   const resolved: Required<MetaProxyOptions> = {
     upstreamBase: options.upstreamBase,
+    deepseekBase: options.deepseekBase ?? "",
+    metaApiKey: options.metaApiKey ?? "",
     fetchImpl: options.fetchImpl ?? defaultFetch,
     reasoningLruCapacity: options.reasoningLruCapacity ?? DEFAULT_REASONING_LRU_CAPACITY,
     defaultEffort: options.defaultEffort ?? "",
@@ -1122,12 +1317,27 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
     });
   });
 
-// [::TICKET::] PX-497, PX-498, PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-499)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498, PX-499, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-499|PX-500)' --for-spec --no-implementation-order`.
   async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
     if (req.method === "GET" && pathname === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    let rawBody: Buffer;
+    try {
+      rawBody = await readBodyBuffer(req);
+    } catch {
+      res.writeHead(413, { "content-type": "application/json" });
+      res.end(JSON.stringify(anthropicError("invalid_request_error", "request body too large")));
+      return;
+    }
+    // PX-500: the route is the only thing read from the body. Non-muse models
+    // leave here as the original bytes, before any conversion can touch them.
+    const requestedModel = modelFromRequestBody(rawBody);
+    if (resolved.deepseekBase.length > 0 && !isMuseModel(requestedModel)) {
+      await forwardRawRequest(req, res, rawBody, resolved.deepseekBase);
       return;
     }
     if (req.method !== "POST" || (pathname !== "/v1/messages" && pathname !== "/v1/messages/count_tokens")) {
@@ -1137,7 +1347,7 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
     }
     let parsed: JsonRecord;
     try {
-      parsed = asRecord(JSON.parse(await readBody(req)) as unknown);
+      parsed = asRecord(JSON.parse(rawBody.toString("utf8")) as unknown);
     } catch {
       res.writeHead(400, { "content-type": "application/json" });
       res.end(JSON.stringify(anthropicError("invalid_request_error", "request body is not valid JSON")));
@@ -1168,7 +1378,10 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
           nextProvisionalId: () => nextProvisionalMessageId++,
         })
       : null;
-    const outcome = await runUpstreamTurn(upstreamRequest, resolved, ctx, bearerFrom(req.headers));
+    // PX-500: the Meta credential is proxy-only; the client bearer is the
+    // legacy fallback when no Meta key was configured.
+    const metaCredential = resolved.metaApiKey.length > 0 ? resolved.metaApiKey : bearerFrom(req.headers);
+    const outcome = await runUpstreamTurn(upstreamRequest, resolved, ctx, metaCredential);
     if ("errorBody" in outcome) {
       if (decoration !== null) {
         // Headers already went out as SSE; surface the failure in-band (C004).
@@ -1204,17 +1417,26 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
 
 // --- Standalone entry point -----------------------------------------------------
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-500)' --for-spec --no-implementation-order`.
 interface ProxyCliOptions {
   port: number;
   upstream: string;
+  deepseekUpstream: string;
+  metaApiKeyFd: number | null;
   host: string;
   watchParent: number | null;
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-500)' --for-spec --no-implementation-order`.
 function parseProxyCli(argv: string[]): ProxyCliOptions {
-  const options: ProxyCliOptions = { port: 0, upstream: "https://api.meta.ai", host: "127.0.0.1", watchParent: null };
+  const options: ProxyCliOptions = {
+    port: 0,
+    upstream: "https://api.meta.ai",
+    deepseekUpstream: "",
+    metaApiKeyFd: null,
+    host: "127.0.0.1",
+    watchParent: null,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
     const next = (): string => {
@@ -1225,6 +1447,8 @@ function parseProxyCli(argv: string[]): ProxyCliOptions {
     };
     if (arg === "--port") options.port = Number.parseInt(next(), 10);
     else if (arg === "--upstream") options.upstream = next();
+    else if (arg === "--deepseek-upstream") options.deepseekUpstream = next();
+    else if (arg === "--meta-api-key-fd") options.metaApiKeyFd = Number.parseInt(next(), 10);
     else if (arg === "--host") options.host = next();
     else if (arg === "--watch-parent") options.watchParent = Number.parseInt(next(), 10);
     else throw new Error(`unknown argument: ${arg}`);
@@ -1232,7 +1456,7 @@ function parseProxyCli(argv: string[]): ProxyCliOptions {
   return options;
 }
 
-// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-500)' --for-spec --no-implementation-order`.
 async function runProxyMain(argv: string[]): Promise<void> {
   const options = parseProxyCli(argv);
   // PX-498 R18: the operator intent arrives via CLAUDE_CODE_EFFORT_LEVEL
@@ -1244,7 +1468,13 @@ async function runProxyMain(argv: string[]): Promise<void> {
       `invalid CLAUDE_CODE_EFFORT_LEVEL ${JSON.stringify(envEffort)} (valid: minimal, low, medium, high, xhigh, max)`,
     );
   }
-  const server = createMetaProxyServer({ upstreamBase: options.upstream, defaultEffort: envEffort });
+  const metaApiKey = options.metaApiKeyFd === null ? "" : await readApiKeyFromFd(options.metaApiKeyFd);
+  const server = createMetaProxyServer({
+    upstreamBase: options.upstream,
+    deepseekBase: options.deepseekUpstream,
+    metaApiKey,
+    defaultEffort: envEffort,
+  });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(options.port, options.host, () => resolve());
@@ -1283,9 +1513,19 @@ export interface StartedMetaProxy {
   stop(): void;
 }
 
-// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498|PX-500)' --for-spec --no-implementation-order`.
 export interface StartMetaProxyOptions {
   upstream: string;
+  /**
+   * PX-500: DeepSeek base for literal pass-through. Absent keeps the legacy
+   * Meta-only proxy behavior.
+   */
+  deepseekUpstream?: string;
+  /**
+   * PX-500: Meta credential delivered to the proxy on stdin. It is never
+   * placed in argv or the child environment.
+   */
+  metaApiKey?: string;
   /** Standalone proxy bundle; defaults to meta-proxy.js beside this module. */
   proxyPath?: string;
   timeoutMs?: number;
@@ -1345,17 +1585,28 @@ export async function startMetaProxy(options: StartMetaProxyOptions): Promise<St
     throw new Error(metaProxyRemedyCommands(proxyPath));
   }
   const timeoutMs = options.timeoutMs ?? 15000;
-  const child = spawn(
-    process.execPath,
-    [proxyPath, "--upstream", options.upstream, "--watch-parent", String(process.pid)],
-    {
-      stdio: ["ignore", "pipe", "pipe"],
-      env: {
-        ...process.env,
-        CLAUDE_CODE_EFFORT_LEVEL: options.effortLevel ?? process.env.CLAUDE_CODE_EFFORT_LEVEL ?? "high",
-      },
+  const args = [proxyPath, "--upstream", options.upstream, "--watch-parent", String(process.pid)];
+  if (options.deepseekUpstream !== undefined && options.deepseekUpstream !== "") {
+    args.push("--deepseek-upstream", options.deepseekUpstream);
+  }
+  const metaApiKey = options.metaApiKey ?? "";
+  const forwardsMetaKey = metaApiKey.length > 0;
+  if (forwardsMetaKey) args.push("--meta-api-key-fd", "0");
+  const stdinMode = forwardsMetaKey ? "pipe" : "ignore";
+  const child = spawn(process.execPath, args, {
+    stdio: [stdinMode, "pipe", "pipe"] as ["pipe" | "ignore", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      CLAUDE_CODE_EFFORT_LEVEL: options.effortLevel ?? process.env.CLAUDE_CODE_EFFORT_LEVEL ?? "high",
     },
-  );
+  });
+  if (forwardsMetaKey) {
+    // PX-500: the key travels on the anonymous stdin pipe, never argv or env.
+    // A child that dies before reading surfaces through the ready-line
+    // rejection; the stream error must not become an unhandled crash.
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(metaApiKey);
+  }
   let stderrTail = "";
   child.stderr?.on("data", (chunk: Buffer) => {
     stderrTail = (stderrTail + chunk.toString()).slice(-2000);
