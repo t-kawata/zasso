@@ -22,13 +22,11 @@ function lineOf(text, index) {
 
 export function verifyLinks({
   docPath,
-  manifestPath,
   ruleRegistryPath,
   decisionMatrixPath,
 }) {
   const documentText = readMarkdown(resolveInputPath(docPath));
   const normative = normativeText(documentText);
-  const manifest = readJson(resolveInputPath(manifestPath));
   const registry = readJson(resolveInputPath(ruleRegistryPath));
   const matrix = readJson(resolveInputPath(decisionMatrixPath));
   const findings = [];
@@ -83,21 +81,6 @@ export function verifyLinks({
     }
   }
 
-  for (const asset of manifest.assets) {
-    if (asset.target && asset.target.startsWith('Appendix') && !documentText.includes(asset.target)) {
-      findings.push(
-        finding(
-          FINDING_CODES.LINK_DANGLING,
-          asset.assetId,
-          `manifest target "${asset.target}" exists`,
-          'target heading not found',
-          0,
-          'Add the appendix heading or correct the manifest target.',
-        ),
-      );
-    }
-  }
-
   return findings;
 }
 
@@ -109,15 +92,14 @@ function main() {
       return [key, value];
     }),
   );
-  if (!args.doc || !args.manifest || !args.rules || !args.decisions) {
+  if (!args.doc || !args.rules || !args.decisions) {
     console.error(
-      'usage: verify-spec-links.mjs --doc=<path> --manifest=<path> --rules=<path> --decisions=<path>',
+      'usage: verify-spec-links.mjs --doc=<path> --rules=<path> --decisions=<path>',
     );
     process.exit(2);
   }
   const findings = verifyLinks({
     docPath: args.doc,
-    manifestPath: args.manifest,
     ruleRegistryPath: args.rules,
     decisionMatrixPath: args.decisions,
   });

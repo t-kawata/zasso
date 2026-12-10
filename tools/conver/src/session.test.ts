@@ -29,6 +29,7 @@ import { CommandTimeoutError } from "./error.js";
 import {
   COMPLETION_REPORT_DIRECTIVE,
   CROSS_PACKAGE_DIRECTIVE,
+  SILENCE_UNTIL_COMPLETION_DIRECTIVE,
   RESUME_MARKER,
 } from "./command-history.js";
 import { MissingRuntimeDependencyError } from "./runtime-dependencies.js";
@@ -153,6 +154,7 @@ describe("runCommand", () => {
     assert.strictEqual(result, "result-ok");
     assert.ok(promptArg.startsWith("/test-cmd\n\n"));
     assert.ok(promptArg.includes(CROSS_PACKAGE_DIRECTIVE));
+    assert.ok(promptArg.includes(SILENCE_UNTIL_COMPLETION_DIRECTIVE));
     assert.ok(promptArg.includes(COMPLETION_REPORT_DIRECTIVE));
   });
 

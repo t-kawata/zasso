@@ -1,4 +1,4 @@
-# PX-492 Implementation Gap Register
+# Implementation Gap Register
 
 This register records facts the revised specification must not present as solved.
 Each gap names its evidence, the rule that constrains the document, and the owner
@@ -19,7 +19,7 @@ current five systems and the integration target.
 | GAP-010 | Mobile local-server support is constrained. | iOS and Android restrict persistent local listeners and background services. Complete external exposure is guaranteed on desktop and server; mobile is an ADR-governed exception. | SRV-004, EXC-001 | app host |
 | GAP-011 | Absolute zero leakage is not provable. | A compromised OS, screen capture or memory inspection can observe displayed plaintext. The specification requires zero avoidable leakage and records residual risk. | CRY-007, SEC-001 | app host |
 | GAP-012 | Slack, Teams and Email translation is absent. | Loom has no translation surface for those external services in this scope. | OPS-006, D9 | loom |
-| GAP-013 | The full SDK is future work. | The Unified Operation Gateway descriptor registry is the prerequisite; no generated SDK is in this ticket. | OPS-009 | future SDK ticket |
+| GAP-013 | The full SDK is future work. | The Unified Operation Gateway descriptor registry is the prerequisite; no generated SDK exists yet. | OPS-009 | SDK generation (OPS-009) |
 
 ## Required behavior
 

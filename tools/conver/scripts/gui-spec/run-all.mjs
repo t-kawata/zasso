@@ -12,13 +12,10 @@ import { verifyConsistency } from './verify-spec-consistency.mjs';
 import { verifyCoverage } from './verify-spec-coverage.mjs';
 import { verifyDecisions } from './verify-spec-decisions.mjs';
 import { verifyLinks } from './verify-spec-links.mjs';
-import { verifyPreservation } from './verify-spec-preservation.mjs';
+import { verifyClosure } from './verify-spec-closure.mjs';
 
 const DEFAULTS = Object.freeze({
   doc: 'docs/ai_gui_en_exact.md',
-  baseline: 'docs/gui-spec/BASELINE-ai_gui_en_exact.md',
-  inventory: 'docs/gui-spec/ORIGINAL-INVENTORY.json',
-  manifest: 'docs/gui-spec/PRESERVATION-MANIFEST.json',
   decisions: 'docs/gui-spec/DECISION-MATRIX.json',
   rules: 'docs/gui-spec/RULE-REGISTRY.json',
   banned: 'docs/gui-spec/BANNED-PATTERNS.json',
@@ -49,6 +46,24 @@ function runGate(name, action) {
   }
 }
 
+function countWorkPackageSteps(documentText) {
+  const start = documentText.indexOf('### 14.2');
+  const end = documentText.indexOf('### 14.3', start);
+  if (start < 0 || end < 0) return 0;
+  return (documentText.slice(start, end).match(/^\| \d+ \|/gm) ?? []).length;
+}
+
+function countOpenPins(documentText) {
+  const start = documentText.indexOf('### 18.1');
+  const end = documentText.indexOf('### 18.2', start);
+  if (start < 0 || end < 0) return 0;
+  return documentText
+    .slice(start, end)
+    .split('\n')
+    .filter((line) => /^\| \d+ \|/.test(line))
+    .filter((line) => !/\| recorded \|$/.test(line.trim())).length;
+}
+
 export function runAll(options = {}) {
   const provided = Object.fromEntries(
     Object.entries(options).filter(([, value]) => value !== undefined),
@@ -57,9 +72,6 @@ export function runAll(options = {}) {
   const command = [
     'node scripts/gui-spec/run-all.mjs',
     `--doc=${paths.doc}`,
-    `--baseline=${paths.baseline}`,
-    `--inventory=${paths.inventory}`,
-    `--manifest=${paths.manifest}`,
     `--decisions=${paths.decisions}`,
     `--rules=${paths.rules}`,
     `--banned=${paths.banned}`,
@@ -81,14 +93,8 @@ export function runAll(options = {}) {
       () => verifyConsistency({ docPath: paths.doc, bannedPatternsPath: paths.banned }),
     ],
     [
-      'preservation',
-      () =>
-        verifyPreservation({
-          docPath: paths.doc,
-          baselinePath: paths.baseline,
-          inventoryPath: paths.inventory,
-          manifestPath: paths.manifest,
-        }),
+      'closure',
+      () => verifyClosure({ docPath: paths.doc }),
     ],
     [
       'decisions',
@@ -104,7 +110,6 @@ export function runAll(options = {}) {
       () =>
         verifyLinks({
           docPath: paths.doc,
-          manifestPath: paths.manifest,
           ruleRegistryPath: paths.rules,
           decisionMatrixPath: paths.decisions,
         }),
@@ -115,13 +120,12 @@ export function runAll(options = {}) {
   const findings = gates.flatMap((gate) => gate.findings);
   const decisions = readJson(resolveInputPath(paths.decisions));
   const rules = readJson(resolveInputPath(paths.rules));
-  const manifest = readJson(resolveInputPath(paths.manifest));
-  const preservationGate = gates.find((gate) => gate.name === 'preservation');
+  const documentText = readMarkdown(resolveInputPath(paths.doc));
   const summary = {
     requiredDecisions: decisions.decisions.length,
     requiredRules: rules.rules.length,
-    preservedAssets: manifest.assets.length,
-    preservationPercent: preservationGate && preservationGate.findings.length === 0 ? 100 : 0,
+    workPackageSteps: countWorkPackageSteps(documentText),
+    openPins: countOpenPins(documentText),
   };
   const report = {
     command,

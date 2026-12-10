@@ -23,20 +23,17 @@ import { verifyConsistency } from '../../scripts/gui-spec/verify-spec-consistenc
 import { verifyCoverage } from '../../scripts/gui-spec/verify-spec-coverage.mjs';
 import { verifyDecisions } from '../../scripts/gui-spec/verify-spec-decisions.mjs';
 import { verifyLinks } from '../../scripts/gui-spec/verify-spec-links.mjs';
-import { verifyPreservation } from '../../scripts/gui-spec/verify-spec-preservation.mjs';
+import { verifyClosure } from '../../scripts/gui-spec/verify-spec-closure.mjs';
 
 const ROOT = process.cwd();
 const DOC = join(ROOT, 'docs/ai_gui_en_exact.md');
-const BASELINE = join(ROOT, 'docs/gui-spec/BASELINE-ai_gui_en_exact.md');
-const INVENTORY = join(ROOT, 'docs/gui-spec/ORIGINAL-INVENTORY.json');
-const MANIFEST = join(ROOT, 'docs/gui-spec/PRESERVATION-MANIFEST.json');
 const DECISIONS = join(ROOT, 'docs/gui-spec/DECISION-MATRIX.json');
 const RULES = join(ROOT, 'docs/gui-spec/RULE-REGISTRY.json');
 const BANNED = join(ROOT, 'docs/gui-spec/BANNED-PATTERNS.json');
 
 // [::TICKET::] PX-492 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-492 --for-spec --no-implementation-order`.
 function tempDirectory() {
-  return mkdtempSync(join(tmpdir(), 'px492-spec-'));
+  return mkdtempSync(join(tmpdir(), 'spec-'));
 }
 
 // [::TICKET::] PX-492 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-492 --for-spec --no-implementation-order`.
@@ -56,22 +53,15 @@ function copyJson(source, directory, name, mutate) {
 }
 
 // [::TICKET::] PX-492 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-492 --for-spec --no-implementation-order`.
-function insertBeforeAppendixE(docPath, text) {
+function appendToDocument(docPath, text) {
   const content = readFileSync(docPath, 'utf8');
-  writeFileSync(
-    docPath,
-    content.replace('<!-- BEGIN NON-NORMATIVE APPENDIX E -->', `${text}\n\n<!-- BEGIN NON-NORMATIVE APPENDIX E -->`),
-    'utf8',
-  );
+  writeFileSync(docPath, `${content}\n${text}\n`, 'utf8');
 }
 
 test('the revised document passes every gate', () => {
   const directory = tempDirectory();
   const report = runAll({
     doc: DOC,
-    baseline: BASELINE,
-    inventory: INVENTORY,
-    manifest: MANIFEST,
     decisions: DECISIONS,
     rules: RULES,
     banned: BANNED,
@@ -80,20 +70,19 @@ test('the revised document passes every gate', () => {
   assert.equal(report.exitCode, 0, report.findings.map(renderFinding).join('\n'));
 });
 
-test('the baseline is red for semantic reasons', () => {
+test('a document with an external ticket ID is red for semantic reasons', () => {
   const directory = tempDirectory();
+  const doc = copyDocument(directory);
+  appendToDocument(doc, 'PX-999');
   const report = runAll({
-    doc: BASELINE,
-    baseline: BASELINE,
-    inventory: INVENTORY,
-    manifest: MANIFEST,
+    doc,
     decisions: DECISIONS,
     rules: RULES,
     banned: BANNED,
     report: join(directory, 'report.md'),
   });
   assert.equal(report.exitCode, 1);
-  assert.ok(report.findings.some((item) => item.code === FINDING_CODES.SECTION_MISSING));
+  assert.ok(report.findings.some((item) => item.code === FINDING_CODES.CLOSURE_TICKET_FOUND));
   assert.ok(report.findings.every((item) => item.remediation.length > 0));
 });
 
@@ -122,27 +111,19 @@ test('a missing part is reported by name', () => {
 test('a banned contradiction is reported', () => {
   const directory = tempDirectory();
   const doc = copyDocument(directory);
-  insertBeforeAppendixE(doc, 'The external transport is the default for the GUI.');
+  appendToDocument(doc, 'The external transport is the default for the GUI.');
   const findings = verifyConsistency({ docPath: doc, bannedPatternsPath: BANNED });
   assert.ok(findings.some((item) => item.code === FINDING_CODES.BANNED_PATTERN));
 });
 
-test('a removed preserved asset is reported', () => {
+test('a non-normative marker and a hash placeholder are reported', () => {
   const directory = tempDirectory();
   const doc = copyDocument(directory);
-  const content = readFileSync(doc, 'utf8');
-  writeFileSync(
-    doc,
-    content.replace(/<!-- BEGIN NON-NORMATIVE APPENDIX E -->[\s\S]*$/, '<!-- BEGIN NON-NORMATIVE APPENDIX E -->\n'),
-    'utf8',
-  );
-  const findings = verifyPreservation({
-    docPath: doc,
-    baselinePath: BASELINE,
-    inventoryPath: INVENTORY,
-    manifestPath: MANIFEST,
-  });
-  assert.ok(findings.some((item) => item.code === FINDING_CODES.PRESERVATION_ASSET_MISSING));
+  appendToDocument(doc, '<!-- BEGIN NON-NORMATIVE APPENDIX E -->');
+  appendToDocument(doc, '<sha256>');
+  const findings = verifyClosure({ docPath: doc });
+  assert.ok(findings.some((item) => item.code === FINDING_CODES.CLOSURE_MARKER_FOUND));
+  assert.ok(findings.some((item) => item.code === FINDING_CODES.CLOSURE_PLACEHOLDER_FOUND));
 });
 
 test('a decision without an owner rule is reported', () => {
@@ -171,27 +152,21 @@ test('a duplicate rule ID is reported', () => {
   assert.ok(findings.some((item) => item.code === FINDING_CODES.REGISTRY_DUPLICATE));
 });
 
-test('an unknown preservation disposition is reported', () => {
+test('an unknown work-package step is reported', () => {
   const directory = tempDirectory();
-  const manifest = copyJson(MANIFEST, directory, 'manifest.json', (value) => {
-    value.assets[0].disposition = 'archive';
-  });
-  const findings = verifyPreservation({
-    docPath: DOC,
-    baselinePath: BASELINE,
-    inventoryPath: INVENTORY,
-    manifestPath: manifest,
-  });
-  assert.ok(findings.some((item) => item.code === FINDING_CODES.PRESERVATION_DISPOSITION_INVALID));
+  const doc = copyDocument(directory);
+  const content = readFileSync(doc, 'utf8').replace('| 2 | app-stores', '| 99 | app-stores');
+  writeFileSync(doc, content, 'utf8');
+  const findings = verifyClosure({ docPath: doc });
+  assert.ok(findings.some((item) => item.code === FINDING_CODES.CLOSURE_STEP_REF_MISSING));
 });
 
 test('a dangling internal link is reported', () => {
   const directory = tempDirectory();
   const doc = copyDocument(directory);
-  insertBeforeAppendixE(doc, '[broken](#definitely-missing-anchor)');
+  appendToDocument(doc, '[broken](#definitely-missing-anchor)');
   const findings = verifyLinks({
     docPath: doc,
-    manifestPath: MANIFEST,
     ruleRegistryPath: RULES,
     decisionMatrixPath: DECISIONS,
   });
@@ -237,7 +212,7 @@ test('a brand code branch is reported', () => {
   const directory = tempDirectory();
   const doc = copyDocument(directory);
 // [::TICKET::] PX-492 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-492 --for-spec --no-implementation-order`.
-  insertBeforeAppendixE(doc, 'if (brand === "x") { renderSpecial(); }');
+  appendToDocument(doc, 'if (brand === "x") { renderSpecial(); }');
   const findings = verifyConsistency({ docPath: doc, bannedPatternsPath: BANNED });
   assert.ok(findings.some((item) => item.code === FINDING_CODES.BANNED_PATTERN));
 });
@@ -245,7 +220,7 @@ test('a brand code branch is reported', () => {
 test('convenience-based process separation is reported', () => {
   const directory = tempDirectory();
   const doc = copyDocument(directory);
-  insertBeforeAppendixE(doc, 'Run a separate server for convenience.');
+  appendToDocument(doc, 'Run a separate server for convenience.');
   const findings = verifyConsistency({ docPath: doc, bannedPatternsPath: BANNED });
   assert.ok(findings.some((item) => item.code === FINDING_CODES.BANNED_PATTERN));
 });

@@ -11,7 +11,7 @@ import { printLine } from './lib/spec-io.mjs';
 const KNOWN_GATES = new Set([
   'coverage',
   'consistency',
-  'preservation',
+  'closure',
   'decisions',
   'links',
   'run-all',

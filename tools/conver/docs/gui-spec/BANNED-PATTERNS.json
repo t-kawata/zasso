@@ -142,7 +142,7 @@
     {
       "code": "SPEC_BANNED_PATTERN:DELETE_WITHOUT_DISPOSITION",
       "pattern": "delet.{0,30}without.{0,30}(?:disposition|manifest)",
-      "reason": "No original asset is deleted without a disposition.",
+      "reason": "No clause is deleted without a retaining normative target.",
       "decisionRef": "D12"
     }
   ],
@@ -166,7 +166,7 @@
     "Disputed",
     "exception ADR",
     "five-OS",
-    "preservation",
+    "normative closure",
     "negative fixture",
     "Implementation Blueprint",
     "BUNDLE-MANIFEST",

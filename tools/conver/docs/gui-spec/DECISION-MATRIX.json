@@ -503,7 +503,7 @@
     {
       "id": "D12",
       "title": "Zero-gap verification gates",
-      "decision": "Coverage, consistency, preservation, decisions, links and run-all validate the specification. The original baseline must be red for semantic reasons, negative fixtures must prove every finding code, and the final report must record exit zero with preservation percentage.",
+      "decision": "Coverage, consistency, closure, decisions, links and run-all validate the specification. A mutated copy must be red for semantic reasons, negative fixtures must prove every finding code, and the final report must record exit zero with work-package steps and open pins.",
       "subdecisions": [
         [
           "D12.1",
@@ -511,7 +511,7 @@
         ],
         [
           "D12.2",
-          "Baseline Red evidence for the right reasons."
+          "Pre-change Red evidence for the right reasons."
         ],
         [
           "D12.3",
@@ -527,7 +527,7 @@
         ],
         [
           "D12.6",
-          "Preservation manifest accounts for every original asset."
+          "Normative closure: no non-normative text is retained."
         ]
       ],
       "ownerRules": [
@@ -545,7 +545,7 @@
       "gates": [
         "coverage",
         "consistency",
-        "preservation",
+        "closure",
         "decisions",
         "links",
         "run-all"

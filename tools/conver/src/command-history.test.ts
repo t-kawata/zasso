@@ -10,6 +10,7 @@ import {
   composePrompt,
   COMPLETION_REPORT_DIRECTIVE,
   CROSS_PACKAGE_DIRECTIVE,
+  SILENCE_UNTIL_COMPLETION_DIRECTIVE,
   EDUCE_FIXED_SPEC_OVERRIDE,
   ESCALATION_MESSAGES,
   EXPLAIN_OVERRIDE,
@@ -147,6 +148,45 @@ describe("composePrompt", () => {
     }
   });
 
+  it("pins the silence-until-completion rule", () => {
+    assert.strictEqual(
+      SILENCE_UNTIL_COMPLETION_DIRECTIVE,
+      "Absolutely never speak to a human until the work is run to completion.",
+    );
+  });
+
+  it("carries the silence rule at every escalation level and composition variant", () => {
+    for (let level = 0; level <= MAX_ESCALATIONS; level++) {
+      for (const isResume of [false, true]) {
+        const prompt = composePrompt("/make-ticket P0-1", level, DRILL_OVERRIDE, "REF: doors-core", isResume);
+        assert.ok(
+          prompt.includes(SILENCE_UNTIL_COMPLETION_DIRECTIVE),
+          `level=${level} isResume=${isResume} lost the silence-until-completion rule`,
+        );
+        assert.strictEqual(prompt.split(SILENCE_UNTIL_COMPLETION_DIRECTIVE).length - 1, 1);
+      }
+    }
+    assert.ok(composePrompt("/make-ticket P0-1", 0).includes(SILENCE_UNTIL_COMPLETION_DIRECTIVE));
+    assert.ok(composePrompt("/make-ticket P0-1", 0, undefined, "").includes(SILENCE_UNTIL_COMPLETION_DIRECTIVE));
+    assert.ok(composePrompt("/make-ticket P0-1", 0, undefined, undefined, true).includes(SILENCE_UNTIL_COMPLETION_DIRECTIVE));
+  });
+
+  it("orders the silence rule after the cross-package directive and before the completion report rule", () => {
+    const prompt = composePrompt("/make-ticket P0-1", 1, DRILL_OVERRIDE, "REF: doors-core", true);
+    const positions = [
+      prompt.indexOf(CROSS_PACKAGE_DIRECTIVE),
+      prompt.indexOf(SILENCE_UNTIL_COMPLETION_DIRECTIVE),
+      prompt.indexOf(COMPLETION_REPORT_DIRECTIVE),
+      prompt.indexOf("REF: doors-core"),
+      prompt.indexOf(DRILL_OVERRIDE),
+      prompt.indexOf(ESCALATION_MESSAGES[0]),
+    ];
+    assert.deepStrictEqual(
+      [...positions].sort((left, right) => left - right),
+      positions,
+    );
+  });
+
   it("adds exactly one escalation message for the requested level", () => {
     for (let level = 1; level <= MAX_ESCALATIONS; level++) {
       const prompt = composePrompt("/make-ticket P0-1", level);
@@ -176,7 +216,7 @@ describe("package reference composition", () => {
   });
 
   it("C004 keeps the no-reference composition byte-identical", () => {
-    const expected = `/make-ticket P0-1\n\n${CROSS_PACKAGE_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}`;
+    const expected = `/make-ticket P0-1\n\n${CROSS_PACKAGE_DIRECTIVE}\n${SILENCE_UNTIL_COMPLETION_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}`;
     assert.strictEqual(composePrompt("/make-ticket P0-1", 0), expected);
     assert.strictEqual(composePrompt("/make-ticket P0-1", 0, undefined, ""), expected);
   });
@@ -185,7 +225,7 @@ describe("package reference composition", () => {
 // @verifies C006
 describe("prompt overrides", () => {
   it("C006: leaves the default composition byte-identical", () => {
-    const expected = `/make-ticket P0-1\n\n${CROSS_PACKAGE_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}`;
+    const expected = `/make-ticket P0-1\n\n${CROSS_PACKAGE_DIRECTIVE}\n${SILENCE_UNTIL_COMPLETION_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}`;
     assert.strictEqual(composePrompt("/make-ticket P0-1", 0), expected);
     assert.strictEqual(
       composePrompt("/make-ticket P0-1", 0).includes(NON_INTERACTIVE_OVERRIDE),
@@ -245,6 +285,6 @@ describe("DRILL_OVERRIDE", () => {
 
   it("keeps the default composition byte-identical when no override is passed", () => {
     const prompt = composePrompt("/make-ticket P0-1", 0);
-    assert.strictEqual(prompt, "/make-ticket P0-1\n\n" + CROSS_PACKAGE_DIRECTIVE + "\n" + COMPLETION_REPORT_DIRECTIVE);
+    assert.strictEqual(prompt, "/make-ticket P0-1\n\n" + CROSS_PACKAGE_DIRECTIVE + "\n" + SILENCE_UNTIL_COMPLETION_DIRECTIVE + "\n" + COMPLETION_REPORT_DIRECTIVE);
   });
 });

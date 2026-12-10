@@ -26,6 +26,15 @@ export const CROSS_PACKAGE_DIRECTIVE =
   "to completion.";
 
 /**
+ * Appended to every command sent to the agent, after the cross-package
+ * directive. That directive forbids addressing a human but does not state
+ * how long the prohibition lasts; this sentence fixes its duration to the
+ * completion of the work itself.
+ */
+export const SILENCE_UNTIL_COMPLETION_DIRECTIVE =
+  "Absolutely never speak to a human until the work is run to completion.";
+
+/**
  * Appended to every command sent to the agent: how to report the finished work.
  * The operator reads the report, not the full transcript, so length and style
  * are part of the command's contract rather than a preference.
@@ -167,8 +176,9 @@ function withResumeMarker(command: string): string {
 
 /**
  * Compose the text actually sent to the agent: the command, two newlines, the
- * cross-package directive, the completion report rule, an optional stage-specific
- * override, and an optional escalation message.
+ * cross-package directive, the silence-until-completion directive, the
+ * completion report rule, an optional stage-specific override, and an
+ * optional escalation message.
  *
  * The override is opt-in: an undefined or empty value produces exactly the
  * composition every existing caller already receives. A resume send adds one
@@ -186,7 +196,7 @@ export function composePrompt(
     throw new RangeError(`escalation level must be 0..${MAX_ESCALATIONS}: ${escalationLevel}`);
   }
   const composedCommand = isResume ? withResumeMarker(command) : command;
-  const base = `${composedCommand}\n\n${CROSS_PACKAGE_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}`;
+  const base = `${composedCommand}\n\n${CROSS_PACKAGE_DIRECTIVE}\n${SILENCE_UNTIL_COMPLETION_DIRECTIVE}\n${COMPLETION_REPORT_DIRECTIVE}`;
   const withReference =
     packageReference === undefined || packageReference === ""
       ? base

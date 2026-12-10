@@ -1234,7 +1234,7 @@
       "gateRefs": [
         "coverage",
         "consistency",
-        "preservation",
+        "closure",
         "decisions",
         "links",
         "run-all"
@@ -1255,7 +1255,7 @@
       "gateRefs": [
         "coverage",
         "consistency",
-        "preservation",
+        "closure",
         "decisions",
         "links",
         "run-all"
@@ -1264,10 +1264,10 @@
     {
       "id": "VER-003",
       "family": "VER",
-      "title": "Preservation gate",
-      "requirement": "Every original asset has a disposition and a target; silent deletion fails.",
+      "title": "Closure gate",
+      "requirement": "No non-normative text, external ticket ID or hash placeholder remains; every supersession target exists.",
       "applies_to": "specification",
-      "verification": "verify-spec-preservation",
+      "verification": "verify-spec-closure",
       "enforcement": "run-all",
       "source": "conversation-D12",
       "decisionRefs": [
@@ -1276,7 +1276,7 @@
       "gateRefs": [
         "coverage",
         "consistency",
-        "preservation",
+        "closure",
         "decisions",
         "links",
         "run-all"
@@ -1297,7 +1297,7 @@
       "gateRefs": [
         "coverage",
         "consistency",
-        "preservation",
+        "closure",
         "decisions",
         "links",
         "run-all"
@@ -1318,7 +1318,7 @@
       "gateRefs": [
         "coverage",
         "consistency",
-        "preservation",
+        "closure",
         "decisions",
         "links",
         "run-all"
@@ -1339,7 +1339,7 @@
       "gateRefs": [
         "coverage",
         "consistency",
-        "preservation",
+        "closure",
         "decisions",
         "links",
         "run-all"
@@ -1349,7 +1349,7 @@
       "id": "VER-007",
       "family": "VER",
       "title": "Red evidence",
-      "requirement": "The baseline fails for named semantic reasons before revision.",
+      "requirement": "The pre-change copy fails for named semantic reasons before revision.",
       "applies_to": "specification",
       "verification": "RED-EVIDENCE.md",
       "enforcement": "run-all",
@@ -1360,7 +1360,7 @@
       "gateRefs": [
         "coverage",
         "consistency",
-        "preservation",
+        "closure",
         "decisions",
         "links",
         "run-all"
@@ -1381,7 +1381,7 @@
       "gateRefs": [
         "coverage",
         "consistency",
-        "preservation",
+        "closure",
         "decisions",
         "links",
         "run-all"
@@ -1402,7 +1402,7 @@
       "gateRefs": [
         "coverage",
         "consistency",
-        "preservation",
+        "closure",
         "decisions",
         "links",
         "run-all"
@@ -1411,10 +1411,10 @@
     {
       "id": "VER-010",
       "family": "VER",
-      "title": "Preservation disposition",
-      "requirement": "Disposition is exactly preserve, merge or replace, with rationale and target.",
+      "title": "Normative closure",
+      "requirement": "Parts 0-18 and Appendices A-D and F-I are normative; no non-normative text is retained.",
       "applies_to": "specification",
-      "verification": "manifest validation",
+      "verification": "verify-spec-closure",
       "enforcement": "run-all",
       "source": "conversation-D12",
       "decisionRefs": [
@@ -1423,7 +1423,7 @@
       "gateRefs": [
         "coverage",
         "consistency",
-        "preservation",
+        "closure",
         "decisions",
         "links",
         "run-all"

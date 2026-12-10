@@ -1,13 +1,7 @@
 # Conver Service-Layer and GUI Surface Integration Specification (loom family)
 
 **Status:** normative implementation specification
-**Revision:** PX-492
 **Scope:** service-layer composition and GUI surface for gaia, crystal, doors, rtx and loom
-**Supersedes:** the Tauri v2 reference specification retained as Appendix E
-
-> This specification is the normative layer. Appendix E is a byte-preserved,
-> non-normative information asset. Where Appendix E and Parts 0-10 differ,
-> Parts 0-10 prevail and Appendix E MUST NOT be implemented as normative.
 
 ## Part 0 — Scope, Business Strategy, and Normative Language
 
@@ -15,7 +9,7 @@
 
 MUST and MUST NOT are absolute. SHOULD is mandatory unless a recorded exception
 exists. MAY is optional. Rule identifiers use the families SRV, DB, ID, CRY, OPS,
-EVT, BRD, SUR, SEC, EXC and VER. Decision identifiers use D1-D12 with
+EVT, BRD, SUR, SEC, EXC and VER. Decision identifiers use D1-D14 with
 sub-decisions D1.1 and so on. Every rule carries a requirement, an applicability
 scope, a verification method, an enforcement mechanism and a source.
 
@@ -38,8 +32,11 @@ family and this business; it does not define a universal backend abstraction.
 
 ### 0.3 Non-goals
 
-- Implementing the backend service layer, UOG, AEF, crypto, brand-pack runtime or
-  SDK is out of scope for PX-492; the ticket defines the normative contract.
+- Backend service layer, UOG, AEF, crypto and brand-pack runtime are in-process
+  app-host components (Parts 1, 4, 5, 6, 8, 11 and 17), not separate deliverables.
+  SDK surface: generated from the Operation Descriptor Registry only (OPS-008,
+  OPS-009, Part 5.4); generated clients bind gateway transports, never native
+  upstream transports.
 - Slack, Teams and Email translation are future loom channel bindings. They are
   not part of this release.
 - A GUI-only capability is prohibited. Every capability has a headless operation
@@ -61,9 +58,9 @@ family and this business; it does not define a universal backend abstraction.
 | D9 | Current channel scope | D9.1 no Slack, Teams or Email translation; D9.2 future loom channel binding; D9.3 capability-gated availability |
 | D10 | Exception ADR for process or transport separation | D10.1 four hard reasons; D10.2 local IPC preferred; D10.3 no second database; D10.4 periodic review |
 | D11 | Surface kernel | D11.1 communication canvas; D11.2 interpretation canvas; D11.3 strict routine canvas; D11.4 identity, consent and disclosure canvas; D11.5 obligation, handoff and evidence canvas; D11.6 state lattice |
-| D12 | Zero-gap verification | D12.1 validators; D12.2 Red evidence; D12.3 negative fixtures; D12.4 named findings; D12.5 CI; D12.6 preservation |
-| D13 | Implementation blueprint | D13.1 workspace tree; D13.2 Cargo and BUNDLE-MANIFEST; D13.3 in-process API contracts; D13.4 AppStores and migrations; D13.5 identity and crypto API; D13.6 UOG and AEF wire schemas; D13.7 surface screens and vertical slices; D13.8 conver execution map and traceability |
-| D14 | Implementation closure and corrections | D14.1 tenant keys and DDL; D14.2 event registry and retention; D14.3 subscription, certainty and errors; D14.4 crypto and identity types; D14.5 server, CLI, tests and Makefile; D14.6 native pins and slice IDs; D14.7 ticket dependencies; D14.8 brand and capability schemas; D14.9 admin, token, scopes and consent; D14.10 Tauri, router, i18n and CSP; D14.11 performance, backup and mobile; D14.12 appendices, traceability and open items; D14.13 upstream pin register and start conditions |
+| D12 | Zero-gap verification | D12.1 validators; D12.2 Red evidence; D12.3 negative fixtures; D12.4 named findings; D12.5 CI; D12.6 normative closure |
+| D13 | Implementation blueprint | D13.1 workspace tree; D13.2 Cargo and BUNDLE-MANIFEST; D13.3 in-process API contracts; D13.4 AppStores and migrations; D13.5 identity and crypto API; D13.6 UOG and AEF wire schemas; D13.7 surface screens and vertical slices; D13.8 implementation map and traceability |
+| D14 | Implementation closure and corrections | D14.1 tenant keys and DDL; D14.2 event registry and retention; D14.3 subscription, certainty and errors; D14.4 crypto and identity types; D14.5 server, CLI, tests and Makefile; D14.6 native pins and slice IDs; D14.7 work-package dependencies; D14.8 brand and capability schemas; D14.9 admin, token, scopes and consent; D14.10 Tauri, router, i18n and CSP; D14.11 performance, backup and mobile; D14.12 appendices, traceability and open items; D14.13 upstream pin register and start conditions |
 
 ## Part 1 — Deployment Topology and In-Process Composition
 
@@ -571,8 +568,8 @@ pack rollback does not roll back backend data.
 
 VER-001: coverage verifies required Parts, decisions, rules, matrices, identity
 rows and positive declarations. VER-002: consistency rejects banned assertions
-and requires positive declarations. VER-003: preservation verifies every original
-asset has a disposition and a target. VER-004: decisions verifies unique IDs and
+and requires positive declarations. VER-003: closure verifies no non-normative
+text remains and every supersession target exists. VER-004: decisions verifies unique IDs and
 resolves owner rules and gates. VER-005: links resolves anchors, rule IDs,
 decision IDs and manifest targets. VER-006: run-all executes the gates in fixed
 order, aggregates findings and exits zero only when every gate passes.
@@ -583,25 +580,19 @@ VER-009: every failure carries a code, asset, expected value, actual value, line
 and remediation. A validator never downgrades a failure to a warning and never
 silently skips a missing input.
 
-VER-007: the baseline copy is run before revision. It fails for named semantic
+VER-007: the pre-change copy is run before revision. It fails for named semantic
 reasons such as missing Parts and decisions, not because of a crash. The Red
 evidence is recorded. VER-008: negative fixtures remove a required section,
-insert a banned assertion, remove a preserved asset, break a decision link,
-duplicate a rule ID, set an unknown disposition, add a dangling anchor, remove a
+insert a banned assertion, insert a hash placeholder, insert a non-normative clause, break a decision link,
+duplicate a rule ID, set an unknown work-package step, add a dangling anchor, remove a
 matrix row and remove the doors durable capture; every fixture must produce its
 named finding.
 
-### 10.3 Preservation and disposition
+### 10.3 Normative closure
 
-VER-010: every original heading, fenced code block, directive, stack pin and key
-term carries exactly one disposition: preserve, merge or replace. A replace
-carries a rationale and a retaining target. The original document is retained
-verbatim in Appendix E as a non-normative information asset. Nothing is removed
-without a disposition.
-
-The baseline hash is recorded in the inventory. The baseline copy is never
-edited. The composition is reproducible from the baseline, the registries and the
-normative Parts.
+VER-010: Parts 0-18 and Appendices A-D and F-I are normative; no non-normative
+text is retained. A clause superseded by a named later clause is inoperative
+(Part 17.1).
 
 ### 10.4 CI and completion
 
@@ -613,8 +604,8 @@ node --test tests/gui-spec/spec-verification.test.mjs
 ```
 
 The zero-gap report records the command, each gate, its exit code, its finding
-count, the required decision and rule counts, the preserved asset count and the
-preservation percentage. Completion requires exit zero, all tests green, the
+count, the required decision and rule counts, the work-package step count and the
+open-pin count. Completion requires exit zero, all tests green, the
 negative fixtures passing, and no unresolved gap in the gap register.
 
 ### 10.5 Gap register
@@ -747,11 +738,11 @@ Feature matrix:
 {
   "schemaVersion": 1,
   "upstreams": [
-    { "name": "loom", "path": "../loom", "packages": ["crates/loom", "crates/loom-binding-gaia", "crates/loom-binding-crystal", "crates/loom-binding-rtx", "crates/loom-binding-doors"], "designSha256": "<sha256>" },
-    { "name": "gaia", "path": "../gaia", "packages": ["crates/gaia-core", "crates/gaia-operation", "crates/gaia-rest", "crates/gaia-websocket", "crates/gaia-cli", "crates/gaia-grpc", "crates/gaia-mcp", "crates/gaia-a2a"], "designSha256": "<sha256>" },
-    { "name": "crystal", "path": "../crystal", "packages": ["crates/crystal-core", "crates/crystal-operation", "crates/crystal-rest", "crates/crystal-websocket", "crates/transports/crystal-cli", "crates/transports/crystal-grpc", "crates/crystal-mcp", "crates/crystal-a2a"], "designSha256": "<sha256>" },
-    { "name": "rtx", "path": "../rtx", "packages": ["crates/rtx-operation", "crates/rtx-sdk-rust", "crates/rtx-adapter-rest", "crates/rtx-adapter-ws", "crates/rtx-adapter-cli", "crates/rtx-adapter-grpc", "crates/rtx-adapter-mcp", "crates/rtx-adapter-a2a"], "designSha256": "<sha256>" },
-    { "name": "doors", "path": "../doors", "packages": ["crates/doors-core", "crates/doors-operation", "crates/doors-rest", "crates/doors-websocket", "crates/doors-cli", "crates/doors-grpc", "crates/doors-mcp", "crates/doors-a2a"], "designSha256": "<sha256>" }
+    { "name": "loom", "path": "../loom", "packages": ["crates/loom", "crates/loom-binding-gaia", "crates/loom-binding-crystal", "crates/loom-binding-rtx", "crates/loom-binding-doors"] },
+    { "name": "gaia", "path": "../gaia", "packages": ["crates/gaia-core", "crates/gaia-operation", "crates/gaia-rest", "crates/gaia-websocket", "crates/gaia-cli", "crates/gaia-grpc", "crates/gaia-mcp", "crates/gaia-a2a"] },
+    { "name": "crystal", "path": "../crystal", "packages": ["crates/crystal-core", "crates/crystal-operation", "crates/crystal-rest", "crates/crystal-websocket", "crates/transports/crystal-cli", "crates/transports/crystal-grpc", "crates/crystal-mcp", "crates/crystal-a2a"] },
+    { "name": "rtx", "path": "../rtx", "packages": ["crates/rtx-operation", "crates/rtx-sdk-rust", "crates/rtx-adapter-rest", "crates/rtx-adapter-ws", "crates/rtx-adapter-cli", "crates/rtx-adapter-grpc", "crates/rtx-adapter-mcp", "crates/rtx-adapter-a2a"] },
+    { "name": "doors", "path": "../doors", "packages": ["crates/doors-core", "crates/doors-operation", "crates/doors-rest", "crates/doors-websocket", "crates/doors-cli", "crates/doors-grpc", "crates/doors-mcp", "crates/doors-a2a"] }
   ]
 }
 ```
@@ -1430,11 +1421,9 @@ Steps:
 Acceptance: two independent subscribers have independent cursors; no event is
 lost within retention; a filtered event is reported as a skip, not a gap.
 
-## Part 14 — Conver Execution Map
+## Part 14 — Implementation Map
 
-**Superseded by Part 17.9 for the corrected ticket dependencies and target files.**
-
-### 14.1 Packages and RFC graph nodes
+### 14.1 Packages and paths
 
 | Package | Path | Responsibility | Depends on |
 |---|---|---|---|
@@ -1448,41 +1437,45 @@ lost within retention; a filtered event is reported as a skip, not a gap.
 | `app-tauri` | `src-tauri` | Tauri shell and IPC | app-host, app-surface |
 | `app-testkit` | `crates/app-testkit` | fixtures and harness | all app crates |
 
-### 14.2 Ticket order
+### 14.2 Implementation order
 
-| Ticket | Title | Depends on | Target files | Red test |
+Sole authoritative order. Step numbers are internal to this specification.
+
+| Step | Work package | Depends on | Target files | Red test |
 |---|---|---|---|---|
-| PX-493 | workspace and bundle manifest | PX-492 | Cargo.toml, BUNDLE-MANIFEST.json, scripts/generate-workspace.mjs | `tests/workspace_manifest.rs` |
-| PX-494 | app-stores and migrations | PX-493 | app-stores | `tests/stores_migration.rs` |
-| PX-495 | app-identity and app-security | PX-494 | app-identity, app-security | `tests/identity_crypto.rs` |
-| PX-496 | UOG descriptor and dispatcher | PX-495 | app-uog descriptor/dispatcher | `tests/uog_dispatch.rs` |
-| PX-497 | UOG REST and CLI | PX-496 | app-uog rest/cli | `tests/uog_rest_cli.rs` |
-| PX-498 | UOG WebSocket, gRPC, MCP, A2A | PX-497 | app-uog ws/grpc/mcp/a2a | `tests/uog_transports.rs` |
-| PX-499 | AEF log and source taps | PX-496 | app-events log/source | `tests/events_capture.rs` |
-| PX-500 | AEF WebSocket and gRPC subscription | PX-499 | app-events ws/grpc | `tests/events_subscribe.rs` |
-| PX-501 | AEF Tauri bridge | PX-500 | app-events tauri_bridge | `tests/events_tauri.rs` |
-| PX-502 | surface screen map and state | PX-497, PX-501 | app-surface, fe | `tests/surface_state.rs` |
-| PX-503 | identity and Activity slice | PX-502 | slice 13.1 files | `tests/slices/identity_activity.rs` |
-| PX-504 | crystal request slice | PX-502 | slice 13.2 files | `tests/slices/crystal_request.rs` |
-| PX-505 | rtx strict routine slice | PX-502 | slice 13.3 files | `tests/slices/rtx_approval.rs` |
-| PX-506 | external and WebView event slice | PX-500, PX-501 | slice 13.4 files | `tests/slices/event_subscription.rs` |
-| PX-507 | brand pack and capability manifest | PX-503 | app-surface, schemas | `tests/brand_pack.rs` |
-| PX-508 | five-OS and release | PX-506 | scripts, tauri config | `tests/platform_matrix.rs` |
+| 1 | workspace and bundle manifest | — | `Cargo.toml`, `BUNDLE-MANIFEST.json`, `scripts/generate-workspace.mjs`, `Makefile` | `tests/workspace_manifest.rs` |
+| 2 | app-stores and migrations | 1 | `crates/app-stores`, `tests/stores_migration.rs` |
+| 3 | app-identity and app-security | 2 | `crates/app-identity`, `crates/app-security`, `tests/identity_crypto.rs` |
+| 4 | UOG descriptor and dispatcher | 3 | `crates/app-uog/descriptor.rs`, `dispatcher.rs`, `tests/uog_dispatch.rs` |
+| 5 | UOG REST and CLI | 4 | `crates/app-uog/rest.rs`, `cli.rs`, `crates/app-cli`, `tests/uog_rest_cli.rs` |
+| 6 | UOG WebSocket, gRPC, MCP, A2A | 5 | `crates/app-uog/ws.rs`, `grpc.rs`, `mcp.rs`, `a2a.rs`, `tests/uog_transports.rs` |
+| 7 | AEF log and source taps | 4 | `crates/app-events/log.rs`, `source.rs`, `docs/schemas/event-type-registry.schema.json`, `tests/events_capture.rs` |
+| 8 | AEF WebSocket and gRPC subscription | 7 | `crates/app-events/ws.rs`, `grpc.rs`, `tests/events_subscribe.rs` |
+| 9 | AEF Tauri bridge | 8 | `crates/app-events/tauri_bridge.rs`, `tests/events_tauri.rs` |
+| 10 | surface screen map and state | 5, 9 | `crates/app-surface`, `fe`, `tests/surface_state.rs` |
+| 11 | identity and Activity slice | 10, 8, 9 | slice 13.1 files, `tests/slices/identity_activity.rs` |
+| 12 | crystal request slice | 10, 8, 9 | slice 13.2 files, `tests/slices/crystal_request.rs` |
+| 13 | rtx strict routine slice | 10, 8, 9 | slice 13.3 files, `tests/slices/rtx_approval.rs` |
+| 14 | external and WebView event slice | 8, 9 | slice 13.4 files, `tests/slices/event_subscription.rs` |
+| 15 | brand pack and capability manifest | 10, 11 | `docs/schemas/brand-pack.schema.json`, `capability-manifest.schema.json`, `crates/app-surface`, `tests/brand_pack.rs` |
+| 16 | five-OS and release | 14, Section 18.2 prerequisites | `Makefile`, `src-tauri`, `scripts`, `tests/platform_matrix.rs` |
 
 ### 14.3 TDD and gates
 
-Every ticket follows Red → Green → Refactor. The Red test names its contract IDs
-with `@verifies`. The ticket target files are the only files the ticket may edit.
+Every work package follows Red → Green → Refactor. The Red test names its contract IDs
+with `@verifies`. The work-package target files (Part 14.2) are the only files that
+work package may edit.
 The gates are the repository gates plus the five spec gates; a failing gate blocks
 completion. The implementation MUST NOT introduce a new package layout, a second
 database, a second crypto suite, a second event log or a brand-specific branch.
 
 ### 14.4 Annotation and stub rules
 
-Every changed source file carries the ticket provenance annotation. Every
-incomplete implementation carries `[::STUB::]` with a resolving ticket. A stub
-without a marker is a crime. An `[::AMBIGUOUS::]` marker blocks review. The
-`Initial Design Artifact` header is never removed.
+Every changed source file carries the work-package provenance annotation
+`@work-package <Part 14.2 step title>`. Every incomplete implementation carries
+`[::STUB::]` naming the resolving work-package step. An unmarked stub is
+prohibited. An `[::AMBIGUOUS::]` marker blocks review. The `Initial Design Artifact`
+header is never removed.
 
 ## Part 15 — Acceptance and Operations
 
@@ -1551,12 +1544,12 @@ event gap, key rotation, device wipe, brand rollback and migration rollback.
 | Brand | data-only signed pack plus capability manifest; no code fork |
 | Channels | Slack, Teams and Email are future loom bindings |
 | Platform | five-OS matrix; mobile listener is an exception |
-| Verification | five spec gates, negative fixtures, named findings, preservation manifest |
+| Verification | five spec gates, negative fixtures, named findings, normative-closure gate |
 
 ### 16.2 Mechanical pin tasks
 
 The following are not design choices; they are mechanical confirmations against
-the upstream sources before the first implementation ticket:
+the upstream sources before Part 14.2 step 1:
 
 1. Confirm the exact gaia `CoreOperation` dispatcher symbol and context type.
 2. Confirm the exact crystal facade functions and operation registry.
@@ -1570,16 +1563,7 @@ the upstream sources before the first implementation ticket:
 10. Confirm the mobile foreground-listener entitlement on each target OS.
 
 Each confirmation records the source path, symbol, signature and hash in the
-traceability matrix. No implementation begins before the ten entries exist.
-
-### 16.3 Open items
-
-**Superseded by Part 17.15.**
-
-No open design decision remains. The ten mechanical pins in 16.2 are
-prerequisites, not open design choices; see Part 17.15. A new open item reopens
-this Part and blocks implementation until it is closed with a decision, a source
-pin or a measured value.
+Section 18.1 pin register. No implementation begins before the ten entries exist.
 
 ## Part 17 — Implementation Closure and Corrections
 
@@ -1588,6 +1572,10 @@ Where this Part differs from Parts 11-16, **Part 17 prevails**. An implementer M
 read Part 17 before coding and MUST NOT follow a superseded clause.
 
 ### 17.1 Supersession map
+
+Corrections incorporated in place: Part 14.2 (sole implementation-order table) and
+Part 17.15 (sole open-items statement). A clause named in this table is
+inoperative; the named Part 17 clause governs.
 
 | Superseded clause | Replaced by |
 |---|---|
@@ -1599,12 +1587,10 @@ read Part 17 before coding and MUST NOT follow a superseded clause.
 | Part 11.5 crypto and identity API | 17.6 |
 | Part 11.1 workspace tree and Part 11.2 Cargo members | 17.7 |
 | Part 13 slices | 17.8 |
-| Part 14 ticket table | 17.9 |
 | Part 12.5 brand and capability schemas | 17.10 |
 | Part 11.6 auth and scopes | 17.11 |
 | Part 11.7 Tauri commands and Part 11.8 surface map | 17.12 |
 | Part 15 performance and backup | 17.13 and 17.14 |
-| Part 16.3 open items | 17.15 |
 | Appendices F, G, H, I | 17.16 |
 
 ### 17.2 Corrected app-owned database schema
@@ -2001,9 +1987,11 @@ Corrected dependency table:
 | `src-tauri` | app-host, app-surface | native dispatchers directly |
 
 `scripts/generate-workspace.mjs` computes the SHA-256 of every upstream package
-manifest and design file. `--write-hashes` writes the values into
-`BUNDLE-MANIFEST.json`; `--verify` fails on a mismatch. The `<sha256>` entries in
-Part 11.2 are placeholders until the first hash generation.
+manifest and design file in the sibling repositories `../gaia`, `../crystal`,
+`../rtx`, `../doors` and `../loom`. `--write-hashes` writes the computed values
+into `BUNDLE-MANIFEST.json`; `--verify` fails on a mismatch. No hash value is
+normative in this specification: generated hashes are build inputs recorded in
+`BUNDLE-MANIFEST.json` at generation time (Part 11.2).
 
 Mobile entitlements:
 
@@ -2083,27 +2071,6 @@ Corrected slices:
   `rtx.run.approval.decide`, `rtx.run.case.commit`, `rtx.run.case.reconcile`.
 - 13.4 uses `loom.subscription.open`, `loom.subscription.ack`,
   `loom.subscription.resume`, plus the UOG event transport.
-
-### 17.9 Corrected ticket dependencies and files
-
-| Ticket | Depends on | Target files |
-|---|---|---|
-| PX-493 | PX-492 | `Cargo.toml`, `BUNDLE-MANIFEST.json`, `scripts/generate-workspace.mjs`, `Makefile` |
-| PX-494 | PX-493 | `crates/app-stores`, `tests/stores_migration.rs` |
-| PX-495 | PX-494 | `crates/app-identity`, `crates/app-security`, `tests/identity_crypto.rs` |
-| PX-496 | PX-495 | `crates/app-uog/descriptor.rs`, `dispatcher.rs`, `tests/uog_dispatch.rs` |
-| PX-497 | PX-496 | `crates/app-uog/rest.rs`, `cli.rs`, `crates/app-cli`, `tests/uog_rest_cli.rs` |
-| PX-498 | PX-497 | `crates/app-uog/ws.rs`, `grpc.rs`, `mcp.rs`, `a2a.rs`, `tests/uog_transports.rs` |
-| PX-499 | PX-496 | `crates/app-events/log.rs`, `source.rs`, `docs/schemas/event-type-registry.schema.json`, `tests/events_capture.rs` |
-| PX-500 | PX-499 | `crates/app-events/ws.rs`, `grpc.rs`, `tests/events_subscribe.rs` |
-| PX-501 | PX-500 | `crates/app-events/tauri_bridge.rs`, `tests/events_tauri.rs` |
-| PX-502 | PX-497, PX-501 | `crates/app-surface`, `fe`, `tests/surface_state.rs` |
-| PX-503 | PX-502, PX-500, PX-501 | slice 13.1 files, `tests/slices/identity_activity.rs` |
-| PX-504 | PX-502, PX-500, PX-501 | slice 13.2 files, `tests/slices/crystal_request.rs` |
-| PX-505 | PX-502, PX-500, PX-501 | slice 13.3 files, `tests/slices/rtx_approval.rs` |
-| PX-506 | PX-500, PX-501 | slice 13.4 files, `tests/slices/event_subscription.rs` |
-| PX-507 | PX-502, PX-503 | `docs/schemas/brand-pack.schema.json`, `capability-manifest.schema.json`, `crates/app-surface`, `tests/brand_pack.rs` |
-| PX-508 | PX-506 | `Makefile`, `src-tauri`, `scripts`, `tests/platform_matrix.rs` |
 
 ### 17.10 Brand pack and capability manifest schemas
 
@@ -2358,7 +2325,7 @@ appears in D; every file appears in F; every command appears in H.
 
 ### 17.17 Implementation-ready checklist
 
-Before the first implementation ticket:
+Before Part 14.2 step 1:
 
 - [ ] B1: tenant keys are present in event, outbox, cursor and binding uniqueness.
 - [ ] B2: event envelope and `app_event_log` columns match exactly.
@@ -2370,7 +2337,7 @@ Before the first implementation ticket:
 - [ ] B8: event type names use the `.vN` suffix everywhere.
 - [ ] B9: the event type registry exists and is generated.
 - [ ] B10: retention classes have numeric values.
-- [ ] M1-M20: the corrected schemas, types, tickets, appendices and commands in
+- [ ] M1-M20: the corrected schemas, types, work packages, appendices and commands in
   this Part are present.
 
 ### 17.18 Residual implementation contracts
@@ -2619,16 +2586,16 @@ condition, not a deferral: every item has an owner and an acceptance test.
 
 ### 18.1 Pin register
 
-| # | Pin | Recorded value | Source | Status |
+| # | Pin | Recorded value | Source | Gate |
 |---|---|---|---|---|
-| 1 | gaia CoreOperation dispatcher | `ExecuteCoreOperation(CoreOperationRequest, CoreExecutionContext) -> CoreOperationReceipt \| ProtocolReject` | `gaia/SYSTEM-DESIGN.md` §29 | design symbol recorded; Rust path to be recorded |
+| 1 | gaia CoreOperation dispatcher | `ExecuteCoreOperation(CoreOperationRequest, CoreExecutionContext) -> CoreOperationReceipt \| ProtocolReject` | `gaia/SYSTEM-DESIGN.md` §29 | Gate: exact Rust path pinned from `../gaia` crate source via Section 17.8 command before step 4 (Section 17.15) |
 | 2 | crystal facade | `open`, `submit`, `attach`, `inspect_task`, `request_cancel`, `export_seed`, `import_seed` | `crystal/SYSTEM-DESIGN.md` S28.C03 | recorded |
 | 3 | rtx operation trait | `async fn(ctx: &OpCtx, input: Validated<I>) -> Result<O, OpError>` | `rtx/REQUIREMENTS-EN.md` C-08 | recorded |
-| 4 | doors operation dispatcher | operation RPC family and `DoorsError` | `doors/SYSTEM-DESIGN.md` §07 | partial; exact dispatcher path to be recorded |
+| 4 | doors operation dispatcher | operation RPC family and `DoorsError` | `doors/SYSTEM-DESIGN.md` §07 | Gate: exact dispatcher path pinned from `../doors` crate source via Section 17.8 command before steps 5-6; `DoorsError` fixed left (Section 17.15) |
 | 5 | loom runtime and envelope | `LoomRuntime::start(manifest, ports)` and operation envelope dispatch | `loom/crates/loom/RFC.md`, `loom/crates/loom-core/RFC.md` §16 | recorded |
-| 6 | SeaORM store constructors | crate names: `loom-store-seaorm-shared`, `rtx-store-seaorm`, `doors-store-*`, crystal RDB store, gaia local projection | upstream store crates | partial; constructors to be recorded |
-| 7 | doors durable event sink | commit/reducer point before the lossy broadcast | `doors/SYSTEM-DESIGN.md` §09 | absent; upstream code prerequisite |
-| 8 | crystal RDB store | no `crystal-store-*` crate exists | `crystal/crates` | absent; upstream code prerequisite |
+| 6 | SeaORM store constructors | crate names: `loom-store-seaorm-shared`, `rtx-store-seaorm`, `doors-store-*`, crystal RDB store, gaia local projection | upstream store crates | Gate: exact signatures pinned from upstream crate sources (Section 16.2 item 6) before steps 11-13; crate names fixed left |
+| 7 | doors durable event sink | commit/reducer point before the lossy broadcast | `doors/SYSTEM-DESIGN.md` §09 | Gate: Section 18.2 `UP-DOORS-SINK`; blocks steps 7-9 and 11-14 (Section 18.3) |
+| 8 | crystal RDB store | no `crystal-store-*` crate exists | `crystal/crates` | Gate: Section 18.2 `UP-CRYSTAL-STORE`; blocks steps 7-9 and 12 (Section 18.3) |
 | 9 | brand signing custody | app-host ML-DSA-65 key in OS keystore; rotation and revocation | Part 17.11 | recorded |
 | 10 | mobile entitlements | macOS, Windows, Linux, iOS and Android table | Part 17.7 | recorded |
 
@@ -2642,405 +2609,45 @@ condition, not a deferral: every item has an owner and an acceptance test.
 | `UP-SHARED-STORE` | loom and rtx | store adapters accept the injected shared connection and do not open their own pool | one pool, one migration runner, no second database |
 | `UP-PIN-6` | integration | record the exact constructor signatures for all five store adapters | pin table rows 6 complete |
 
-These are internal implementation tickets, not external blockers. The project
-completes them with the same AI harness and the same TDD rules.
+These prerequisites are implemented in the `../gaia`, `../crystal`, `../doors` and
+`../loom` repositories under the same Red → Green → Refactor rule (Part 14.3).
+No external party action is required.
 
 ### 18.3 Start matrix
 
 | Work | Can start when |
 |---|---|
-| PX-493 workspace, PX-494 app-stores, PX-495 identity and security | pins 1-6 recorded; app-owned tables and crypto contracts are already fixed |
-| PX-496 UOG descriptor and dispatcher, PX-497/498 transports | pins 1-5 recorded; descriptor registry generated |
-| PX-499 AEF log and source taps, PX-500/501 subscription and Tauri | pins 1-5 recorded; `UP-DOORS-SINK` and `UP-CRYSTAL-STORE` accepted for the doors and crystal taps |
-| PX-502 surface | PX-497 and PX-501 accepted |
-| PX-503 Activity slice | PX-502, PX-500, PX-501, `UP-SHARED-STORE` |
-| PX-504 Crystal slice | PX-502, PX-500, PX-501, `UP-CRYSTAL-STORE` |
-| PX-505 Rtx slice | PX-502, PX-500, PX-501, `UP-SHARED-STORE` |
-| PX-506 event subscription slice | PX-500, PX-501 |
-| PX-507 brand pack | PX-502, PX-503 |
-| PX-508 five-OS release | PX-506 and every upstream prerequisite |
+| Steps 1-3: workspace, app-stores, identity and security | Section 18.1 pins 1-5 recorded (Section 17.8); app-owned tables and crypto contracts fixed in Sections 17.2 and 17.6 |
+| Steps 4-6: UOG descriptor, dispatcher and transports | Pins 1-5 recorded; descriptor registry generated (OPS-008) |
+| Steps 7-9: AEF log, source taps, subscription and Tauri bridge | Pins 1-5 recorded; `UP-DOORS-SINK` and `UP-CRYSTAL-STORE` meet Section 18.2 acceptance |
+| Step 10: surface | Steps 5 and 9 Red tests green |
+| Step 11: Activity slice | Steps 10, 8 and 9 green; `UP-SHARED-STORE` accepted per Section 18.2 |
+| Step 12: Crystal slice | Steps 10, 8 and 9 green; `UP-CRYSTAL-STORE` accepted per Section 18.2 |
+| Step 13: Rtx slice | Steps 10, 8 and 9 green; `UP-SHARED-STORE` accepted per Section 18.2 |
+| Step 14: event subscription slice | Steps 8 and 9 green |
+| Step 15: brand pack | Steps 10 and 11 green |
+| Step 16: five-OS release | Step 14 green and every Section 18.2 prerequisite accepted |
 
 ### 18.4 Readiness verdict
 
-The document is implementation-ready for the application layer: workspace,
-stores, identity, crypto, UOG, AEF, surface, four slices, schemas, tests, commands
-and traceability are fixed. Full end-to-end integration additionally requires the
-five upstream code prerequisites in 18.2; they are recorded with owners and
-acceptance tests, not left as design choices. No document-level omission,
-contradiction or unresolved design decision remains.
+Application-layer implementation is fixed by this specification: workspace,
+stores, identity, crypto, UOG, AEF, surface, four slices, schemas, tests,
+commands and traceability (Parts 11-17). Full end-to-end integration additionally
+requires the five upstream code prerequisites in Section 18.2, implemented in
+the `../gaia`, `../crystal`, `../doors` and `../loom` repositories with owners
+and acceptance tests in Section 18.2; each gates only its steps in Section 18.3
+(Section 17.15). No design decision in Parts 0-18 remains open.
 
-## Appendix A — Preservation and Migration Map
+## Appendix A — Frontend Reference Data
 
-The original Tauri v2 specification is retained byte-for-byte in Appendix E. It
-is a non-normative information asset. The table below records where each original
-body of information is used by the normative Parts.
+Normative. Frontend files live under `fe/` (Part 11.1, Appendix F). Template-labelled
+blocks are subordinate to Parts 7, 11.8, 17.8 and 17.12 on conflict. This appendix is
+the sole frontend reference-data appendix; no superseded specification text is retained
+in this document.
 
-| Original information | Revised home | Disposition |
-|---|---|---|
-| Pinned technology stack and version matrix | Appendix E reference profile; platform pins remain reference choices | merge |
-| Sixteen ironclad directives | Parts 1, 2, 4, 5, 7, 8, 9 and 10; the original wording remains in Appendix E | merge |
-| Primary-source discovery protocol | Part 0 and Appendix E | preserve |
-| CLI bootstrap, directory tree, package installation | Part 1 and Appendix E | merge |
-| Liquid Glass tokens, utilities and nesting rules | Part 8 as one reference brand pack and Appendix E | merge |
-| Platform, safe-area and virtual-keyboard hooks | Part 9 and Appendix E | merge |
-| Zustand and shell patterns | Part 7 and Appendix E | merge |
-| i18n initialization, translation resources and IME guard | Part 8 and Appendix E | merge |
-| Structured errors, SeaORM entities and migrations | Part 2 and Appendix E | merge |
-| Tauri commands, events, streaming and binary transfer | Part 5 and Appendix E | merge |
-| tauri-specta and TanStack Query wrapper | Part 5 and Appendix E | merge |
-| Capabilities least-privilege design | Part 9 and Appendix E | merge |
-| Unit, Playwright, axe and verify-all testing | Part 10 and Appendix E | merge |
-| Device and emulator troubleshooting matrix | Part 9 and Appendix E | preserve |
-| Version sync, icon generation and release signing | Part 9 and Appendix E | merge |
-| Project-specific screen, table and command templates | Appendix E; superseded by the backend profile and brand manifest | replace |
-| Official URL index and CLAUDE template | Part 0 and Appendix E | merge |
-| Every fenced code block | Appendix E; selected blocks are reused by Parts 1, 2, 5, 8, 9 and 10 | preserve or merge |
-| Every directive, stack pin and key term | Appendix E and the named Parts | preserve or merge |
+### A.1 Stack pins
 
-Appendix E is retained as a reference profile. A reader MUST NOT treat its
-superseded statements as normative. The preservation manifest records the exact
-disposition of every heading, fence, directive, stack pin and key term.
-
-## Appendix B — Operation Coverage Matrix
-
-Loom exposes 154 operations. Its surface is curated and is not the union of the
-five catalogues. The Unified Operation Gateway covers the complete external
-surface: every External operation, with Ops and Admin gated by policy, and with
-Internal and HostOnly excluded. This matrix is the required coverage target; the
-gap register records implementation maturity, and a row does not claim that every
-native adapter is already implemented.
-
-| System | Public operation surface | GUI exposure |
-|---|---|---|
-| loom | 154 External, Ops and Admin operations on six transports and the Rust facade; Internal and HostOnly excluded | curated product surface through the UOG; not every operation is a screen |
-| gaia | canonical CoreOperation plus signed OperationEvent; six interface adapters | gaia operations exposed under `gaia.*`; identity, consent and rights surfaces use the curated subset |
-| crystal | 29 operations and 31 sequences in the operation catalogue | execution, request, capability and clarification surfaces through `crystal.*` |
-| rtx | L0-L9 operation catalogue with Prepare, Validate, Approve, Commit and Reconcile | strict routine approval, commit, reconcile and evidence surfaces through `rtx.*` |
-| doors | 105 operations and RPCs across six transports | call, media, DTMF, hold and transfer surfaces through `doors.*`; the telephone surface is presented by loom |
-
-The gateway MUST prove that every externally exposable native operation has one
-descriptor. A native operation absent from the registry is a build failure. A
-descriptor without a native operation is an orphan and a build failure.
-
-## Appendix C — Event Coverage Matrix
-
-Every committed domain event is captured at the source commit boundary. The
-durable event log is the replay source; the transport broadcast is not. This
-matrix is the required capture target; the gap register records current capture
-gaps, and a row does not claim that the durable sink is already implemented.
-
-| System | Durable source | Capture | Retention | Gap policy |
-|---|---|---|---|---|
-| loom | `event_bus_log` and subscription cursors | tail the in-transaction log with disclosure checks | declared retention with subscription cursor | explicit ReplayGap and snapshot |
-| gaia | `OperationEvent` with sequence, previous hash and signature | tap the ordered operation stream | operation and forum retention | explicit gap and operation resync |
-| crystal | `OutputFrame` plus a durable sink | append the committed frame in the source transaction | declared retention with sequence cursor | explicit ReplayGap and snapshot |
-| rtx | `rtx_event_bus_log` | in-transaction append with UUIDv7 cursor | declared retention window | typed refusal and replay checkpoint |
-| doors | commit-time durable sink | in-transaction append at the commit boundary; the native lossy broadcast is insufficient | declared retention with revision cursor | GapInfo plus snapshot resync |
-
-Capture completeness means the committed event is in `app_event_log`. Delivery
-completeness means a subscriber with sufficient scope can replay it from a
-cursor. Visibility means redaction and authorization decide what the subscriber
-sees. A filtered event is a policy skip, not a gap.
-
-## Appendix D — Identity Map and Rule Index
-
-| Layer | Identifier | Nature | Binding rule | Revocation |
-|---|---|---|---|---|
-| gaia | SoulId, IncarnationId, Body keys, lease, trust epoch | personality root | root of identity | lease and trust epoch |
-| loom | PartyId and PartyQualification | coordination reference | GaiaBound or ExternalUnbound; never auto-bound | qualification recheck |
-| crystal | IndividualId | accounting and asset scope | carries a gaia subject reference and controller | controller and lease recheck |
-| rtx | PrincipalId, LegalEntityId, OrgUnitId | business actor | human principal binds to gaia; legal entity and organizational unit carry a gaia-bound controller | authority and trust epoch recheck |
-| doors | AccountId, tenant, client_key | channel account | optional gaia subject reference; the account is not a person | account revocation and session close |
-| brand | none | packaging | no identity; membership is an authorization grant | grant revocation |
-
-### Rule index
-
-| Rule | Family | Requirement |
-|---|---|---|
-| SRV-001 | SRV | In-process crate coupling |
-| SRV-002 | SRV | One Cargo build graph |
-| SRV-003 | SRV | No internal upstream interfaces |
-| SRV-004 | SRV | Exception ADR |
-| SRV-005 | SRV | Headless parity |
-| DB-001 | DB | Single RDB instance |
-| DB-002 | DB | LadyBugDB is first-class |
-| DB-003 | DB | Shared connection and pool |
-| DB-004 | DB | Table ownership prefixes |
-| DB-005 | DB | One migration runner |
-| DB-006 | DB | Cross-owner outbox or saga |
-| DB-007 | DB | Tenant isolation |
-| DB-008 | DB | Backup and disaster recovery |
-| DB-009 | DB | Encryption at rest and in fields |
-| DB-010 | DB | Per-deployment single database |
-| ID-001 | ID | Gaia is the only personality |
-| ID-002 | ID | Identity binding map |
-| ID-003 | ID | No account in the GUI |
-| ID-004 | ID | Revocation propagation |
-| ID-005 | ID | Brand has no identity |
-| CRY-001 | CRY | Gaia is the crypto root |
-| CRY-002 | CRY | app-security facade |
-| CRY-003 | CRY | DeviceAppKeyEnvelope and LocalStoreKeyGrant |
-| CRY-004 | CRY | One symmetric suite |
-| CRY-005 | CRY | Encrypted local cache and fields |
-| CRY-006 | CRY | Remote wipe and rotation |
-| CRY-007 | CRY | Residual risk statement |
-| CRY-008 | CRY | No embedded global credential |
-| OPS-001 | OPS | Unified Operation Gateway |
-| OPS-002 | OPS | Operation Descriptor Registry |
-| OPS-003 | OPS | Dispatcher without business logic |
-| OPS-004 | OPS | Six transport frontends |
-| OPS-005 | OPS | Namespaced operation IDs |
-| OPS-006 | OPS | Operation classification |
-| OPS-007 | OPS | App identity and user consent |
-| OPS-008 | OPS | Coverage and drift gates |
-| OPS-009 | OPS | SDK generation |
-| EVT-001 | EVT | App Event Fabric |
-| EVT-002 | EVT | Source taps and sinks |
-| EVT-003 | EVT | In-transaction append |
-| EVT-004 | EVT | Event envelope |
-| EVT-005 | EVT | Subscription protocol |
-| EVT-006 | EVT | WebSocket and gRPC event transports |
-| EVT-007 | EVT | Tauri event bridge |
-| EVT-008 | EVT | ReplayGap |
-| EVT-009 | EVT | Backpressure |
-| EVT-010 | EVT | Media frames excluded |
-| EVT-011 | EVT | Capture, delivery and visibility |
-| EVT-012 | EVT | Event emission obligation |
-| BRD-001 | BRD | Brand pack unit |
-| BRD-002 | BRD | Invariant and variant separation |
-| BRD-003 | BRD | Data-only brand packs |
-| BRD-004 | BRD | No brand code forks |
-| BRD-005 | BRD | Capability manifest |
-| BRD-006 | BRD | Locales, contrast and accessibility |
-| BRD-007 | BRD | Signed runtime packs and rollback |
-| BRD-008 | BRD | Brand is not tenant or identity |
-| SUR-001 | SUR | Communication canvas |
-| SUR-002 | SUR | Request interpretation canvas |
-| SUR-003 | SUR | Strict routine canvas |
-| SUR-004 | SUR | Identity, consent and disclosure canvas |
-| SUR-005 | SUR | Obligation, handoff and evidence canvas |
-| SUR-006 | SUR | State lattice |
-| SEC-001 | SEC | No secrets in the GUI |
-| SEC-002 | SEC | CSP and least-privilege capabilities |
-| SEC-003 | SEC | Telemetry redaction |
-| SEC-004 | SEC | Wildcard consent |
-| SEC-005 | SEC | Local transport authentication |
-| SEC-006 | SEC | Admin gating |
-| EXC-001 | EXC | Four hard exception reasons |
-| EXC-002 | EXC | Local IPC preferred |
-| EXC-003 | EXC | No second database |
-| EXC-004 | EXC | Exception review |
-| VER-001 | VER | Coverage gate |
-| VER-002 | VER | Consistency gate |
-| VER-003 | VER | Preservation gate |
-| VER-004 | VER | Decision gate |
-| VER-005 | VER | Link gate |
-| VER-006 | VER | Run-all gate |
-| VER-007 | VER | Red evidence |
-| VER-008 | VER | Negative fixtures |
-| VER-009 | VER | Named findings |
-| VER-010 | VER | Preservation disposition |
-| IMP-001 | IMP | Workspace tree |
-| IMP-002 | IMP | Generated Cargo workspace |
-| IMP-003 | IMP | BUNDLE-MANIFEST pinning |
-| IMP-004 | IMP | Feature matrix |
-| IMP-005 | IMP | In-process adapter contracts |
-| IMP-006 | IMP | AppStores shared connection |
-| IMP-007 | IMP | App DDL and table prefixes |
-| IMP-008 | IMP | Single migration runner |
-| IMP-009 | IMP | Outbox and saga |
-| IMP-010 | IMP | Identity binding API |
-| IMP-011 | IMP | Crypto API |
-| IMP-012 | IMP | UOG descriptor schema |
-| IMP-013 | IMP | UOG dispatcher and transports |
-| IMP-014 | IMP | UOG auth and consent |
-| IMP-015 | IMP | AEF envelope and log |
-| IMP-016 | IMP | AEF subscription and Tauri bridge |
-| IMP-017 | IMP | Surface screen map |
-| IMP-018 | IMP | Vertical slices |
-| IMP-019 | IMP | Conver execution map |
-| IMP-020 | IMP | Traceability matrix |
-| IMP-021 | IMP | Tenant-key correction |
-| IMP-022 | IMP | Event registry and retention |
-| IMP-023 | IMP | Subscription and error correction |
-| IMP-024 | IMP | Crypto and identity correction |
-| IMP-025 | IMP | Server, CLI, tests and Makefile |
-| IMP-026 | IMP | Native operation pins |
-| IMP-027 | IMP | Ticket dependency correction |
-| IMP-028 | IMP | Brand and capability schemas |
-| IMP-029 | IMP | Admin, token and scopes |
-| IMP-030 | IMP | Tauri, router, i18n and CSP |
-| IMP-031 | IMP | Performance, backup and mobile |
-| IMP-032 | IMP | Appendix and open-item correction |
-| IMP-033 | IMP | Upstream pin register and start conditions |
-
-## Appendix F — File Manifest
-
-**Additional entries are in Part 17.16.**
-
-| File | Responsibility |
-|---|---|
-| `crates/app-host/src/composition.rs` | construct stores, identity, security, UOG and AEF |
-| `crates/app-host/src/lifecycle.rs` | startup order and shutdown |
-| `crates/app-stores/src/connection.rs` | shared SeaORM connection and pool |
-| `crates/app-stores/src/migrations.rs` | one ordered migration runner |
-| `crates/app-stores/src/outbox.rs` | cross-owner outbox and relay |
-| `crates/app-stores/src/ladybug.rs` | LadyBugDB lifecycle and consistency |
-| `crates/app-identity/src/binding.rs` | gaia binding map and conversions |
-| `crates/app-identity/src/revocation.rs` | lease, trust epoch and unlink propagation |
-| `crates/app-security/src/keys.rs` | device and local store keys |
-| `crates/app-security/src/envelope.rs` | XChaCha20-Poly1305 envelope |
-| `crates/app-security/src/keystore.rs` | OS keystore adapter |
-| `crates/app-security/src/wipe.rs` | remote wipe |
-| `crates/app-uog/src/descriptor.rs` | descriptor registry and drift check |
-| `crates/app-uog/src/dispatcher.rs` | operation pipeline |
-| `crates/app-uog/src/auth.rs` | app identity, consent and token |
-| `crates/app-uog/src/rest.rs` | REST and OpenAPI |
-| `crates/app-uog/src/ws.rs` | WebSocket operations and events |
-| `crates/app-uog/src/grpc.rs` | gRPC services |
-| `crates/app-uog/src/mcp.rs` | MCP tools and resources |
-| `crates/app-uog/src/a2a.rs` | A2A agent card, skills and tasks |
-| `crates/app-uog/src/cli.rs` | CLI command tree |
-| `crates/app-uog/src/coverage.rs` | coverage matrix and drift |
-| `crates/app-events/src/envelope.rs` | event envelope |
-| `crates/app-events/src/log.rs` | app_event_log append and retention |
-| `crates/app-events/src/source.rs` | five source taps and sinks |
-| `crates/app-events/src/subscription.rs` | subscription manager and cursors |
-| `crates/app-events/src/ws.rs` | WebSocket event protocol |
-| `crates/app-events/src/grpc.rs` | gRPC event protocol |
-| `crates/app-events/src/tauri_bridge.rs` | Tauri IPC bridge |
-| `crates/app-surface/src/screens.rs` | screen map |
-| `crates/app-surface/src/state.rs` | state lattice |
-| `crates/app-surface/src/contracts.rs` | operation and event client contracts |
-| `src-tauri/src/main.rs` | Tauri host startup |
-| `fe/src/App.tsx` | shell and router |
-| `fe/src/screens/*.tsx` | nine screens |
-| `docs/schemas/*.json` | six canonical schemas |
-| `scripts/generate-workspace.mjs` | workspace generation |
-| `scripts/generate-bindings.mjs` | bindings and schemas |
-| `scripts/verify-coverage.mjs` | operation and event coverage |
-| `scripts/verify-bundle.mjs` | BUNDLE-MANIFEST hash check |
-| `crates/app-server/src/{main.rs,config.rs,http.rs,shutdown.rs}` | headless server host |
-| `crates/app-cli/src/{main.rs,commands.rs,client.rs}` | local CLI client |
-| `crates/app-events/src/bin/generate-event-registry.rs` | event registry generator |
-| `tests/*.rs` | workspace integration tests |
-| `tests/slices/*.rs` | four vertical slices |
-| `Makefile` | verify-spec, verify-desktop, verify-server, verify-all |
-| `fe/src/router.tsx` | route table and guards |
-| `docs/schemas/event-type-registry.schema.json` | event registry schema |
-| `docs/schemas/brand-pack.schema.json` | brand pack schema |
-| `docs/schemas/capability-manifest.schema.json` | capability manifest schema |
-
-## Appendix G — Type Index
-
-| Type | Definition | Used by |
-|---|---|---|
-| `NativeOperationContext` | Part 11.3 | adapters, dispatcher |
-| `NativeOperationRequest` | Part 11.3 | adapters |
-| `NativeOperationResponse` | Part 11.3 | adapters |
-| `OperationError` | Part 11.3 | dispatcher, transports |
-| `OperationDescriptor` | Part 12.1 | registry, coverage, SDK |
-| `OperationRequest` | Part 12.2 | UOG |
-| `OperationResponse` | Part 12.2 | UOG |
-| `EventEnvelope` | Part 12.3 | AEF, transports, surface |
-| `Cursor` | Part 12.4 | subscription, replay |
-| `GaiaSubjectRef` | Part 11.5 | identity binding |
-| `IdentityBinding` | Part 11.5 | identity binding |
-| `DeviceAppKeyEnvelope` | Part 11.5 | security |
-| `BrandPack` | Part 12.5 | brand loader |
-| `CapabilityManifest` | Part 12.5 | capability probe |
-| `AppStores` | Part 11.4 | host composition |
-| `AppTransaction` | Part 11.4 | outbox, events |
-| `Subscription` | Part 12.4 | AEF |
-| `SurfaceState` | Part 11.8 | screens |
-| `Certainty` | Part 17.5 | responses, errors |
-| `LocalStoreKeyGrant` | Part 17.6 | security |
-| `SealedKey` | Part 17.6 | security |
-| `AppHost` | Part 17.7 | server, Tauri |
-| `SubscriptionHandle` | Part 17.4 | source taps |
-| `HealthState` | Part 11.3 | health |
-| `MigrationPolicy` | Part 11.4 | migrations |
-| `StoreConfig` | Part 17.18 | store |
-| `EventTypeDescriptor` | Part 17.3 | event registry |
-| `SourceCursor` | Part 17.18 | collector |
-| `EventFilter` | Part 17.18 | subscription |
-
-## Appendix H — Command Index
-
-| Command | Expected |
-|---|---|
-| `node scripts/generate-workspace.mjs` | writes generated workspace manifest |
-| `node scripts/generate-bindings.mjs` | writes descriptors, schemas, TS and proto |
-| `cargo build --workspace --features desktop,sqlite,testkit` | exit 0 |
-| `cargo test --workspace` | all tests pass |
-| `node scripts/verify-coverage.mjs` | every external operation and event is covered |
-| `node scripts/verify-bundle.mjs` | every upstream hash matches |
-| `node scripts/gui-spec/run-all.mjs --doc docs/ai_gui_en_exact.md` | five gates exit 0 |
-| `node --test tests/gui-spec/spec-verification.test.mjs` | 13 of 13 pass |
-| `pnpm --dir fe build` | production webview build |
-| `make verify-desktop` | build, tests and four slices on the host |
-| `make verify-server` | headless host and PostgreSQL |
-| `make verify-spec` | five spec gates and 13 spec tests |
-| `make verify-all` | desktop plus server verification |
-| `cargo run -p app-server --features server,postgres -- --config config/server.toml` | headless host starts |
-| `cargo run -p app-cli -- ops list --json` | operation list |
-| `cargo run -p app-cli -- events subscribe --filter <json> --jsonl` | event stream |
-| `cargo run -p app-events --bin generate-event-registry -- ...` | writes the event registry |
-| `sqlite3 app.db ".backup 'backup/app.db'"` | SQLite backup |
-| `pg_dump --format=custom --file=backup/app.dump "$DATABASE_URL"` | PostgreSQL backup |
-| `pg_restore --clean --if-exists --dbname="$DATABASE_URL" backup/app.dump` | PostgreSQL restore |
-| `mysqldump --single-transaction --routines --triggers app > backup/app.sql` | MySQL backup |
-| `mysql app < backup/app.sql` | MySQL restore |
-| `cargo run -p app-cli -- db verify --manifest backup/manifest.json` | backup verification |
-| `cargo run -p app-cli -- db restore --manifest backup/manifest.json` | set restore |
-| `rg -n "party\\.identity\\.bind\\.prepare|activity\\.open|delivery\\.observe" loom/crates/loom-core/RFC.md` | loom pin check |
-| `rg -n "run\\.case\\.prepare|run\\.approval\\.decide|run\\.case\\.commit" rtx/SYSTEM-DESIGN.md` | rtx pin check |
-
-## Appendix I — Traceability Matrix
-
-**Part 17.16 states the authoritative complete indices are Appendices D, F and H.**
-
-| Rule family | Primary files | Primary tests | Primary tickets |
-|---|---|---|---|
-| SRV | app-host composition, Cargo, BUNDLE-MANIFEST | workspace_manifest, bundle | PX-493 |
-| DB | app-stores connection, migrations, outbox, ladybug | stores_migration, backup_restore | PX-494 |
-| ID | app-identity binding, revocation | identity_crypto | PX-495 |
-| CRY | app-security keys, envelope, keystore, wipe | identity_crypto, security | PX-495 |
-| OPS | app-uog descriptor, dispatcher, transports, auth | uog_dispatch, uog_transports | PX-496-498 |
-| EVT | app-events envelope, log, source, subscription, transports | events_capture, events_subscribe | PX-499-501 |
-| BRD | app-surface brand loader, schemas, capability probe | brand_pack | PX-507 |
-| SUR | app-surface screens, state, fe screens | surface_state, slices | PX-502-506 |
-| SEC | app-security, app-uog auth, tauri capabilities | security, events_tauri | PX-495-501, PX-508 |
-| EXC | ADR register, deployment scripts | platform_matrix | PX-508 |
-| VER | gui-spec scripts, tests/gui-spec | spec-verification | PX-492 |
-
-Every rule in RULE-REGISTRY.json MUST appear in this matrix or in Appendix D.
-Every implementation file MUST appear in Appendix F. Every command MUST appear in
-Appendix H. A rule, file or command without a row is a traceability defect.
-
-Appendices F-I are implementation indices. Appendix E is intentionally retained
-last as the non-normative original information asset.
-
-## Appendix E — Original Tauri v2 Reference Specification (Non-Normative)
-
-<!-- BEGIN NON-NORMATIVE APPENDIX E -->
-
-> **NON-NORMATIVE INFORMATION ASSET.** The following text is a byte-preserved
-> copy of the pre-PX-492 specification. It is retained to preserve every
-> information asset, including its code examples, stack pins, design system,
-> i18n mechanics, IPC mechanics, SeaORM examples, testing pipeline and release
-> commands. It is superseded by Parts 0-10 wherever they differ. Do not implement
-> this appendix as normative.
-
-# Complete AI-Driven GUI Design & Implementation Specification (Tauri v2.13 × Liquid Glass × Multi-Platform × i18n)
-
----
-
-## Chapter 0: AI Agent Behavioral Directives & Hard Constraints (System Directives & Guardrails)
-
-### 0.1 Pinned Tech Stack Matrix (As of Dec 2026 Latest Stable)
-
-Pin all packages/crates to verified latest stable versions below. Downgrading to legacy generations (Vite 6 / TypeScript 5 / i18next 26 / rusqlite 0.32, etc.) prohibited.
+Pin all packages/crates to the versions below. Downgrading to legacy generations (Vite 6 / TypeScript 5 / i18next 26 / rusqlite 0.32) prohibited. A `latest` cell resolves to the newest stable at scaffold time, then freezes in `fe/pnpm-lock.yaml`; delivered builds consume the lockfile only.
 
 | Layer | Technology / Package | Pinned Version / Constraint | Selection Rationale / Technical Basis |
 | --- | --- | --- | --- |
@@ -3060,15 +2667,17 @@ Pin all packages/crates to verified latest stable versions below. Downgrading to
 | **Persistence** | `sea-orm` / `sea-orm-migration` / `libsqlite3-sys` | `^2.0.3` / `^2.0.3` / `bundled` | Full ORM abstraction (SQLite / MySQL / PostgreSQL cross-compatible, zero dynamic C linking) |
 | **Testing & E2E** | `vitest` / `@testing-library/react` / `@playwright/test` / `@axe-core/playwright` | `^5.1.2` / `latest` / `latest` / `latest` | Vite 8 integrated fast unit tests, IPC-mocked E2E, automated WCAG AA contrast audit |
 
-### 0.2 16 Ironclad Directives of AI-Driven Development (Mandatory Hard Constraints)
+### A.2 Frontend directives
 
-1. **CLI-Only Execution Principle:** Manual browser actions, IDE GUI clicks, and manual file-edit instructions prohibited. Execute all workflows via non-interactive CLI commands (`pnpm`, `cargo`, `npx shadcn@latest`, `adb`, `xcrun`, `gh`).
-2. **Direct Code Ownership & Registry Fallback Principle:** UI components must not be black-box npm libraries; expand source directly into `src/components/ui/` and `src/components/glass/` via `shadcn` v4 CLI registry. External registry priority: use **`@glasscn` as primary foundation**, restricting `@liquikit` to specialized widgets absent from `glasscn`. If external registry URLs return 404 or fail due to network restrictions, do not halt—expand via standard `npx shadcn@latest add <component> --yes` and auto-inject `.glass-panel` from `src/index.css` into the root element of expanded components (`card.tsx`, `dialog.tsx`, etc.).
-3. **Single-Source Design Token & CSS Layer Principle:** Outside `src/components/glass/*` and `src/components/ui/*` (registry-expanded primitives), hardcoding raw colors (`#ffffff`, `bg-white/20`) or arbitrary `backdrop-blur-[12px]` in app code (`src/screens/*`, `src/components/shell/*`) outside `src/index.css` `@theme` is prohibited. Route all styling through `@theme` tokens (including Light/Dark shadcn semantic variables) or `@utility` / `@layer components` definitions (`.glass-panel` / `.glass-readable-scrim`).
-4. **Type-Safe IPC & Full-Duplex Communication Principle:** Raw `invoke("cmd_name")` calls in frontend prohibited. Always invoke type-safely via `tauri-specta`-generated `src/bindings.ts` (`commands.*` / `events.*`). Place `#[specta::specta]` immediately below `#[tauri::command]` in Rust, and specify `Typescript::default().bigint(BigIntExportBehavior::Number)`. Use `commands.*` for request-response, `tauri_specta::Event` (`events.*`) for backend state notifications, `tauri::ipc::Channel<T>` for high-frequency progress streams, and `asset://` protocol (`convertFileSrc`) or raw `tauri::ipc::Response` handlers (without `#[specta::specta]`) for large binary transfers; JSON serialization of `Vec<u8>` prohibited.
+All 16 directives normative for `fe/` and `src-tauri/`.
+
+1. **CLI-Only Execution Principle:** Manual browser actions, IDE GUI clicks, and manual file-edit instructions prohibited. Execute all workflows via non-interactive CLI commands (`pnpm`, `cargo`, `npx shadcn@^4.22.1`, `adb`, `xcrun`, `gh`).
+2. **Direct Code Ownership & Registry Fallback Principle:** UI components must not be black-box npm libraries; expand source directly into `fe/src/components/ui/` and `fe/src/components/glass/` via `shadcn` v4 CLI registry. External registry priority: use **`@glasscn` as primary foundation**, restricting `@liquikit` to specialized widgets absent from `glasscn`. If external registry URLs return 404 or fail due to network restrictions, do not halt—expand via standard `npx shadcn@^4.22.1 add <component> --yes` and auto-inject `.glass-panel` from `fe/fe/src/index.css` into the root element of expanded components (`card.tsx`, `dialog.tsx`, etc.).
+3. **Single-Source Design Token & CSS Layer Principle:** Outside `fe/src/components/glass/*` and `fe/src/components/ui/*` (registry-expanded primitives), hardcoding raw colors (`#ffffff`, `bg-white/20`) or arbitrary `backdrop-blur-[12px]` in app code (`fe/src/screens/*`, `fe/src/components/shell/*`) outside `fe/fe/src/index.css` `@theme` is prohibited. Route all styling through `@theme` tokens (including Light/Dark shadcn semantic variables) or `@utility` / `@layer components` definitions (`.glass-panel` / `.glass-readable-scrim`).
+4. **Type-Safe IPC & Full-Duplex Communication Principle:** Raw `invoke("cmd_name")` calls in frontend prohibited. Always invoke type-safely via `tauri-specta`-generated `fe/src/bindings.ts` (`commands.*` / `events.*`). Place `#[specta::specta]` immediately below `#[tauri::command]` in Rust, and specify `Typescript::default().bigint(BigIntExportBehavior::Number)`. Use `commands.*` for request-response, `tauri_specta::Event` (`events.*`) for backend state notifications, `tauri::ipc::Channel<T>` for high-frequency progress streams, and `asset://` protocol (`convertFileSrc`) or raw `tauri::ipc::Response` handlers (without `#[specta::specta]`) for large binary transfers; JSON serialization of `Vec<u8>` prohibited.
 5. **Single Backend Boundary & Full ORM Abstraction (Zero Raw SQL) Principle:** Do not execute DB operations, filesystem I/O, or external HTTP requests (use Rust `reqwest` + `rustls-tls`) directly from frontend; consolidate all through Rust commands (`commands::*`) (omit `@tauri-apps/plugin-fs` / `tauri-plugin-fs` to minimize attack surface). Abstract persistence completely via **SeaORM v2.x (`sea-orm` / `sea-orm-migration`)**; **raw SQL strings (`execute_unprepared`, `Statement::from_string`, `Expr::cust`, etc.) strictly prohibited**. Write all table schemas, queries, and UPSERTs (`OnConflict`) using SeaORM type-safe builders (SQLite / MySQL / PostgreSQL universal types with explicit column lengths), and inject in-memory (`sqlite::memory:`) or `tempfile::tempdir()` during tests to avoid polluting dev/prod DBs.
 6. **Frontend Node.js Isolation Principle:** Importing Node.js built-in modules (`fs`, `path`, `crypto`, `child_process`, `os`) or Node-only npm packages under `src/` strictly prohibited. Route all OS operations through Rust commands or least-privilege `@tauri-apps/plugin-*`.
-7. **i18n Hardcoding Prohibition & IME Guard Principle:** Hardcoding UI display strings (English, Japanese, Chinese literals, etc.) in TSX/TS strictly prohibited. Define all strings in `src/locales/{ja,en,zh-CN}/*.json`, render via `useTranslation()` `t('namespace:key')`, and pass static extraction & missing-key verification via `i18next-cli`. To protect Japanese/Chinese IME input, always check `!e.nativeEvent.isComposing` in all search/submit form keyboard event handlers.
+7. **i18n Hardcoding Prohibition & IME Guard Principle:** Hardcoding UI display strings (English, Japanese, Chinese literals, etc.) in TSX/TS strictly prohibited. Define all strings in `fe/src/locales/{ja,en,zh-CN}/*.json`, render via `useTranslation()` `t('namespace:key')`, and pass static extraction & missing-key verification via `i18next-cli`. To protect Japanese/Chinese IME input, always check `!e.nativeEvent.isComposing` in all search/submit form keyboard event handlers.
 8. **Sandbox & Path Normalization Principle:** Relative paths (`./data.db`, etc.) in file I/O prohibited. Always resolve paths via Rust `app.path().app_data_dir()` or `app_cache_dir()`. When constructing SQLite URIs on Windows, always normalize backslashes to forward slashes (`.replace('\\', "/")`).
 9. **Least Privilege, Secrets & Storage Safety Principle:** `*:allow-all` and unrestricted recursive file permissions in `src-tauri/capabilities/*.json` prohibited. Hardcoding keystores/API keys in source or writing plaintext secrets to disk prohibited (reference directly in memory via `System.getenv(...)` in Gradle, etc.). In production builds (`import.meta.env.PROD`), mask internal paths/DB details from console output, and version all `localStorage` keys to auto-reset on invalid/corrupt values.
 10. **Pure Rust / Cross-Compilation & Async Send Safety Principle:** Adding system OpenSSL or dynamic C library dependencies to `Cargo.toml` prohibited. Always specify `default-features = false` + `rustls` / `bundled` features, passing both host `cargo check` and `cargo check --target aarch64-linux-android`. Never hold `std::sync::MutexGuard` across `.await` points inside `async` commands (enforce `tokio::sync::Mutex` or explicit scope drops).
@@ -3079,37 +2688,9 @@ Pin all packages/crates to verified latest stable versions below. Downgrading to
 15. **Accessibility & Light/Dark Dual-Mode Principle:** Define `@theme` tokens (including full shadcn semantic variables) supporting both OS `prefers-color-scheme` (Light/Dark), preserving readability in both modes under `prefers-reduced-transparency: reduce`. Implement keyboard focus rings, ARIA attributes (`aria-current`, `aria-label`), and `Escape`-key dismissal on all interactive elements.
 16. **Autonomous E2E, Visual & WCAG AA Contrast Verification Principle:** Upon completing UI implementation, run Playwright (`__TAURI_INTERNALS__` IPC/event mock injection + `@axe-core/playwright`) to capture screenshots for both Desktop (`1440x900`) and Mobile (`393x852`), execute trilingual switching E2E flows, and run automated WCAG 2.1 AA contrast ratio (`>= 4.5:1`) audits proving zero violations.
 
-### 0.3 Primary-Source Discovery & Self-Resolution Protocol
+### A.3 Workspace bootstrap
 
-Speculative implementation on errors or spec ambiguities prohibited; retrieve primary sources in strict order below (complete offline/sandboxed environments using Steps 1–2 local sources only):
-
-1. **Direct Inspection of Local Type Definitions & Installed Sources (Highest Priority / Offline-Complete):**
-
-* `.d.ts` type definition files under `node_modules/` and `src-tauri/target/doc`
-* `cargo doc --manifest-path src-tauri/Cargo.toml --no-deps`
-
-2. **Local CLI Help Verification:**
-
-* `pnpm tauri --help` / `pnpm tauri android --help` / `pnpm tauri ios --help`
-* `npx shadcn@latest info` / `npx shadcn@latest --help`
-* `pnpm exec i18next-cli --help` / `pnpm exec playwright --help`
-
-3. **Direct Official Documentation URL Reference (Network-Enabled Environments Only):**
-
-* Tauri v2.13 Docs: `[https://v2.tauri.app/reference/cli/](https://v2.tauri.app/reference/cli/)` | `[https://v2.tauri.app/security/capabilities/](https://v2.tauri.app/security/capabilities/)` | `[https://v2.tauri.app/develop/debug/linux-graphics/](https://v2.tauri.app/develop/debug/linux-graphics/)` | `[https://v2.tauri.app/develop/tests/mocking/](https://v2.tauri.app/develop/tests/mocking/)`
-* SeaORM v2.x Docs: `[https://www.sea-ql.org/SeaORM/docs/index/](https://www.sea-ql.org/SeaORM/docs/index/)`
-* Tailwind CSS v4.3: `[https://tailwindcss.com/docs/theme](https://tailwindcss.com/docs/theme)`
-* shadcn/ui CLI v4: `[https://ui.shadcn.com/docs/tailwind-v4](https://ui.shadcn.com/docs/tailwind-v4)` | `[https://ui.shadcn.com/docs/cli](https://ui.shadcn.com/docs/cli)`
-* glasscn Registry: `[https://glasscn.app/docs/installation](https://glasscn.app/docs/installation)` (`[https://glasscn.app/r/registry.json](https://glasscn.app/r/registry.json)`)
-* LiquiKit Registry: `[https://github.com/aggarwal-h/liquikit](https://github.com/aggarwal-h/liquikit)` (`[https://liquikit.dev/r/](https://liquikit.dev/r/){name}.json`)
-* tauri-specta v2: `[https://github.com/specta-rs/tauri-specta/releases](https://github.com/specta-rs/tauri-specta/releases)` | `[https://specta.dev/docs/tauri-specta](https://specta.dev/docs/tauri-specta)`
-* i18next v27 / react-i18next v18: `[https://www.i18next.com/blog/i18next-27-react-i18next-18](https://www.i18next.com/blog/i18next-27-react-i18next-18)`
-
----
-
-## Chapter 1: Cross-Platform CLI-Only Workspace Bootstrap
-
-### 1.1 Non-Interactive Host-OS System Dependency Installation
+#### A.3.1 Host dependencies
 
 #### A. Ubuntu Desktop (24.04 / 26.04 LTS) Full Setup
 
@@ -3130,7 +2711,7 @@ rustup target add \
 # Install Node.js 22 LTS & pnpm 12.26+
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
-npm install -g pnpm@latest
+npm install -g pnpm@^12.26.0
 
 # Android Command Line Tools (dynamic latest revision resolution, fully non-interactive CLI setup)
 export ANDROID_HOME="$HOME/Android/Sdk"
@@ -3187,12 +2768,13 @@ rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc aarch64-linux-a
 
 ```
 
-### 1.2 Workspace Initialization & Strict Directory Tree
+#### A.3.2 Scaffold
 
-Generate project non-interactively in target `<WORKSPACE_DIR>` and strip unneeded template boilerplate:
+Scaffold the frontend into `fe/`; discard the generated template shell under
+`fe/src-tauri` — the normative shell is root `src-tauri/` (Part 11.1):
 
 ```bash
-mkdir -p <WORKSPACE_DIR> && cd <WORKSPACE_DIR>
+mkdir -p fe && cd fe
 pnpm create tauri-app . --template react-ts --manager pnpm --identifier com.app.liquidglass --app-name LiquidGlassApp --yes
 # Remove unused create-tauri-app initial boilerplate files
 rm -rf src/assets src/App.css
@@ -3223,78 +2805,11 @@ EOF
 
 ```
 
-Canonical directory structure (AI must not scatter files outside this hierarchy):
+Frontend subtree: `fe/src/{main.tsx,App.tsx,index.css,bindings.ts,i18n/,locales/{ja,en,zh-CN}/common.json,components/{ui,glass,shell/},hooks/{usePlatform,useTauriQuery}.ts,stores/uiStore.ts,screens/}`,
+`fe/{index.html,vite.config.ts,vitest.config.ts,tsconfig.json,biome.json,components.json,playwright.config.ts}`,
+`e2e/app.spec.ts`, `fe/scripts/verify-all.mjs` (Appendix F).
 
-```text
-<WORKSPACE_DIR>/
-├── .gitignore                       # Exclude secrets, build artifacts, and audit screenshots
-├── CLAUDE.md                        # AI agent behavioral directives & project-specific rules
-├── biome.json                       # Biome v2 (Rust-based ultra-fast linter/formatter - TS 7.0 ready)
-├── components.json                  # shadcn CLI v4 + glasscn + LiquiKit registry definitions
-├── index.html                       # HTML entry with mandatory viewport-fit=cover
-├── package.json
-├── playwright.config.ts             # Playwright E2E & WCAG AA contrast audit config
-├── vite.config.ts                   # Vite 8.4 + Tailwind v4.3 + @ alias + TAURI_DEV_HOST
-├── vitest.config.ts                 # Vitest 5.1 unit test runner config
-├── tsconfig.json                    # TypeScript 7.0 native compiler config (no baseUrl)
-├── e2e/
-│   └── app.spec.ts                  # Tauri IPC-mocked E2E & axe-core WCAG AA audit tests
-├── scripts/
-│   └── verify-all.mjs               # OS-independent (Windows/macOS/Linux) single-command quality gate
-├── src/
-│   ├── main.tsx                     # Storage migration, i18n init, QueryClientProvider
-│   ├── App.tsx                      # Root shell integration, screen routing, initial state fetch
-│   ├── App.test.tsx                 # Initial smoke & i18n parity unit tests
-│   ├── index.css                    # @import "tailwindcss"; @theme (Light/Dark), @utility .glass-panel
-│   ├── bindings.ts                  # tauri-specta auto-generated file (manual edits prohibited)
-│   ├── i18n/
-│   │   └── index.ts                 # i18next v27 init, SeaORM/OS locale auto-detect, JA/EN/ZH fallback
-│   ├── locales/
-│   │   ├── ja/common.json           # Japanese translation resources
-│   │   ├── en/common.json           # English translation resources
-│   │   └── zh-CN/common.json        # Simplified Chinese translation resources
-│   ├── components/
-│   │   ├── ui/                      # shadcn/ui + glasscn base primitive expansion target
-│   │   ├── glass/                   # Custom composite glass widgets directory
-│   │   └── shell/
-│   │       ├── AppShell.tsx         # 2-layer glass spatial Desktop/Mobile responsive shell
-│   │       └── LanguageSwitcher.tsx # Real-time JA/EN/ZH language switcher UI
-│   ├── hooks/
-│   │   ├── usePlatform.ts           # OS, viewport width, keyboard, native glass detection hook
-│   │   └── useTauriQuery.ts         # tauri-specta × TanStack Query v5 wrapper (prod log masking)
-│   ├── stores/
-│   │   └── uiStore.ts               # Zustand v5 global transient UI state store
-│   └── screens/                     # Feature screens (must mount inside AppShell)
-│       ├── HomeScreen.tsx           # Dashboard, system summary, ORM status display
-│       ├── WorkspaceScreen.tsx      # Master-detail, search, create modal & drawer implementation
-│       └── SettingsScreen.tsx       # Language, appearance, app setting persistence screen
-└── src-tauri/
-    ├── Cargo.toml                   # Tauri 2.13 / SeaORM 2.x / Pure Rust / rustls / target isolation
-    ├── build.rs
-    ├── tauri.conf.json              # CSP, macOSPrivateApi, bundle configuration
-    ├── capabilities/
-    │   ├── default.json             # Cross-platform common minimal permissions
-    │   ├── desktop.json             # Desktop-only permissions (Linux/macOS/Windows)
-    │   └── mobile.json              # Mobile-only permissions (Android/iOS)
-    └── src/
-        ├── main.rs                  # Desktop entry point (including Wayland env var init)
-        ├── lib.rs                   # SeaORM init, tauri-specta Builder, events, export_bindings test
-        ├── error.rs                 # Structured AppError enum (SeaORM error conversion, i18n error codes)
-        ├── commands/
-        │   └── mod.rs               # #[tauri::command] #[specta::specta] implementations (Channel/Asset)
-        └── db/
-            ├── mod.rs               # SeaORM DatabaseConnection factory (SQLite/MySQL/PostgreSQL switch)
-            ├── entities/
-            │   ├── mod.rs           # Entity module exports
-            │   └── app_setting.rs   # SeaORM DeriveEntityModel definition
-            └── migrator/
-                ├── mod.rs           # MigratorTrait implementation
-                └── m20261201_000001_create_app_settings.rs # Type-safe schema migration
-
-
-```
-
-### 1.3 Batch CLI Installation of Frontend Core & Latest Packages
+#### A.3.3 Package installation
 
 ```bash
 # Batch install latest stable packages (omit plugin-sql/plugin-fs; consolidate DB/FS ops into Rust commands)
@@ -3318,6 +2833,8 @@ pnpm exec playwright install chromium
 
 
 ```
+
+#### A.3.4 Entry and tool configurations
 
 `index.html` (mandatory `viewport-fit=cover` for Mobile notch / Dynamic Island support):
 
@@ -3465,12 +2982,12 @@ export default defineConfig({
 
 ```
 
-### 1.4 Tailwind CSS v4.3 Fully Aligned `shadcn` v4 & Liquid Glass Registry Expansion
+#### A.3.5 Registry expansion
 
 External registry priority and fallback rules:
 
-* **Unified Expansion Path:** Because `components.json` sets `"ui": "@/components/ui"`, all components added from external registries (`@glasscn` / `@liquikit` / standard `@shadcn`) expand into `src/components/ui/`. Reserve `src/components/glass/` strictly for project-custom composite glass components.
-* **Primary Foundation (`@glasscn`) & Automatic Fallback Glass Injection:** Attempt base component expansion from `@glasscn` first; on URL unreachable/404, immediately add equivalent base primitives via standard `npx shadcn@latest add`. Because standard `shadcn` components lack built-in glass styling, **AI must automatically append `glass-panel glass-readable-scrim` to the root container classes of fallback-expanded `src/components/ui/card.tsx`, `src/components/ui/dialog.tsx`, etc., unifying them under optical material standards.**
+* **Unified Expansion Path:** Because `components.json` sets `"ui": "@/components/ui"`, all components added from external registries (`@glasscn` / `@liquikit` / standard `@shadcn`) expand into `fe/src/components/ui/`. Reserve `fe/src/components/glass/` strictly for project-custom composite glass components.
+* **Primary Foundation (`@glasscn`) & Automatic Fallback Glass Injection:** Attempt base component expansion from `@glasscn` first; on URL unreachable/404, immediately add equivalent base primitives via standard `npx shadcn@latest add`. Because standard `shadcn` components lack built-in glass styling, **AI must automatically append `glass-panel glass-readable-scrim` to the root container classes of fallback-expanded `fe/src/components/ui/card.tsx`, `fe/src/components/ui/dialog.tsx`, etc., unifying them under optical material standards.**
 
 ```bash
 cat << 'EOF' > components.json
@@ -3481,7 +2998,7 @@ cat << 'EOF' > components.json
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "src/index.css",
+    "css": "fe/src/index.css",
     "baseColor": "neutral",
     "cssVariables": true,
     "prefix": ""
@@ -3528,9 +3045,9 @@ done
 
 ```
 
-### 1.5 Tauri v2.13 Backend, SeaORM v2.x Abstraction, Pure Rust Config, `tauri.conf.json` & Mobile Init
+#### A.3.6 Tauri shell
 
-Overwrite `src-tauri/Cargo.toml` with full specification below (eliminating dynamic C links, enabling SeaORM v2.x SQLite/MySQL/PostgreSQL universal abstraction, excluding unneeded plugins):
+`src-tauri/Cargo.toml` dependencies:
 
 ```toml
 [package]
@@ -3602,7 +3119,7 @@ tempfile = "3"
 
 ```
 
-`src-tauri/src/main.rs` (`[lib] name = "liquid_glass_app_lib"` alignment + Linux Wayland env var auto-injection):
+tauri-specta initialization (`src-tauri/src/lib.rs`):
 
 ```rust
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -3624,7 +3141,7 @@ fn main() {
 
 ```
 
-`src-tauri/tauri.conf.json` (cross-OS rendering stability, Windows WebView2 `[https://ipc.localhost](https://ipc.localhost)` / `tauri.localhost` CSP, macOS private API):
+`src-tauri/tauri.conf.json` (cross-OS rendering stability, Windows WebView2 CSP, macOS private API):
 
 ```json
 {
@@ -3677,7 +3194,7 @@ fn main() {
 
 ```
 
-CLI initialization and environment health check for mobile targets:
+Mobile init (macOS hosts only):
 
 ```bash
 pnpm tauri android init
@@ -3688,7 +3205,7 @@ pnpm tauri info
 
 ```
 
-### 1.6 Workspace Deployment of AI Agent Context & Skills
+Scaffold-time agent skills (optional; `|| true` preserved):
 
 ```bash
 npx skills add full-stack-skills/tauri-skills --yes || true
@@ -3697,13 +3214,9 @@ npx skills add nextlevelbuilder/ui-ux-pro-max-skill --yes || true
 
 ```
 
----
+### A.4 Liquid Glass reference brand
 
-## Chapter 2: Liquid Glass Design System & Cross-Platform Shell Implementation
-
-### 2.1 Tailwind CSS v4.3 `@theme` (Light/Dark Dual-Mode + Full shadcn Variable Integration) & `@utility` Glass Definitions
-
-Deploy complete code below to `src/index.css` (`@utility` allows partial overrides via Tailwind utilities while fully synchronizing semantic variables and contrast for shadcn-expanded components across both Dark and Light modes):
+Reference brand pack tokens. Deploy to `fe/src/index.css`:
 
 ```css
 @import "tailwindcss";
@@ -3859,7 +3372,43 @@ Deploy complete code below to `src/index.css` (`@utility` allows partial overrid
 
 ```
 
-### 2.2 Platform, Safe Area, Virtual Keyboard & Native Glass Detection Hook (`src/hooks/usePlatform.ts`)
+WebKitGTK rendering rules:
+
+1. **Blur Parent Container Aggregation Rule:** Applying `.glass-panel` (`backdrop-filter`) to individual items (`<li>`) in lists/grids with >= 20 items prohibited. Apply `.glass-panel` solely to the single parent scroll container, styling child items with non-blurred translucent classes (`bg-[var(--color-glass-surface)] hover:bg-[var(--color-glass-surface-elevated)] border border-[var(--color-glass-border)]`).
+2. **GPU Layer Promotion:** Always preserve `transform: translateZ(0)` (built into `.glass-panel`) on animated or scrollable glass panels.
+
+Screen patterns (normative for `fe/src/screens/`):
+
+AI must strictly enforce the following 5 standard UI patterns when designing and implementing feature screens (`fe/src/screens/*.tsx`):
+
+1. **Master-Detail & Responsive Adaptation Rules:**
+
+* **Desktop (`!isMobile`):** Use `grid-cols-12`, placing the list container (`.glass-panel`) in the left 4–5 columns and the detail/edit pane (`.glass-panel`) in the right 7–8 columns.
+* **Mobile (`isMobile`):** Use a 1-column stack; open item details or creation forms on item tap via a `vaul` drawer (bottom-swipe dismissible with Safe Area Bottom padding) instead of full-page navigation.
+
+2. **Navigation Item Cap & Mobile Data Table Conversion Rules:**
+
+* **Mobile Bottom Pill Cap:** To prevent text overflow/wrapping on `360px–393px` viewports, cap navigation items in the Mobile bottom pill to **max 4 items**. When adding >= 5 screens in Chapter 7, place the first 3 items in the bottom pill and assign the 4th item as "More" (`vaul` drawer menu) to navigate to remaining screens.
+* **Mobile Data Table Conversion:** Even when Desktop displays `<table>` or multi-column grids, prohibit horizontal scrolling (`overflow-x-auto`) on Mobile (`isMobile`), automatically converting each row into a 1-column card list (vertically stacked primary title, status badge, and secondary metadata).
+
+3. **List & Search Header Pattern:**
+
+* Place title, item count badge, and primary action button (`rounded-[var(--radius-glass-pill)]`) horizontally at the top of the screen, with a search field immediately below.
+* To prevent button wrapping across multilingual text lengths (JA/EN/ZH), apply `whitespace-nowrap` to all buttons/tabs and pair with `min-w-0 truncate` on text elements.
+
+4. **Unified Async 3-State Representation (Loading / Empty / Error):**
+
+* **Loading:** Raw `"Loading..."` text prohibited. Render 3–5 skeleton cards using `animate-pulse` and `bg-[var(--color-glass-surface)]`.
+* **Empty State:** When list count is 0, display a single centered `.glass-panel` card containing an icon, description, and primary create CTA button.
+* **Error State:** On `useTauriQuery` `isError`, display an error banner with `t(\`errors.${error.code}`)` and a retry button (`onClick={() => refetch()}`).
+
+5. **Form Input, IME Guard & Save Feedback:**
+
+* Add `data-selectable="true"` and a clear focus ring (`focus-visible:outline-2 focus-visible:outline-[var(--color-accent-primary)]`) to all input elements (`<input>`, `<textarea>`, `<select>`). Use `bg-[var(--color-input)]` for inputs inside modals/drawers (`.glass-panel`) to prevent glass nesting.
+* Always place `if (e.nativeEvent.isComposing) return;` at the top of keyboard submit handlers, and set `disabled={isPending}` on submit buttons during mutations to prevent duplicate submissions.
+
+
+`fe/src/hooks/usePlatform.ts`:
 
 ```typescript
 import { useEffect, useState } from "react";
@@ -3917,7 +3466,7 @@ export function usePlatform(): PlatformState {
 
 ```
 
-### 2.3 Zustand Global UI Store (`src/stores/uiStore.ts`) & OS-Independent Floating Glass Shell (`src/components/shell/AppShell.tsx`)
+`fe/src/stores/uiStore.ts` (template shell state):
 
 ```typescript
 import { create } from "zustand";
@@ -3962,247 +3511,12 @@ export const useUiStore = create<UiState>((set) => ({
 
 ```
 
-`src/components/shell/AppShell.tsx` (React Portal toast isolation, ARIA attributes, Keyboard `Escape` handling, macOS native transparency linkage):
+Template `ScreenId` values (`home|workspace|settings`) are replaced by the Part 11.8
+screen identifiers; all other fields normative.
 
-```tsx
-import { type ReactNode, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { useTranslation } from "react-i18next";
-import { usePlatform } from "@/hooks/usePlatform";
-import { type ScreenId, useUiStore } from "@/stores/uiStore";
-import { LanguageSwitcher } from "./LanguageSwitcher";
-import { cn } from "@/lib/utils";
+### A.5 i18n reference implementation
 
-export interface NavItem {
-  id: ScreenId;
-  labelKey: string;
-  icon: ReactNode;
-}
-
-interface AppShellProps {
-  navItems: NavItem[];
-  activeNavId: ScreenId;
-  onSelectNav: (id: ScreenId) => void;
-  children: ReactNode;
-}
-
-export function AppShell({ navItems, activeNavId, onSelectNav, children }: AppShellProps) {
-  const { t } = useTranslation();
-  const { isMobile, isKeyboardOpen, supportsNativeGlass } = usePlatform();
-  const toast = useUiStore((s) => s.toast);
-  const clearToast = useUiStore((s) => s.clearToast);
-  const setCreateModalOpen = useUiStore((s) => s.setCreateModalOpen);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => clearToast(), 4000);
-    return () => window.clearTimeout(timer);
-  }, [toast, clearToast]);
-
-  // Global Escape key dismissal for modals and toasts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setCreateModalOpen(false);
-        clearToast();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [setCreateModalOpen, clearToast]);
-
-  useEffect(() => {
-    if (!import.meta.env.PROD) return;
-    const handleContextMenu = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (!target?.closest("[data-allow-context-menu]")) {
-        e.preventDefault();
-      }
-    };
-    window.addEventListener("contextmenu", handleContextMenu);
-    return () => window.removeEventListener("contextmenu", handleContextMenu);
-  }, []);
-
-  return (
-    <div
-      className={cn(
-        "relative flex h-full w-full overflow-hidden",
-        supportsNativeGlass
-          ? "bg-transparent"
-          : "bg-[radial-gradient(ellipse_at_top_left,oklch(0.32_0.14_265),oklch(0.16_0.06_250)_50%,oklch(0.12_0.04_285))]",
-      )}
-    >
-      {/* Layer 0: Ambient light orbs for optical refraction */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-24 -left-24 h-96 w-96 rounded-full bg-[var(--color-accent-primary)] opacity-25 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-24 -bottom-24 h-96 w-96 rounded-full bg-[var(--color-accent-secondary)] opacity-20 blur-3xl"
-      />
-
-      {/* Global floating toast notification (rendered under root via Portal to prevent glass nesting) */}
-      {toast &&
-        createPortal(
-          <div
-            role="status"
-            aria-live="polite"
-            className="glass-panel glass-readable-scrim fixed top-[calc(1rem+env(safe-area-inset-top))] right-4 z-50 flex items-center gap-3 rounded-[var(--radius-glass-pill)] px-4 py-2 text-xs font-medium shadow-lg"
-          >
-            <span
-              className={cn(
-                "h-2 w-2 rounded-full",
-                toast.tone === "error"
-                  ? "bg-[var(--color-status-danger)]"
-                  : toast.tone === "success"
-                    ? "bg-[var(--color-status-success)]"
-                    : "bg-[var(--color-accent-secondary)]",
-              )}
-            />
-            <span>{toast.message}</span>
-          </div>,
-          document.body,
-        )}
-
-      {/* Layer 1: Desktop floating glass sidebar */}
-      {!isMobile && (
-        <aside className="glass-panel glass-readable-scrim z-20 m-4 flex w-64 shrink-0 flex-col justify-between rounded-[var(--radius-glass-shell)] p-4">
-          <div className="min-w-0 space-y-4">
-            <div
-              data-tauri-drag-region
-              className="flex items-center justify-between truncate px-2 py-1.5 font-semibold tracking-tight"
-            >
-              <span className="truncate">{t("app.title")}</span>
-            </div>
-            <nav aria-label={t("app.title")} className="space-y-1.5">
-              {navItems.map((item) => {
-                const active = item.id === activeNavId;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => onSelectNav(item.id)}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-[var(--color-accent-primary)]",
-                      active
-                        ? "bg-[var(--color-glass-surface-elevated)] text-[var(--color-text-primary)] shadow-sm"
-                        : "text-[var(--color-text-secondary)] hover:bg-[var(--color-glass-surface)]",
-                    )}
-                  >
-                    {item.icon}
-                    <span className="truncate">{t(item.labelKey)}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-          <LanguageSwitcher />
-        </aside>
-      )}
-
-      {/* Main content area */}
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-        {/* Mobile top glass header (Safe Area Top guaranteed) */}
-        {isMobile && (
-          <header className="glass-panel glass-readable-scrim flex items-center justify-between gap-2 px-4 pt-[calc(0.625rem+env(safe-area-inset-top))] pb-2.5">
-            <span className="min-w-0 truncate text-base font-semibold tracking-tight">
-              {t("app.title")}
-            </span>
-            <LanguageSwitcher compact />
-          </header>
-        )}
-
-        <main
-          className={cn(
-            "min-h-0 min-w-0 flex-1 overflow-y-auto p-4",
-            isMobile ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]" : "p-6",
-          )}
-        >
-          {children}
-        </main>
-
-        {/* Mobile floating glass bottom pill (Safe Area Bottom guaranteed, auto-hides on keyboard open) */}
-        {isMobile && !isKeyboardOpen && (
-          <nav
-            aria-label={t("app.title")}
-            className="fixed inset-x-4 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 flex justify-center"
-          >
-            <div className="glass-panel glass-readable-scrim flex items-center gap-1 rounded-[var(--radius-glass-pill)] p-1.5">
-              {navItems.map((item) => {
-                const active = item.id === activeNavId;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => onSelectNav(item.id)}
-                    className={cn(
-                      "flex items-center gap-2 rounded-[var(--radius-glass-pill)] px-4 py-2 text-xs font-medium whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-[var(--color-accent-primary)]",
-                      active
-                        ? "bg-[var(--color-glass-surface-elevated)] text-[var(--color-text-primary)] shadow-sm"
-                        : "text-[var(--color-text-secondary)]",
-                    )}
-                  >
-                    {item.icon}
-                    <span>{t(item.labelKey)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </nav>
-        )}
-      </div>
-    </div>
-  );
-}
-
-
-```
-
-### 2.4 WebKitGTK (Ubuntu Desktop) Rendering Performance Optimization Rules
-
-1. **Blur Parent Container Aggregation Rule:** Applying `.glass-panel` (`backdrop-filter`) to individual items (`<li>`) in lists/grids with >= 20 items prohibited. Apply `.glass-panel` solely to the single parent scroll container, styling child items with non-blurred translucent classes (`bg-[var(--color-glass-surface)] hover:bg-[var(--color-glass-surface-elevated)] border border-[var(--color-glass-border)]`).
-2. **GPU Layer Promotion:** Always preserve `transform: translateZ(0)` (built into `.glass-panel`) on animated or scrollable glass panels.
-
-### 2.5 GUI Screen Design Standards & UI Component Patterns (Desktop / Mobile Unified Baseline)
-
-AI must strictly enforce the following 5 standard UI patterns when designing and implementing feature screens (`src/screens/*.tsx`):
-
-1. **Master-Detail & Responsive Adaptation Rules:**
-
-* **Desktop (`!isMobile`):** Use `grid-cols-12`, placing the list container (`.glass-panel`) in the left 4–5 columns and the detail/edit pane (`.glass-panel`) in the right 7–8 columns.
-* **Mobile (`isMobile`):** Use a 1-column stack; open item details or creation forms on item tap via a `vaul` drawer (bottom-swipe dismissible with Safe Area Bottom padding) instead of full-page navigation.
-
-2. **Navigation Item Cap & Mobile Data Table Conversion Rules:**
-
-* **Mobile Bottom Pill Cap:** To prevent text overflow/wrapping on `360px–393px` viewports, cap navigation items in the Mobile bottom pill to **max 4 items**. When adding >= 5 screens in Chapter 7, place the first 3 items in the bottom pill and assign the 4th item as "More" (`vaul` drawer menu) to navigate to remaining screens.
-* **Mobile Data Table Conversion:** Even when Desktop displays `<table>` or multi-column grids, prohibit horizontal scrolling (`overflow-x-auto`) on Mobile (`isMobile`), automatically converting each row into a 1-column card list (vertically stacked primary title, status badge, and secondary metadata).
-
-3. **List & Search Header Pattern:**
-
-* Place title, item count badge, and primary action button (`rounded-[var(--radius-glass-pill)]`) horizontally at the top of the screen, with a search field immediately below.
-* To prevent button wrapping across multilingual text lengths (JA/EN/ZH), apply `whitespace-nowrap` to all buttons/tabs and pair with `min-w-0 truncate` on text elements.
-
-4. **Unified Async 3-State Representation (Loading / Empty / Error):**
-
-* **Loading:** Raw `"Loading..."` text prohibited. Render 3–5 skeleton cards using `animate-pulse` and `bg-[var(--color-glass-surface)]`.
-* **Empty State:** When list count is 0, display a single centered `.glass-panel` card containing an icon, description, and primary create CTA button.
-* **Error State:** On `useTauriQuery` `isError`, display an error banner with `t(\`errors.${error.code}`)` and a retry button (`onClick={() => refetch()}`).
-
-5. **Form Input, IME Guard & Save Feedback:**
-
-* Add `data-selectable="true"` and a clear focus ring (`focus-visible:outline-2 focus-visible:outline-[var(--color-accent-primary)]`) to all input elements (`<input>`, `<textarea>`, `<select>`). Use `bg-[var(--color-input)]` for inputs inside modals/drawers (`.glass-panel`) to prevent glass nesting.
-* Always place `if (e.nativeEvent.isComposing) return;` at the top of keyboard submit handlers, and set `disabled={isPending}` on submit buttons during mutations to prevent duplicate submissions.
-
----
-
-## Chapter 3: Complete Internationalization (i18n) Implementation Standard (Japanese, English, Simplified Chinese)
-
-### 3.1 Supported Language Codes & `i18next` v27 / `react-i18next` v18 Initialization Spec (DB Persistent Sync)
-
-Complete `src/i18n/index.ts` implementation (versioned storage cache + SeaORM DB setting restoration + OS locale fallback):
+`fe/src/i18n/index.ts`:
 
 ```typescript
 import i18n from "i18next";
@@ -4305,11 +3619,8 @@ export default i18n;
 
 ```
 
-### 3.2 Initial Translation JSON Resources (3-Language Fully Synchronized Baseline)
-
-Generate the following 3 files during workspace initialization:
-
-* `src/locales/ja/common.json`:
+Template-screen locale resources `fe/src/locales/{ja,en,zh-CN}/common.json`.
+Invariant keys and screen labels per Section 17.12 and Part 11.8 prevail on conflict:
 
 ```json
 {
@@ -4357,7 +3668,7 @@ Generate the following 3 files during workspace initialization:
 
 ```
 
-* `src/locales/en/common.json`:
+* `fe/src/locales/en/common.json`:
 
 ```json
 {
@@ -4405,7 +3716,7 @@ Generate the following 3 files during workspace initialization:
 
 ```
 
-* `src/locales/zh-CN/common.json`:
+* `fe/src/locales/zh-CN/common.json`:
 
 ```json
 {
@@ -4453,860 +3764,9 @@ Generate the following 3 files during workspace initialization:
 
 ```
 
-### 3.3 Language Switcher Component, `src/App.tsx`, Screens & `src/main.tsx`
+### A.6 Capabilities, quality gate and release
 
-* `src/components/shell/LanguageSwitcher.tsx`:
-
-```tsx
-import { Globe } from "lucide-react";
-import { useTranslation } from "react-i18next";
-import {
-  changeAppLanguage,
-  LANGUAGE_LABELS,
-  SUPPORTED_LANGUAGES,
-  type SupportedLanguage,
-} from "@/i18n";
-import { cn } from "@/lib/utils";
-
-export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
-  const { i18n, t } = useTranslation();
-  const current = (i18n.language as SupportedLanguage) || "en";
-
-  return (
-    <div className={cn("flex items-center gap-1.5", compact ? "" : "justify-between px-2 py-1")}>
-      {!compact && (
-        <span className="flex items-center gap-1.5 text-xs text-[var(--color-text-secondary)]">
-          <Globe className="h-3.5 w-3.5" />
-          <span>{t("settings.language")}</span>
-        </span>
-      )}
-      <div
-        role="group"
-        aria-label={t("settings.language")}
-        className="flex items-center gap-1 rounded-full bg-[var(--color-glass-surface)] p-0.5"
-      >
-        {SUPPORTED_LANGUAGES.map((lang) => (
-          <button
-            key={lang}
-            type="button"
-            aria-pressed={current === lang}
-            onClick={() => void changeAppLanguage(lang)}
-            className={cn(
-              "rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-accent-primary)]",
-              current === lang
-                ? "bg-[var(--color-glass-surface-elevated)] text-[var(--color-text-primary)]"
-                : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]",
-            )}
-          >
-            {compact ? lang.split("-")[0]?.toUpperCase() : LANGUAGE_LABELS[lang]}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-
-```
-
-* `src/App.tsx`:
-
-```tsx
-import { FolderKanban, Home, Settings } from "lucide-react";
-import { AppShell, type NavItem } from "@/components/shell/AppShell";
-import { HomeScreen } from "@/screens/HomeScreen";
-import { SettingsScreen } from "@/screens/SettingsScreen";
-import { WorkspaceScreen } from "@/screens/WorkspaceScreen";
-import { useUiStore } from "@/stores/uiStore";
-
-const NAV_ITEMS: NavItem[] = [
-  { id: "home", labelKey: "nav.home", icon: <Home className="h-4 w-4" /> },
-  { id: "workspace", labelKey: "nav.workspace", icon: <FolderKanban className="h-4 w-4" /> },
-  { id: "settings", labelKey: "nav.settings", icon: <Settings className="h-4 w-4" /> },
-];
-
-export default function App() {
-  const activeScreen = useUiStore((s) => s.activeScreen);
-  const setActiveScreen = useUiStore((s) => s.setActiveScreen);
-
-  return (
-    <AppShell navItems={NAV_ITEMS} activeNavId={activeScreen} onSelectNav={setActiveScreen}>
-      {activeScreen === "home" && <HomeScreen />}
-      {activeScreen === "workspace" && <WorkspaceScreen />}
-      {activeScreen === "settings" && <SettingsScreen />}
-    </AppShell>
-  );
-}
-
-
-```
-
-* `src/screens/HomeScreen.tsx` / `WorkspaceScreen.tsx` (creation modal & Mobile `vaul` drawer + zero glass nesting + IME guard) / `SettingsScreen.tsx`:
-
-```tsx
-// src/screens/HomeScreen.tsx
-import { useTranslation } from "react-i18next";
-import { commands } from "@/bindings";
-import { useTauriQuery } from "@/hooks/useTauriQuery";
-
-export function HomeScreen() {
-  const { t } = useTranslation();
-  const { data, isLoading, isError, error, refetch } = useTauriQuery(
-    ["system-summary"],
-    () => commands.getSystemSummary(),
-  );
-
-  return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("nav.home")}</h1>
-        <p className="text-sm text-[var(--color-text-secondary)]">{t("home.subtitle")}</p>
-      </div>
-
-      {isLoading && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="h-28 animate-pulse rounded-[var(--radius-glass-card)] bg-[var(--color-glass-surface)]" />
-          <div className="h-28 animate-pulse rounded-[var(--radius-glass-card)] bg-[var(--color-glass-surface)]" />
-        </div>
-      )}
-
-      {isError && (
-        <div className="glass-panel glass-readable-scrim flex items-center justify-between gap-4 rounded-[var(--radius-glass-card)] p-4">
-          <span className="min-w-0 truncate text-sm">
-            {t(`errors.${error.code}`, { defaultValue: t("errors.UNKNOWN") })}
-          </span>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="rounded-[var(--radius-glass-pill)] bg-[var(--color-glass-surface-elevated)] px-4 py-1.5 text-xs font-medium whitespace-nowrap"
-          >
-            {t("actions.retry")}
-          </button>
-        </div>
-      )}
-
-      {data && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="glass-panel glass-readable-scrim space-y-1 rounded-[var(--radius-glass-card)] p-5">
-            <span className="text-xs text-[var(--color-text-secondary)]">{t("home.osLabel")}</span>
-            <p className="text-lg font-semibold">
-              {data.os} ({data.arch})
-            </p>
-          </div>
-          <div className="glass-panel glass-readable-scrim space-y-1 rounded-[var(--radius-glass-card)] p-5">
-            <span className="text-xs text-[var(--color-text-secondary)]">
-              {t("home.dbStatusLabel")}
-            </span>
-            <p className="text-lg font-semibold">
-              {t("home.dbReady", { backend: data.db_backend })}
-            </p>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-
-```
-
-```tsx
-// src/screens/WorkspaceScreen.tsx
-import { useState } from "react";
-import { createPortal } from "react-dom";
-import { Plus, Search } from "lucide-react";
-import { useTranslation } from "react-i18next";
-import { Drawer } from "vaul";
-import { usePlatform } from "@/hooks/usePlatform";
-import { useUiStore } from "@/stores/uiStore";
-
-export function WorkspaceScreen() {
-  const { t } = useTranslation();
-  const { isMobile } = usePlatform();
-  const searchQuery = useUiStore((s) => s.searchQuery);
-  const setSearchQuery = useUiStore((s) => s.setSearchQuery);
-  const isCreateModalOpen = useUiStore((s) => s.isCreateModalOpen);
-  const setCreateModalOpen = useUiStore((s) => s.setCreateModalOpen);
-  const showToast = useUiStore((s) => s.showToast);
-  const [draftTitle, setDraftTitle] = useState("");
-
-  const handleConfirmCreate = () => {
-    if (!draftTitle.trim()) return;
-    setDraftTitle("");
-    setCreateModalOpen(false);
-    showToast("success", t("actions.saved"));
-  };
-
-  const formContent = (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold">{t("workspace.createTitle")}</h2>
-      <input
-        type="text"
-        data-selectable="true"
-        value={draftTitle}
-        onChange={(e) => setDraftTitle(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === "Enter") handleConfirmCreate();
-        }}
-        placeholder={t("workspace.itemTitlePlaceholder")}
-        className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-input)] px-3.5 py-2.5 text-sm outline-none focus-visible:outline-2 focus-visible:outline-[var(--color-accent-primary)]"
-      />
-      <div className="flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => setCreateModalOpen(false)}
-          className="rounded-[var(--radius-glass-pill)] bg-[var(--color-secondary)] px-4 py-2 text-xs font-medium whitespace-nowrap text-[var(--color-secondary-foreground)]"
-        >
-          {t("actions.cancel")}
-        </button>
-        <button
-          type="button"
-          disabled={!draftTitle.trim()}
-          onClick={handleConfirmCreate}
-          className="rounded-[var(--radius-glass-pill)] bg-[var(--color-accent-primary)] px-4 py-2 text-xs font-semibold whitespace-nowrap text-[var(--color-primary-foreground)] disabled:opacity-50"
-        >
-          {t("actions.confirm")}
-        </button>
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("nav.workspace")}</h1>
-        <button
-          type="button"
-          onClick={() => setCreateModalOpen(true)}
-          className="flex items-center gap-2 rounded-[var(--radius-glass-pill)] bg-[var(--color-accent-primary)] px-4 py-2 text-xs font-semibold whitespace-nowrap text-[var(--color-primary-foreground)] shadow-md"
-        >
-          <Plus className="h-4 w-4" />
-          <span>{t("actions.create")}</span>
-        </button>
-      </div>
-
-      <div className="glass-panel glass-readable-scrim flex items-center gap-2.5 rounded-[var(--radius-glass-pill)] px-4 py-2.5">
-        <Search className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" />
-        <input
-          type="text"
-          data-selectable="true"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
-          }}
-          placeholder={t("workspace.searchPlaceholder")}
-          className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-[var(--color-text-muted)]"
-        />
-      </div>
-
-      <div className="glass-panel glass-readable-scrim flex flex-col items-center justify-center space-y-3 rounded-[var(--radius-glass-card)] p-10 text-center">
-        <p className="text-base font-semibold">{t("workspace.emptyTitle")}</p>
-        <p className="max-w-md text-xs text-[var(--color-text-secondary)]">
-          {t("workspace.emptyDescription")}
-        </p>
-      </div>
-
-      {/* Desktop: Portal modal / Mobile: vaul swipe drawer */}
-      {isMobile ? (
-        <Drawer.Root open={isCreateModalOpen} onOpenChange={setCreateModalOpen}>
-          <Drawer.Portal>
-            <Drawer.Overlay className="fixed inset-0 z-40 bg-black/50" />
-            <Drawer.Content className="glass-panel glass-readable-scrim fixed inset-x-0 bottom-0 z-50 rounded-t-[var(--radius-glass-shell)] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-              <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-[var(--color-glass-border)]" />
-              {formContent}
-            </Drawer.Content>
-          </Drawer.Portal>
-        </Drawer.Root>
-      ) : (
-        isCreateModalOpen &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          >
-            <div className="glass-panel glass-readable-scrim w-full max-w-md rounded-[var(--radius-glass-card)] p-6">
-              {formContent}
-            </div>
-          </div>,
-          document.body,
-        )
-      )}
-    </div>
-  );
-}
-
-
-```
-
-```tsx
-// src/screens/SettingsScreen.tsx
-import { useTranslation } from "react-i18next";
-import { commands } from "@/bindings";
-import { LanguageSwitcher } from "@/components/shell/LanguageSwitcher";
-import { useTauriMutation } from "@/hooks/useTauriQuery";
-import { useUiStore } from "@/stores/uiStore";
-
-export function SettingsScreen() {
-  const { i18n, t } = useTranslation();
-  const showToast = useUiStore((s) => s.showToast);
-
-  const saveMutation = useTauriMutation(
-    (lang: string) => commands.saveAppSetting("language", lang),
-    () => showToast("success", t("actions.saved")),
-  );
-
-  return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight">{t("nav.settings")}</h1>
-      <div className="glass-panel glass-readable-scrim space-y-4 rounded-[var(--radius-glass-card)] p-6">
-        <LanguageSwitcher />
-        <p className="text-xs text-[var(--color-text-secondary)]">{t("settings.persistenceHint")}</p>
-        <div className="flex justify-end">
-          <button
-            type="button"
-            disabled={saveMutation.isPending}
-            onClick={() => saveMutation.mutate(i18n.language)}
-            className="rounded-[var(--radius-glass-pill)] bg-[var(--color-accent-primary)] px-5 py-2 text-xs font-semibold whitespace-nowrap text-[var(--color-primary-foreground)] disabled:opacity-50"
-          >
-            {t("actions.save")}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
-```
-
-* `src/main.tsx` (mount React after i18n init completes to prevent untranslated key flicker):
-
-```tsx
-import React from "react";
-import ReactDOM from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { initI18n } from "@/i18n";
-import App from "./App";
-import "./index.css";
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: 1, staleTime: 30_000 },
-  },
-});
-
-async function bootstrap() {
-  await initI18n();
-  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-    <React.StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <App />
-      </QueryClientProvider>
-    </React.StrictMode>,
-  );
-}
-
-void bootstrap();
-
-
-```
-
----
-
-## Chapter 4: Rust ⇄ TypeScript Type-Safe IPC, SeaORM v2.x Persistence & Platform Branching Standard
-
-### 4.1 Structured Errors (`src-tauri/src/error.rs`), SeaORM v2.x Abstraction Layer & Migrations
-
-Rust returns structured error types mapped directly to frontend `errors.<CODE>` rather than human-readable prose (`src-tauri/src/error.rs`):
-
-```rust
-use serde::Serialize;
-use specta::Type;
-use thiserror::Error;
-
-#[derive(Debug, Error, Serialize, Type)]
-#[serde(tag = "code", content = "detail")]
-pub enum AppError {
-    #[error("Database error: {0}")]
-    DbError(String),
-    #[error("IO error: {0}")]
-    IoError(String),
-    #[error("Network error: {0}")]
-    NetworkError(String),
-    #[error("Unknown error: {0}")]
-    Unknown(String),
-}
-
-impl From<std::io::Error> for AppError {
-    fn from(err: std::io::Error) -> Self {
-        Self::IoError(err.to_string())
-    }
-}
-
-impl From<sea_orm::DbErr> for AppError {
-    fn from(err: sea_orm::DbErr) -> Self {
-        Self::DbError(err.to_string())
-    }
-}
-
-impl From<reqwest::Error> for AppError {
-    fn from(err: reqwest::Error) -> Self {
-        Self::NetworkError(err.to_string())
-    }
-}
-
-
-```
-
-SeaORM entity definitions (`src-tauri/src/db/entities/mod.rs` and `src-tauri/src/db/entities/app_setting.rs`):
-
-```rust
-// src-tauri/src/db/entities/mod.rs
-pub mod app_setting;
-
-
-```
-
-```rust
-// src-tauri/src/db/entities/app_setting.rs
-use sea_orm::entity::prelude::*;
-
-#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
-#[sea_orm(table_name = "app_settings")]
-pub struct Model {
-    #[sea_orm(primary_key, auto_increment = false, column_type = "String(StringLen::N(255))")]
-    pub key: String,
-    #[sea_orm(column_type = "Text")]
-    pub value: String,
-    pub updated_at: DateTimeUtc,
-}
-
-#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-pub enum Relation {}
-
-impl ActiveModelBehavior for ActiveModel {}
-
-
-```
-
-SeaORM type-safe migrations (`src-tauri/src/db/migrator/mod.rs` & `m20261201_000001_create_app_settings.rs` — zero raw SQL, full MySQL/PostgreSQL/SQLite compatibility):
-
-```rust
-// src-tauri/src/db/migrator/mod.rs
-use sea_orm_migration::prelude::*;
-
-mod m20261201_000001_create_app_settings;
-
-pub struct Migrator;
-
-#[async_trait::async_trait]
-impl MigratorTrait for Migrator {
-    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(
-            m20261201_000001_create_app_settings::Migration,
-        )]
-    }
-}
-
-
-```
-
-```rust
-// src-tauri/src/db/migrator/m20261201_000001_create_app_settings.rs
-use sea_orm_migration::prelude::*;
-
-#[derive(DeriveMigrationName)]
-pub struct Migration;
-
-#[async_trait::async_trait]
-impl MigrationTrait for Migration {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        manager
-            .create_table(
-                Table::create()
-                    .table(AppSettings::Table)
-                    .if_not_exists()
-                    .col(
-                        ColumnDef::new(AppSettings::Key)
-                            .string_len(255)
-                            .not_null()
-                            .primary_key(),
-                    )
-                    .col(ColumnDef::new(AppSettings::Value).text().not_null())
-                    .col(
-                        ColumnDef::new(AppSettings::UpdatedAt)
-                            .timestamp_with_time_zone()
-                            .not_null(),
-                    )
-                    .to_owned(),
-            )
-            .await
-    }
-
-    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        manager
-            .drop_table(Table::drop().table(AppSettings::Table).to_owned())
-            .await
-    }
-}
-
-#[derive(DeriveIden)]
-enum AppSettings {
-    Table,
-    Key,
-    Value,
-    UpdatedAt,
-}
-
-
-```
-
-SeaORM database connection factory (`src-tauri/src/db/mod.rs` — PostgreSQL/MySQL switching via `DATABASE_URL` env var + default SQLite auto-migration + Windows path normalization):
-
-```rust
-pub mod entities;
-pub mod migrator;
-
-use std::path::Path;
-use std::time::Duration;
-use sea_orm::{ConnectOptions, Database, DatabaseBackend, DatabaseConnection};
-use sea_orm_migration::MigratorTrait;
-use tauri::{AppHandle, Manager};
-use crate::error::AppError;
-
-pub const DB_FILE_NAME: &str = "app_data.db";
-
-pub struct AppState {
-    pub db: DatabaseConnection,
-    pub db_backend_name: String,
-}
-
-pub fn build_sqlite_url(db_path: &Path) -> String {
-    let normalized = db_path.to_string_lossy().replace('\\', "/");
-    format!("sqlite://{normalized}?mode=rwc")
-}
-
-pub async fn init_database(app: &AppHandle) -> Result<AppState, AppError> {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(url) if !url.trim().is_empty() => url,
-        _ => {
-            let dir = app
-                .path()
-                .app_data_dir()
-                .map_err(|e| AppError::IoError(e.to_string()))?;
-            std::fs::create_dir_all(&dir)?;
-            build_sqlite_url(&dir.join(DB_FILE_NAME))
-        }
-    };
-
-    connect_and_migrate(&database_url).await
-}
-
-pub async fn connect_and_migrate(database_url: &str) -> Result<AppState, AppError> {
-    let mut opt = ConnectOptions::new(database_url);
-    opt.max_connections(5)
-        .min_connections(1)
-        .connect_timeout(Duration::from_secs(8))
-        .acquire_timeout(Duration::from_secs(8))
-        .sqlx_logging(cfg!(debug_assertions));
-
-    let db = Database::connect(opt).await?;
-    migrator::Migrator::up(&db, None).await?;
-
-    let db_backend_name = match db.get_database_backend() {
-        DatabaseBackend::Sqlite => "SQLite (SeaORM)",
-        DatabaseBackend::Postgres => "PostgreSQL (SeaORM)",
-        DatabaseBackend::MySql => "MySQL (SeaORM)",
-    }
-    .to_string();
-
-    Ok(AppState {
-        db,
-        db_backend_name,
-    })
-}
-
-
-```
-
-### 4.2 Commands, Events, Streaming & Binary Transfer Implementation (`src-tauri/src/commands/mod.rs` & `lib.rs`)
-
-`src-tauri/src/commands/mod.rs` (canonical SeaORM type-safe queries & UPSERT, `Event` push, `Channel` streaming, and `asset://` path resolution. Because `tauri::ipc::Response` does not implement `specta::Type`, handle large binaries via `#[specta::specta]` by passing the file path resolved by `resolve_binary_asset_path` to frontend `convertFileSrc()` for `asset://` streaming reads):
-
-```rust
-use chrono::Utc;
-use sea_orm::{sea_query::OnConflict, EntityTrait, Set};
-use serde::{Deserialize, Serialize};
-use specta::Type;
-use tauri::{ipc::Channel, AppHandle, State};
-use tauri_specta::Event;
-use crate::db::{
-    entities::app_setting::{self, Entity as AppSettingEntity},
-    AppState,
-};
-use crate::error::AppError;
-
-#[derive(Debug, Clone, Serialize, Type)]
-pub struct SystemSummary {
-    pub os: String,
-    pub arch: String,
-    pub db_backend: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
-pub struct SettingChangedEvent {
-    pub key: String,
-    pub value: String,
-}
-
-#[derive(Debug, Clone, Serialize, Type)]
-pub struct SyncProgressPayload {
-    pub percent: u8,
-    pub completed: bool,
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn get_system_summary(state: State<'_, AppState>) -> Result<SystemSummary, AppError> {
-    Ok(SystemSummary {
-        os: std::env::consts::OS.to_string(),
-        arch: std::env::consts::ARCH.to_string(),
-        db_backend: state.db_backend_name.clone(),
-    })
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn get_app_setting(
-    state: State<'_, AppState>,
-    key: String,
-) -> Result<Option<String>, AppError> {
-    let found = AppSettingEntity::find_by_id(key).one(&state.db).await?;
-    Ok(found.map(|m| m.value))
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn save_app_setting(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    key: String,
-    value: String,
-) -> Result<(), AppError> {
-    let model = app_setting::ActiveModel {
-        key: Set(key.clone()),
-        value: Set(value.clone()),
-        updated_at: Set(Utc::now()),
-    };
-
-    // UPSERT via SQLite / MySQL / PostgreSQL cross-compatible OnConflict builder without raw SQL
-    AppSettingEntity::insert(model)
-        .on_conflict(
-            OnConflict::column(app_setting::Column::Key)
-                .update_columns([app_setting::Column::Value, app_setting::Column::UpdatedAt])
-                .to_owned(),
-        )
-        .exec(&state.db)
-        .await?;
-
-    // Type-safe event push to frontend
-    let _ = SettingChangedEvent { key, value }.emit(&app);
-    Ok(())
-}
-
-/// Standard template for high-frequency progress streaming (Tauri v2 Channel)
-#[tauri::command]
-#[specta::specta]
-pub async fn stream_background_sync(on_progress: Channel<SyncProgressPayload>) -> Result<(), AppError> {
-    for step in [25_u8, 50, 75, 100] {
-        on_progress
-            .send(SyncProgressPayload {
-                percent: step,
-                completed: step == 100,
-            })
-            .map_err(|e| AppError::Unknown(e.to_string()))?;
-    }
-    Ok(())
-}
-
-/// Large binary transfer (avoids JSON byte-array serialization; bridges to frontend convertFileSrc() -> asset:// reads)
-#[tauri::command]
-#[specta::specta]
-pub async fn resolve_binary_asset_path(
-    app: AppHandle,
-    relative_name: String,
-) -> Result<String, AppError> {
-    use tauri::Manager;
-    let safe_name = std::path::Path::new(&relative_name)
-        .file_name()
-        .ok_or_else(|| AppError::IoError("Invalid file name".into()))?;
-    let path = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| AppError::IoError(e.to_string()))?
-        .join(safe_name);
-    Ok(path.to_string_lossy().to_string())
-}
-
-
-```
-
-`src-tauri/src/lib.rs` (CLI headless typegen via `export_bindings` unit test + synchronous SeaORM init + macOS transparency + single-instance focus restore):
-
-```rust
-pub mod commands;
-pub mod db;
-pub mod error;
-
-use specta_typescript::{BigIntExportBehavior, Typescript};
-use tauri::Manager;
-use tauri_specta::{collect_commands, collect_events, Builder};
-
-pub fn create_specta_builder() -> Builder<tauri::Wry> {
-    Builder::<tauri::Wry>::new()
-        .commands(collect_commands![
-            commands::get_system_summary,
-            commands::get_app_setting,
-            commands::save_app_setting,
-            commands::stream_background_sync,
-            commands::resolve_binary_asset_path,
-        ])
-        .events(collect_events![commands::SettingChangedEvent])
-}
-
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    let builder = create_specta_builder();
-
-    let mut tauri_builder = tauri::Builder::default()
-        .plugin(tauri_plugin_os::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init())
-        .invoke_handler(builder.invoke_handler())
-        .setup(move |app| {
-            builder.mount_events(app);
-
-            // Ensure SeaORM connection & migrations complete before UI renders
-            let state = tauri::async_runtime::block_on(db::init_database(app.handle()))
-                .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
-            app.manage(state);
-
-            // Enable native glass on macOS 26+ only (isolates Linux Wayland transparency issues)
-            #[cfg(target_os = "macos")]
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.set_transparent(true);
-            }
-
-            Ok(())
-        });
-
-    #[cfg(target_os = "macos")]
-    {
-        tauri_builder = tauri_builder.plugin(tauri_plugin_liquid_glass::init());
-    }
-
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        tauri_builder = tauri_builder
-            .plugin(tauri_plugin_window_state::Builder::default().build())
-            .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.unminimize();
-                    let _ = window.set_focus();
-                }
-            }));
-    }
-
-    tauri_builder
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use sea_orm::EntityTrait;
-
-    #[test]
-    fn export_bindings() {
-        let ts = Typescript::default().bigint(BigIntExportBehavior::Number);
-        create_specta_builder()
-            .export(ts, "../src/bindings.ts")
-            .expect("Failed to export TypeScript bindings");
-    }
-
-    #[tokio::test]
-    async fn test_seaorm_memory_migration_and_crud() {
-        let state = db::connect_and_migrate("sqlite::memory:")
-            .await
-            .expect("In-memory SQLite migration failed");
-        let rows = db::entities::app_setting::Entity::find()
-            .all(&state.db)
-            .await
-            .expect("Query failed");
-        assert!(rows.is_empty());
-    }
-}
-
-
-```
-
-### 4.3 `tauri-specta` × TanStack Query v5 Unified Wrapper (`src/hooks/useTauriQuery.ts`)
-
-```typescript
-import { useMutation, useQuery, type UseQueryOptions } from "@tanstack/react-query";
-import { useTranslation } from "react-i18next";
-import type { AppError, Result } from "@/bindings";
-import { useUiStore } from "@/stores/uiStore";
-
-export function unwrapTauriResult<T>(res: Result<T, AppError>): T {
-  if (res.status === "error") {
-    throw res.error;
-  }
-  return res.data;
-}
-
-export function useTauriQuery<T>(
-  queryKey: readonly unknown[],
-  fetcher: () => Promise<Result<T, AppError>>,
-  options?: Omit<UseQueryOptions<T, AppError>, "queryKey" | "queryFn">,
-) {
-  return useQuery<T, AppError>({
-    queryKey,
-    queryFn: async () => unwrapTauriResult(await fetcher()),
-    ...options,
-  });
-}
-
-export function useTauriMutation<TData, TVariables>(
-  mutator: (variables: TVariables) => Promise<Result<TData, AppError>>,
-  onSuccess?: (data: TData) => void,
-) {
-  const { t } = useTranslation();
-  const showToast = useUiStore((s) => s.showToast);
-  return useMutation<TData, AppError, TVariables>({
-    mutationFn: async (vars) => unwrapTauriResult(await mutator(vars)),
-    onSuccess,
-    onError: (err) => {
-      const msg = t(`errors.${err.code}`, { defaultValue: t("errors.UNKNOWN") });
-      showToast("error", msg);
-      if (!import.meta.env.PROD) {
-        console.error(msg, err.detail);
-      }
-    },
-  });
-}
-
-
-```
-
-### 4.4 Tauri v2.13 `capabilities` Least-Privilege Design (Desktop / Mobile Isolation)
-
-* `src-tauri/capabilities/default.json` (cross-OS minimal permissions):
+`src-tauri/capabilities/{default,desktop,mobile}.json`:
 
 ```json
 {
@@ -5361,160 +3821,8 @@ export function useTauriMutation<TData, TVariables>(
 
 ```
 
----
-
-## Chapter 5: Autonomous AI Testing, Playwright E2E & Visual/Contrast Verification Pipeline
-
-### 5.1 Initial Smoke & i18n Parity Unit Test (`src/App.test.tsx`)
-
-```typescript
-import { describe, expect, it } from "vitest";
-import jaCommon from "@/locales/ja/common.json";
-import enCommon from "@/locales/en/common.json";
-import zhCNCommon from "@/locales/zh-CN/common.json";
-import { normalizeLocale } from "@/i18n";
-
-function flattenKeys(obj: Record<string, unknown>, prefix = ""): string[] {
-  return Object.entries(obj).flatMap(([k, v]) => {
-    const key = prefix ? `${prefix}.${k}` : k;
-    return typeof v === "object" && v !== null
-      ? flattenKeys(v as Record<string, unknown>, key)
-      : [key];
-  });
-}
-
-describe("i18n & Locale Baseline", () => {
-  it("normalizes OS locales to supported trilingual codes", () => {
-    expect(normalizeLocale("ja-JP")).toBe("ja");
-    expect(normalizeLocale("zh-Hans-CN")).toBe("zh-CN");
-    expect(normalizeLocale("en-US")).toBe("en");
-    expect(normalizeLocale("fr-FR")).toBe("en");
-  });
-
-  it("keeps ja, en, and zh-CN translation keys 100% synchronized", () => {
-    const enKeys = flattenKeys(enCommon).sort();
-    expect(flattenKeys(jaCommon).sort()).toEqual(enKeys);
-    expect(flattenKeys(zhCNCommon).sort()).toEqual(enKeys);
-  });
-});
-
-
-```
-
-### 5.2 Playwright E2E, IPC Mocking & Automated WCAG 2.1 AA Contrast Verification (`playwright.config.ts` & `e2e/app.spec.ts`)
-
-`playwright.config.ts` (auto Dev Server launch + parallel Desktop `1440x900` & Mobile `393x852` verification):
-
-```typescript
-import { defineConfig, devices } from "@playwright/test";
-
-export default defineConfig({
-  testDir: "./e2e",
-  fullyParallel: true,
-  forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  reporter: "list",
-  use: {
-    baseURL: "http://localhost:1420",
-    trace: "on-first-retry",
-  },
-  projects: [
-    {
-      name: "desktop-chromium",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
-    },
-    {
-      name: "mobile-chromium",
-      use: { ...devices["Pixel 7"], viewport: { width: 393, height: 852 } },
-    },
-  ],
-  webServer: {
-    command: "pnpm dev",
-    url: "http://localhost:1420",
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-  },
-});
-
-
-```
-
-`e2e/app.spec.ts` (`window.__TAURI_INTERNALS__` full mock injection, event listener support, trilingual switching, setting persistence, modal actions, `@axe-core/playwright` WCAG AA audit):
-
-```typescript
-import { expect, test } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    const settingsStore: Record<string, string> = { language: "ja" };
-
-    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {
-      invoke: async (cmd: string, args?: Record<string, unknown>) => {
-        if (cmd.startsWith("plugin:event|")) return 0;
-        if (cmd === "plugin:os|platform") return "linux";
-        if (cmd === "plugin:os|locale") return "ja-JP";
-        if (cmd === "get_system_summary") {
-          return { os: "linux", arch: "x86_64", db_backend: "SQLite (SeaORM)" };
-        }
-        if (cmd === "get_app_setting") {
-          const { key } = args as { key: string };
-          return settingsStore[key] ?? null;
-        }
-        if (cmd === "save_app_setting") {
-          const { key, value } = args as { key: string; value: string };
-          settingsStore[key] = value;
-          return null;
-        }
-        return null;
-      },
-      transformCallback: () => 0,
-    };
-  });
-});
-
-test("E2E: trilingual switch, setting persistence, creation flow, WCAG AA contrast audit", async ({ page }, testInfo) => {
-  await page.goto("/");
-
-  // 1. Verify initial render and SeaORM summary display
-  await expect(page.getByText("linux (x86_64)")).toBeVisible();
-  await expect(page.getByText(/SQLite \(SeaORM\)/)).toBeVisible();
-
-  // 2. Verify language switching (ja -> en -> zh-CN) and real-time UI reflection
-  await page.getByRole("button", { name: /English|EN/i }).click();
-  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
-
-  await page.getByRole("button", { name: /简体中文|ZH/i }).click();
-  await expect(page.getByRole("heading", { name: "首页" })).toBeVisible();
-
-  // 3. Verify workspace creation modal/drawer interaction
-  await page.getByRole("button", { name: "工作区" }).click();
-  await page.getByRole("button", { name: "新建" }).click();
-  await page.getByPlaceholder("输入标题...").fill("Test Liquid Item");
-  await page.getByRole("button", { name: "确认" }).click();
-  await expect(page.getByRole("status")).toContainText("设置已保存");
-
-  // 4. Verify persistence flow on settings screen
-  await page.getByRole("button", { name: "设置" }).click();
-  await page.getByRole("button", { name: "保存" }).click();
-  await expect(page.getByRole("status")).toContainText("设置已保存");
-
-  // 5. Automated WCAG 2.1 AA contrast ratio & accessibility audit
-  const accessibilityScanResults = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
-  expect(accessibilityScanResults.violations).toEqual([]);
-
-  // 6. Save visual audit screenshot
-  await page.screenshot({ path: `.audit-screenshots/${testInfo.project.name}.png`, fullPage: true });
-});
-
-
-```
-
-### 5.3 OS-Independent Single-Command Comprehensive Quality Gate (`scripts/verify-all.mjs`)
-
-Standardized as a Node.js ESM script for identical execution across Windows, macOS, and Linux. AI agents must execute this script and verify Exit Code `0` before task completion:
+Frontend quality gate `fe/scripts/verify-all.mjs` (run from `fe/`; workspace gates in
+Part 17.7):
 
 ```javascript
 import { execSync } from "node:child_process";
@@ -5578,30 +3886,26 @@ console.log("\nALL 8 QUALITY GATES PASSED!");
 
 ```
 
-### 5.4 Device / Emulator CLI Execution & Troubleshooting Matrix
+Device and emulator troubleshooting matrix:
 
 | Symptom / Error | Environment | Root Cause | Immediate CLI Resolution |
 | --- | --- | --- | --- |
 | Blank/unrendered window on launch | Ubuntu Desktop (Wayland) | WebKitGTK DMA-BUF renderer bug | Verify `WEBKIT_DISABLE_DMABUF_RENDERER=1` at top of `main.rs`, or run `WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri dev` |
 | Blank screen on Android device/emulator | Android `tauri android dev` | Vite binds to `localhost` only | Set `export TAURI_DEV_HOST=$(hostname -I | awk '{print $1}')` and run `pnpm tauri android dev` |
 | `linking with aarch64-linux-android-clang failed` | Android build | Dynamic C library linking (OpenSSL, etc.) | Enforce `default-features = false, features = ["rustls-tls"]` and `libsqlite3-sys = { features = ["bundled"] }` in `Cargo.toml` |
-| `src/bindings.ts` not found | Initial `tsc --noEmit` | Ungenerated prior to app launch | Pre-run `cargo test --manifest-path src-tauri/Cargo.toml export_bindings` |
-| Tailwind v4 `@theme` variables ignored | Frontend build | Residual legacy `tailwind.config.ts` | Delete `tailwind.config.*` and place `@import "tailwindcss";` at top of `src/index.css` |
+| `fe/src/bindings.ts` not found | Initial `tsc --noEmit` | Ungenerated prior to app launch | Pre-run `cargo test --manifest-path src-tauri/Cargo.toml export_bindings` |
+| Tailwind v4 `@theme` variables ignored | Frontend build | Residual legacy `tailwind.config.ts` | Delete `tailwind.config.*` and place `@import "tailwindcss";` at top of `fe/fe/src/index.css` |
 | `baseUrl` error in `tsconfig.json` | `pnpm tsc --noEmit` | `baseUrl` deprecated/removed in TypeScript 7.0 | Remove `"baseUrl"` from `tsconfig.json`, retaining `"paths"` only |
-| IPC communication blocked in Windows production build | Windows WebView2 | Missing `[https://ipc.localhost](https://ipc.localhost)` / `tauri.localhost` in `tauri.conf.json` CSP | Apply cross-platform CSP config from `Section 1.5` (`[http://ipc.localhost](http://ipc.localhost) [https://ipc.localhost](https://ipc.localhost) [http://tauri.localhost](http://tauri.localhost) [https://tauri.localhost](https://tauri.localhost)`) |
+| IPC communication blocked in Windows production build | Windows WebView2 | Missing `[https://ipc.localhost](https://ipc.localhost)` / `tauri.localhost` in `tauri.conf.json` CSP | Apply cross-platform CSP config from `Appendix A.3.6` (`[http://ipc.localhost](http://ipc.localhost) [https://ipc.localhost](https://ipc.localhost) [http://tauri.localhost](http://tauri.localhost) [https://tauri.localhost](https://tauri.localhost)`) |
 | Browser launch failure during Playwright run | `playwright test` | Chromium binary missing | Run `pnpm exec playwright install chromium` |
 
----
-
-## Chapter 6: Multi-Platform Release Build & CI/CD Automation
-
-### 6.1 Single-Source Version Sync & App Icon Generation One-Liner
+Release — version sync, icons, per-OS build and signing:
 
 ```bash
-# 1. Sync package.json version into tauri.conf.json / Cargo.toml
+# 1. Sync fe/package.json version into tauri.conf.json / Cargo.toml
 node -e '
 const fs = require("fs");
-const v = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+const v = JSON.parse(fs.readFileSync("fe/package.json", "utf8")).version;
 const tc = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
 tc.version = v;
 fs.writeFileSync("src-tauri/tauri.conf.json", JSON.stringify(tc, null, 2) + "\n");
@@ -5641,88 +3945,341 @@ pnpm tauri ios build --export-method app-store-connect
 
 ```
 
----
+## Appendix B — Operation Coverage Matrix
 
-## Chapter 7: Project-Specific Functional Requirements, SeaORM Entities & Screen Specs (Implementation Target Section)
+Loom exposes 154 operations. Its surface is curated and is not the union of the
+five catalogues. The Unified Operation Gateway covers the complete external
+surface: every External operation, with Ops and Admin gated by policy, and with
+Internal and HostOnly excluded. This matrix is the required coverage target; the
+gap register records implementation maturity, and a row does not claim that every
+native adapter is already implemented.
 
-After constructing all foundations, constraints, and quality gates from Chapters 0–6, AI agents must implement the application-specific domain models, screen specs, and external API integrations defined below:
+| System | Public operation surface | GUI exposure |
+|---|---|---|
+| loom | 154 External, Ops and Admin operations on six transports and the Rust facade; Internal and HostOnly excluded | curated product surface through the UOG; not every operation is a screen |
+| gaia | canonical CoreOperation plus signed OperationEvent; six interface adapters | gaia operations exposed under `gaia.*`; identity, consent and rights surfaces use the curated subset |
+| crystal | 29 operations and 31 sequences in the operation catalogue | execution, request, capability and clarification surfaces through `crystal.*` |
+| rtx | L0-L9 operation catalogue with Prepare, Validate, Approve, Commit and Reconcile | strict routine approval, commit, reconcile and evidence surfaces through `rtx.*` |
+| doors | 105 operations and RPCs across six transports | call, media, DTMF, hold and transfer surfaces through `doors.*`; the telephone surface is presented by loom |
 
-* **App Name / Overview:** (Specify app name and core feature overview here)
-* **Additional SeaORM Entities (`src-tauri/src/db/entities/`):** (Specify table names, column definitions, relations, and migration requirements)
-* **Additional IPC Commands / Events / Streams (`src-tauri/src/commands/`):** (Specify required command arguments, return types, and real-time notification requirements)
-* **Additional Screens / UI Components (`src/screens/`):** (Specify screen layout, master/detail specs, and user interaction flows)
+The gateway MUST prove that every externally exposable native operation has one
+descriptor. A native operation absent from the registry is a build failure. A
+descriptor without a native operation is an orphan and a build failure.
 
-### 7.1 Screen List & Navigation Design Matrix (Template)
+## Appendix C — Event Coverage Matrix
 
-| Screen ID (`ScreenId`) | Screen Name (JA / EN / ZH-CN) | Nav Placement (Desktop / Mobile) | Layout Type (Master-Detail / Dashboard / Settings) | Primary Actions / State Transitions |
-| --- | --- | --- | --- | --- |
-| `home` | ホーム / Home / 首页 | Sidebar / Bottom Pill 1 | Dashboard | System overview & status display |
-| `workspace` | ワークスペース / Workspace / 工作区 | Sidebar / Bottom Pill 2 | Master-Detail | Search, list view, create, edit, delete |
-| `settings` | 設定 / Settings / 设置 | Sidebar / Bottom Pill 3 | Settings Form | Language, appearance, app setting persistence |
+Every committed domain event is captured at the source commit boundary. The
+durable event log is the replay source; the transport broadcast is not. This
+matrix is the required capture target; the gap register records current capture
+gaps, and a row does not claim that the durable sink is already implemented.
 
-### 7.2 SeaORM Database Table Definition Matrix (Template)
+| System | Durable source | Capture | Retention | Gap policy |
+|---|---|---|---|---|
+| loom | `event_bus_log` and subscription cursors | tail the in-transaction log with disclosure checks | declared retention with subscription cursor | explicit ReplayGap and snapshot |
+| gaia | `OperationEvent` with sequence, previous hash and signature | tap the ordered operation stream | operation and forum retention | explicit gap and operation resync |
+| crystal | `OutputFrame` plus a durable sink | append the committed frame in the source transaction | declared retention with sequence cursor | explicit ReplayGap and snapshot |
+| rtx | `rtx_event_bus_log` | in-transaction append with UUIDv7 cursor | declared retention window | typed refusal and replay checkpoint |
+| doors | commit-time durable sink | in-transaction append at the commit boundary; the native lossy broadcast is insufficient | declared retention with revision cursor | GapInfo plus snapshot resync |
 
-| Table Name (`table_name`) | Entity File Name | Column Name | SeaORM / SQL-Compatible Type (Explicit Length) | Constraints / Indexes | Notes / Relations |
-| --- | --- | --- | --- | --- | --- |
-| `app_settings` | `app_setting.rs` | `key` | `String(StringLen::N(255))` | `PRIMARY KEY, NOT NULL` | Setting key |
-| `app_settings` | `app_setting.rs` | `value` | `Text` | `NOT NULL` | JSON or string value |
-| `app_settings` | `app_setting.rs` | `updated_at` | `DateTimeUtc` | `NOT NULL` | Last updated timestamp (UTC) |
+Capture completeness means the committed event is in `app_event_log`. Delivery
+completeness means a subscriber with sufficient scope can replay it from a
+cursor. Visibility means redaction and authorization decide what the subscriber
+sees. A filtered event is a policy skip, not a gap.
 
-### 7.3 IPC Command, Event & Stream Definition Matrix (Template)
+## Appendix D — Identity Map and Rule Index
 
-| Type (`Command` / `Event` / `Channel`) | Rust Function / Struct Name | Arguments / Payload Type (`specta::Type`) | Return Type | Processing Logic / Validation Requirements |
-| --- | --- | --- | --- | --- |
-| `Command` | `get_system_summary` | None | `Result<SystemSummary, AppError>` | Retrieve OS, architecture, and SeaORM backend type |
-| `Command` | `get_app_setting` | `key: String` | `Result<Option<String>, AppError>` | Retrieve setting value for specified key |
-| `Command` | `save_app_setting` | `key: String, value: String` | `Result<(), AppError>` | `OnConflict` UPSERT save + emit `SettingChangedEvent` |
+| Layer | Identifier | Nature | Binding rule | Revocation |
+|---|---|---|---|---|
+| gaia | SoulId, IncarnationId, Body keys, lease, trust epoch | personality root | root of identity | lease and trust epoch |
+| loom | PartyId and PartyQualification | coordination reference | GaiaBound or ExternalUnbound; never auto-bound | qualification recheck |
+| crystal | IndividualId | accounting and asset scope | carries a gaia subject reference and controller | controller and lease recheck |
+| rtx | PrincipalId, LegalEntityId, OrgUnitId | business actor | human principal binds to gaia; legal entity and organizational unit carry a gaia-bound controller | authority and trust epoch recheck |
+| doors | AccountId, tenant, client_key | channel account | optional gaia subject reference; the account is not a person | account revocation and session close |
+| brand | none | packaging | no identity; membership is an authorization grant | grant revocation |
 
----
+### Rule index
 
-## Appendix: Official Primary-Source Index & `CLAUDE.md` Master Template
+| Rule | Family | Requirement |
+|---|---|---|
+| SRV-001 | SRV | In-process crate coupling |
+| SRV-002 | SRV | One Cargo build graph |
+| SRV-003 | SRV | No internal upstream interfaces |
+| SRV-004 | SRV | Exception ADR |
+| SRV-005 | SRV | Headless parity |
+| DB-001 | DB | Single RDB instance |
+| DB-002 | DB | LadyBugDB is first-class |
+| DB-003 | DB | Shared connection and pool |
+| DB-004 | DB | Table ownership prefixes |
+| DB-005 | DB | One migration runner |
+| DB-006 | DB | Cross-owner outbox or saga |
+| DB-007 | DB | Tenant isolation |
+| DB-008 | DB | Backup and disaster recovery |
+| DB-009 | DB | Encryption at rest and in fields |
+| DB-010 | DB | Per-deployment single database |
+| ID-001 | ID | Gaia is the only personality |
+| ID-002 | ID | Identity binding map |
+| ID-003 | ID | No account in the GUI |
+| ID-004 | ID | Revocation propagation |
+| ID-005 | ID | Brand has no identity |
+| CRY-001 | CRY | Gaia is the crypto root |
+| CRY-002 | CRY | app-security facade |
+| CRY-003 | CRY | DeviceAppKeyEnvelope and LocalStoreKeyGrant |
+| CRY-004 | CRY | One symmetric suite |
+| CRY-005 | CRY | Encrypted local cache and fields |
+| CRY-006 | CRY | Remote wipe and rotation |
+| CRY-007 | CRY | Residual risk statement |
+| CRY-008 | CRY | No embedded global credential |
+| OPS-001 | OPS | Unified Operation Gateway |
+| OPS-002 | OPS | Operation Descriptor Registry |
+| OPS-003 | OPS | Dispatcher without business logic |
+| OPS-004 | OPS | Six transport frontends |
+| OPS-005 | OPS | Namespaced operation IDs |
+| OPS-006 | OPS | Operation classification |
+| OPS-007 | OPS | App identity and user consent |
+| OPS-008 | OPS | Coverage and drift gates |
+| OPS-009 | OPS | SDK generation |
+| EVT-001 | EVT | App Event Fabric |
+| EVT-002 | EVT | Source taps and sinks |
+| EVT-003 | EVT | In-transaction append |
+| EVT-004 | EVT | Event envelope |
+| EVT-005 | EVT | Subscription protocol |
+| EVT-006 | EVT | WebSocket and gRPC event transports |
+| EVT-007 | EVT | Tauri event bridge |
+| EVT-008 | EVT | ReplayGap |
+| EVT-009 | EVT | Backpressure |
+| EVT-010 | EVT | Media frames excluded |
+| EVT-011 | EVT | Capture, delivery and visibility |
+| EVT-012 | EVT | Event emission obligation |
+| BRD-001 | BRD | Brand pack unit |
+| BRD-002 | BRD | Invariant and variant separation |
+| BRD-003 | BRD | Data-only brand packs |
+| BRD-004 | BRD | No brand code forks |
+| BRD-005 | BRD | Capability manifest |
+| BRD-006 | BRD | Locales, contrast and accessibility |
+| BRD-007 | BRD | Signed runtime packs and rollback |
+| BRD-008 | BRD | Brand is not tenant or identity |
+| SUR-001 | SUR | Communication canvas |
+| SUR-002 | SUR | Request interpretation canvas |
+| SUR-003 | SUR | Strict routine canvas |
+| SUR-004 | SUR | Identity, consent and disclosure canvas |
+| SUR-005 | SUR | Obligation, handoff and evidence canvas |
+| SUR-006 | SUR | State lattice |
+| SEC-001 | SEC | No secrets in the GUI |
+| SEC-002 | SEC | CSP and least-privilege capabilities |
+| SEC-003 | SEC | Telemetry redaction |
+| SEC-004 | SEC | Wildcard consent |
+| SEC-005 | SEC | Local transport authentication |
+| SEC-006 | SEC | Admin gating |
+| EXC-001 | EXC | Four hard exception reasons |
+| EXC-002 | EXC | Local IPC preferred |
+| EXC-003 | EXC | No second database |
+| EXC-004 | EXC | Exception review |
+| VER-001 | VER | Coverage gate |
+| VER-002 | VER | Consistency gate |
+| VER-003 | VER | Closure gate |
+| VER-004 | VER | Decision gate |
+| VER-005 | VER | Link gate |
+| VER-006 | VER | Run-all gate |
+| VER-007 | VER | Red evidence |
+| VER-008 | VER | Negative fixtures |
+| VER-009 | VER | Named findings |
+| VER-010 | VER | Normative closure |
+| IMP-001 | IMP | Workspace tree |
+| IMP-002 | IMP | Generated Cargo workspace |
+| IMP-003 | IMP | BUNDLE-MANIFEST pinning |
+| IMP-004 | IMP | Feature matrix |
+| IMP-005 | IMP | In-process adapter contracts |
+| IMP-006 | IMP | AppStores shared connection |
+| IMP-007 | IMP | App DDL and table prefixes |
+| IMP-008 | IMP | Single migration runner |
+| IMP-009 | IMP | Outbox and saga |
+| IMP-010 | IMP | Identity binding API |
+| IMP-011 | IMP | Crypto API |
+| IMP-012 | IMP | UOG descriptor schema |
+| IMP-013 | IMP | UOG dispatcher and transports |
+| IMP-014 | IMP | UOG auth and consent |
+| IMP-015 | IMP | AEF envelope and log |
+| IMP-016 | IMP | AEF subscription and Tauri bridge |
+| IMP-017 | IMP | Surface screen map |
+| IMP-018 | IMP | Vertical slices |
+| IMP-019 | IMP | Conver execution map |
+| IMP-020 | IMP | Traceability matrix |
+| IMP-021 | IMP | Tenant-key correction |
+| IMP-022 | IMP | Event registry and retention |
+| IMP-023 | IMP | Subscription and error correction |
+| IMP-024 | IMP | Crypto and identity correction |
+| IMP-025 | IMP | Server, CLI, tests and Makefile |
+| IMP-026 | IMP | Native operation pins |
+| IMP-027 | IMP | Work-package dependency correction |
+| IMP-028 | IMP | Brand and capability schemas |
+| IMP-029 | IMP | Admin, token and scopes |
+| IMP-030 | IMP | Tauri, router, i18n and CSP |
+| IMP-031 | IMP | Performance, backup and mobile |
+| IMP-032 | IMP | Appendix and open-item correction |
+| IMP-033 | IMP | Upstream pin register and start conditions |
 
-### Appendix A: Complete Index of Official Primary Documentation & Registry URLs
+## Appendix F — File Manifest
 
-* **Tauri v2.13 Official:** `[https://v2.tauri.app/](https://v2.tauri.app/)` | CLI: `[https://v2.tauri.app/reference/cli/](https://v2.tauri.app/reference/cli/)` | Capabilities: `[https://v2.tauri.app/security/capabilities/](https://v2.tauri.app/security/capabilities/)` | Linux Graphics: `[https://v2.tauri.app/develop/debug/linux-graphics/](https://v2.tauri.app/develop/debug/linux-graphics/)` | IPC Mocking: `[https://v2.tauri.app/develop/tests/mocking/](https://v2.tauri.app/develop/tests/mocking/)` | Android Sign: `[https://v2.tauri.app/distribute/sign/android/](https://v2.tauri.app/distribute/sign/android/)`
-* **SeaORM v2.x Official:** `[https://www.sea-ql.org/SeaORM/docs/index/](https://www.sea-ql.org/SeaORM/docs/index/)` | Migration: `[https://www.sea-ql.org/SeaORM/docs/migration/setting-up-migration/](https://www.sea-ql.org/SeaORM/docs/migration/setting-up-migration/)`
-* **Tailwind CSS v4.3 & shadcn CLI v4:** `[https://tailwindcss.com/docs/theme](https://tailwindcss.com/docs/theme)` | `[https://ui.shadcn.com/docs/tailwind-v4](https://ui.shadcn.com/docs/tailwind-v4)` | `[https://ui.shadcn.com/docs/cli](https://ui.shadcn.com/docs/cli)`
-* **Liquid Glass Registries & Plugins:**
-* glasscn: `[https://glasscn.app/docs](https://glasscn.app/docs)` (`[https://glasscn.app/r/](https://glasscn.app/r/){name}.json`)
-* LiquiKit: `[https://github.com/aggarwal-h/liquikit](https://github.com/aggarwal-h/liquikit)` (`[https://liquikit.dev/r/](https://liquikit.dev/r/){name}.json`)
-* tauri-plugin-liquid-glass: `[https://github.com/hkandala/tauri-plugin-liquid-glass](https://github.com/hkandala/tauri-plugin-liquid-glass)`
-* **Type-Safe IPC & i18n:**
-* tauri-specta v2: `[https://github.com/specta-rs/tauri-specta/releases](https://github.com/specta-rs/tauri-specta/releases)` | `[https://specta.dev/docs/tauri-specta](https://specta.dev/docs/tauri-specta)`
-* i18next v27 / react-i18next v18: `[https://www.i18next.com/blog/i18next-27-react-i18next-18](https://www.i18next.com/blog/i18next-27-react-i18next-18)`
-* **AI Agent Skills:**
-* Tauri v2 Skills: `[https://github.com/full-stack-skills/tauri-skills](https://github.com/full-stack-skills/tauri-skills)`
-* UI/UX Pro Max Skill: `[https://github.com/nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)`
+**Additional entries are in Part 17.16.**
 
-### Appendix B: Workspace-Root `CLAUDE.md` Master Template
+| File | Responsibility |
+|---|---|
+| `crates/app-host/src/composition.rs` | construct stores, identity, security, UOG and AEF |
+| `crates/app-host/src/lifecycle.rs` | startup order and shutdown |
+| `crates/app-stores/src/connection.rs` | shared SeaORM connection and pool |
+| `crates/app-stores/src/migrations.rs` | one ordered migration runner |
+| `crates/app-stores/src/outbox.rs` | cross-owner outbox and relay |
+| `crates/app-stores/src/ladybug.rs` | LadyBugDB lifecycle and consistency |
+| `crates/app-identity/src/binding.rs` | gaia binding map and conversions |
+| `crates/app-identity/src/revocation.rs` | lease, trust epoch and unlink propagation |
+| `crates/app-security/src/keys.rs` | device and local store keys |
+| `crates/app-security/src/envelope.rs` | XChaCha20-Poly1305 envelope |
+| `crates/app-security/src/keystore.rs` | OS keystore adapter |
+| `crates/app-security/src/wipe.rs` | remote wipe |
+| `crates/app-uog/src/descriptor.rs` | descriptor registry and drift check |
+| `crates/app-uog/src/dispatcher.rs` | operation pipeline |
+| `crates/app-uog/src/auth.rs` | app identity, consent and token |
+| `crates/app-uog/src/rest.rs` | REST and OpenAPI |
+| `crates/app-uog/src/ws.rs` | WebSocket operations and events |
+| `crates/app-uog/src/grpc.rs` | gRPC services |
+| `crates/app-uog/src/mcp.rs` | MCP tools and resources |
+| `crates/app-uog/src/a2a.rs` | A2A agent card, skills and tasks |
+| `crates/app-uog/src/cli.rs` | CLI command tree |
+| `crates/app-uog/src/coverage.rs` | coverage matrix and drift |
+| `crates/app-events/src/envelope.rs` | event envelope |
+| `crates/app-events/src/log.rs` | app_event_log append and retention |
+| `crates/app-events/src/source.rs` | five source taps and sinks |
+| `crates/app-events/src/subscription.rs` | subscription manager and cursors |
+| `crates/app-events/src/ws.rs` | WebSocket event protocol |
+| `crates/app-events/src/grpc.rs` | gRPC event protocol |
+| `crates/app-events/src/tauri_bridge.rs` | Tauri IPC bridge |
+| `crates/app-surface/src/screens.rs` | screen map |
+| `crates/app-surface/src/state.rs` | state lattice |
+| `crates/app-surface/src/contracts.rs` | operation and event client contracts |
+| `src-tauri/src/main.rs` | Tauri host startup |
+| `fe/src/App.tsx` | shell and router |
+| `fe/src/screens/*.tsx` | nine screens |
+| `docs/schemas/*.json` | six canonical schemas |
+| `scripts/generate-workspace.mjs` | workspace generation |
+| `scripts/generate-bindings.mjs` | bindings and schemas |
+| `scripts/verify-coverage.mjs` | operation and event coverage |
+| `scripts/verify-bundle.mjs` | BUNDLE-MANIFEST hash check |
+| `crates/app-server/src/{main.rs,config.rs,http.rs,shutdown.rs}` | headless server host |
+| `crates/app-cli/src/{main.rs,commands.rs,client.rs}` | local CLI client |
+| `crates/app-events/src/bin/generate-event-registry.rs` | event registry generator |
+| `tests/*.rs` | workspace integration tests |
+| `tests/slices/*.rs` | four vertical slices |
+| `Makefile` | verify-spec, verify-desktop, verify-server, verify-all |
+| `fe/src/router.tsx` | route table and guards |
+| `docs/schemas/event-type-registry.schema.json` | event registry schema |
+| `docs/schemas/brand-pack.schema.json` | brand pack schema |
+| `docs/schemas/capability-manifest.schema.json` | capability manifest schema |
+| `fe/index.html` | viewport-fit=cover entry (Appendix A.3.4) |
+| `fe/vite.config.ts` | Vite 8.4 + Tailwind v4.3 + `@` alias + TAURI_DEV_HOST |
+| `fe/vitest.config.ts` | Vitest 5.1 runner; `e2e/` excluded |
+| `fe/tsconfig.json` | TypeScript 7.0 strict; no `baseUrl` |
+| `fe/biome.json` | Biome v2 lint/format; generated bindings excluded |
+| `fe/components.json` | shadcn v4 + glasscn + LiquiKit registries |
+| `fe/playwright.config.ts` | Playwright E2E + axe WCAG audit |
+| `fe/src/index.css` | Liquid Glass `@theme` tokens + `@utility` (Appendix A.4) |
+| `fe/src/i18n/index.ts` | i18next init (Appendix A.5) |
+| `fe/src/locales/{ja,en,zh-CN}/common.json` | template locale resources (Appendix A.5) |
+| `fe/src/hooks/usePlatform.ts` | OS, viewport, keyboard, native-glass detection |
+| `fe/src/hooks/useTauriQuery.ts` | tauri-specta x TanStack Query wrapper |
+| `fe/src/stores/uiStore.ts` | Zustand transient UI state |
+| `fe/src/components/shell/AppShell.tsx` | responsive glass shell |
+| `fe/src/components/{ui,glass}/` | registry-expanded primitives; custom glass widgets |
+| `fe/src/bindings.ts` | generated by tauri-specta; manual edits prohibited |
+| `fe/scripts/verify-all.mjs` | frontend quality gate (Appendix A.6) |
+| `e2e/app.spec.ts` | IPC-mocked E2E + axe audits |
 
-```markdown
-# Project Directives (Tauri v2.13 + Liquid Glass + SeaORM v2.x + Multi-Platform + i18n)
+## Appendix G — Type Index
 
-## Core Stack (Pinned Latest Stable)
-- Core: Tauri v2.13, Rust 1.100+ (edition 2024), React 19.3+, TypeScript 7.0 (native tsc, no baseUrl), Vite 8.4+, pnpm 12.26+
-- UI/Style: Tailwind CSS v4.3 (`@tailwindcss/vite`), shadcn CLI v4, glasscn (primary + standard shadcn fallback with `.glass-panel` injection), LiquiKit (secondary), tw-animate-css, lucide-react
-- Data/State: TanStack Query v5.108+, Zustand v5.1+, tauri-specta (^2.0.0-rc.29), SeaORM v2.x (`sea-orm` / `sea-orm-migration`, `libsqlite3-sys` bundled)
-- i18n: i18next v27.2+ & react-i18next v18.0+ (Mandatory languages: `ja`, `en`, `zh-CN`)
-- E2E & Audit: Playwright (`@playwright/test`) + `@axe-core/playwright` (WCAG 2.1 AA)
-- Targets: Ubuntu Desktop (WebKitGTK 4.1), Windows, macOS, Android, iOS
+| Type | Definition | Used by |
+|---|---|---|
+| `NativeOperationContext` | Part 11.3 | adapters, dispatcher |
+| `NativeOperationRequest` | Part 11.3 | adapters |
+| `NativeOperationResponse` | Part 11.3 | adapters |
+| `OperationError` | Part 11.3 | dispatcher, transports |
+| `OperationDescriptor` | Part 12.1 | registry, coverage, SDK |
+| `OperationRequest` | Part 12.2 | UOG |
+| `OperationResponse` | Part 12.2 | UOG |
+| `EventEnvelope` | Part 12.3 | AEF, transports, surface |
+| `Cursor` | Part 12.4 | subscription, replay |
+| `GaiaSubjectRef` | Part 11.5 | identity binding |
+| `IdentityBinding` | Part 11.5 | identity binding |
+| `DeviceAppKeyEnvelope` | Part 11.5 | security |
+| `BrandPack` | Part 12.5 | brand loader |
+| `CapabilityManifest` | Part 12.5 | capability probe |
+| `AppStores` | Part 11.4 | host composition |
+| `AppTransaction` | Part 11.4 | outbox, events |
+| `Subscription` | Part 12.4 | AEF |
+| `SurfaceState` | Part 11.8 | screens |
+| `Certainty` | Part 17.5 | responses, errors |
+| `LocalStoreKeyGrant` | Part 17.6 | security |
+| `SealedKey` | Part 17.6 | security |
+| `AppHost` | Part 17.7 | server, Tauri |
+| `SubscriptionHandle` | Part 17.4 | source taps |
+| `HealthState` | Part 11.3 | health |
+| `MigrationPolicy` | Part 11.4 | migrations |
+| `StoreConfig` | Part 17.18 | store |
+| `EventTypeDescriptor` | Part 17.3 | event registry |
+| `SourceCursor` | Part 17.18 | collector |
+| `EventFilter` | Part 17.18 | subscription |
 
-## Hard Constraints (NEVER VIOLATE)
-1. CLI-Only Execution: Execute all setup, component adds, codegen, and verification via CLI.
-2. Registry Fallback & Zero Raw Styles: Use `@glasscn` as primary registry (fallback to standard `shadcn` + inject `.glass-panel` into `card.tsx`/`dialog.tsx` if unreachable). Never write hardcoded colors (`#...`, `bg-white/20`) or arbitrary `backdrop-blur-*` outside `src/components/{ui,glass}/*`. Use `@theme` tokens (Light/Dark + shadcn variables) and `@utility` `.glass-panel` / `.glass-readable-scrim` in `src/index.css`.
-3. Zero Node.js APIs & Zero `plugin-fs` in Frontend: Never import `fs`, `path`, `crypto`, `os` in `src/`. Route all DB and FS operations through `tauri-specta` Rust commands (`commands::*`).
-4. Single Backend Boundary & Pure SeaORM (NO RAW SQL): Execute all DB operations (via SeaORM v2.x entities/migrator, zero raw SQL strings) and external HTTP requests (via Rust `reqwest` with `rustls-tls`) inside Rust commands (`commands::*`), never directly from WebView JS. Always inject `sqlite::memory:` in Rust unit tests.
-5. Mandatory Trilingual i18n (`ja`, `en`, `zh-CN`) & IME Guard: Zero hardcoded UI strings in TSX. Always use `useTranslation()` and keep `src/locales/{ja,en,zh-CN}/common.json` keys 100% synchronized. Always set `fallbackLng: "en"` and `returnEmptyString: false` in i18next v27. Always guard keyboard submit handlers with `if (e.nativeEvent.isComposing) return;`.
-6. Type-Safe Full-Duplex IPC Only: Never use raw `invoke()`. Always place `#[tauri::command]` above `#[specta::specta]`, export `BigIntExportBehavior::Number`, run `cargo test --manifest-path src-tauri/Cargo.toml export_bindings`, and import from `@/bindings`. Use `Event` for push notifications, `Channel` for progress streams, and `resolve_binary_asset_path` + `convertFileSrc()` (`asset://`) for binary payloads.
-7. Pure Rust & Async Send Safety: Never add OpenSSL or dynamic C libraries to `Cargo.toml`. Enforce `default-features = false` with `rustls` and `bundled` features so `cargo check --target aarch64-linux-android` always passes. Never hold `std::sync::MutexGuard` across `.await`.
-8. Glass Nesting, Mobile Nav Cap & WebKitGTK Performance: Never nest `.glass-panel` or `--color-glass-surface` inside another `.glass-panel` (render modals/drawers/toasts via React Portal and use `--color-input` inside them). Cap Mobile bottom pill nav to max 4 items and convert tables to stacked cards on Mobile. Never apply `.glass-panel` (`backdrop-filter`) to individual items inside lists > 20 items.
+## Appendix H — Command Index
 
-## Mandatory Verification Gate Before Completion
-Run:
-`node scripts/verify-all.mjs`
+| Command | Expected |
+|---|---|
+| `node scripts/generate-workspace.mjs` | writes generated workspace manifest |
+| `node scripts/generate-bindings.mjs` | writes descriptors, schemas, TS and proto |
+| `cargo build --workspace --features desktop,sqlite,testkit` | exit 0 |
+| `cargo test --workspace` | all tests pass |
+| `node scripts/verify-coverage.mjs` | every external operation and event is covered |
+| `node scripts/verify-bundle.mjs` | every upstream hash matches |
+| `node scripts/gui-spec/run-all.mjs --doc docs/ai_gui_en_exact.md` | five gates exit 0 |
+| `node --test tests/gui-spec/spec-verification.test.mjs` | 13 of 13 pass |
+| `pnpm --dir fe build` | production webview build |
+| `make verify-desktop` | build, tests and four slices on the host |
+| `make verify-server` | headless host and PostgreSQL |
+| `make verify-spec` | five spec gates and 13 spec tests |
+| `make verify-all` | desktop plus server verification |
+| `cargo run -p app-server --features server,postgres -- --config config/server.toml` | headless host starts |
+| `cargo run -p app-cli -- ops list --json` | operation list |
+| `cargo run -p app-cli -- events subscribe --filter <json> --jsonl` | event stream |
+| `cargo run -p app-events --bin generate-event-registry -- ...` | writes the event registry |
+| `sqlite3 app.db ".backup 'backup/app.db'"` | SQLite backup |
+| `pg_dump --format=custom --file=backup/app.dump "$DATABASE_URL"` | PostgreSQL backup |
+| `pg_restore --clean --if-exists --dbname="$DATABASE_URL" backup/app.dump` | PostgreSQL restore |
+| `mysqldump --single-transaction --routines --triggers app > backup/app.sql` | MySQL backup |
+| `mysql app < backup/app.sql` | MySQL restore |
+| `cargo run -p app-cli -- db verify --manifest backup/manifest.json` | backup verification |
+| `cargo run -p app-cli -- db restore --manifest backup/manifest.json` | set restore |
+| `rg -n "party\\.identity\\.bind\\.prepare|activity\\.open|delivery\\.observe" loom/crates/loom-core/RFC.md` | loom pin check |
+| `rg -n "run\\.case\\.prepare|run\\.approval\\.decide|run\\.case\\.commit" rtx/SYSTEM-DESIGN.md` | rtx pin check |
 
-```
+## Appendix I — Traceability Matrix
 
+**Part 17.16 states the authoritative complete indices are Appendices D, F and H.**
+
+| Rule family | Primary files | Primary tests | Primary work packages |
+|---|---|---|---|
+| SRV | app-host composition, Cargo, BUNDLE-MANIFEST | workspace_manifest, bundle | step 1 |
+| DB | app-stores connection, migrations, outbox, ladybug | stores_migration, backup_restore | step 2 |
+| ID | app-identity binding, revocation | identity_crypto | step 3 |
+| CRY | app-security keys, envelope, keystore, wipe | identity_crypto, security | step 3 |
+| OPS | app-uog descriptor, dispatcher, transports, auth | uog_dispatch, uog_transports | steps 4-6 |
+| EVT | app-events envelope, log, source, subscription, transports | events_capture, events_subscribe | steps 7-9 |
+| BRD | app-surface brand loader, schemas, capability probe | brand_pack | step 15 |
+| SUR | app-surface screens, state, fe screens | surface_state, slices | steps 10-14 |
+| SEC | app-security, app-uog auth, tauri capabilities | security, events_tauri | steps 3-9, 16 |
+| EXC | ADR register, deployment scripts | platform_matrix | step 16 |
+| VER | gui-spec scripts, tests/gui-spec | spec-verification | Part 10 |
+
+Every rule in RULE-REGISTRY.json MUST appear in this matrix or in Appendix D.
+Every implementation file MUST appear in Appendix F. Every command MUST appear in
+Appendix H. A rule, file or command without a row is a traceability defect.
+
+Appendices F-I are implementation indices; Appendix A is frontend reference data.
+No superseded specification text is retained anywhere in this document.
 
