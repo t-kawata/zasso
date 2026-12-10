@@ -2,6 +2,7 @@
 // renderer.test.ts — deterministic plain rendering and turn buffering.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import chalk from "chalk";
 import { DisplayRenderer } from "./renderer.js";
 import type { DisplayEvent } from "./events.js";
 import { toDisplayEvent } from "./events.js";
@@ -68,6 +69,50 @@ describe("DisplayRenderer", () => {
     assert.ok(output.includes("10/100"));
     assert.ok(output.includes("child"));
     assert.ok(output.includes("msg"));
+  });
+
+  it("renders usage as a compact [TOKENS] segment", () => {
+    const { renderer, lines } = capture();
+    renderer.handle({ kind: "usage", used: 198894, size: 1048576 });
+    const output = lines.join("\n");
+    assert.ok(output.includes("[TOKENS] 199k/1M"), output);
+    assert.ok(!output.includes("tokens 198894"), output);
+  });
+
+  it("hides the tokens segment whenever used is 0", () => {
+    const { renderer, lines } = capture();
+    renderer.handle({ kind: "usage", used: 0, size: 1048576 });
+    renderer.handle({ kind: "usage", used: 0, size: 0 });
+    const output = lines.join("\n");
+    assert.ok(!output.includes("[TOKENS]"), output);
+    assert.ok(!output.includes("0/"), output);
+  });
+
+  it("shows ??? for an unknown size when used is nonzero", () => {
+    const { renderer, lines } = capture();
+    renderer.handle({ kind: "usage", used: 500, size: 0 });
+    const output = lines.join("\n");
+    assert.ok(output.includes("[TOKENS] 500/???"), output);
+  });
+
+  it("renders the tokens segment in bold cyan when color is enabled", () => {
+    const previousLevel = chalk.level;
+    chalk.level = 3;
+    try {
+      const lines: string[] = [];
+      const renderer = new DisplayRenderer({
+        width: 80,
+        color: true,
+        write: (chunk) => lines.push(...chunk.split("\n")),
+      });
+      renderer.handle({ kind: "usage", used: 198894, size: 1048576 });
+      assert.ok(
+        lines.join("\n").includes("\x1b[1m\x1b[36m[TOKENS] 199k/1M\x1b[39m\x1b[22m"),
+        lines.join("\n"),
+      );
+    } finally {
+      chalk.level = previousLevel;
+    }
   });
 
   it("renders tool diffs and terminal content", () => {

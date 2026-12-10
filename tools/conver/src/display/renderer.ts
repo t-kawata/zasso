@@ -21,6 +21,27 @@ export interface RendererOptions {
 
 const MAX_DIFF_LINES = 20;
 
+// Token counts arrive as raw integers from the ACP usage_update. The
+// dashboard shows one compact segment per update, with `???` where the
+// agent reported no usable value.
+function formatTokenCount(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return "???";
+  if (value >= 1_000_000) return `${Math.round(value / 100_000) / 10}M`;
+  if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
+  return String(value);
+}
+
+function isKnownWindowSize(size: number): boolean {
+  return Number.isFinite(size) && size > 0;
+}
+
+/** The `[TOKENS] used/size` segment, or null whenever used is 0. */
+function formatTokensSegment(used: number, size: number): string | null {
+  if (used === 0) return null;
+  const sizeText = isKnownWindowSize(size) ? formatTokenCount(size) : "???";
+  return `[TOKENS] ${formatTokenCount(used)}/${sizeText}`;
+}
+
 // [::TICKET::] PX-404, PX-408 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-404|PX-408) --for-spec --no-implementation-order`.
 export class DisplayRenderer {
   #messageBuffer = "";
@@ -106,9 +127,15 @@ export class DisplayRenderer {
           ...(event.description === undefined ? [] : [`  ${event.description}`]),
         ]);
         return;
-      case "usage":
-        this.#writeLines([`tokens ${event.used}/${event.size}`]);
+      case "usage": {
+        const segment = formatTokensSegment(event.used, event.size);
+        if (segment !== null) {
+          this.#writeLines([
+            this.#options.color ? chalk.bold.cyan(segment) : segment,
+          ]);
+        }
         return;
+      }
       case "subagent":
         this.#writeLines([
           `subagent ${event.title ?? event.sessionId}`,
