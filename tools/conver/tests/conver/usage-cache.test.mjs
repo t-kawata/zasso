@@ -503,3 +503,30 @@ test('claude-usage stays read-only and keeps its JSON shape', () => {
   assert.deepEqual(fs.readdirSync(fixture.root, { recursive: true }).sort(), before);
   assert.equal(fs.existsSync(fixture.cachePath), false);
 });
+
+// [::TICKET::] PX-495 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-495 --for-spec --no-implementation-order`.
+// PX-495 @verifies C004
+// @verifies C004/postcondition
+// C004 postcondition: Warm-cache aggregation equals cold-scan aggregation including USD.
+test('PX-495 C004 IT: warm-cache aggregation equals cold-scan aggregation including USD for mixed muse/deepseek records priced per model', async () => {
+  const fixture = createFixture();
+  writeLog(fixture, 'session.jsonl', [
+    assistantRecord({
+      id: 'muse-peak', cwd: fixture.root, model: 'muse-ember-1.1',
+      at: '2026-10-05T03:00:00.000Z', input: 1_000_000, cacheRead: 1_000_000, output: 1_000_000,
+    }),
+    assistantRecord({
+      id: 'deepseek-offpeak', cwd: fixture.root, model: 'deepseek-flash',
+      at: '2026-10-05T12:00:00.000Z', input: 1_000_000, cacheRead: 1_000_000, output: 1_000_000,
+    }),
+  ]);
+
+  const cold = await aggregate(fixture);
+  await aggregate(fixture, { cachePath: fixture.cachePath });
+  const warm = await aggregate(fixture, { cachePath: fixture.cachePath });
+
+  assert.ok(warm.cacheStats.filesReused > 0);
+  assert.deepEqual(dailySeries(warm.groups), dailySeries(cold.groups));
+  const expectedMixedUsd = (1 * 0.07 + 1 * 0.002 + 1 * 0.35) + (1 * 0.15 + 1 * 0.003 + 1 * 0.6);
+  assert.ok(Math.abs(dailySeries(warm.groups)[0].dailyCostUsd - expectedMixedUsd) < 1e-9);
+});

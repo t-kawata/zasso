@@ -688,3 +688,43 @@ test('IT C002/C001: dailySeries month boundaries match the displayed monthly tot
     removeTree(configDir);
   }
 });
+
+// [::TICKET::] PX-495 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-495 --for-spec --no-implementation-order`.
+// PX-495 @verifies C003
+test('PX-495 C003 IT: monthly USD sums per-model priced muse and deepseek records into one combined row', () => {
+  const workspace = createWorkspace();
+  const { configDir } = writeUsageFixture({
+    target: workspace,
+    records: [
+      assistantRecord({
+        id: 'px495-muse',
+        at: '2026-10-05T12:00:00+09:00',
+        cwd: workspace,
+        model: 'muse-ember-1.1',
+        input: 1_000_000,
+        cacheRead: 1_000_000,
+        output: 1_000_000,
+      }),
+      assistantRecord({
+        id: 'px495-deepseek',
+        at: '2026-10-05T12:00:00+09:00',
+        cwd: workspace,
+        model: 'deepseek-flash',
+        input: 1_000_000,
+        cacheRead: 1_000_000,
+        output: 1_000_000,
+      }),
+    ],
+  });
+  try {
+    const result = runCli(['-t', workspace, '--from', '2026-10', '--to', '2026-10'], configDir);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^ICOD — monthly totals \(ceil\)$/m);
+    assert.deepEqual(parseMonthlyRows(result.stdout).get('2026-10'), { miss: 2, hit: 2, output: 2, usd: 2 });
+    const totalLine = result.stdout.split('\n').find((line) => line.includes('TOTAL'));
+    assert.ok(totalLine.includes('$2'), totalLine);
+  } finally {
+    removeTree(workspace);
+    removeTree(configDir);
+  }
+});

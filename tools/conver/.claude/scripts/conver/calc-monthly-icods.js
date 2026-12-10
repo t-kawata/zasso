@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 
 import { WorkspaceError } from './progress-gif/parse.js';
 import {
-  DEFAULT_PRICES,
   aggregateUsage,
   dailySeries,
   expandHome,
@@ -126,13 +125,14 @@ export function resolveUsageCachePath(target) {
  * Aggregate the workspace logs with the GIF date key, then price them with the
  * GIF defaults. `configDir` stays implicit so CLAUDE_CONFIG_DIR keeps working.
  */
+// [::TICKET::] PX-495 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-495 --for-spec --no-implementation-order`.
 export async function loadUsageSeries(target, cachePath) {
   const aggregation = await aggregateUsage({
     directory: target,
     cachePath,
     dateKey: (ms) => displayDateKey(ms, 'ms'),
   });
-  return { aggregation, series: dailySeries(aggregation.groups, DEFAULT_PRICES) };
+  return { aggregation, series: dailySeries(aggregation.groups) };
 }
 
 // [::TICKET::] PX-453 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-453 --for-spec --no-implementation-order`.

@@ -1,5 +1,6 @@
 // [::TICKET::] PX-354 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-354 --for-spec --no-implementation-order`.
 // PX-352 @verifies C001 @verifies C002 @verifies C003 @verifies C004 @verifies C005 @verifies C008 @verifies C010
+// PX-495 @verifies C001 @verifies C002 @verifies C003
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -26,6 +27,7 @@ import {
   ZERO_USAGE,
 } from '../../.claude/scripts/conver/progress-gif/loop.js';
 import { formatDate } from '../../.claude/scripts/conver/progress-gif/layout.js';
+import { formatIcodMetrics } from '../../.claude/scripts/conver/progress-gif/icod.js';
 import { selectTitle, selectTitleParts, fitTitleSize, fitTitleLayout } from '../../.claude/scripts/conver/progress-gif/engine.js';
 
 const utcDateKey = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -71,19 +73,30 @@ function assistantRecord(options) {
   });
 }
 
-// [::TICKET::] PX-352 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-352 --for-spec --no-implementation-order`.
-function usageGroup(date, { miss = 0, hit = 0, out = 0, model = 'deepseek-flash' } = {}) {
+// [::TICKET::] PX-352, PX-495 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-352|PX-495)' --for-spec --no-implementation-order`.
+function usageGroup(date, tokenCounts = {}) {
+  const {
+    miss = 0, hit = 0, out = 0,
+    peakMiss = 0, peakHit = 0, peakOut = 0,
+    model = 'deepseek-flash',
+  } = tokenCounts;
   const bucket = {
     records: 1,
     cache_miss_input_tokens: miss,
     cache_hit_input_tokens: hit,
     output_tokens: out,
   };
+  const peakBucket = {
+    records: peakMiss || peakHit || peakOut ? 1 : 0,
+    cache_miss_input_tokens: peakMiss,
+    cache_hit_input_tokens: peakHit,
+    output_tokens: peakOut,
+  };
   return {
     date,
     model,
     offpeak: { ...bucket },
-    peak: { records: 0, cache_miss_input_tokens: 0, cache_hit_input_tokens: 0, output_tokens: 0 },
+    peak: peakBucket,
   };
 }
 
@@ -447,4 +460,99 @@ test('the three script copies are identical', () => {
     assert.deepEqual(fs.readFileSync(path.join(root, file)), expected, `root copy: ${file}`);
     assert.deepEqual(fs.readFileSync(path.join(siprs, file)), expected, `siprs copy: ${file}`);
   }
+});
+
+// PX-495 @verifies C001 @verifies C002 @verifies C003
+test('PX-495 C002: deepseek-flash keeps legacy peak/offpeak pricing when prices are omitted', () => {
+  const group = usageGroup('2026-10-05', {
+    miss: 2_000_000, hit: 1_000_000, out: 1_000_000,
+    peakMiss: 1_000_000, peakHit: 1_000_000, peakOut: 2_000_000,
+  });
+  const series = dailySeries([group]);
+  const legacyExpectedUsd = (2 * 0.15 + 1 * 0.003 + 1 * 0.6) + (1 * 0.3 + 1 * 0.006 + 2 * 1.2);
+  assert.equal(series.length, 1);
+  assert.ok(Math.abs(series[0].dailyCostUsd - legacyExpectedUsd) < 1e-9);
+  assert.ok(Math.abs(series[0].cumulative.costUsd - series[0].dailyCostUsd) < 1e-9);
+  assert.equal(series[0].cacheMissInputTokens, 3_000_000);
+  assert.equal(series[0].cacheHitInputTokens, 2_000_000);
+  assert.equal(series[0].outputTokens, 3_000_000);
+});
+
+// PX-495 @verifies C001
+test('PX-495 C001: muse-ember-1.1 uses the flat muse table in both peak and offpeak buckets', () => {
+  const group = usageGroup('2026-10-05', {
+    model: 'muse-ember-1.1',
+    miss: 2_000_000, hit: 1_000_000, out: 1_000_000,
+    peakMiss: 1_000_000, peakHit: 1_000_000, peakOut: 2_000_000,
+  });
+  const series = dailySeries([group]);
+  const museExpectedUsd = (2 * 0.07 + 1 * 0.002 + 1 * 0.35) + (1 * 0.07 + 1 * 0.002 + 2 * 0.35);
+  assert.ok(Math.abs(series[0].dailyCostUsd - museExpectedUsd) < 1e-9);
+  assert.equal(series[0].cacheMissInputTokens, 3_000_000);
+  assert.equal(series[0].cacheHitInputTokens, 2_000_000);
+  assert.equal(series[0].outputTokens, 3_000_000);
+});
+
+// PX-495 @verifies C003
+test('PX-495 C003: mixed models merge into one combined daily and cumulative USD with unchanged entry keys', () => {
+  const museGroup = usageGroup('2026-10-05', {
+    model: 'muse-ember-1.1',
+    miss: 2_000_000, hit: 1_000_000, out: 1_000_000,
+    peakMiss: 1_000_000, peakHit: 1_000_000, peakOut: 2_000_000,
+  });
+  const deepseekGroup = usageGroup('2026-10-05', {
+    miss: 2_000_000, hit: 1_000_000, out: 1_000_000,
+    peakMiss: 1_000_000, peakHit: 1_000_000, peakOut: 2_000_000,
+  });
+  const series = dailySeries([museGroup, deepseekGroup]);
+  const expectedCombinedUsd = 1.264 + 3.609;
+  assert.equal(series.length, 1);
+  assert.ok(Math.abs(series[0].dailyCostUsd - expectedCombinedUsd) < 1e-9);
+  assert.ok(Math.abs(series[0].cumulative.costUsd - expectedCombinedUsd) < 1e-9);
+  assert.equal(series[0].records, 4);
+  assert.equal(series[0].cacheMissInputTokens, 6_000_000);
+  assert.deepEqual(Object.keys(series[0]).sort(), [
+    'cacheHitInputTokens', 'cacheMissInputTokens', 'cumulative', 'dailyCostUsd', 'date', 'outputTokens', 'records',
+  ]);
+});
+
+// PX-495 @verifies C001
+test('PX-495 C001: unregistered model falls back to the legacy DeepSeek table', () => {
+  const group = usageGroup('2026-10-05', {
+    model: 'unregistered-model',
+    miss: 1_000_000, out: 1_000_000,
+  });
+  const series = dailySeries([group]);
+  assert.ok(Math.abs(series[0].dailyCostUsd - (1 * 0.15 + 1 * 0.6)) < 1e-9);
+});
+
+// PX-495 @verifies C001
+test('PX-495 C001: explicit prices argument overrides the per-model registry', () => {
+  const group = usageGroup('2026-10-05', {
+    model: 'muse-ember-1.1',
+    miss: 2_000_000, hit: 1_000_000, out: 1_000_000,
+    peakMiss: 1_000_000, peakHit: 1_000_000, peakOut: 2_000_000,
+  });
+  const doubledPrices = {
+    offpeak: { cache_miss_input: 0.3, cache_hit_input: 0.006, output: 1.2 },
+    peak: { cache_miss_input: 0.6, cache_hit_input: 0.012, output: 2.4 },
+  };
+  const series = dailySeries([group], doubledPrices);
+  const expectedUsd = (2 * 0.3 + 1 * 0.006 + 1 * 1.2) + (1 * 0.6 + 1 * 0.012 + 2 * 2.4);
+  assert.ok(Math.abs(series[0].dailyCostUsd - expectedUsd) < 1e-9);
+});
+
+// PX-495 @verifies C003
+test('PX-495 C003 IT: draw title shows one combined USD from the per-model priced cumulative', () => {
+  const museGroup = usageGroup('2026-10-05', {
+    model: 'muse-ember-1.1',
+    miss: 2_000_000, hit: 1_000_000, out: 1_000_000,
+    peakMiss: 1_000_000, peakHit: 1_000_000, peakOut: 2_000_000,
+  });
+  const deepseekGroup = usageGroup('2026-10-05', {
+    miss: 2_000_000, hit: 1_000_000, out: 1_000_000,
+    peakMiss: 1_000_000, peakHit: 1_000_000, peakOut: 2_000_000,
+  });
+  const series = dailySeries([museGroup, deepseekGroup]);
+  assert.equal(formatIcodMetrics(series[0].cumulative), '6M / 4M / 6M / $5');
 });

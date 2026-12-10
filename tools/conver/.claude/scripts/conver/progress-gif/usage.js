@@ -23,6 +23,31 @@ export const DEFAULT_PRICES = Object.freeze({
   peak: Object.freeze({ cache_miss_input: 0.3, cache_hit_input: 0.006, output: 1.2 }),
 });
 
+const DEEPSEEK_FLASH_MODEL = 'deepseek-flash';
+const MUSE_EMBER_MODEL = 'muse-ember-1.1';
+const MUSE_EMBER_FLAT_PRICES = Object.freeze({ cache_miss_input: 0.07, cache_hit_input: 0.002, output: 0.35 });
+
+/**
+ * Price table per model name, in USD per 1M tokens.
+ * Muse bills one flat rate with no peak split; DeepSeek splits peak/offpeak.
+ */
+export const MODEL_PRICES_BY_NAME = Object.freeze({
+  [DEEPSEEK_FLASH_MODEL]: DEFAULT_PRICES,
+  [MUSE_EMBER_MODEL]: Object.freeze({ offpeak: MUSE_EMBER_FLAT_PRICES, peak: MUSE_EMBER_FLAT_PRICES }),
+});
+
+/**
+ * Resolve the price table for a model name.
+ * An unregistered model keeps the legacy DeepSeek table so existing totals are preserved.
+ *
+ * @param {string} modelName
+ * @returns {{ offpeak: { cache_miss_input: number, cache_hit_input: number, output: number }, peak: { cache_miss_input: number, cache_hit_input: number, output: number } }}
+ */
+// [::TICKET::] PX-495 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-495 --for-spec --no-implementation-order`.
+export function resolveModelPrices(modelName) {
+  return MODEL_PRICES_BY_NAME[modelName] ?? DEFAULT_PRICES;
+}
+
 export function jstDateKey(ms) {
   return new Date(ms + JST_OFFSET_MS).toISOString().slice(0, 10);
 }
@@ -454,18 +479,33 @@ export async function aggregateUsage({
   };
 }
 
-/** Merge date+model groups into one sparse daily series with cumulative totals. */
+/** Price one date+model group with its model's table, in USD. */
+// [::TICKET::] PX-495 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-495 --for-spec --no-implementation-order`.
+function priceGroupCostUsd(group, modelPrices) {
+  return bucketCost(group.offpeak, modelPrices.offpeak).total
+    + bucketCost(group.peak, modelPrices.peak).total;
+}
+
+/**
+ * Merge date+model groups into one sparse daily series with cumulative totals.
+ * Without an explicit prices table, each group is priced by its model before
+ * merging, so one day summing several models carries each model's own rates.
+ * An explicit prices table prices the merged day buckets for every model.
+ */
 // [::TICKET::] PX-352 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-352 --for-spec --no-implementation-order`.
-export function dailySeries(groups, prices = DEFAULT_PRICES) {
+export function dailySeries(groups, prices = null) {
   const byDate = new Map();
   for (const group of groups || []) {
     let day = byDate.get(group.date);
     if (!day) {
-      day = { date: group.date, offpeak: emptyBucket(), peak: emptyBucket() };
+      day = { date: group.date, offpeak: emptyBucket(), peak: emptyBucket(), pricedCostUsd: 0 };
       byDate.set(group.date, day);
     }
     addBucket(day.offpeak, group.offpeak);
     addBucket(day.peak, group.peak);
+    if (prices === null) {
+      day.pricedCostUsd += priceGroupCostUsd(group, resolveModelPrices(group.model));
+    }
   }
 
   let cumulativeMiss = 0;
@@ -475,8 +515,9 @@ export function dailySeries(groups, prices = DEFAULT_PRICES) {
   return [...byDate.values()]
     .sort((left, right) => left.date.localeCompare(right.date))
     .map((day) => {
-      const dailyCostUsd = bucketCost(day.offpeak, prices.offpeak).total
-        + bucketCost(day.peak, prices.peak).total;
+      const dailyCostUsd = prices === null
+        ? day.pricedCostUsd
+        : bucketCost(day.offpeak, prices.offpeak).total + bucketCost(day.peak, prices.peak).total;
       const dailyMiss = day.offpeak.cache_miss_input_tokens + day.peak.cache_miss_input_tokens;
       const dailyHit = day.offpeak.cache_hit_input_tokens + day.peak.cache_hit_input_tokens;
       const dailyOutput = day.offpeak.output_tokens + day.peak.output_tokens;
