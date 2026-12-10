@@ -120,6 +120,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
+# PX-498: export the effort intent BEFORE spawning the proxy so the proxy
+# process itself resolves CLAUDE_CODE_EFFORT_LEVEL (the same intent Claude
+# Code children receive below). Exporting after spawn would leave the
+# proxy without the operator intent.
+export CLAUDE_CODE_EFFORT_LEVEL="high"
+
 node "$PROXY_JS" --upstream https://api.meta.ai --watch-parent $$ >"$READY_FILE" 2>"$PROXY_LOG" &
 PROXY_PID=$!
 
@@ -169,7 +175,6 @@ export ANTHROPIC_DEFAULT_SONNET_MODEL="muse-ember-1.1"
 export ANTHROPIC_DEFAULT_HAIKU_MODEL="muse-ember-1.1"
 export CLAUDE_CODE_SUBAGENT_MODEL="muse-ember-1.1"
 export CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576
-export CLAUDE_CODE_EFFORT_LEVEL="high"
 
 ZED_CMD=""
 if command -v zed >/dev/null 2>&1; then

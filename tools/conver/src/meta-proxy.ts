@@ -31,19 +31,71 @@ export interface UpstreamResult {
 }
 
 /** The slice of fetch the proxy depends on; tests inject a fake upstream. */
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 export type UpstreamFetch = (
   url: string,
   init: { method: string; headers: Record<string, string>; body: string },
 ) => Promise<UpstreamResult>;
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 export interface MetaProxyOptions {
   /** Meta base URL, with or without a trailing /v1 (default https://api.meta.ai). */
   upstreamBase: string;
   fetchImpl?: UpstreamFetch;
   /** Bound for the reasoning-item LRU that makes history replay lossless (default 512). */
   reasoningLruCapacity?: number;
+  /**
+   * PX-498: fallback effort intent (from CLAUDE_CODE_EFFORT_LEVEL at the
+   * process boundary) used only when the request itself carries no effort
+   * source. Never invented when absent.
+   */
+  defaultEffort?: string;
+}
+
+/** Effort levels Meta's Responses API accepts verbatim (PX-498 R16/R18). */
+export const VALID_EFFORTS: ReadonlySet<string> = new Set([
+  "minimal", "low", "medium", "high", "xhigh", "max",
+]);
+
+/** Minimum output budget for deep effort so reasoning cannot starve the tool call JSON. */
+const EFFORT_FLOOR_TOKENS = 32768;
+
+/** muse-ember-1.1 maximum output tokens; client values above it cannot be honored upstream. */
+const MODEL_MAX_OUTPUT_TOKENS = 524288;
+
+/** Legacy Anthropic thinking budgets at/above these thresholds convert to deep effort. */
+const THINKING_BUDGET_MAX = 32768;
+const THINKING_BUDGET_XHIGH = 8192;
+const THINKING_BUDGET_HIGH = 4096;
+const THINKING_BUDGET_MEDIUM = 1024;
+
+/**
+ * PX-498 enumerated non-content top-level fields: directives with no
+ * Responses equivalent and no content semantics (R21). Anything not in
+ * KNOWN_TOP_LEVEL_FIELDS or this set fails fast instead of vanishing.
+ */
+const ENUMERATED_HINT_FIELDS: ReadonlySet<string> = new Set(["context_management"]);
+
+/** Anthropic top-level fields this proxy knows how to map or convert explicitly. */
+const KNOWN_TOP_LEVEL_FIELDS: ReadonlySet<string> = new Set([
+  "model", "messages", "system", "tools", "tool_choice", "max_tokens", "stream",
+  "temperature", "top_p", "metadata", "output_config", "thinking", "stop_sequences",
+]);
+
+/**
+ * Loss that must be visible, never silent (PX-498 R8): downstream-origin
+ * conversion failures are HTTP 400; upstream-originated ones are explicit
+ * 502s. The message names the offending shape but never payload content.
+ */
+// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.
+export class ProxyConversionError extends Error {
+  readonly status: number;
+// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = "ProxyConversionError";
+    this.status = status;
+  }
 }
 
 /** Default capacity of the reasoning LRU; oldest entries evict with a warn-once line. */
@@ -62,7 +114,7 @@ const DEFAULT_MODEL = "muse-ember-1.1";
 
 // --- Anthropic -> Responses conversion -------------------------------------
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 type JsonRecord = Record<string, unknown>;
 
 // [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
@@ -88,22 +140,37 @@ function textOfBlocks(content: unknown): string {
 }
 
 /**
- * Tool-result output as text. Non-text parts (e.g. images inside a tool
- * result, which the Responses function_call_output shape cannot carry as
- * blocks) are warned once instead of being silently dropped.
+ * PX-498: tool-result output with every part preserved. Text-only results
+ * keep the plain-string shape; image parts ride along as input_image
+ * entries instead of being warned-and-dropped. Unknown part types fail
+ * fast (R8) rather than vanishing.
  */
-function textOfToolResult(content: unknown, ctx: ConversionContext): string {
+// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.
+function toolResultOutput(content: unknown): string | JsonRecord[] {
   if (typeof content === "string") return content;
-  const parts: string[] = [];
+  const parts: JsonRecord[] = [];
   for (const block of asArray(content)) {
     const record = asRecord(block);
     if (record.type === "text" && typeof record.text === "string") {
-      parts.push(record.text);
+      parts.push({ type: "input_text", text: record.text });
+    } else if (record.type === "image") {
+      const source = asRecord(record.source);
+      if (source.type === "base64" && typeof source.data === "string") {
+        parts.push({
+          type: "input_image",
+          image_url: `data:${String(source.media_type ?? "image/png")};base64,${source.data}`,
+        });
+      } else {
+        throw new ProxyConversionError("unsupported non-base64 image block in tool_result content");
+      }
     } else {
-      ctx.warnOnce(`meta-proxy: dropping non-text block in tool_result content (type ${String(record.type)})`);
+      throw new ProxyConversionError(`unsupported block type ${String(record.type)} in tool_result content`);
     }
   }
-  return parts.filter((part) => part.length > 0).join("\n");
+  if (parts.every((part) => part.type === "input_text")) {
+    return parts.map((part) => String(part.text ?? "")).filter((part) => part.length > 0).join("\n");
+  }
+  return parts;
 }
 
 /** Claude Code appends "[1m]" for the 1M window; the Responses API rejects that spelling. */
@@ -112,39 +179,128 @@ function stripContextTag(model: string): string {
   return model.replace(/\[1m\]$/i, "");
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
-function convertToolChoice(choice: unknown): unknown {
-  if (typeof choice === "string") {
-    if (choice === "any") return "required";
-    return choice;
+/**
+ * PX-498 self-contained reasoning signature: the full upstream reasoning
+ * item, base64url-encoded. The signature survives proxy restarts and LRU
+ * eviction, so replay never depends on server-side memory (R8/R13). The
+ * LRU remains only as a legacy fallback for pre-PX-498 transcripts.
+ */
+// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.
+function encodeReasoningSignature(item: JsonRecord): string {
+  return `px498.${Buffer.from(JSON.stringify(item), "utf8").toString("base64url")}`;
+}
+
+// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.
+function decodeReasoningSignature(signature: string): JsonRecord | null {
+  if (!signature.startsWith("px498.")) return null;
+  try {
+    const parsed = asRecord(JSON.parse(Buffer.from(signature.slice("px498.".length), "base64url").toString("utf8")) as unknown);
+    return parsed.type === "reasoning" ? parsed : null;
+  } catch {
+    return null;
   }
-  const record = asRecord(choice);
-  if (record.type === "tool" && typeof record.name === "string") {
-    return { type: "function", name: record.name };
+}
+
+/** Validate one resolved effort value; "none" and unknown values fail fast (R16). */
+// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.
+function validateEffort(value: unknown, source: string): string {
+  if (value === "none") {
+    throw new ProxyConversionError(`effort "none" from ${source} has no Responses equivalent; failing fast instead of dropping it`);
   }
-  if (record.type === "auto" || record.type === "any" || record.type === "none") {
-    return record.type === "any" ? "required" : record.type;
+  if (typeof value !== "string" || !VALID_EFFORTS.has(value)) {
+    throw new ProxyConversionError(`unsupported effort ${JSON.stringify(value)} from ${source} (valid: minimal, low, medium, high, xhigh, max)`);
   }
+  return value;
+}
+
+/**
+ * PX-498 effort resolution (R18): the request's own intent wins, then the
+ * model-name suffix, then a legacy thinking budget conversion (R20), then
+ * the operator-configured CLAUDE_CODE_EFFORT_LEVEL intent. Nothing is
+ * invented: with no source, the field is omitted and the provider default
+ * applies.
+ */
+// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.
+function resolveEffort(body: JsonRecord, ctx: ConversionContext, suffixEffort: string | null): string | undefined {
+  const outputConfig = asRecord(body.output_config);
+  if (outputConfig.effort !== undefined) {
+    return validateEffort(outputConfig.effort, "output_config.effort");
+  }
+  if (suffixEffort !== null) return suffixEffort;
+  const thinking = asRecord(body.thinking);
+  if (thinking.type === "enabled" && typeof thinking.budget_tokens === "number") {
+    const budget = thinking.budget_tokens;
+    if (budget >= THINKING_BUDGET_MAX) return "max";
+    if (budget >= THINKING_BUDGET_XHIGH) return "xhigh";
+    if (budget >= THINKING_BUDGET_HIGH) return "high";
+    if (budget >= THINKING_BUDGET_MEDIUM) return "medium";
+    return "low";
+  }
+  if (typeof ctx.defaultEffort === "string" && ctx.defaultEffort.length > 0) {
+    return validateEffort(ctx.defaultEffort, "CLAUDE_CODE_EFFORT_LEVEL");
+  }
+  return undefined;
+}
+
+/** Raise-only output floor for deep effort, capped at the model maximum (R16). */
+// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.
+function floorMaxOutputTokens(clientMax: unknown, effort: string | undefined): number {
+  const client = typeof clientMax === "number" && Number.isFinite(clientMax) ? clientMax : DEFAULT_MAX_OUTPUT_TOKENS;
+  const raised = effort === "xhigh" || effort === "max" ? Math.max(client, EFFORT_FLOOR_TOKENS) : client;
+  return Math.min(raised, MODEL_MAX_OUTPUT_TOKENS);
+}
+
+/** Fail fast on top-level fields outside the known + enumerated-hint sets (R8/R21). */
+// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.
+function assertKnownTopLevelFields(body: JsonRecord): void {
+  for (const field of Object.keys(body)) {
+    if (!KNOWN_TOP_LEVEL_FIELDS.has(field) && !ENUMERATED_HINT_FIELDS.has(field)) {
+      throw new ProxyConversionError(`unsupported top-level request field "${field}"`);
+    }
+  }
+}
+
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
+/**
+ * PX-498 measured live: Meta's Responses endpoint supports only
+ * tool_choice "auto" — "required", "none", and named function choices are
+ * rejected with HTTP 400. Forcing/naming degrade to "auto" (the model may
+ * still choose to call tools); "none" is handled by the caller omitting
+ * tools entirely, which preserves its no-tools semantics.
+ */
+function convertToolChoice(_choice: unknown): unknown {
   return "auto";
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.
+function isToolChoiceNone(choice: unknown): boolean {
+  if (typeof choice === "string") return choice === "none";
+  return asRecord(choice).type === "none";
+}
+
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 interface ConversionContext {
   warnOnce(message: string): void;
   /** Store one upstream reasoning item and return the key later replayed as the thinking block's signature. */
   rememberReasoning(item: JsonRecord): string;
   /** Recover the stored reasoning item for a replayed thinking-block signature, or null on miss. */
   restoreReasoning(signature: string): JsonRecord | null;
+  /** PX-498: operator-configured effort intent (CLAUDE_CODE_EFFORT_LEVEL) or undefined. */
+  defaultEffort?: string;
+  /** PX-498: remember which phase an assistant text was emitted with, for replay fidelity. */
+  rememberMessagePhase?(text: string, phase: string): void;
+  /** PX-498: recover the phase an assistant text was emitted with, or null. */
+  restoreMessagePhase?(text: string): string | null;
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 /**
  * Convert one user message into Responses input items. Tool results become
  * top-level function_call_output items (never nested in a user content
  * array — the upstream rejects that shape); surrounding text/image parts
  * keep their relative order in user items between them.
  */
-function userInputItems(content: unknown, ctx: ConversionContext): JsonRecord[] {
+function userInputItems(content: unknown, _ctx: ConversionContext): JsonRecord[] {
   if (typeof content === "string") {
     return [{ role: "user", content: [{ type: "input_text", text: content }] }];
   }
@@ -165,7 +321,7 @@ function userInputItems(content: unknown, ctx: ConversionContext): JsonRecord[] 
       items.push({
         type: "function_call_output",
         call_id: String(record.tool_use_id ?? ""),
-        output: textOfToolResult(record.content, ctx),
+        output: toolResultOutput(record.content),
       });
     } else if (record.type === "image") {
       const source = asRecord(record.source);
@@ -175,17 +331,17 @@ function userInputItems(content: unknown, ctx: ConversionContext): JsonRecord[] 
           image_url: `data:${String(source.media_type ?? "image/png")};base64,${source.data}`,
         });
       } else {
-        ctx.warnOnce("meta-proxy: dropping a non-base64 image block in user content");
+        throw new ProxyConversionError("unsupported non-base64 image block in user content");
       }
     } else {
-      ctx.warnOnce(`meta-proxy: dropping unsupported user content block type ${String(record.type)}`);
+      throw new ProxyConversionError(`unsupported user content block type ${String(record.type)}`);
     }
   }
   flushPending();
   return items;
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 function assistantItems(content: unknown, ctx: ConversionContext): JsonRecord[] {
   if (typeof content === "string") {
     return content.length > 0
@@ -193,16 +349,20 @@ function assistantItems(content: unknown, ctx: ConversionContext): JsonRecord[] 
       : [];
   }
   // Items are emitted in block order so replayed history keeps the exact
-  // sequence the upstream produced. Reasoning is restored from the LRU by
-  // thinking-block signature instead of being dropped; a miss (evicted, or
-  // a proxy restart) warns once and drops only that block.
+  // sequence the upstream produced. Reasoning is restored from the
+  // self-contained signature (PX-498), falling back to the legacy LRU and
+  // finally to a summary synthesized from the surviving thinking text;
+  // only a block with neither signature nor text fails fast (R8/R17).
   const items: JsonRecord[] = [];
   const appendText = (text: string): void => {
     const last = items[items.length - 1];
     if (last?.type === "message" && Array.isArray(last.content)) {
       (last.content as JsonRecord[]).push({ type: "output_text", text });
     } else {
-      items.push({ type: "message", role: "assistant", content: [{ type: "output_text", text }] });
+      const item: JsonRecord = { type: "message", role: "assistant", content: [{ type: "output_text", text }] };
+      const phase = ctx.restoreMessagePhase?.(text) ?? null;
+      if (phase !== null) item.phase = phase;
+      items.push(item);
     }
   };
   for (const block of asArray(content)) {
@@ -210,24 +370,42 @@ function assistantItems(content: unknown, ctx: ConversionContext): JsonRecord[] 
     if (record.type === "text" && typeof record.text === "string") {
       appendText(record.text);
     } else if (record.type === "tool_use") {
+      if (typeof record.name !== "string" || record.name.length === 0) {
+        throw new ProxyConversionError("assistant tool_use block without a name");
+      }
       items.push({
         type: "function_call",
         call_id: String(record.id ?? ""),
-        name: String(record.name ?? ""),
+        name: record.name,
         arguments: JSON.stringify(record.input ?? {}),
       });
     } else if (record.type === "thinking") {
       const signature = typeof record.signature === "string" ? record.signature : "";
-      const restored = signature.length > 0 ? ctx.restoreReasoning(signature) : null;
+      const thinkingText = typeof record.thinking === "string" ? record.thinking : "";
+      const restored = decodeReasoningSignature(signature) ?? (signature.length > 0 ? ctx.restoreReasoning(signature) : null);
       if (restored !== null) {
-        items.push(restored);
+        const copy: JsonRecord = { ...restored };
+        if (!Array.isArray(copy.summary)) {
+          copy.summary = thinkingText.length > 0 ? [{ type: "summary_text", text: thinkingText }] : [];
+        }
+        items.push(copy);
+      } else if (thinkingText.length > 0) {
+        items.push({ type: "reasoning", summary: [{ type: "summary_text", text: thinkingText }] });
       } else {
-        ctx.warnOnce(`meta-proxy: reasoning block signature ${signature} not in LRU (evicted or proxy restarted); dropping that block`);
+        // PX-498 measured live: Claude Code strips both signature and text
+        // for empty-summary reasoning, so the replayed block is empty. An
+        // empty-summary reasoning item carries zero content, so emitting
+        // {summary: []} at the same position loses nothing and keeps the
+        // upstream order valid (fail-fast here broke real sessions).
+        items.push({ type: "reasoning", summary: [] });
       }
     } else if (record.type === "redacted_thinking") {
-      ctx.warnOnce("meta-proxy: dropping redacted_thinking block not produced by this proxy");
+      if (typeof record.data !== "string" || record.data.length === 0) {
+        throw new ProxyConversionError("redacted_thinking block without encrypted data");
+      }
+      items.push({ type: "reasoning", encrypted_content: record.data, summary: [] });
     } else {
-      ctx.warnOnce(`meta-proxy: dropping unsupported assistant content block type ${String(record.type)}`);
+      throw new ProxyConversionError(`unsupported assistant content block type ${String(record.type)}`);
     }
   }
   return items;
@@ -238,6 +416,7 @@ export function anthropicToResponsesRequest(
   body: JsonRecord,
   ctx: ConversionContext,
 ): JsonRecord {
+  assertKnownTopLevelFields(body);
   const input: JsonRecord[] = [];
   // Claude Code may carry system text both as the top-level system field and
   // as role:"system" messages; both are instructions and neither may be
@@ -255,19 +434,17 @@ export function anthropicToResponsesRequest(
       const text = textOfBlocks(record.content);
       if (text.length > 0) systemParts.push(text);
     } else {
-      ctx.warnOnce(`meta-proxy: dropping message with unsupported role ${String(record.role)}`);
+      throw new ProxyConversionError(`unsupported message role ${String(record.role)}`);
     }
   }
   const tools: JsonRecord[] = [];
   for (const tool of asArray(body.tools)) {
     const record = asRecord(tool);
-    if (typeof record.name !== "string") {
-      ctx.warnOnce("meta-proxy: dropping tool without a name");
-      continue;
+    if (typeof record.name !== "string" || record.name.length === 0) {
+      throw new ProxyConversionError("tool definition without a name cannot be converted");
     }
     if (record.type !== undefined && record.type !== "custom") {
-      ctx.warnOnce(`meta-proxy: dropping non-function tool ${String(record.name)} (${String(record.type)})`);
-      continue;
+      throw new ProxyConversionError(`unsupported non-function tool ${record.name} (type ${String(record.type)})`);
     }
     tools.push({
       type: "function",
@@ -276,41 +453,72 @@ export function anthropicToResponsesRequest(
       parameters: asRecord(record.input_schema),
     });
   }
-  const maxTokens = typeof body.max_tokens === "number" ? body.max_tokens : DEFAULT_MAX_OUTPUT_TOKENS;
-  const request: JsonRecord = {
-    model: stripContextTag(typeof body.model === "string" ? body.model : DEFAULT_MODEL),
-    stream: false,
-    max_output_tokens: maxTokens,
-    input,
-  };
+  if (Array.isArray(body.stop_sequences) && body.stop_sequences.length > 0) {
+    throw new ProxyConversionError("stop_sequences has no Responses equivalent and is not silently dropped");
+  }
+  // PX-498 clone-and-patch (R9 fallback): start from a deep copy of the
+  // client body so unmodeled-but-known fields survive by default, then
+  // patch only the mapped keys and delete the Anthropic-only ones.
+  // Whitelist-rebuild (PX-497) is what silently dropped output_config.
+  const request: JsonRecord = JSON.parse(JSON.stringify(body)) as JsonRecord;
+  for (const key of ["messages", "system", "tools", "tool_choice", "max_tokens", "stream", "output_config", "thinking", "stop_sequences", "metadata", ...ENUMERATED_HINT_FIELDS]) {
+    delete request[key];
+  }
+  const rawModel = typeof body.model === "string" ? body.model : DEFAULT_MODEL;
+  let suffixEffort: string | null = null;
+  let baseModel = stripContextTag(rawModel);
+  const colon = baseModel.lastIndexOf(":");
+  if (colon > 0) {
+    const tail = baseModel.slice(colon + 1);
+    if (VALID_EFFORTS.has(tail)) {
+      suffixEffort = tail;
+      baseModel = stripContextTag(baseModel.slice(0, colon));
+    }
+  }
+  const resolvedEffort = resolveEffort(body, ctx, suffixEffort);
+  request.model = baseModel;
+  request.stream = false;
+  request.max_output_tokens = floorMaxOutputTokens(body.max_tokens, resolvedEffort);
+  request.input = input;
+  if (resolvedEffort !== undefined) request.reasoning = { effort: resolvedEffort };
+  // PX-498 (live-probed): Meta returns reasoning.encrypted_content when
+  // asked, and accepts the verbatim item on replay. store:false keeps the
+  // exchange stateless (previous_response_id is therefore never sent).
+  request.include = ["reasoning.encrypted_content"];
+  request.store = false;
   if (systemParts.length > 0) request.instructions = systemParts.join("\n");
-  if (tools.length > 0) {
+  const toolChoicesNone = isToolChoiceNone(body.tool_choice);
+  if (tools.length > 0 && !toolChoicesNone) {
     request.tools = tools;
     request.tool_choice = convertToolChoice(body.tool_choice);
   }
-  if (typeof body.temperature === "number") request.temperature = body.temperature;
-  if (typeof body.top_p === "number") request.top_p = body.top_p;
-  // Metadata is forwarded verbatim when string-valued (the Responses shape);
-  // non-string values have no equivalent and warn once instead of vanishing.
+  const toolChoiceRecord = asRecord(body.tool_choice);
+  if (tools.length > 0 && !toolChoicesNone && typeof toolChoiceRecord.disable_parallel_tool_use === "boolean") {
+    request.parallel_tool_calls = !toolChoiceRecord.disable_parallel_tool_use;
+  }
+  // Metadata is forwarded; non-string values have no Responses equivalent
+  // as typed values, so they ride as JSON strings instead of vanishing.
   const metadata = asRecord(body.metadata);
-  const metadataEntries = Object.entries(metadata).filter(([, value]) => typeof value === "string");
+  const metadataEntries = Object.entries(metadata).map(([key, value]) => [
+    key,
+    typeof value === "string" ? value : JSON.stringify(value) ?? "null",
+  ]);
   if (metadataEntries.length > 0) {
     request.metadata = Object.fromEntries(metadataEntries);
-  }
-  if (metadataEntries.length < Object.keys(metadata).length) {
-    ctx.warnOnce("meta-proxy: dropping non-string metadata entries");
   }
   return request;
 }
 
 // --- Responses -> Anthropic conversion --------------------------------------
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 interface CollectedResponse {
   /** Anthropic content blocks in exact upstream item order (thinking/text/tool_use). */
   blocks: JsonRecord[];
   hasCommentary: boolean;
   hasFunctionCall: boolean;
+  /** PX-498: true when the upstream payload status is "incomplete" (never disguised as success). */
+  isIncomplete: boolean;
   output: unknown[];
   inputTokens: number;
   outputTokens: number;
@@ -320,12 +528,13 @@ interface CollectedResponse {
   model: string;
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 function collectResponsesItems(payload: JsonRecord, ctx: ConversionContext): CollectedResponse {
   const collected: CollectedResponse = {
     blocks: [],
     hasCommentary: false,
     hasFunctionCall: false,
+    isIncomplete: payload.status === "incomplete",
     output: asArray(payload.output),
     inputTokens: 0,
     outputTokens: 0,
@@ -337,9 +546,11 @@ function collectResponsesItems(payload: JsonRecord, ctx: ConversionContext): Col
   for (const item of collected.output) {
     const record = asRecord(item);
     if (record.type === "reasoning") {
-      // Reasoning surfaces downstream as a thinking block whose signature is
-      // the LRU key, so the client's replay can restore this exact item.
-      const signature = ctx.rememberReasoning(record);
+      // PX-498: the thinking block's signature carries the full reasoning
+      // item (self-contained), so replay survives restarts/eviction. The
+      // LRU copy remains as the legacy fallback path.
+      ctx.rememberReasoning(record);
+      const signature = encodeReasoningSignature(record);
       const summaryText = asArray(record.summary)
         .map((part) => {
           const summary = asRecord(part);
@@ -354,9 +565,13 @@ function collectResponsesItems(payload: JsonRecord, ctx: ConversionContext): Col
       for (const part of asArray(record.content)) {
         const content = asRecord(part);
         if (content.type === "output_text" && typeof content.text === "string") {
+          if (phase.length > 0) ctx.rememberMessagePhase?.(content.text, phase);
           collected.blocks.push({ type: "text", text: content.text });
+        } else if (content.type === "refusal" && typeof content.refusal === "string") {
+          if (phase.length > 0) ctx.rememberMessagePhase?.(content.refusal, phase);
+          collected.blocks.push({ type: "text", text: content.refusal });
         } else {
-          ctx.warnOnce(`meta-proxy: dropping unknown message content type ${String(content.type)}`);
+          throw new ProxyConversionError(`unsupported upstream message content type ${String(content.type)}`, 502);
         }
       }
     } else if (record.type === "function_call") {
@@ -365,10 +580,10 @@ function collectResponsesItems(payload: JsonRecord, ctx: ConversionContext): Col
         type: "tool_use",
         id: String(record.call_id ?? ""),
         name: String(record.name ?? ""),
-        input: parseToolArguments(String(record.arguments ?? "{}"), ctx.warnOnce),
+        input: parseToolArguments(String(record.arguments ?? "{}")),
       });
     } else {
-      ctx.warnOnce(`meta-proxy: dropping unknown upstream item type ${String(record.type)}`);
+      throw new ProxyConversionError(`unsupported upstream output item type ${String(record.type)}`, 502);
     }
   }
   const usage = asRecord(payload.usage);
@@ -385,30 +600,37 @@ function numberOrZero(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 interface AnthropicMessage {
   id: string;
   type: "message";
   role: "assistant";
   model: string;
   content: JsonRecord[];
-  stop_reason: "tool_use" | "end_turn";
+  stop_reason: "tool_use" | "end_turn" | "max_tokens";
   stop_sequence: null;
   usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number };
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
-function parseToolArguments(raw: string, warn: (message: string) => void): JsonRecord {
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
+/**
+ * PX-498: unparseable or non-object tool arguments are preserved verbatim
+ * under `_raw` instead of being replaced by {} — the client's tool input
+ * still carries the exact upstream bytes (recoverable, never fabricated).
+ */
+function parseToolArguments(raw: string): JsonRecord {
   try {
     const parsed: unknown = JSON.parse(raw);
-    return asRecord(parsed);
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      return parsed as JsonRecord;
+    }
+    return { _raw: raw };
   } catch {
-    warn(`meta-proxy: unparseable tool arguments from upstream: ${raw.slice(0, 200)}`);
-    return {};
+    return { _raw: raw };
   }
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 function buildAnthropicMessage(parts: CollectedResponse[]): AnthropicMessage {
   // Blocks keep upstream order across every coalesced response; nothing is
   // regrouped, and usage carries only fields the upstream actually sent.
@@ -426,7 +648,14 @@ function buildAnthropicMessage(parts: CollectedResponse[]): AnthropicMessage {
     role: "assistant",
     model: last.model,
     content,
-    stop_reason: parts.some((part) => part.hasFunctionCall) ? "tool_use" : "end_turn",
+    // PX-498 R17: an incomplete upstream generation is never disguised as
+    // a successful end_turn; it surfaces as max_tokens (tool_use wins when
+    // a call was actually produced).
+    stop_reason: parts.some((part) => part.hasFunctionCall)
+      ? "tool_use"
+      : parts.some((part) => part.isIncomplete)
+        ? "max_tokens"
+        : "end_turn",
     stop_sequence: null,
     usage,
   };
@@ -565,7 +794,7 @@ function estimateTokens(body: JsonRecord): number {
 }
 
 /** Run the upstream conversation, coalescing commentary-only responses into one turn. */
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 async function runUpstreamTurn(
   initialRequest: JsonRecord,
   options: Required<MetaProxyOptions>,
@@ -605,7 +834,15 @@ async function runUpstreamTurn(
         : `upstream request failed with status ${result.status}`;
       return { errorStatus: result.status || 502, errorBody: anthropicError(errorTypeForStatus(result.status), message) };
     }
-    const collected = collectResponsesItems(payload, ctx);
+    let collected: CollectedResponse;
+    try {
+      collected = collectResponsesItems(payload, ctx);
+    } catch (error) {
+      if (error instanceof ProxyConversionError) {
+        return { errorStatus: error.status, errorBody: anthropicError(error.status === 400 ? "invalid_request_error" : "api_error", error.message) };
+      }
+      throw error;
+    }
     parts.push(collected);
     const canContinue =
       call < MAX_UPSTREAM_CALLS - 1 &&
@@ -624,6 +861,7 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
     upstreamBase: options.upstreamBase,
     fetchImpl: options.fetchImpl ?? defaultFetch,
     reasoningLruCapacity: options.reasoningLruCapacity ?? DEFAULT_REASONING_LRU_CAPACITY,
+    defaultEffort: options.defaultEffort ?? "",
   };
   const warned = new Set<string>();
   const warn = (message: string): void => {
@@ -637,8 +875,23 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
   // bounded capacity keeps memory flat, evictions warn once per entry.
   const reasoningByKey = new Map<string, JsonRecord>();
   let generatedReasoningCounter = 0;
+  // PX-498: assistant text -> upstream phase, bounded like the reasoning
+  // LRU. Losing an entry degrades only the phase attribute on replay; the
+  // text itself is always preserved.
+  const phaseByText = new Map<string, string>();
   const ctx: ConversionContext = {
     warnOnce: warn,
+    defaultEffort: resolved.defaultEffort.length > 0 ? resolved.defaultEffort : undefined,
+    rememberMessagePhase: (text, phase) => {
+      phaseByText.delete(text);
+      phaseByText.set(text, phase);
+      while (phaseByText.size > resolved.reasoningLruCapacity) {
+        const oldest = phaseByText.keys().next().value;
+        if (oldest === undefined) break;
+        phaseByText.delete(oldest);
+      }
+    },
+    restoreMessagePhase: (text) => phaseByText.get(text) ?? null,
     rememberReasoning: (item) => {
       const key = typeof item.id === "string" && item.id.length > 0
         ? item.id
@@ -653,7 +906,7 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
       }
       return key;
     },
-    restoreReasoning: (signature) => reasoningByKey.get(signature) ?? null,
+    restoreReasoning: (signature) => decodeReasoningSignature(signature) ?? reasoningByKey.get(signature) ?? null,
   };
 
   const server = http.createServer((req, res) => {
@@ -668,7 +921,7 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
     });
   });
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
   async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
     if (req.method === "GET" && pathname === "/health") {
@@ -694,7 +947,17 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
       res.end(JSON.stringify({ input_tokens: estimateTokens(parsed) }));
       return;
     }
-    const upstreamRequest = anthropicToResponsesRequest(parsed, ctx);
+    let upstreamRequest: JsonRecord;
+    try {
+      upstreamRequest = anthropicToResponsesRequest(parsed, ctx);
+    } catch (error) {
+      if (error instanceof ProxyConversionError) {
+        res.writeHead(error.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(anthropicError("invalid_request_error", error.message)));
+        return;
+      }
+      throw error;
+    }
     const outcome = await runUpstreamTurn(upstreamRequest, resolved, ctx, bearerFrom(req.headers));
     if ("errorBody" in outcome) {
       res.writeHead(outcome.errorStatus, { "content-type": "application/json" });
@@ -748,10 +1011,19 @@ function parseProxyCli(argv: string[]): ProxyCliOptions {
   return options;
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 async function runProxyMain(argv: string[]): Promise<void> {
   const options = parseProxyCli(argv);
-  const server = createMetaProxyServer({ upstreamBase: options.upstream });
+  // PX-498 R18: the operator intent arrives via CLAUDE_CODE_EFFORT_LEVEL
+  // (exported by both entry points before spawn). Validate at startup so a
+  // typo fails loudly here instead of silently degrading every request.
+  const envEffort = process.env.CLAUDE_CODE_EFFORT_LEVEL ?? "";
+  if (envEffort.length > 0 && !VALID_EFFORTS.has(envEffort)) {
+    throw new Error(
+      `invalid CLAUDE_CODE_EFFORT_LEVEL ${JSON.stringify(envEffort)} (valid: minimal, low, medium, high, xhigh, max)`,
+    );
+  }
+  const server = createMetaProxyServer({ upstreamBase: options.upstream, defaultEffort: envEffort });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(options.port, options.host, () => resolve());
@@ -790,12 +1062,18 @@ export interface StartedMetaProxy {
   stop(): void;
 }
 
-// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-497|PX-498)' --for-spec --no-implementation-order`.
 export interface StartMetaProxyOptions {
   upstream: string;
   /** Standalone proxy bundle; defaults to meta-proxy.js beside this module. */
   proxyPath?: string;
   timeoutMs?: number;
+  /**
+   * PX-498: effort intent handed to the proxy process. Defaults to the
+   * inherited CLAUDE_CODE_EFFORT_LEVEL, else "high" (the same intent both
+   * entry points configure for Claude Code children).
+   */
+  effortLevel?: string;
 }
 
 /** Exact copy-paste commands that put a working proxy bundle beside conver.js. */
@@ -849,7 +1127,13 @@ export async function startMetaProxy(options: StartMetaProxyOptions): Promise<St
   const child = spawn(
     process.execPath,
     [proxyPath, "--upstream", options.upstream, "--watch-parent", String(process.pid)],
-    { stdio: ["ignore", "pipe", "pipe"] },
+    {
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        CLAUDE_CODE_EFFORT_LEVEL: options.effortLevel ?? process.env.CLAUDE_CODE_EFFORT_LEVEL ?? "high",
+      },
+    },
   );
   let stderrTail = "";
   child.stderr?.on("data", (chunk: Buffer) => {

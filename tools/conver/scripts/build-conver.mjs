@@ -60,7 +60,7 @@ function parseArguments(argv) {
   return options;
 }
 
-// [::TICKET::] PX-460, PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-460|PX-497)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-460, PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-460|PX-497|PX-498)' --for-spec --no-implementation-order`.
 async function main() {
   const options = parseArguments(process.argv.slice(2));
   const currentVersion = readVersionFile(options.versionFile);
@@ -121,7 +121,7 @@ async function main() {
     // The ticket annotation lives in the banner: minification strips the
     // source comments, and provenance checks read the shipped bundle.
     banner: {
-      js: '// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.',
+      js: '// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.\n// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.',
     },
   });
 

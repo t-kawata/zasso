@@ -493,7 +493,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   return { reason, ...(detail === undefined ? {} : { detail }) };
 }
 
-// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472, PX-474, PX-478, PX-494, PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472|PX-474|PX-478|PX-494|PX-497)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-408, PX-413, PX-449, PX-454, PX-456, PX-469, PX-470, PX-471, PX-472, PX-474, PX-478, PX-494, PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-408|PX-413|PX-449|PX-454|PX-456|PX-469|PX-470|PX-471|PX-472|PX-474|PX-478|PX-494|PX-497|PX-498)' --for-spec --no-implementation-order`.
 type WatcherModeResult = "terminated" | "endpoint" | "stopped" | "config-error";
 
 /** What one stage-mode call completed with, plus the stop detail when stopped. */
@@ -1545,7 +1545,13 @@ export async function main(): Promise<void> {
   if (options.mode === "muse" && process.env.CONVER_META_PROXY !== "0") {
     const upstreamBaseUrl = options.baseUrl;
     try {
-      metaProxy = await startMetaProxy({ upstream: upstreamBaseUrl });
+      // PX-498: hand the proxy the same effort intent the Claude children
+      // receive (session spawn defaults to high), so effort resolution at
+      // the proxy matches the operator's configured intent (R18).
+      metaProxy = await startMetaProxy({
+        upstream: upstreamBaseUrl,
+        effortLevel: process.env.CLAUDE_CODE_EFFORT_LEVEL ?? "high",
+      });
     } catch (error) {
       process.stderr.write(
         `conver.js — meta proxy failed to start; refusing to run muse mode unproxied:\n${error instanceof Error ? error.message : String(error)}\n`,

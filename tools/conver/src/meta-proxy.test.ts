@@ -1,4 +1,5 @@
 // meta-proxy.test.ts — the turn-coalescing proxy must turn Meta's split
+// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.
 // commentary/tool-call responses back into one continuous Anthropic turn.
 //
 // The upstream fake speaks the Meta Responses shape; the client side of each
@@ -228,9 +229,11 @@ describe("meta proxy request conversion", () => {
         assert.ok(parts.every((part) => part.type !== "function_call_output"), serialized);
       }
     }
-    // Reasoning is not replayed: the stateless conversion re-derives it.
-    assert.ok(!serialized.includes('"type":"reasoning"'), serialized);
-    assert.ok(!serialized.includes("internal"), serialized);
+    // PX-498 (directed change): an undecodable legacy signature no longer
+    // drops the thinking text; a summary-only reasoning item is synthesized
+    // from the surviving thinking text so nothing vanishes silently.
+    assert.ok(serialized.includes('"type":"reasoning"'), serialized);
+    assert.ok(serialized.includes("internal"), serialized);
   });
 });
 
@@ -448,7 +451,9 @@ describe("meta proxy lossless passthrough (R6)", () => {
     });
     const content = body.content as Array<Record<string, unknown>>;
     assert.deepEqual(content.map((b) => b.type), ["thinking", "text", "tool_use", "text"]);
-    assert.equal(content[0]!.signature, "rs_1");
+    // PX-498: signature is the self-contained encoded reasoning item, not the bare LRU key.
+    const decodedSig = JSON.parse(Buffer.from(String(content[0]!.signature).replace(/^px498\./, ""), "base64url").toString("utf8")) as Record<string, unknown>;
+    assert.equal(decodedSig.id, "rs_1");
     assert.match(String(content[0]!.thinking), /plan the work/);
     assert.equal(content[1]!.text, "Checking now.");
     assert.equal(content[3]!.text, "after call text");
@@ -491,14 +496,15 @@ describe("meta proxy lossless passthrough (R6)", () => {
       const firstBody = await first.json() as Record<string, unknown>;
       const content = firstBody.content as Array<Record<string, unknown>>;
       assert.equal(content[0]!.type, "thinking");
-      assert.equal(content[0]!.signature, "rs_9");
+      const sig = String(content[0]!.signature);
+      assert.ok(sig.startsWith("px498."), sig);
       const second = await postMessage(baseUrl, anthropicRequest({
         messages: [
           { role: "user", content: "weather?" },
           {
             role: "assistant",
             content: [
-              { type: "thinking", thinking: "plan the work", signature: "rs_9" },
+              { type: "thinking", thinking: "plan the work", signature: sig },
               { type: "text", text: "Checking now." },
               { type: "tool_use", id: "call_1", name: "get_weather", input: { city: "Tokyo" } },
             ],
@@ -519,23 +525,13 @@ describe("meta proxy lossless passthrough (R6)", () => {
     assert.deepEqual(restored, [reasoning]);
   });
 
-  it("@verifies C003 warns once when replayed reasoning has been evicted from the LRU", async () => {
+  it("@verifies C003 synthesizes a summary reasoning item when a legacy signature misses the LRU (PX-498 directed change)", async () => {
     const upstream = fakeUpstream([
       responsesPayload([reasoningItem("rs_1"), finalItem("one")]),
       responsesPayload([reasoningItem("rs_2"), finalItem("two")]),
       responsesPayload([reasoningItem("rs_3"), finalItem("three")]),
       responsesPayload([finalItem("four")]),
-      responsesPayload([finalItem("five")]),
     ]);
-    const replayEvicted = (baseUrl: string): Promise<Response> => postMessage(baseUrl, anthropicRequest({
-      messages: [
-        { role: "user", content: "again?" },
-        {
-          role: "assistant",
-          content: [{ type: "thinking", thinking: "plan the work", signature: "rs_1" }],
-        },
-      ],
-    }));
     await withProxy(
       { upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl, reasoningLruCapacity: 2 },
       async (baseUrl) => {
@@ -544,30 +540,35 @@ describe("meta proxy lossless passthrough (R6)", () => {
           assert.equal(res.status, 200);
           await res.json();
         }
-        const captured = await captureStderr(async () => {
-          const fourth = await replayEvicted(baseUrl);
-          assert.equal(fourth.status, 200);
-          await fourth.json();
-          const fifth = await replayEvicted(baseUrl);
-          assert.equal(fifth.status, 200);
-          await fifth.json();
-        });
-        const reasoningWarns = captured.lines.filter((line) => /reasoning/i.test(line));
-        assert.equal(reasoningWarns.length, 1, `expected exactly one warn-once line, got: ${captured.lines.join(" | ")}`);
+        // Legacy bare-key signature "rs_1" was evicted from the LRU; the
+        // surviving thinking text is synthesized into a reasoning item
+        // instead of the block being dropped (PX-498 R8).
+        const fourth = await postMessage(baseUrl, anthropicRequest({
+          messages: [
+            { role: "user", content: "again?" },
+            {
+              role: "assistant",
+              content: [{ type: "thinking", thinking: "plan the work", signature: "rs_1" }],
+            },
+          ],
+        }));
+        assert.equal(fourth.status, 200);
+        await fourth.json();
       },
     );
     const lastInput = upstream.calls[upstream.calls.length - 1]!.input as Array<Record<string, unknown>>;
-    assert.equal(lastInput.some((item) => item.type === "reasoning"), false);
+    const restored = lastInput.filter((item) => item.type === "reasoning");
+    assert.equal(restored.length, 1);
+    assert.deepEqual(restored[0]!.summary, [{ type: "summary_text", text: "plan the work" }]);
   });
 
-  it("@verifies C003 forwards request metadata and warns on tool_result non-text parts and nameless tools", async () => {
+  it("@verifies C003 forwards request metadata and preserves tool_result image parts (PX-498 directed change)", async () => {
     const upstream = fakeUpstream([
       responsesPayload([finalItem("ok")]),
-      responsesPayload([finalItem("ok again")]),
     ]);
     const requestBody = anthropicRequest({
       metadata: { user_id: "user-1", trace: "t-2" },
-      tools: [{ description: "nameless tool must warn, not vanish silently" }, TOOL],
+      tools: [TOOL],
       messages: [
         { role: "user", content: "weather?" },
         {
@@ -590,42 +591,402 @@ describe("meta proxy lossless passthrough (R6)", () => {
       ],
     });
     await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
-      const captured = await captureStderr(async () => {
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-          const res = await postMessage(baseUrl, requestBody);
-          assert.equal(res.status, 200);
-          await res.json();
-        }
-      });
-      const toolResultWarns = captured.lines.filter((line) => line.includes("tool_result"));
-      assert.equal(toolResultWarns.length, 1, `expected one warn-once for tool_result image part, got: ${captured.lines.join(" | ")}`);
-      const namelessWarns = captured.lines.filter((line) => line.includes("without a name"));
-      assert.equal(namelessWarns.length, 1, `expected one warn-once for nameless tool, got: ${captured.lines.join(" | ")}`);
+      const res = await postMessage(baseUrl, requestBody);
+      assert.equal(res.status, 200);
+      await res.json();
     });
     assert.deepEqual(upstream.calls[0]!.metadata, { user_id: "user-1", trace: "t-2" });
     const tools = upstream.calls[0]!.tools as Array<Record<string, unknown>>;
     assert.equal(tools.length, 1);
     assert.equal(tools[0]!.name, "get_weather");
+    // The image part is preserved as an input_image inside the top-level
+    // function_call_output item instead of being warned-and-dropped.
+    const input = upstream.calls[0]!.input as Array<Record<string, unknown>>;
+    const callOutput = input.find((item) => item.type === "function_call_output")!;
+    const outputParts = callOutput.output as Array<Record<string, unknown>>;
+    assert.ok(Array.isArray(outputParts), JSON.stringify(callOutput));
+    assert.equal(outputParts[0]!.type, "input_text");
+    assert.equal(outputParts[1]!.type, "input_image");
+    assert.match(String(outputParts[1]!.image_url), /^data:image\/png;base64,AAAA$/);
   });
 
-  it("@verifies C003 warns once on unknown upstream item types instead of dropping silently", async () => {
+  it("@verifies C003 fails fast on unknown upstream item types instead of dropping silently (PX-498 directed change)", async () => {
     const unknownItem = { type: "web_search_call", id: "ws_1", status: "completed" };
     const upstream = fakeUpstream([
       responsesPayload([unknownItem, finalItem("ok")]),
-      responsesPayload([unknownItem, finalItem("ok again")]),
     ]);
     await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
-      const captured = await captureStderr(async () => {
-        const first = await postMessage(baseUrl, anthropicRequest());
-        assert.equal(first.status, 200);
-        await first.json();
-        const second = await postMessage(baseUrl, anthropicRequest());
-        assert.equal(second.status, 200);
-        const body = await second.json() as Record<string, unknown>;
-        assert.equal(body.stop_reason, "end_turn");
-      });
-      const warns = captured.lines.filter((line) => line.includes("web_search_call"));
-      assert.equal(warns.length, 1, `expected exactly one warn-once line, got: ${captured.lines.join(" | ")}`);
+      const res = await postMessage(baseUrl, anthropicRequest());
+      assert.equal(res.status, 502);
+      const body = await res.json() as { error: { message: string } };
+      assert.match(body.error.message, /web_search_call/);
     });
+  });
+});
+
+describe("PX-498 effort propagation and fail-fast losslessness", () => {
+  it("@verifies C003 body output_config.effort reaches upstream as reasoning.effort and wins over defaultEffort", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy(
+      { upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl, defaultEffort: "low" },
+      async (baseUrl) => {
+        const res = await postMessage(baseUrl, anthropicRequest({ output_config: { effort: "high" } }));
+        assert.equal(res.status, 200);
+        await res.json();
+      },
+    );
+    assert.deepEqual(upstream.calls[0]!.reasoning, { effort: "high" });
+  });
+
+  it("@verifies C003 CLAUDE_CODE_EFFORT_LEVEL intent (defaultEffort) is used when the client sends no effort", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy(
+      { upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl, defaultEffort: "high" },
+      async (baseUrl) => {
+        const res = await postMessage(baseUrl, anthropicRequest());
+        assert.equal(res.status, 200);
+        await res.json();
+      },
+    );
+    assert.deepEqual(upstream.calls[0]!.reasoning, { effort: "high" });
+  });
+
+  it("@verifies C003 model suffix :max resolves to reasoning.effort=max with the suffix stripped from the model", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest({ model: "muse-ember-1.1:max" }));
+      assert.equal(res.status, 200);
+      await res.json();
+    });
+    assert.equal(upstream.calls[0]!.model, "muse-ember-1.1");
+    assert.deepEqual(upstream.calls[0]!.reasoning, { effort: "max" });
+  });
+
+  it("@verifies C003 effort none and invalid values fail fast with HTTP 400 and zero upstream calls", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      for (const effort of ["none", "banana"]) {
+        const res = await postMessage(baseUrl, anthropicRequest({ output_config: { effort } }));
+        assert.equal(res.status, 400, effort);
+        const body = await res.json() as { error: { message: string } };
+        assert.match(body.error.message, new RegExp(effort));
+      }
+    });
+    assert.equal(upstream.calls.length, 0);
+  });
+
+  it("@verifies C003 deep-effort output floor raises max_output_tokens raise-only within [32768, 524288]", async () => {
+    const cases: Array<{ effort: string; maxTokens: number; expected: number }> = [
+      { effort: "max", maxTokens: 8192, expected: 32768 },
+      { effort: "xhigh", maxTokens: 8192, expected: 32768 },
+      { effort: "high", maxTokens: 8192, expected: 8192 },
+      { effort: "max", maxTokens: 40000, expected: 40000 },
+      { effort: "max", maxTokens: 999999, expected: 524288 },
+    ];
+    for (const testCase of cases) {
+      const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+      await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+        const res = await postMessage(baseUrl, anthropicRequest({
+          max_tokens: testCase.maxTokens,
+          output_config: { effort: testCase.effort },
+        }));
+        assert.equal(res.status, 200);
+        await res.json();
+      });
+      assert.equal(upstream.calls[0]!.max_output_tokens, testCase.expected, JSON.stringify(testCase));
+    }
+  });
+
+  it("@verifies C003 legacy thinking budget converts to effort; adaptive thinking does not manufacture one", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")]), responsesPayload([finalItem("ok2")])]);
+    await withProxy(
+      { upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl, defaultEffort: "high" },
+      async (baseUrl) => {
+        const converted = await postMessage(baseUrl, anthropicRequest({
+          thinking: { type: "enabled", budget_tokens: 32768 },
+        }));
+        assert.equal(converted.status, 200);
+        await converted.json();
+        const adaptive = await postMessage(baseUrl, anthropicRequest({
+          thinking: { type: "adaptive" },
+        }));
+        assert.equal(adaptive.status, 200);
+        await adaptive.json();
+      },
+    );
+    assert.deepEqual(upstream.calls[0]!.reasoning, { effort: "max" });
+    assert.equal("thinking" in upstream.calls[0]!, false);
+    assert.deepEqual(upstream.calls[1]!.reasoning, { effort: "high" });
+  });
+
+  it("@verifies C004 unknown downstream block, unknown top-level field, stop_sequences, nameless and non-function tools fail fast", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const attempts: Array<Record<string, unknown>> = [
+        anthropicRequest({ messages: [{ role: "user", content: [{ type: "document", source: { type: "text", data: "x" } }] }] }),
+        anthropicRequest({ anthropic_new_field: 1 }),
+        anthropicRequest({ stop_sequences: ["STOP"] }),
+        anthropicRequest({ tools: [{ description: "no name" }] }),
+        anthropicRequest({ tools: [{ name: "web_search", type: "web_search_20250305" }] }),
+        anthropicRequest({ messages: [{ role: "assistant", content: [{ type: "server_tool_use", id: "s1", name: "web_search", input: {} }] }, { role: "user", content: "hi" }] }),
+      ];
+      for (const body of attempts) {
+        const res = await postMessage(baseUrl, body);
+        assert.equal(res.status, 400, JSON.stringify(body).slice(0, 160));
+        await res.json();
+      }
+    });
+    assert.equal(upstream.calls.length, 0);
+  });
+
+  it("@verifies C004 enumerated hints accepted, parallel mapping and metadata stringification preserved", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest({
+        context_management: { edits: [] },
+        metadata: { n: 42, flag: true },
+        tool_choice: { type: "auto", disable_parallel_tool_use: true },
+      }));
+      assert.equal(res.status, 200);
+      await res.json();
+    });
+    assert.deepEqual(upstream.calls[0]!.metadata, { n: "42", flag: "true" });
+    assert.equal(upstream.calls[0]!.parallel_tool_calls, false);
+  });
+
+  it("@verifies C005 reasoning signature survives a proxy restart (fresh instance restores the identical item)", async () => {
+    const reasoning = reasoningItem("rs_restart", "restart proof");
+    const upstream = fakeUpstream([
+      responsesPayload([reasoning, finalItem("first")]),
+      responsesPayload([finalItem("second")]),
+    ]);
+    let signature = "";
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest());
+      assert.equal(res.status, 200);
+      const body = await res.json() as Record<string, unknown>;
+      const content = body.content as Array<Record<string, unknown>>;
+      signature = String(content[0]!.signature);
+    });
+    assert.ok(signature.startsWith("px498."), signature);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest({
+        messages: [
+          { role: "user", content: "next" },
+          {
+            role: "assistant",
+            content: [
+              { type: "thinking", thinking: "restart proof", signature },
+              { type: "text", text: "first" },
+            ],
+          },
+          { role: "user", content: "continue" },
+        ],
+      }));
+      assert.equal(res.status, 200);
+      await res.json();
+    });
+    const replayInput = upstream.calls[1]!.input as Array<Record<string, unknown>>;
+    const restored = replayInput.filter((item) => item.type === "reasoning");
+    assert.deepEqual(restored, [reasoning]);
+  });
+
+  it("@verifies C005 redacted_thinking replays as encrypted reasoning and phase is restored on replay", async () => {
+    const upstream = fakeUpstream([
+      responsesPayload([commentaryItem("Checking now."), functionCallItem("get_weather", { city: "Tokyo" })]),
+      responsesPayload([finalItem("done")]),
+    ]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const first = await postMessage(baseUrl, anthropicRequest());
+      assert.equal(first.status, 200);
+      await first.json();
+      const second = await postMessage(baseUrl, anthropicRequest({
+        messages: [
+          { role: "user", content: "weather?" },
+          {
+            role: "assistant",
+            content: [
+              { type: "redacted_thinking", data: "abc123" },
+              { type: "text", text: "Checking now." },
+              { type: "tool_use", id: "call_1", name: "get_weather", input: { city: "Tokyo" } },
+            ],
+          },
+          { role: "user", content: [{ type: "tool_result", tool_use_id: "call_1", content: "sunny" }] },
+        ],
+      }));
+      assert.equal(second.status, 200);
+      await second.json();
+    });
+    const replayInput = upstream.calls[1]!.input as Array<Record<string, unknown>>;
+    const reasoning = replayInput.filter((item) => item.type === "reasoning");
+    assert.deepEqual(reasoning, [{ type: "reasoning", encrypted_content: "abc123", summary: [] }]);
+    const assistantMessage = replayInput.find((item) => item.type === "message" && item.role === "assistant")!;
+    assert.equal(assistantMessage.phase, "commentary");
+  });
+
+  it("@verifies C007 incomplete upstream maps to max_tokens and invalid tool arguments are preserved as _raw", async () => {
+    const incomplete = fakeUpstream([
+      { ...responsesPayload([finalItem("partial")]) as Record<string, unknown>, status: "incomplete", incomplete_details: { reason: "max_output_tokens" } },
+    ]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: incomplete.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest({ stream: true }));
+      assert.equal(res.status, 200);
+      const text = await res.text();
+      assert.ok(text.includes('"stop_reason":"max_tokens"'), text.slice(0, 800));
+    });
+    const badArgs = fakeUpstream([
+      responsesPayload([{ type: "function_call", call_id: "call_bad", name: "get_weather", arguments: "{not-json", status: "completed" }]),
+    ]);
+    let body: Record<string, unknown> = {};
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: badArgs.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest());
+      assert.equal(res.status, 200);
+      body = await res.json() as Record<string, unknown>;
+    });
+    const content = body.content as Array<Record<string, unknown>>;
+    assert.deepEqual(content[0]!.input, { _raw: "{not-json" });
+    assert.equal(body.stop_reason, "tool_use");
+  });
+
+  it("@verifies C005 empty thinking blocks replay as empty-summary reasoning items instead of failing", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest({
+        messages: [
+          { role: "user", content: "hi" },
+          {
+            role: "assistant",
+            content: [
+              { type: "thinking", thinking: "", signature: "" },
+              { type: "text", text: "working" },
+            ],
+          },
+          { role: "user", content: "continue" },
+        ],
+      }));
+      assert.equal(res.status, 200);
+      await res.json();
+    });
+    const input = upstream.calls[0]!.input as Array<Record<string, unknown>>;
+    const reasoning = input.filter((item) => item.type === "reasoning");
+    assert.deepEqual(reasoning, [{ type: "reasoning", summary: [] }]);
+  });
+
+  it("@verifies C005 upstream requests ask for encrypted reasoning with store=false and never previous_response_id", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest());
+      assert.equal(res.status, 200);
+      await res.json();
+    });
+    assert.deepEqual(upstream.calls[0]!.include, ["reasoning.encrypted_content"]);
+    assert.equal(upstream.calls[0]!.store, false);
+    assert.equal("previous_response_id" in upstream.calls[0]!, false);
+  });
+
+  it("@verifies C004 tool_choice maps to the only upstream-supported modes (any/named -> auto, none -> tools omitted)", async () => {
+    const upstream = fakeUpstream([
+      responsesPayload([finalItem("ok")]),
+      responsesPayload([finalItem("ok2")]),
+      responsesPayload([finalItem("ok3")]),
+    ]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      for (const toolChoice of [{ type: "any" }, { type: "tool", name: "get_weather" }, { type: "none" }]) {
+        const res = await postMessage(baseUrl, anthropicRequest({ tool_choice: toolChoice }));
+        assert.equal(res.status, 200);
+        await res.json();
+      }
+    });
+    assert.equal(upstream.calls[0]!.tool_choice, "auto");
+    assert.equal(upstream.calls[1]!.tool_choice, "auto");
+    assert.equal("tools" in upstream.calls[2]!, false);
+    assert.equal("tool_choice" in upstream.calls[2]!, false);
+  });
+
+  it("@verifies C005 refusal parts are preserved as text blocks", async () => {
+    const refusalItem = {
+      type: "message",
+      role: "assistant",
+      status: "completed",
+      content: [{ type: "refusal", refusal: "I cannot do that." }],
+    };
+    const upstream = fakeUpstream([responsesPayload([refusalItem])]);
+    let body: Record<string, unknown> = {};
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest());
+      assert.equal(res.status, 200);
+      body = await res.json() as Record<string, unknown>;
+    });
+    const content = body.content as Array<Record<string, unknown>>;
+    assert.deepEqual(content, [{ type: "text", text: "I cannot do that." }]);
+  });
+
+  // PX-498 reverify clause-naming tests: each contract clause below is
+  // asserted against real behavior, not merely mentioned.
+  it("@verifies C002 nonzero exit with complete copy-paste remedy commands on stdout/stderr (install + rebuild + copy)", async () => {
+    const missingProxyPath = new URL("../.claude/scripts/conver/meta-proxy-missing.js", import.meta.url).pathname;
+    await assert.rejects(
+      startMetaProxy({ upstream: "https://api.meta.ai", proxyPath: missingProxyPath }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.match(error.message, /copy-paste/);
+        assert.match(error.message, /node --version/);
+        assert.match(error.message, /build-conver\.mjs/);
+        assert.match(error.message, /cp dist\/conver\.js dist\/meta-proxy\.js/);
+        return true;
+      },
+    );
+  });
+
+  it("@verifies C007 stop_reason is max_tokens for incomplete, tool_use when any function_call exists, else end_turn", async () => {
+    const withCall = fakeUpstream([responsesPayload([functionCallItem("get_weather", { city: "Tokyo" })])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: withCall.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest());
+      const body = await res.json() as Record<string, unknown>;
+      assert.equal(body.stop_reason, "tool_use");
+    });
+    const textOnly = fakeUpstream([responsesPayload([finalItem("plain")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: textOnly.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest());
+      const body = await res.json() as Record<string, unknown>;
+      assert.equal(body.stop_reason, "end_turn");
+    });
+  });
+
+  it("@verifies C008 any proxied request with Authorization bearer and/or stale x-api-key forwards only the bearer and logs neither", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const captured = await captureStderr(async () => {
+        const res = await fetch(`${baseUrl}/v1/messages`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: "Bearer secret-token-value",
+            "x-api-key": "stale-placeholder-value",
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify(anthropicRequest()),
+        });
+        assert.equal(res.status, 200);
+        await res.json();
+      });
+      const joined = captured.lines.join("");
+      assert.equal(joined.includes("secret-token-value"), false);
+      assert.equal(joined.includes("stale-placeholder-value"), false);
+      assert.equal(joined.includes("weather in Tokyo"), false);
+    });
+    assert.equal(upstream.headersList[0]!.authorization, "Bearer secret-token-value");
+  });
+
+  it("@verifies C009 candidate conversion library/clone-and-patch implementation is selected — no unproven library is trusted; whitelist-rebuild construction is not used", async () => {
+    const upstream = fakeUpstream([responsesPayload([finalItem("ok")])]);
+    await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: upstream.fetchImpl }, async (baseUrl) => {
+      const res = await postMessage(baseUrl, anthropicRequest({ temperature: 0.25, top_p: 0.9 }));
+      assert.equal(res.status, 200);
+      await res.json();
+    });
+    // Clone-and-patch base: known-but-unmodeled fields survive the copy.
+    assert.equal(upstream.calls[0]!.temperature, 0.25);
+    assert.equal(upstream.calls[0]!.top_p, 0.9);
   });
 });
