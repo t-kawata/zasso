@@ -1,4 +1,3 @@
-// [::TICKET::] PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-427 --for-spec --no-implementation-order`.
 /**
  * Build the one-hop traversal envelope.
  *
@@ -81,14 +80,12 @@ export function candidateIds(bundle, id) {
   return ranked.slice(0, CANDIDATE_LIMIT).map((row) => row.entry);
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function sharedPrefixLength(left, right) {
   let index = 0;
   while (index < left.length && index < right.length && left[index] === right[index]) index += 1;
   return index;
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function nodeOf(concept, now) {
   return {
     id: concept.id,
@@ -107,7 +104,6 @@ function nodeOf(concept, now) {
   };
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function frontierFor({ bundle, concept, profile }) {
   const entries = [];
   const push = (target, kind, why, priority) => {
@@ -184,20 +180,17 @@ function frontierFor({ bundle, concept, profile }) {
   return dedupe(entries);
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function edgeKind(target) {
   if (target.type === 'Section') return 'source-section';
   if (target.type === 'Rule') return 'sibling-rule';
   return 'source';
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function commandFor(profile, kind, target) {
   if (kind === 'action') return target.command ?? '';
   return fillCommand(profile.expandTemplate, profile, target);
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function fillCommand(template, profile, concept) {
   const ruleId = concept.frontmatter?.['x-rule-id'] ?? concept.id;
   const interfaceName = String(concept.frontmatter?.['x-applies-to'] ?? '');
@@ -208,7 +201,6 @@ function fillCommand(template, profile, concept) {
     .replaceAll('{interface}', interfaceName);
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function dedupe(entries) {
   const seen = new Set();
   const result = [];
@@ -221,7 +213,6 @@ function dedupe(entries) {
   return result.sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function siblingsOf(bundle, concept) {
   const directory = concept.id.includes('/') ? concept.id.slice(0, concept.id.lastIndexOf('/')) : '';
   return bundle.concepts.filter((entry) => (
@@ -236,19 +227,16 @@ function siblingsOf(bundle, concept) {
  * link. Law rules already link their section siblings; listing a whole class
  * directory would drown the frontier in hundreds of weak candidates.
  */
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function directorySiblings(bundle, concept, entries) {
   if (entries.some((entry) => entry.kind === 'sibling-rule')) return [];
   return siblingsOf(bundle, concept).slice(0, 5);
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function parentOf(id) {
   const index = String(id).lastIndexOf('/');
   return index > 0 ? id.slice(0, index) : null;
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function coverageFor({ bundle, concept, profile, payloadIds, frontier, budgetBytes }) {
   const requiredFacets = [...(profile.requiredFacets ?? [])];
   const present = requiredFacets.filter((facet) => facetPresent({ bundle, concept, facet, payloadIds }));
@@ -272,7 +260,6 @@ function coverageFor({ bundle, concept, profile, payloadIds, frontier, budgetByt
   };
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function facetPresent({ bundle, concept, facet, payloadIds }) {
   const frontmatter = concept.frontmatter ?? {};
   const body = conceptBody(concept);
@@ -297,7 +284,6 @@ function facetPresent({ bundle, concept, facet, payloadIds }) {
   return true;
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function sourceTargetIds(bundle, concept) {
   return getOutgoing(bundle, concept.id)
     .filter((edge) => edge.state === 'resolved'
@@ -307,7 +293,6 @@ function sourceTargetIds(bundle, concept) {
     .map((edge) => edge.to);
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function estimateBytes(bundle, payloadIds) {
   let bytes = 0;
   for (const id of payloadIds) {
@@ -317,7 +302,6 @@ function estimateBytes(bundle, payloadIds) {
   return bytes;
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function guidanceFor({ concept, coverage, frontier, hop, profile, budgetBytes, stack }) {
   const maxHops = profile.maxHops ?? DEFAULT_MAX_HOPS;
   const base = {
@@ -369,14 +353,12 @@ function guidanceFor({ concept, coverage, frontier, hop, profile, budgetBytes, s
   return { ...base, state: 'back', reason: `no frontier entry fills ${coverage.missing.join(',')}`, ifBack };
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function backCommand(profile, stack) {
   const prefix = profile.commandPrefix ?? 'node "$OKF"';
   const previous = stack.length > 0 ? stack[stack.length - 1] : null;
   return previous ? `${prefix} expand --id ${previous}` : `${prefix} list`;
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function contextCommand(profile, concept, neededBytes) {
   const template = profile.contextTemplate ?? '{prefix} context --entry {id}';
   const filled = fillCommand(template, profile, concept);

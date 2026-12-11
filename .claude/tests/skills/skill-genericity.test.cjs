@@ -1,3 +1,4 @@
+// [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
 'use strict';
 
 /**
@@ -18,6 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { findWorkspaceLeaks } = require('../../scripts/tickets/lib/genericity-check.js');
+const { isDistributableTree } = require('../../scripts/tickets/annotate-ticket-context-by-git-diff.js');
 
 const WORKSPACE_ROOT = path.resolve(__dirname, '../../..');
 const SKILL_ROOTS = [
@@ -82,5 +84,33 @@ describe('skill genericity', () => {
       [],
     );
     assert.equal(findWorkspaceLeaks({ files: ['fiveos.manifest.json'], read, allow: [] }).length, 1);
+  });
+});
+
+/**
+ * A distributable skill ships outside this project, so its sources must carry no
+ * ticket provenance. The annotator must classify the skill tree as distributable
+ * and leave host-project files annotated.
+ *
+ * @verifies C004
+ */
+describe('distributable skill provenance', () => {
+  test('C004 normal: a skill tree path is distributable', () => {
+    assert.equal(isDistributableTree('.claude/skills/rust-interface-law/scripts/cli.mjs'), true);
+    assert.equal(isDistributableTree('/repo/.claude/skills/x/a.js'), true);
+  });
+
+  test('C004 invariant: a host project file is not distributable', () => {
+    assert.equal(isDistributableTree('.claude/scripts/tickets/x.js'), false);
+    assert.equal(isDistributableTree('/repo/.claude/tests/x.test.js'), false);
+    assert.equal(isDistributableTree('fiveos.manifest.json'), false);
+  });
+
+  test('C004 normal: no distributable skill source carries a ticket-provenance marker', () => {
+    const files = listCodeFiles(path.join(WORKSPACE_ROOT, '.claude/skills'));
+    assert.ok(files.length > 0, 'no skill code files were found');
+
+    const offenders = files.filter((file) => fs.readFileSync(file, 'utf8').includes('[::TICKET::]'));
+    assert.deepStrictEqual(offenders, []);
   });
 });

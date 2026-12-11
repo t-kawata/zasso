@@ -1,5 +1,3 @@
-// [::TICKET::] PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-427 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-428 --for-spec --no-implementation-order`.
 /**
  * Quality findings that conformance deliberately allows.
  */
@@ -33,19 +31,16 @@ export function lintBundle(bundle, options = {}) {
   return findings;
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function finding(code, path, message, extra = {}) {
   return { code, path, message, ...extra };
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function brokenLinks(bundle) {
   return bundle.tree.links
     .filter((link) => link.kind === 'internal' && link.exists === false)
     .map((link) => finding('LINK_BROKEN', link.from, `${link.target} does not exist`, { target: link.target, line: link.line }));
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function missingIndexes(bundle) {
   const concepts = new Map();
   for (const concept of bundle.concepts) concepts.set(directoryOf(concept.path), true);
@@ -58,7 +53,6 @@ function missingIndexes(bundle) {
   return findings;
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function indexOrphans(bundle) {
   const indexByDirectory = new Map(
     bundle.reserved.filter((file) => file.kind === 'index').map((file) => [file.directory, file]),
@@ -73,14 +67,12 @@ function indexOrphans(bundle) {
   return findings;
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function unknownTypes(bundle, allowedTypes) {
   return bundle.concepts
     .filter((concept) => concept.type && !allowedTypes.has(concept.type))
     .map((concept) => finding('UNKNOWN_TYPE', concept.path, `unknown type: ${concept.type}`, { type: concept.type }));
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function unknownKeys(bundle, allowedKeys) {
   const findings = [];
   for (const concept of bundle.concepts) {
@@ -92,7 +84,6 @@ function unknownKeys(bundle, allowedKeys) {
   return findings;
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function caseCollisions(bundle) {
   const seen = new Map();
   const findings = [];
@@ -107,14 +98,12 @@ function caseCollisions(bundle) {
   return findings;
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function staleConcepts(bundle, now) {
   return bundle.concepts
     .filter((concept) => concept.isStale(now))
     .map((concept) => finding('STALE_CONCEPT', concept.path, 'concept is stale or deprecated'));
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function sourceMismatches(bundle) {
   const findings = [];
   for (const concept of bundle.concepts) {

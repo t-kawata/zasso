@@ -1504,6 +1504,57 @@ describe("PX-499 decoration SSE stream", () => {
     assert.equal(scheduler.pendingCount(), 0);
   });
 
+  it("ending decoration appends one newline after all dots so the real answer starts on the next line", async () => {
+    const scheduler = createFakeScheduler();
+    const res = createFakeResponse();
+    const stream = createSseDecorationStream(res as never, "muse-ember-1.1", {
+      setInterval: scheduler.setInterval,
+      clearInterval: scheduler.clearInterval,
+      nextProvisionalId: () => 3,
+    });
+    scheduler.tick();
+    scheduler.tick();
+    scheduler.tick();
+    stream.finalizeDecorationBlock();
+
+    const payloads = res.chunks
+      .join("")
+      .split("\n")
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice("data: ".length)) as Record<string, any>);
+    const decorationDeltas = payloads
+      .filter((payload) => payload.type === "content_block_delta" && payload.index === 0)
+      .map((payload) => payload.delta.text);
+    assert.deepEqual(decorationDeltas, [DECORATION_DOT, DECORATION_DOT, DECORATION_DOT, "\n"]);
+    assert.equal(decorationDeltas.slice(0, 3).every((text) => text === DECORATION_DOT), true);
+    const newlineIndex = payloads.findIndex(
+      (payload) => payload.type === "content_block_delta" && payload.delta?.text === "\n",
+    );
+    const stopIndex = payloads.findIndex((payload) => payload.type === "content_block_stop");
+    assert.equal(newlineIndex >= 0 && newlineIndex < stopIndex, true);
+  });
+
+  it("ending decoration before the first tick emits no separator newline", async () => {
+    const scheduler = createFakeScheduler();
+    const res = createFakeResponse();
+    const stream = createSseDecorationStream(res as never, "muse-ember-1.1", {
+      setInterval: scheduler.setInterval,
+      clearInterval: scheduler.clearInterval,
+      nextProvisionalId: () => 4,
+    });
+    stream.finalizeDecorationBlock();
+
+    const payloads = res.chunks
+      .join("")
+      .split("\n")
+      .filter((line) => line.startsWith("data: "))
+      .map((line) => JSON.parse(line.slice("data: ".length)) as Record<string, any>);
+    const decorationDeltas = payloads
+      .filter((payload) => payload.type === "content_block_delta" && payload.index === 0)
+      .map((payload) => payload.delta.text);
+    assert.deepEqual(decorationDeltas, []);
+  });
+
   it("@verifies PX-499/C002 clock stops at thinking end: ticks after finalize emit nothing", async () => {
     const scheduler = createFakeScheduler();
     const res = createFakeResponse();
@@ -1766,6 +1817,174 @@ describe("deepseek literal passthrough and dual-upstream routing", () => {
           assert.equal(response.headers["content-type"], "text/event-stream");
           assert.equal(meta.calls.length, 0);
           assert.equal(response.body.toString("utf8").includes(DECORATION_MARKER), false);
+        },
+      );
+    } finally {
+      await deepseek.close();
+    }
+  });
+
+  // Regression: a muse session leaves decoration blocks in the client-side
+  // history. Switching the model to deepseek-flash must not forward them:
+  // the decoration is display-only and must never reach any upstream provider.
+  it("strips muse decoration blocks from history before forwarding a deepseek request", async () => {
+    const deepseek = await startRecordingHttpUpstream();
+    try {
+      const meta = fakeUpstream([responsesPayload([finalItem("must-not-run")])]);
+      await withProxy(
+        {
+          upstreamBase: "https://api.meta.ai",
+          deepseekBase: `${deepseek.baseUrl}/anthropic`,
+          metaApiKey: "proxy-meta-key",
+          fetchImpl: meta.fetchImpl,
+        } as MetaProxyOptions,
+        async (baseUrl) => {
+          const body = JSON.stringify({
+            model: "deepseek-flash",
+            messages: [
+              { role: "user", content: "first question" },
+              {
+                role: "assistant",
+                content: [
+                  { type: "text", text: `${DECORATION_MARKER}${DECORATION_DOT.repeat(6)}\n` },
+                  { type: "text", text: "real muse answer" },
+                ],
+              },
+              { role: "user", content: "follow up" },
+            ],
+          });
+          const response = await requestRaw(baseUrl, {
+            method: "POST",
+            path: "/v1/messages",
+            body,
+            headers: { authorization: "Bearer deepseek-client-key" },
+          });
+          assert.equal(response.status, 200);
+          assert.equal(deepseek.requests.length, 1);
+          const forwarded = deepseek.requests[0]!.body.toString("utf8");
+          assert.equal(forwarded.includes(DECORATION_MARKER), false);
+          assert.equal(forwarded.includes(DECORATION_DOT), false);
+          const forwardedBody = JSON.parse(forwarded) as Record<string, unknown>;
+          assert.equal(forwardedBody.model, "deepseek-flash");
+          assert.deepEqual(forwardedBody.messages, [
+            { role: "user", content: "first question" },
+            { role: "assistant", content: [{ type: "text", text: "real muse answer" }] },
+            { role: "user", content: "follow up" },
+          ]);
+          assert.equal(meta.calls.length, 0);
+        },
+      );
+    } finally {
+      await deepseek.close();
+    }
+  });
+
+  it("strips bare dot blocks (marker dropped by the client) before forwarding a deepseek request", async () => {
+    const deepseek = await startRecordingHttpUpstream();
+    try {
+      const meta = fakeUpstream([responsesPayload([finalItem("must-not-run")])]);
+      await withProxy(
+        {
+          upstreamBase: "https://api.meta.ai",
+          deepseekBase: `${deepseek.baseUrl}/anthropic`,
+          metaApiKey: "proxy-meta-key",
+          fetchImpl: meta.fetchImpl,
+        } as MetaProxyOptions,
+        async (baseUrl) => {
+          const body = JSON.stringify({
+            model: "deepseek-flash",
+            messages: [
+              { role: "user", content: "first question" },
+              {
+                role: "assistant",
+                content: [
+                  { type: "text", text: `${DECORATION_DOT.repeat(4)}\n` },
+                  { type: "text", text: "real muse answer" },
+                ],
+              },
+              { role: "user", content: "follow up" },
+            ],
+          });
+          const response = await requestRaw(baseUrl, {
+            method: "POST",
+            path: "/v1/messages",
+            body,
+            headers: { authorization: "Bearer deepseek-client-key" },
+          });
+          assert.equal(response.status, 200);
+          assert.equal(deepseek.requests.length, 1);
+          const forwarded = deepseek.requests[0]!.body.toString("utf8");
+          assert.equal(forwarded.includes(DECORATION_DOT), false);
+          const forwardedBody = JSON.parse(forwarded) as Record<string, unknown>;
+          assert.deepEqual(forwardedBody.messages, [
+            { role: "user", content: "first question" },
+            { role: "assistant", content: [{ type: "text", text: "real muse answer" }] },
+            { role: "user", content: "follow up" },
+          ]);
+          assert.equal(meta.calls.length, 0);
+        },
+      );
+    } finally {
+      await deepseek.close();
+    }
+  });
+
+  it("forwards a decoration-free body byte-identically even when the client pretty-printed it", async () => {
+    const deepseek = await startRecordingHttpUpstream();
+    try {
+      const meta = fakeUpstream([responsesPayload([finalItem("must-not-run")])]);
+      await withProxy(
+        {
+          upstreamBase: "https://api.meta.ai",
+          deepseekBase: `${deepseek.baseUrl}/anthropic`,
+          metaApiKey: "proxy-meta-key",
+          fetchImpl: meta.fetchImpl,
+        } as MetaProxyOptions,
+        async (baseUrl) => {
+          const body = [
+            "{",
+            '  "model": "deepseek-flash",',
+            '  "messages": [ { "role": "user", "content": "hi" } ]',
+            "}",
+          ].join("\n");
+          const response = await requestRaw(baseUrl, {
+            method: "POST",
+            path: "/v1/messages",
+            body,
+            headers: { authorization: "Bearer deepseek-client-key" },
+          });
+          assert.equal(response.status, 200);
+          assert.equal(deepseek.requests[0]!.body.toString("utf8"), body);
+          assert.equal(meta.calls.length, 0);
+        },
+      );
+    } finally {
+      await deepseek.close();
+    }
+  });
+
+  it("forwards an unparseable body unchanged instead of blocking the deepseek route", async () => {
+    const deepseek = await startRecordingHttpUpstream();
+    try {
+      const meta = fakeUpstream([responsesPayload([finalItem("must-not-run")])]);
+      await withProxy(
+        {
+          upstreamBase: "https://api.meta.ai",
+          deepseekBase: `${deepseek.baseUrl}/anthropic`,
+          metaApiKey: "proxy-meta-key",
+          fetchImpl: meta.fetchImpl,
+        } as MetaProxyOptions,
+        async (baseUrl) => {
+          const body = '{"model":"deepseek-flash","messages":';
+          const response = await requestRaw(baseUrl, {
+            method: "POST",
+            path: "/v1/messages",
+            body,
+            headers: { authorization: "Bearer deepseek-client-key" },
+          });
+          assert.equal(response.status, 200);
+          assert.equal(deepseek.requests[0]!.body.toString("utf8"), body);
+          assert.equal(meta.calls.length, 0);
         },
       );
     } finally {

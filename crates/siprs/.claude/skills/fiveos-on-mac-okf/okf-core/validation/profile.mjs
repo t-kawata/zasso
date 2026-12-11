@@ -29,7 +29,6 @@ export function checkProfile(bundle, profile = {}) {
   return findings;
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function missingRequirements(bundle, entryIds) {
   const findings = [];
   for (const id of entryIds) {
@@ -43,7 +42,6 @@ function missingRequirements(bundle, entryIds) {
   return findings;
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function finding(code, path, message) {
   return { code, path, message };
 }

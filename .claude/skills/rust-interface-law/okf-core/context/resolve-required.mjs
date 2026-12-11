@@ -29,7 +29,6 @@ export function resolveRequired({ bundle, entryIds = [], additionalRequires = {}
   const context = [...new Set([...required, ...reachable])].sort();
   return { entry: [...entryIds], required: [...required].sort(), reachable: [...reachable].sort(), context, cycles, findings };
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
   function visit(id) {
     if (visited.has(id)) return;
     const concept = getConcept(bundle, id);

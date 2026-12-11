@@ -14,7 +14,6 @@ export function buildManifest(concepts) {
   };
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function hash(text) {
   return createHash('sha256').update(String(text ?? ''), 'utf8').digest('hex');
 }

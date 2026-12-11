@@ -1,0 +1,14 @@
+{
+  "name": "pjsua-okf",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "OKF v0.2 wiki skill for the pjsua CLI operations manual: traversal CLI, bundle, sources, and verification ledgers.",
+  "bin": {
+    "pjsua-okf": "dist/skill.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "UNLICENSED"
+}

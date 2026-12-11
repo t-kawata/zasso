@@ -31,7 +31,6 @@ export function renderFrontmatter(frontmatter) {
   return keys.map((key) => `${key}: ${renderValue(frontmatter[key])}`).join('\n');
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function renderValue(value) {
   if (Array.isArray(value)) {
     if (value.every((entry) => entry === null || typeof entry !== 'object')) {
@@ -46,7 +45,6 @@ function renderValue(value) {
   return String(value);
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function renderObjectItem(entry) {
   return Object.entries(entry)
     .map(([key, value], index) => `${index === 0 ? '  - ' : '    '}${key}: ${renderValue(value)}`)

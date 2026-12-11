@@ -113,6 +113,57 @@ export function projectionMatches(contract, row) {
 }
 
 /**
+ * The carrier whose heading names `boundary-<id>`, or undefined.
+ *
+ * A boundary unit can be carried by its declaring section and by a consumer
+ * section. The membership reading cannot tell them apart; this reading names the
+ * section the boundary is declared in, so a direction can be judged against the
+ * author's intent instead of against whichever carrier the edge happens to use.
+ *
+ * The needle is followed by a non-digit check because `boundary-1` is a prefix of
+ * `boundary-13`, and selecting the wrong carrier would accept the wrong edge.
+ *
+ * @param {Array<{ id: string, title?: string }>} nodes
+ * @param {string} boundaryId
+ * @returns {{ id: string, title?: string }|undefined}
+ */
+// [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
+export function declaringBoundaryNode(nodes, boundaryId) {
+  const needle = `boundary-${boundaryId}`;
+  return (nodes ?? []).find((node) => {
+    if (typeof node?.title !== 'string') return false;
+    const index = node.title.indexOf(needle);
+    if (index === -1) return false;
+    const following = node.title[index + needle.length];
+    return following === undefined || !/[0-9]/.test(following);
+  });
+}
+
+/**
+ * Whether an edge satisfies a direction, as a union of two readings.
+ *
+ * The membership reading is the historical rule: the direction requires the ctr
+ * node on the source (provides) or off the source (consumes). The declaring
+ * reading adds the author's intent: the section that names the boundary must be
+ * the edge's source (provides) or target (consumes). The union can only add a
+ * pass, never remove one.
+ *
+ * @param {{ edge?: object, ctrNodes?: Array<{ id: string }>, direction?: string|null, declaringNode?: object }} options
+ * @returns {boolean}
+ */
+// [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
+export function boundaryDirectionSatisfied({ edge, ctrNodes, direction, declaringNode }) {
+  if (direction !== 'provides' && direction !== 'consumes') return true;
+  const ctrOnFrom = (ctrNodes ?? []).some((node) => node.id === edge?.from);
+  const membershipSatisfied = direction === 'provides' ? ctrOnFrom : !ctrOnFrom;
+  if (membershipSatisfied) return true;
+  const requiredEndpoint = direction === 'provides' ? edge?.from : edge?.to;
+  return declaringNode !== undefined
+    && declaringNode !== null
+    && declaringNode.id === requiredEndpoint;
+}
+
+/**
  * The edge that carries a registry boundary, or the ambiguity that prevents choosing.
  *
  * The projection, `verify-graph-contracts` and `verify-chain` must all read the same edge.

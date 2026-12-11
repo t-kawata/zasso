@@ -1,0 +1,21 @@
+{
+  "schema": "okf-source-coverage/v1",
+  "records": [
+    {
+      "source": "sources/pjsua-ops.md",
+      "lines": 542,
+      "concepts": 10,
+      "preamble": 1,
+      "unmappedHeadings": 0,
+      "unmappedPreamble": 0,
+      "unmappedLines": 0
+    }
+  ],
+  "counts": {
+    "lines": 542,
+    "concepts": 10,
+    "unmappedHeadings": 0,
+    "unmappedPreamble": 0,
+    "unmappedLines": 0
+  }
+}

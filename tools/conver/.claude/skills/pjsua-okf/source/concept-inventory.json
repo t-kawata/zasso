@@ -1,0 +1,65 @@
+{
+  "schema": "okf-concept-inventory/v1",
+  "entries": [
+    {
+      "id": "pages/pjsua-ops/1-environment-build-specs-permissions-macos-traps",
+      "path": "pages/pjsua-ops/1-environment-build-specs-permissions-macos-traps.md",
+      "source": "sources/pjsua-ops.md",
+      "span": "9-77"
+    },
+    {
+      "id": "pages/pjsua-ops/2-control-modes-process-lifecycle-ci-harness-rules",
+      "path": "pages/pjsua-ops/2-control-modes-process-lifecycle-ci-harness-rules.md",
+      "source": "sources/pjsua-ops.md",
+      "span": "78-169"
+    },
+    {
+      "id": "pages/pjsua-ops/3-cfg-file-syntax-account-auth-transport-specs",
+      "path": "pages/pjsua-ops/3-cfg-file-syntax-account-auth-transport-specs.md",
+      "source": "sources/pjsua-ops.md",
+      "span": "170-208"
+    },
+    {
+      "id": "pages/pjsua-ops/4-exact-legacy-interactive-stdin-command-multi-step-prompt-table",
+      "path": "pages/pjsua-ops/4-exact-legacy-interactive-stdin-command-multi-step-prompt-table.md",
+      "source": "sources/pjsua-ops.md",
+      "span": "209-276"
+    },
+    {
+      "id": "pages/pjsua-ops/5-media-conference-bridge-recording-external-stream-injection",
+      "path": "pages/pjsua-ops/5-media-conference-bridge-recording-external-stream-injection.md",
+      "source": "sources/pjsua-ops.md",
+      "span": "277-338"
+    },
+    {
+      "id": "pages/pjsua-ops/6-stun-ice-turn-sip-nat-control",
+      "path": "pages/pjsua-ops/6-stun-ice-turn-sip-nat-control.md",
+      "source": "sources/pjsua-ops.md",
+      "span": "339-379"
+    },
+    {
+      "id": "pages/pjsua-ops/7-protocol-extensions-tls-mtls-srtp-non-call-methods",
+      "path": "pages/pjsua-ops/7-protocol-extensions-tls-mtls-srtp-non-call-methods.md",
+      "source": "sources/pjsua-ops.md",
+      "span": "380-413"
+    },
+    {
+      "id": "pages/pjsua-ops/8-logging-assertion-patterns-wav-tools-error-dictionary",
+      "path": "pages/pjsua-ops/8-logging-assertion-patterns-wav-tools-error-dictionary.md",
+      "source": "sources/pjsua-ops.md",
+      "span": "414-472"
+    },
+    {
+      "id": "pages/pjsua-ops/9-ready-to-use-cfg-templates-execution-patterns",
+      "path": "pages/pjsua-ops/9-ready-to-use-cfg-templates-execution-patterns.md",
+      "source": "sources/pjsua-ops.md",
+      "span": "473-542"
+    },
+    {
+      "id": "pages/pjsua-ops/preamble",
+      "path": "pages/pjsua-ops/preamble.md",
+      "source": "sources/pjsua-ops.md",
+      "span": "1-8"
+    }
+  ]
+}

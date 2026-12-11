@@ -1,4 +1,4 @@
-Project implemented by conver loop-engineering harness. Harness entirety: ./.claude. Conver self-explanation needed only → ./.claude/README.md.
+Project implemented by conver loop-engineering harness. Harness entirety: ./.claude. Conver self-explanation needed only → ./.claude/README.md. pjsua (SIP client) operation/testing → MUST follow ./docs/pjsua_pbx_sip.md (e.g. --null-audio mandatory, assert via log strings never exit code, wait for REGISTER before first INVITE).
 
 # Supreme law
 

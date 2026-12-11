@@ -112,7 +112,6 @@ export function scanFiles({ root, paths = [], detectors = detectorIds() }) {
  * module and a `collect()` in a test are not the implementation, so they are not
  * scanned as if they were.
  */
-// [::TICKET::] PX-488 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-488 --for-spec --no-implementation-order`.
 export function implementationSource(text) {
   const marker = String(text).indexOf('#[cfg(test)]');
   return marker === -1 ? String(text) : String(text).slice(0, marker);

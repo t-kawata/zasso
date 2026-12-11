@@ -9,12 +9,14 @@
  */
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const criteria = require('./criteria.js');
 
 const LEDGER_FILE = 'CONVER-UPDATE-CANDIDATES.json';
 const MARKDOWN_FILE = 'CONVER-UPDATE-CANDIDATES.md';
+const HOME_PREFIX = '~';
 const LEDGER_KEYS = Object.freeze([
   'schemaVersion',
   'criteriaVersion',
@@ -37,14 +39,57 @@ function markdownPath(workspace) {
   return path.join(path.resolve(workspace), MARKDOWN_FILE);
 }
 
+/**
+ * The stored form of a path: home-relative when under HOME, absolute otherwise.
+ *
+ * The ledger is committed, so a host-absolute path would make a clone on another
+ * machine resolve the wrong directory. A path outside HOME has no portable form
+ * and stays absolute.
+ *
+ * @param {string} absolutePath
+ * @param {string} [home]
+ * @returns {string}
+ */
+// [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
+function homeRelative(absolutePath, home = os.homedir()) {
+  const resolved = path.resolve(absolutePath);
+  const relativeToHome = path.relative(home, resolved);
+  const isUnderHome = relativeToHome !== ''
+    && !relativeToHome.startsWith('..')
+    && !path.isAbsolute(relativeToHome);
+  if (!isUnderHome) return resolved;
+  return `${HOME_PREFIX}/${relativeToHome.split(path.sep).join('/')}`;
+}
+
+/**
+ * Expand the stored form back to an absolute path for the current host.
+ *
+ * A value that is not home-relative is returned unchanged so an absolute path
+ * outside HOME keeps its meaning.
+ *
+ * @param {string} storedPath
+ * @param {string} [home]
+ * @returns {string}
+ */
+// [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
+function expandHome(storedPath, home = os.homedir()) {
+  const raw = String(storedPath);
+  if (!raw.startsWith(HOME_PREFIX)) return raw;
+  const rest = raw.slice(HOME_PREFIX.length);
+  if (rest === '' || rest[0] === '/' || rest[0] === '\\') {
+    return path.join(home, rest.slice(1));
+  }
+  return raw;
+}
+
 /** A new ledger with a deterministic timestamp so an unchanged ledger re-saves byte-identically. */
-// [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
-function emptyLedger({ workspace, claudeDir, upstreamRef }) {
+// [::TICKET::] PX-457, PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-457|PX-502)' --for-spec --no-implementation-order`.
+function emptyLedger({ workspace, claudeDir, upstreamRef, home = os.homedir() }) {
   return {
     schemaVersion: criteria.SCHEMA_VERSION,
     criteriaVersion: criteria.CRITERIA_VERSION,
-    workspace: path.resolve(workspace),
-    claudeDir: path.resolve(claudeDir),
+    workspace: homeRelative(workspace, home),
+    claudeDir: homeRelative(claudeDir, home),
     upstreamRef,
     generatedAt: DETERMINISTIC_GENERATED_AT,
     candidates: [],
@@ -162,6 +207,8 @@ module.exports = {
   LEDGER_FILE,
   MARKDOWN_FILE,
   LEDGER_KEYS,
+  homeRelative,
+  expandHome,
   ledgerPath,
   markdownPath,
   emptyLedger,

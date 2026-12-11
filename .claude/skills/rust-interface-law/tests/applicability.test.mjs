@@ -60,7 +60,6 @@ test('applies selects interface paths and skips unrelated paths', () => {
 });
 
 test('applies resolves the ws crate abbreviation to the websocket interface role', () => {
-  // [::TICKET::] PX-479 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-479 --for-spec --no-implementation-order`.
   const repo = mkdtempSync(join(tmpdir(), 'law-applies-ws-'));
   mkdirSync(join(repo, 'crates', 'app-ws', 'src'), { recursive: true });
   writeFileSync(join(repo, 'crates', 'app-ws', 'src/lib.rs'), 'pub fn ready() {}\n');

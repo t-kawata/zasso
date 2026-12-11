@@ -1,0 +1,11 @@
+{
+  "schema": "okf-runtime-fixture/v1",
+  "entryConcept": "pages/pjsua-ops/preamble",
+  "displayConcept": "pages/pjsua-ops/preamble",
+  "limits": {
+    "contextBudgetBytes": 1000000,
+    "smallBudgetBytes": 1,
+    "nodeBudget": 2500,
+    "maxAnswerNodes": 20
+  }
+}

@@ -1,4 +1,3 @@
-// [::TICKET::] PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-428 --for-spec --no-implementation-order`.
 /**
  * Build the source coverage ledger and prove that no heading or rule row is
  * silently dropped.
@@ -92,7 +91,6 @@ export function assertBodyFidelity(section, body) {
   }
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function normalize(text) {
   return String(text ?? '').replace(/\r\n?/g, '\n').trim();
 }

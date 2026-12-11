@@ -1,5 +1,3 @@
-// [::TICKET::] PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-428 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-427 --for-spec --no-implementation-order`.
 /**
  * Read an OKF bundle through @okforest/okf and expose the engine model.
  *
@@ -102,7 +100,6 @@ export function listDirectory(bundle, directory = '') {
   return entries.sort((left, right) => left.path.localeCompare(right.path));
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function directChildren(bundle, directory) {
   const prefix = directory === '' ? '' : `${directory}/`;
   const children = new Map();
@@ -121,7 +118,6 @@ function directChildren(bundle, directory) {
   return [...children.values()];
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function entryFor(bundle, path) {
   if (path.endsWith('/index.md') || path.endsWith('/log.md') || path === 'index.md' || path === 'log.md') {
     return { path, kind: 'reserved' };
@@ -132,7 +128,6 @@ function entryFor(bundle, path) {
   return { path, kind: 'asset' };
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function collectDirectories(files) {
   const directories = new Set(['']);
   for (const path of files) {
@@ -145,7 +140,6 @@ function collectDirectories(files) {
   return [...directories].sort();
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function normalizeDirectory(directory) {
   return String(directory ?? '').replace(/^\/+|\/+$/g, '');
 }

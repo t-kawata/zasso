@@ -13,8 +13,10 @@
 // On the Meta branch the proxy uses the proxy-only Meta credential when the
 // launcher supplies one (delivered on an inherited FD) and otherwise falls
 // back to the client's bearer/x-api-key. The key stays in memory and is never
-// logged. Non-muse models are forwarded byte-for-byte to DeepSeek with the
-// client credential untouched. The proxy binds loopback only and uses nothing
+// logged. Non-muse models are forwarded to DeepSeek with the client
+// credential untouched; the only body change is the removal of decoration
+// blocks a muse turn left in the client history, so no provider ever receives
+// display-only bytes (PX-499 invariant). The proxy binds loopback only and uses nothing
 // beyond the Node standard library,
 // so there is no dependency to install — a missing or too-old Node is the
 // only environment failure, and the launcher reports it with the exact
@@ -163,6 +165,9 @@ export const DECORATION_DOT = String.fromCharCode(0x25cf);
 
 /** Tick cadence for decoration dots. */
 export const DECORATION_TICK_MS = 1000;
+
+/** One trailing line break separating the dot row from the real answer. */
+export const DECORATION_SEPARATOR = "\n";
 
 /** Block index the decoration occupies; real blocks shift by one. */
 const DECORATION_BLOCK_INDEX = 0;
@@ -915,6 +920,7 @@ export function createSseDecorationStream(
   const tickMs = options?.tickMs ?? DECORATION_TICK_MS;
   let decorationTimer: unknown = null;
   let decorationClosed = false;
+  let emittedDotCount = 0;
 
   const writeEvent = (eventName: string, data: JsonRecord): void => {
     if (decorationClosed && eventName !== "error") return;
@@ -955,6 +961,8 @@ export function createSseDecorationStream(
     content_block: { type: "text", text: DECORATION_MARKER },
   });
   decorationTimer = setTimer(() => {
+    if (decorationClosed) return;
+    emittedDotCount += 1;
     writeEvent("content_block_delta", {
       type: "content_block_delta",
       index: DECORATION_BLOCK_INDEX,
@@ -967,6 +975,16 @@ export function createSseDecorationStream(
     finalizeDecorationBlock(): void {
       if (decorationClosed) return;
       stopTimer();
+      // A single trailing line break keeps the dot row separate from the
+      // real answer. It is emitted once, here, never between dots, and its
+      // whitespace-only addition remains fully removable by the sanitizer.
+      if (emittedDotCount > 0 && !res.writableEnded && !res.destroyed) {
+        res.write(sseEvent("content_block_delta", {
+          type: "content_block_delta",
+          index: DECORATION_BLOCK_INDEX,
+          delta: { type: "text_delta", text: DECORATION_SEPARATOR },
+        }));
+      }
       decorationClosed = true;
       if (!res.writableEnded && !res.destroyed) {
         res.write(sseEvent("content_block_stop", { type: "content_block_stop", index: DECORATION_BLOCK_INDEX }));
@@ -1066,15 +1084,21 @@ function estimateTokens(body: JsonRecord): number {
   return Math.max(1, Math.ceil(chars / 4));
 }
 
-/** Read the model from the raw JSON body without altering the bytes. */
+/**
+ * Parse the body once for routing. The parsed body is reused by the raw
+ * forwarder so a deepseek request is not parsed twice; an unparseable body
+ * yields a null body and routes by the missing model (PX-500).
+ */
 // [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
-function modelFromRequestBody(rawBody: Buffer): string | null {
+function parseRouteBody(rawBody: Buffer): { body: JsonRecord | null; model: string | null } {
+  let parsed: unknown;
   try {
-    const parsed = asRecord(JSON.parse(rawBody.toString("utf8")) as unknown);
-    return typeof parsed.model === "string" ? stripContextTag(parsed.model) : null;
+    parsed = JSON.parse(rawBody.toString("utf8"));
   } catch {
-    return null;
+    return { body: null, model: null };
   }
+  const body = asRecord(parsed);
+  return { body, model: typeof body.model === "string" ? stripContextTag(body.model) : null };
 }
 
 /** PX-500: only muse model names take the Meta conversion path. */
@@ -1118,20 +1142,51 @@ function forwardedResponseHeaders(headers: http.IncomingHttpHeaders): http.Outgo
 }
 
 /**
- * PX-500: forward the original request bytes to DeepSeek and pipe the response
- * back unchanged. The body was read once only to choose the route; this path
- * never parses, re-serializes, decorates, coalesces or rewrites usage.
+ * Remove proxy-injected decoration blocks from a raw request body before it
+ * leaves for a non-Meta upstream. A muse session leaves such blocks in the
+ * client-side history; forwarding them verbatim would leak display-only
+ * bytes to a provider that never rendered them. Unparseable bodies are
+ * returned unchanged: this path never blocks a request it cannot understand,
+ * and the route was already chosen from the model field alone (PX-500).
+ * When nothing is stripped the original bytes are returned untouched, so
+ * the byte-identical pass-through guarantee holds for decoration-free
+ * traffic.
  */
-// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-500 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-499 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-499 --for-spec --no-implementation-order`.
+function stripDecorationFromRawBody(rawBody: Buffer, parsedBody: JsonRecord | null): Buffer {
+  if (parsedBody === null) return rawBody;
+  const sanitized = sanitizeRequestForUpstream(parsedBody);
+  const serialized = JSON.stringify(sanitized);
+  if (serialized === JSON.stringify(parsedBody)) return rawBody;
+  return Buffer.from(serialized, "utf8");
+}
+
+/**
+ * PX-500: forward the request body to DeepSeek and pipe the response back
+ * unchanged. The body was read once to choose the route; decoration blocks
+ * left in the client history by an earlier muse turn are stripped first
+ * (PX-499 invariant: decoration is display-only and never reaches any
+ * upstream), and every other byte passes through identical. This path
+ * never decorates, coalesces or rewrites usage.
+ */
+// [::TICKET::] PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-500 --for-spec --no-implementation-order`.
 function forwardRawRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   rawBody: Buffer,
+  parsedBody: JsonRecord | null,
   deepseekBase: string,
 ): Promise<void> {
+  const outboundBody = stripDecorationFromRawBody(rawBody, parsedBody);
   return new Promise((resolve) => {
     const target = rawTargetUrl(deepseekBase, req.url ?? "/");
     const transport = target.protocol === "https:" ? https : http;
+    const headers = forwardedRequestHeaders(req, target);
+    // The stripped body is shorter than the client's; forwarding the
+    // original content-length would hang or 400 the upstream (SS5).
+    if (outboundBody.length !== rawBody.length) {
+      headers["content-length"] = String(outboundBody.length);
+    }
     const upstream = transport.request(
       {
         protocol: target.protocol,
@@ -1139,7 +1194,7 @@ function forwardRawRequest(
         port: target.port === "" ? undefined : target.port,
         method: req.method,
         path: `${target.pathname}${target.search}`,
-        headers: forwardedRequestHeaders(req, target),
+        headers,
       },
       (upstreamResponse) => {
         res.writeHead(
@@ -1164,7 +1219,7 @@ function forwardRawRequest(
       }
       resolve();
     });
-    upstream.end(rawBody);
+    upstream.end(outboundBody);
   });
 }
 
@@ -1345,11 +1400,12 @@ export function createMetaProxyServer(options: MetaProxyOptions): http.Server {
       res.end(JSON.stringify(anthropicError("invalid_request_error", "request body too large")));
       return;
     }
-    // PX-500: the route is the only thing read from the body. Non-muse models
-    // leave here as the original bytes, before any conversion can touch them.
-    const requestedModel = modelFromRequestBody(rawBody);
-    if (resolved.deepseekBase.length > 0 && !isMuseModel(requestedModel)) {
-      await forwardRawRequest(req, res, rawBody, resolved.deepseekBase);
+    // PX-500: the route is chosen from one parse of the body. Non-muse
+    // models leave here with only decoration stripped (PX-499); every other
+    // byte reaches DeepSeek unchanged.
+    const route = parseRouteBody(rawBody);
+    if (resolved.deepseekBase.length > 0 && !isMuseModel(route.model)) {
+      await forwardRawRequest(req, res, rawBody, route.body, resolved.deepseekBase);
       return;
     }
     if (req.method !== "POST" || (pathname !== "/v1/messages" && pathname !== "/v1/messages/count_tokens")) {

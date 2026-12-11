@@ -25,7 +25,6 @@ export function buildNormativeInventory({ atoms }) {
   return { schema: 'law-normative-inventory/v1', entries };
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function nearestRule(atom, rules, rulesBySource) {
   const sourceRules = rulesBySource.get(atom.source) ?? [];
   let previous = null;

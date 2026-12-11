@@ -43,7 +43,6 @@ export function buildDelivery({ atoms }) {
   return { schema: 'law-delivery/v1', defaults, atoms: entries };
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function referenceReason(atom) {
   if (atom.type === 'Table') {
     const headers = String(atom.text ?? '').split('\n')[0];
@@ -54,7 +53,6 @@ function referenceReason(atom) {
   return 'explanatory prose subordinate to the listed Rule atoms';
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function deliveredBy(atom, rules, rulesBySource) {
   const sourceRules = rulesBySource.get(atom.source) ?? [];
   let previous = null;

@@ -1,5 +1,3 @@
-// [::TICKET::] PX-429 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-429 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-427 --for-spec --no-implementation-order`.
 /**
  * Deterministic lexical search with idf weighting.
  *
@@ -53,7 +51,6 @@ export function searchConcepts({ bundle, query, limit = 20, commandPrefix = 'nod
   return rows.sort((left, right) => right.score - left.score || left.id.localeCompare(right.id)).slice(0, limit);
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function inverseDocumentFrequency(documents, terms) {
   const idf = new Map();
   for (const term of terms) {
@@ -65,14 +62,12 @@ function inverseDocumentFrequency(documents, terms) {
   return idf;
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function fieldOf(titleHits, descriptionHits, bodyHits) {
   if (titleHits > 0) return 'title';
   if (descriptionHits > 0) return 'description';
   return bodyHits > 0 ? 'body' : 'none';
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function countOccurrences(text, term) {
   if (!term) return 0;
   let count = 0;
@@ -84,7 +79,6 @@ function countOccurrences(text, term) {
   return count;
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function tokenize(query) {
   return String(query ?? '').toLowerCase().split(/\s+/).filter((term) => term.length > 0);
 }

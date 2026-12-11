@@ -31,7 +31,6 @@ export function validateConformance(bundle) {
   return findings;
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function finding(code, path, message, position) {
   return { code, path, message, line: position?.line, column: position?.column };
 }
@@ -41,7 +40,6 @@ export function bodyLines(file) {
   return lines.slice(Math.max(0, (file.bodyStartLine ?? 1) - 1));
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function isIndexStructure(file) {
   const lines = bodyLines(file);
   const hasHeading = lines.some((line) => /^#{1,6}\s+\S/.test(line));
@@ -49,7 +47,6 @@ function isIndexStructure(file) {
   return hasHeading && hasLinkedItem;
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function isLogStructure(file) {
   const headingLines = bodyLines(file).filter((line) => /^##\s+/.test(line));
   const dates = [];

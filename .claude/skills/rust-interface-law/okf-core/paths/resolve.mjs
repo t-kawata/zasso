@@ -28,7 +28,6 @@ export function resolveReference({ fromPath, rawTarget, files = [] }) {
   return mapLinkToEdge(link);
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function isEncodedTraversal(rawTarget) {
   const text = String(rawTarget ?? '');
   if (/%2e/i.test(text) && /%2f|%5c/i.test(text)) return true;

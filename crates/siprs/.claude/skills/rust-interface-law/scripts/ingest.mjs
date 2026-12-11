@@ -49,7 +49,6 @@ function main() {
   }
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function runManifest(options) {
   const redactionPath = options.redaction ?? DEFAULT_REDACTION;
   const outPath = options.out ?? DEFAULT_MANIFEST;
@@ -86,7 +85,6 @@ function runManifest(options) {
   return 0;
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function runExtract(options) {
   const context = loadContext(options);
   const docs = parseAll(context.manifest, context.redaction, options.source, context.aliasMap);
@@ -108,7 +106,6 @@ function runExtract(options) {
   return 0;
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function runClassify(options) {
   const context = loadContext(options);
   const docs = parseAll(context.manifest, context.redaction, options.source, context.aliasMap);
@@ -128,7 +125,6 @@ function runClassify(options) {
   return 0;
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function runVerify(options) {
   const context = loadContext(options);
   if (context.manifest.redaction_sha256 !== context.redactionSha256) {
@@ -187,7 +183,6 @@ function runVerify(options) {
   return 0;
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function loadContext(options) {
   const manifestPath = options.manifest ?? DEFAULT_MANIFEST;
   const redactionPath = options.redaction ?? DEFAULT_REDACTION;
@@ -210,7 +205,6 @@ function loadContext(options) {
   };
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function loadAliasMap(aliasPath) {
   if (!aliasPath || !existsSync(aliasPath)) {
     throw new IngestError(10, 'path alias map not found: ' + aliasPath);
@@ -222,7 +216,6 @@ function loadAliasMap(aliasPath) {
   return aliasMap;
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function assertLedger(schema, ledgerPath) {
   if (!existsSync(ledgerPath)) throw new IngestError(14, 'ledger not found: ' + ledgerPath);
   const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8'));
@@ -231,7 +224,6 @@ function assertLedger(schema, ledgerPath) {
   }
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function resolveOriginal(alias, aliasMap, sourceDir) {
   const original = aliasMap?.aliases?.[alias];
   if (original) return original;
@@ -239,7 +231,6 @@ function resolveOriginal(alias, aliasMap, sourceDir) {
   return alias;
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function parseAll(manifest, redaction, sourceDir, aliasMap) {
   const docs = [];
   for (const file of manifest.files) {
@@ -294,7 +285,6 @@ function buildArtifacts(docs, context) {
   return { lock, coverage };
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function registryFromDocs(docs) {
   const doc = docs.find((item) => item.registry && item.registry.size > 0);
   if (!doc) throw new IngestError(13, 'registry table not found');

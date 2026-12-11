@@ -1,5 +1,3 @@
-// [::TICKET::] PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-425 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-426 --for-spec --no-implementation-order`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +13,6 @@ const verifier = join(repoRoot, '.claude/scripts/amend-rfc-up/verify-law-skill.m
 const aliasPath = join(root, '..', 'rust-interface-law.path-alias.json');
 const INSTALLED_ROOTS = ['dist/', 'okf/', 'okf-core/', 'scripts/', 'source/', 'templates/', 'tests/fixtures/runtime/'];
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function listFiles(directory) {
   const files = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -26,7 +23,6 @@ function listFiles(directory) {
   return files;
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function digest(tree) {
   const digest = createHash('sha256');
   for (const file of listFiles(tree)

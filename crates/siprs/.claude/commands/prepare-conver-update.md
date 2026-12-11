@@ -70,14 +70,14 @@ No date = skip B. Git scanning verifies current reality; it never writes the led
 
 Apply `criteria.js` to every read candidate and every commit hunk.
 
+- **A1 absorption is the default:** unless a change is clearly harmful (including X7, X8, G2) or workspace-only with no possible general form, actively consider a beneficial absorption method; for X1/X2/X3 record the adaptation attempted and why it fails.
 - Gates: G1 scope, G2 non-destructive, G3 no project residue, G4 real evidence, G5 testable, G6 no gate weakening.
-- Absorb only generic, safe, testable, non-destructive changes; forbid project-specific name, path, stack branch, ticket id, business rule, or credential (G3, X1).
+- Absorb only changes whose absorbed form is generic, safe, testable and non-destructive; forbid project-specific name, path, stack branch, ticket id, business rule, or credential (G3, X1).
 - **Strictly forbidden: any absorption implementation optimized for an individual workspace or otherwise non-generic.**
 - `generalization: adapt` requires a concrete adaptation plan removing project residue.
 - Report: candidate or commit, verdict, value category, exclusion code, evidence. Excluded changes: report only; never persist.
 
 Categories: correctness, safety, efficiency, generality, density, clarity, consistency, testability, observability, evolvability.
-
 Statuses: candidate, accepted, absorbed, operated. Exclusions: X1 project-specific, X2 one-off, X3 environment, X4 duplicate, X5 cosmetic, X6 low confidence, X7 secret, X8 gate weakening.
 
 ## Steps
@@ -98,7 +98,7 @@ printf '%s' '{"status":"operated"}' | node "$CLI" update --workspace="$D_ABS" --
 node "$CLI" render --workspace="$D_ABS"
 ```
 
-7. **Report in Japanese.** Final report per D: counts (read, operated, generic, excluded by X code, commits inspected). Emit one **ticketization brief** per generic target, ready for `/make-ticket`: title; background (Goal / Purpose / Motivation / Constraints); scope and target files; testUnit / testIntegration / testExceptions; acceptance criteria (happy / error / edge); contracts (precondition / postcondition / invariant); evidence (candidate IDs, commit SHAs, file:hunk); verification command. Brief field labels stay English for `/make-ticket`.
+7. **Report in Japanese.** Final report per D: counts (read, operated, generic, excluded by X code, commits inspected). For each X1/X2/X3 exclusion state the adaptation attempted and why no general form exists. Emit one **ticketization brief** per generic target, ready for `/make-ticket`: title; background (Goal / Purpose / Motivation / Constraints); scope and target files; testUnit / testIntegration / testExceptions; acceptance criteria (happy / error / edge); contracts (precondition / postcondition / invariant); evidence (candidate IDs, commit SHAs, file:hunk); verification command. Brief field labels stay English for `/make-ticket`.
 
 ## Ticketization handoff
 

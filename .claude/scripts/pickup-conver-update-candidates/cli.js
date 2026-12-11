@@ -39,7 +39,7 @@ function toDateStamp() {
 }
 
 /** Load the ledger or a fresh one; a parse failure is a named error, never a silent reset. */
-// [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-457, PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-457|PX-502)' --for-spec --no-implementation-order`.
 function loadOrStartLedger(workspace, claudeDir, upstreamRef) {
   const loaded = store.loadLedger(workspace);
   if (!loaded.ok) {
@@ -47,7 +47,16 @@ function loadOrStartLedger(workspace, claudeDir, upstreamRef) {
     error.code = loaded.code;
     throw error;
   }
-  return loaded.ledger || store.emptyLedger({ workspace, claudeDir, upstreamRef });
+  if (!loaded.ledger) return store.emptyLedger({ workspace, claudeDir, upstreamRef });
+  // The header belongs to the current run, not to the machine that first wrote
+  // it: a ledger cloned from another host would otherwise validate every update
+  // against a directory that does not exist here.
+  return {
+    ...loaded.ledger,
+    workspace: store.homeRelative(workspace),
+    claudeDir: store.homeRelative(claudeDir),
+    upstreamRef,
+  };
 }
 
 // [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
@@ -175,8 +184,8 @@ function showCandidate({ workspace = process.cwd(), id }) {
 }
 
 /** Apply a whitelisted patch and revalidate the whole record before writing. */
-// [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
-function updateCandidate({ workspace = process.cwd(), id, patch }) {
+// [::TICKET::] PX-457, PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-457|PX-502)' --for-spec --no-implementation-order`.
+function updateCandidate({ workspace = process.cwd(), id, patch, claudeDir }) {
   const keys = Object.keys(patch || {});
   const rejected = keys.filter((key) => !UPDATABLE_FIELDS.includes(key));
   if (rejected.length > 0) {
@@ -197,9 +206,14 @@ function updateCandidate({ workspace = process.cwd(), id, patch }) {
   if (index === -1) return { ok: false, code: 'ERROR:candidate-not-found', cause: 'No candidate has id ' + id };
 
   const merged = { ...loaded.ledger.candidates[index], ...patch };
+  // The stored header is home-relative after this ticket, so it is expanded for
+  // the current host before validation; an explicit --claude-dir wins.
+  const effectiveClaudeDir = claudeDir !== undefined
+    ? path.resolve(claudeDir)
+    : store.expandHome(loaded.ledger.claudeDir);
   const validation = schema.validateCandidate(merged, {
     workspace,
-    claudeDir: loaded.ledger.claudeDir,
+    claudeDir: effectiveClaudeDir,
   });
   if (!validation.ok) return { ok: false, code: 'ERROR:candidate-invalid', findings: validation.findings };
 
@@ -268,7 +282,7 @@ function parseArguments(argv) {
   return options;
 }
 
-// [::TICKET::] PX-457, PX-458 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-457|PX-458) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-457, PX-458, PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-457|PX-458|PX-502)' --for-spec --no-implementation-order`.
 function dispatch(command, options, workspace, claudeDir) {
   switch (command) {
     case 'scan':
@@ -280,7 +294,12 @@ function dispatch(command, options, workspace, claudeDir) {
     case 'show':
       return { command, ...showCandidate({ workspace, id: options.id }) };
     case 'update':
-      return { command, ...updateCandidate({ workspace, id: options.id, patch: options.patch ? readJsonInput(options.patch) : {} }) };
+      return { command, ...updateCandidate({
+        workspace,
+        id: options.id,
+        patch: options.patch ? readJsonInput(options.patch) : {},
+        claudeDir: options['claude-dir'] ? path.resolve(options['claude-dir']) : undefined,
+      }) };
     case 'schema':
       return { command, ok: true, ...schema.describeSchema() };
     case 'delete':

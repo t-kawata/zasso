@@ -1,0 +1,11 @@
+{
+  "schema": "okf-asset-coverage/v1",
+  "asset_roots": [],
+  "records": [],
+  "counts": {
+    "files": 0,
+    "concepts": 0,
+    "unmappedFiles": 0,
+    "unmappedLines": 0
+  }
+}

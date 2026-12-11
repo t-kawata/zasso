@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// [::TICKET::] PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-428 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-427 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-425 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-426 --for-spec --no-implementation-order`.
 import {
   appliesCommand,
   attestCommand,
@@ -81,7 +77,6 @@ Promise.resolve(handler(args))
     if (typeof process.exitCode !== 'number') process.exitCode = 0;
   })
   .catch((error) => {
-    // [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
     // A stable code in stderr lets the caller tell UNKNOWN_FORMAT from a rule miss.
     const code = error.code ? error.code + ': ' : '';
     process.stderr.write('law: ' + code + (error.message ?? String(error)) + '\n');

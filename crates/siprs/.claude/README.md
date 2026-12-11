@@ -532,10 +532,10 @@ reviewed チケットの**契約（Contracts）がテストコードへ正確に
 conver がインストールされたプロジェクトの `.claude` に生じた局所変更を、conver 本体へ還流させる候補として抽出します。開発活動そのものを入力にする自己進化ループの入口です。
 
 - **走査範囲**: リポジトリ直下の `.claude` のみ。`git diff --stat @{u} -- .claude` が空でも untracked ファイルがあれば候補対象になります。`.claude` 外は完全に対象外です。`scan` は変更ファイルごとに差分本体を fenced block で出力するため、AI は別コマンドで差分を取り直す必要がありません
-- **判定**: G1〜G6 の必須ゲート、10 の価値カテゴリ、X1〜X8 の除外基準、S-R-G-R-V（Symptom / Remedy / Generality / Risk / Verification）の完全性をハンク単位で適用します。汎用吸収すべきと判断したものだけが候補になります
+- **判定**: G1〜G6 の必須ゲート、10 の価値カテゴリ、X1〜X8 の除外基準、S-R-G-R-V（Symptom / Remedy / Generality / Risk / Verification）の完全性をハンク単位で適用します。吸収は原則（A1）であり、明らかに有害、またはワークスペース固有で汎用化不能と判断される場合を除き、有益な吸収方法を積極的に検討します。汎用吸収すべきと判断したものだけが候補になります
 - **スキーマ参照**: `schema` サブコマンドが、全ゲート・除外の規則文、価値カテゴリ、必須の location / evidence フィールド、enum、`create` が自動計算する項目、`update` のホワイトリストを出力します。`criteria.js` と `schema.js` から導出されるため、実装ファイルを読まずに候補を書けます
 - **出力**: ワークスペース直下の `CONVER-UPDATE-CANDIDATES.json`（厳格スキーマ・全件）と `CONVER-UPDATE-CANDIDATES.md`（JSON から自動生成・`status=candidate` のみ・上限付き表示）。JSON が唯一の真実で、Markdown は手編集しません
-- **記録**: 候補は `criteriaVersion 1.0.0` とともに記録され、`sha256` の内容指紋で重複を排除します。基準外の変更は stdout にだけ表示され、JSON には残しません
+- **記録**: 候補は `criteriaVersion 1.1.0` とともに記録され、`sha256` の内容指紋で重複を排除します。基準外の変更は stdout にだけ表示され、JSON には残しません
 - **fail-closed**: upstream が未設定なら推測せず停止します。`.claude` 外を指すパスは symlink を含めて拒否します
 - **CRUD**: `scan` / `schema` / `create` / `list` / `show` / `update` / `delete` / `render`。`create` は `--candidate=-`、`update` は `--patch=-` で stdin から JSON を読めるため、一時ファイルが不要です。失敗はすべて修復指示（Cause / Artifact / Field / Action / Verify）付きで返ります
 
@@ -546,7 +546,7 @@ conver がインストールされたプロジェクトの `.claude` に生じ�
 - **引数**: スペース区切りの複数ディレクトリ。`from=YYYY-MM-DD` / `to=YYYY-MM-DD` はオプショナルで、片側のみ可。両方なしは git 走査を行いません。候補の読み取りは日付非依存で、`from`/`to` は git 走査だけを制限します
 - **入力 A**: 各ディレクトリの `CONVER-UPDATE-CANDIDATES.md` と `CONVER-UPDATE-CANDIDATES.json`。候補 ID は `list --status=candidate --json` でスナップショットします。日付範囲外の候補も含めて全件を読み、全件を `operated` にします
 - **入力 B**: `from`/`to` 指定時のみ、各ディレクトリの `.claude` 配下に限定して `git log` を再確認します。候補を鵜呑みにせず、現在のコミットを検証するための入力で、git 由来の変更は台帳へ書き込みません
-- **判定**: `criteria.js` の G1〜G6 / X1〜X8 を再利用。プロジェクト固有名・パス・チケット ID・業務規則・資格情報の持ち込みを禁止し、あらゆる conver プロジェクトで安全かつ正確に動く汎用変更だけを報告します。個別ワークスペースに最適化した非汎用の吸収実装は**厳禁**です
+- **判定**: `criteria.js` の G1〜G6 / X1〜X8 を再利用。吸収は原則（A1）であり、明らかに有害（X7 秘密・個人情報／X8 ゲート弱体化／G2 破壊的変更）、または特定ワークスペースのみに最適化されて汎用吸収が不可能と判断される場合を除き、有益な吸収方法を積極的に検討します。X1／X2／X3 で除外する場合は、試みた適応と汎用形が成立しない理由を記録します（Step 7 レポートにも明記）。プロジェクト固有名・パス・チケット ID・業務規則・資格情報の持ち込みを禁止し、汎用・安全・テスト可能・非破壊な形で吸収できる変更だけを報告します（汎用化には `adapt`＋具体的な適応計画が必要）。個別ワークスペースに最適化した非汎用の吸収実装は**厳禁**です
 - **遷移**: 読み取った候補はすべて `operated` に変更し、各ディレクトリの Markdown を再出力します。Markdown は `status=candidate` の要素だけを描画し、accepted / absorbed / operated は JSON にのみ残ります
 - **分離**: ディレクトリ単位の失敗（台帳・Markdown 欠落、非 git、不正な日付、from > to）は名前付きで報告し、他のディレクトリの処理は継続します
 - **チケット化**: 報告後、人間の指示に従って `/make-ticket <P{phaseID}-{ticketID}>` が各汎用対象を conver 吸収チケットへ変換します。本コマンドはチケット作成も conver 本体の実装もしません。各対象には title / background / scope / test unit・integration / acceptance criteria / contracts / evidence / verification を含む ticketization brief を付けます

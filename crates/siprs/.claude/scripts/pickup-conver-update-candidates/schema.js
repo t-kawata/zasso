@@ -292,13 +292,14 @@ function computeContentFingerprint(file, patch) {
  *
  * @returns {object}
  */
-// [::TICKET::] PX-458 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-458 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-458, PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-458|PX-501)' --for-spec --no-implementation-order`.
 function describeSchema() {
   return {
     schemaVersion: criteria.SCHEMA_VERSION,
     criteriaVersion: criteria.CRITERIA_VERSION,
     gates: criteria.ADMISSION_GATES.map((gate) => ({ id: gate.id, rule: gate.rule })),
     exclusions: criteria.EXCLUSION_CODES.map((exclusion) => ({ id: exclusion.id, rule: exclusion.rule })),
+    stance: criteria.ABSORPTION_STANCE,
     categories: [...criteria.VALUE_CATEGORIES],
     required: [...criteria.REQUIRED_CANDIDATE_FIELDS],
     locationRequired: ['file', 'hunkHeader', 'lineStart', 'lineEnd'],

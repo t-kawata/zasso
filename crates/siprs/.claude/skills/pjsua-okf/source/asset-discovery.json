@@ -1,0 +1,76 @@
+{
+  "mode": "none",
+  "roots": [],
+  "included": [],
+  "excluded": [],
+  "ambiguous": [
+    {
+      "path": "--config-file=ext101.cfg",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": ".cfg",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": ".claude/settings.local.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "claude/settings.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "claude/settings.local.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "config/zed/settings.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "ext1001.cfg",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "ext1001_ice.cfg",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "ext1002.cfg",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "ext101.cfg",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "~/.claude/settings.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    },
+    {
+      "path": "~/.config/zed/settings.json",
+      "code": "ASSET_REFERENCE_MISSING",
+      "reason": "reference does not resolve"
+    }
+  ],
+  "freeForm": "",
+  "proposalPath": null,
+  "counts": {
+    "included": 0,
+    "excluded": 0,
+    "ambiguous": 12,
+    "bytes": 0
+  }
+}

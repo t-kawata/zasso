@@ -135,7 +135,7 @@ function renderMarkdown(ledger) {
  * @param {object} description — schema.describeSchema()
  * @returns {string}
  */
-// [::TICKET::] PX-458 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-458 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-458, PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-458|PX-501)' --for-spec --no-implementation-order`.
 function renderSchemaMarkdown(description) {
   const lines = [
     `# candidate schema — criteriaVersion ${description.criteriaVersion}`,
@@ -147,6 +147,12 @@ function renderSchemaMarkdown(description) {
     '',
     '## Exclusions',
     ...description.exclusions.map((exclusion) => `- ${exclusion.id}: ${exclusion.rule}`),
+    '',
+    '## Absorption stance',
+    `- ${description.stance.id}: ${description.stance.rule}`,
+    `- presumption: ${description.stance.presumption}`,
+    `- harmful exceptions (no adaptation attempt required): ${description.stance.harmfulExclusions.join(', ')}`,
+    `- adaptation attempt required before exclusion: ${description.stance.adaptationAttemptRequired.join(', ')}`,
     '',
     '## Value categories',
     ...description.categories.map((category) => `- ${category}`),

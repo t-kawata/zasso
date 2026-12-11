@@ -1,0 +1,18 @@
+{
+  "schema": "okf-input-ledger/v1",
+  "roots": [
+    "tools/conver/docs"
+  ],
+  "inputs": [
+    {
+      "path": "sources/pjsua-ops.md",
+      "original": "tools/conver/docs/pjsua_pbx_sip.md",
+      "status": "included",
+      "reason": "English Markdown operations manual; the repository source itself"
+    }
+  ],
+  "counts": {
+    "included": 1,
+    "excluded": 0
+  }
+}

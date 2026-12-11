@@ -1,0 +1,75 @@
+{
+  "schema": "okf-atoms/v2",
+  "concepts": [
+    {
+      "id": "pages/pjsua-ops/1-environment-build-specs-permissions-macos-traps",
+      "path": "pages/pjsua-ops/1-environment-build-specs-permissions-macos-traps.md",
+      "title": "1. Environment, Build Specs, Permissions & macOS Traps",
+      "type": "Page",
+      "body_sha256": "69b76b93e066d2e74cc2a74c5793276315fb7f7a8d5c56dddbd64059bbe0838a"
+    },
+    {
+      "id": "pages/pjsua-ops/2-control-modes-process-lifecycle-ci-harness-rules",
+      "path": "pages/pjsua-ops/2-control-modes-process-lifecycle-ci-harness-rules.md",
+      "title": "2. Control Modes, Process Lifecycle & CI Harness Rules",
+      "type": "Page",
+      "body_sha256": "16c447e88d9088eeffbf753d51e2223bee25ee82c441099f63ce47ac98b2e447"
+    },
+    {
+      "id": "pages/pjsua-ops/3-cfg-file-syntax-account-auth-transport-specs",
+      "path": "pages/pjsua-ops/3-cfg-file-syntax-account-auth-transport-specs.md",
+      "title": "3. `.cfg` File Syntax, Account, Auth & Transport Specs",
+      "type": "Page",
+      "body_sha256": "965c4967a3fc97f8e386dc9d7997de175e4865fc0ad2b02b25729b53c33978bb"
+    },
+    {
+      "id": "pages/pjsua-ops/4-exact-legacy-interactive-stdin-command-multi-step-prompt-table",
+      "path": "pages/pjsua-ops/4-exact-legacy-interactive-stdin-command-multi-step-prompt-table.md",
+      "title": "4. Exact Legacy Interactive Stdin Command & Multi-Step Prompt Table",
+      "type": "Page",
+      "body_sha256": "76f2e638439b539efb6000a9c74d6e570e4225c113954178515acdccb45de13e"
+    },
+    {
+      "id": "pages/pjsua-ops/5-media-conference-bridge-recording-external-stream-injection",
+      "path": "pages/pjsua-ops/5-media-conference-bridge-recording-external-stream-injection.md",
+      "title": "5. Media, Conference Bridge, Recording & External Stream Injection",
+      "type": "Page",
+      "body_sha256": "03543b89d3a3d0fdb627b33ca9db350fce7b7f5c94fdff71256b0c0461f00023"
+    },
+    {
+      "id": "pages/pjsua-ops/6-stun-ice-turn-sip-nat-control",
+      "path": "pages/pjsua-ops/6-stun-ice-turn-sip-nat-control.md",
+      "title": "6. STUN / ICE / TURN & SIP NAT Control",
+      "type": "Page",
+      "body_sha256": "220dd49652512f8b7b1c0bc492bde1e8c661faf44993359b244377806a17e1f8"
+    },
+    {
+      "id": "pages/pjsua-ops/7-protocol-extensions-tls-mtls-srtp-non-call-methods",
+      "path": "pages/pjsua-ops/7-protocol-extensions-tls-mtls-srtp-non-call-methods.md",
+      "title": "7. Protocol Extensions, TLS/mTLS, SRTP & Non-Call Methods",
+      "type": "Page",
+      "body_sha256": "2e78151d6da9c104d33f94fca6682f94d37869dcea79939a4c663f76a485e0af"
+    },
+    {
+      "id": "pages/pjsua-ops/8-logging-assertion-patterns-wav-tools-error-dictionary",
+      "path": "pages/pjsua-ops/8-logging-assertion-patterns-wav-tools-error-dictionary.md",
+      "title": "8. Logging, Assertion Patterns, WAV Tools & Error Dictionary",
+      "type": "Page",
+      "body_sha256": "a6f42799b045bdc92b095b7afea04d0dcc487dd6de7da7a4c9f01a9acf5d6e97"
+    },
+    {
+      "id": "pages/pjsua-ops/9-ready-to-use-cfg-templates-execution-patterns",
+      "path": "pages/pjsua-ops/9-ready-to-use-cfg-templates-execution-patterns.md",
+      "title": "9. Ready-to-Use `.cfg` Templates & Execution Patterns",
+      "type": "Page",
+      "body_sha256": "9e8fefe95af41411d9ee545301f991704c43c9b8b252d838040fc3b6da5f383b"
+    },
+    {
+      "id": "pages/pjsua-ops/preamble",
+      "path": "pages/pjsua-ops/preamble.md",
+      "title": "pjsua CLI Complete Operations Manual for Rust PBX Dev & E2E Testing",
+      "type": "Reference",
+      "body_sha256": "45d29be425eb69a1a76fe2f7a4576f98dc2d85dc58b8933a6f9765b021197ea4"
+    }
+  ]
+}

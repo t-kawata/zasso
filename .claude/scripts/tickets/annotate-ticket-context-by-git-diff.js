@@ -58,6 +58,29 @@ const DEFAULT_COMMENT_TOKEN = "//";
 // annotator must not silently report "no changes" when the diff is merely large.
 const GIT_DIFF_MAX_BUFFER = 512 * 1024 * 1024;
 const GIT_DIFF_TIMEOUT_MS = 120000;
+
+/**
+ * A shipped skill is installed into another project, so a host ticket key there
+ * names a ticket that project does not own. The annotator skips the whole tree;
+ * host-project files keep their provenance.
+ */
+const DISTRIBUTABLE_SKILL_PREFIX = ".claude/skills/";
+
+/**
+ * Whether a path belongs to a distributable skill tree.
+ *
+ * Both repo-relative paths (as `git diff` reports them) and absolute paths are
+ * accepted, because the annotator sees the former and tests see either.
+ *
+ * @param {string} filePath
+ * @returns {boolean}
+ */
+// [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
+function isDistributableTree(filePath) {
+  const normalized = String(filePath).split(path.sep).join("/");
+  return normalized.startsWith(DISTRIBUTABLE_SKILL_PREFIX)
+    || normalized.includes("/" + DISTRIBUTABLE_SKILL_PREFIX);
+}
 // A marker is a comment line, not a string literal that happens to contain the
 // word: the annotator's own tests assert the literal and must not read as one.
 const AMBIGUOUS_MARKER_PATTERN = /^\s*(?:\/\/|#)\s*\[::AMBIGUOUS::\]/;
@@ -475,6 +498,7 @@ function processFile(filePath, ticketKey, opts) {
  * filter by extension, annotate each file at its changed definitions.
  * Returns a summary object.
  */
+// [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
 function annotateSourceFiles(cwd, ticketKey, opts) {
   const verbose = opts && opts.verbose;
 
@@ -504,6 +528,7 @@ function annotateSourceFiles(cwd, ticketKey, opts) {
 
   // 3. Filter by extension
   const sourceFiles = [...perFileChangedLines.keys()]
+    .filter((fp) => !isDistributableTree(fp))
     .filter((fp) => {
       const ext = path.extname(fp).toLowerCase();
       return SOURCE_EXTENSIONS.has(ext);
@@ -549,7 +574,7 @@ function annotateSourceFiles(cwd, ticketKey, opts) {
  * Verify that all changed source files have a ticket-key annotation at each
  * changed definition. Returns a verification report object.
  */
-// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487, PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-502)' --for-spec --no-implementation-order`.
 function verifyAnnotations(cwd, ticketKey, opts) {
   const verbose = opts && opts.verbose;
 
@@ -578,6 +603,7 @@ function verifyAnnotations(cwd, ticketKey, opts) {
 
   // 3. Filter by extension
   const sourceFiles = [...perFileChangedLines.keys()]
+    .filter((fp) => !isDistributableTree(fp))
     .filter((fp) => {
       const ext = path.extname(fp).toLowerCase();
       return SOURCE_EXTENSIONS.has(ext);
@@ -768,6 +794,7 @@ function main() {
  * @param {string[]} lines
  * @returns {number|null} — 1-indexed line number or null
  */
+// [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
 function detectFirstDefinition(lines) {
   if (!Array.isArray(lines)) return null;
   for (let i = 0; i < lines.length; i++) {
@@ -821,6 +848,7 @@ if (typeof module !== "undefined" && module.exports) {
     mergeAnnotation,
     insertAnnotation,
     filterSourceFiles,
+    isDistributableTree,
     annotateSourceFiles,
     verifyAnnotations,
     checkAmbiguousMarkers,

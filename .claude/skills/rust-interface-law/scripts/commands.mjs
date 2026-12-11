@@ -51,7 +51,6 @@ import { runScan } from './lib/scan.mjs';
 import { shouldRun } from './lib/should-run.mjs';
 
 const MUST_TYPES = new Set(['Rule', 'CodeBlock', 'ContractType', 'InterfaceBinding', 'Operation', 'Documentation', 'Conformance']);
-// [::TICKET::] PX-429 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-429 --for-spec --no-implementation-order`.
 const LAW_COMMAND_PREFIX = 'node "$LAW"';
 const RULE_INTERFACE_BY_PREFIX = {
   REST: 'rest',
@@ -127,7 +126,6 @@ export async function contextCommand(argv) {
       requiredSet: { ...set, context: contextIds },
       budgetBytes: options.budget ? Number(options.budget) : undefined,
     });
-    // [::TICKET::] PX-429 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-429 --for-spec --no-implementation-order`.
     // Context is the terminal delivery for a rule. The same coverage model that
     // justified the closure also tells the caller it may stop.
     const page = buildTraversal({
@@ -188,7 +186,6 @@ export async function contextCommand(argv) {
   else if (options.format !== 'raw') process.stdout.write(redactText(sections.join('\n---\n'), redaction));
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function loadRedaction() {
   const redactionPath = join(skillRoot(), 'source/redaction.sha256.json');
   return existsSync(redactionPath) ? JSON.parse(readFileSync(redactionPath, 'utf8')) : [];
@@ -697,7 +694,6 @@ function gitRepoRoot(start) {
   }
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function loadAliasMap(explicitPath) {
   const aliasPath = explicitPath ?? join(dirname(skillRoot()), basename(skillRoot()) + '.path-alias.json');
   return existsSync(aliasPath) ? JSON.parse(readFileSync(aliasPath, 'utf8')) : null;
@@ -872,9 +868,7 @@ function writeAtomic(path, text) {
   renameSync(temporary, path);
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 // Read commands hand the AI Markdown by default; machine consumers pass --format json.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function writeValue(value, options) {
   process.stdout.write(formatValue(value, options.format ?? FORMAT_MARKDOWN));
 }
@@ -968,7 +962,6 @@ export async function requiredCommand(argv) {
  * Bare ids force a second lookup per rule; the record keeps the id for callers
  * that only route, and the body for callers that implement.
  */
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function toRuleRecord(node, bundle, conceptId, ruleId = null) {
   if (node) {
     return {
@@ -1043,30 +1036,21 @@ export async function sourcesCommand(argv) {
   process.stdout.write(JSON.stringify({ id: conceptId, sources: concept?.sources ?? [] }) + '\n');
 }
 
-// [::TICKET::] PX-426, PX-425, PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425|PX-427|PX-428) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-429 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-429 --for-spec --no-implementation-order`.
 // A law bundle mixes Rule pages and Section pages. Rules carry the enforcement
 // facets; Sections carry the wiki facets. One explicit decision keeps the
 // command prefix on $LAW for both.
-// [::TICKET::] PX-429 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-429 --for-spec --no-implementation-order`.
 function traversalProfile(concept) {
   return concept?.frontmatter?.['x-rule-id'] ? 'law-implement' : 'law-wiki';
 }
 
-// [::TICKET::] PX-429, PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-429|PX-430) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function readHop(options) {
   return Number(options.hop ?? 0);
 }
 
-// [::TICKET::] PX-429, PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-429|PX-430) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function readStack(options) {
   return String(options.from ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
 }
 
-// [::TICKET::] PX-429, PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-429|PX-430) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function traversalPage({ bundle, id, options }) {
   const concept = bundle.byId.get(id);
   return buildTraversal({
@@ -1078,8 +1062,6 @@ function traversalPage({ bundle, id, options }) {
   });
 }
 
-// [::TICKET::] PX-429, PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-429|PX-430) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function withEnvelope({ id, edges, page }) {
   return {
     id,
@@ -1093,8 +1075,6 @@ function withEnvelope({ id, edges, page }) {
   };
 }
 
-// [::TICKET::] PX-429, PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-429|PX-430) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function lawEntryCommand(entry) {
   if (entry.kind === 'concept') return `${LAW_COMMAND_PREFIX} expand --id ${entry.id}`;
   if (entry.kind === 'directory') return `${LAW_COMMAND_PREFIX} list --path ${entry.path}`;
@@ -1104,15 +1084,12 @@ function lawEntryCommand(entry) {
   return `${LAW_COMMAND_PREFIX} list --path ${parentDirectory}`;
 }
 
-// [::TICKET::] PX-429, PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-429|PX-430) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function position(options) {
   const value = options._?.[0] ?? options.id;
   if (!value) throw new Error('positional argument is required');
   return value;
 }
 
-// [::TICKET::] PX-426, PX-425, PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425|PX-428|PX-427) --for-spec --no-implementation-order`.
 function resolveRuleConceptId(ruleMap, requested) {
   return (ruleMap.byRule.get(requested) ?? ruleMap.byAlias?.get(requested))?.concept_id ?? requested;
 }
