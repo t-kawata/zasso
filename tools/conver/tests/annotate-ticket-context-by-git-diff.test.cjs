@@ -1,3 +1,4 @@
+// [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-341 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-341 --for-spec --no-implementation-order`.
 /**
  * annotate-ticket-context-by-git-diff.test.cjs
@@ -355,7 +356,7 @@ describe("buildMultiAnnotation [RED]", () => {
     const mod = require(SCRIPT);
     const result = mod.buildMultiAnnotation(["PX-59", "PX-61"]);
     assert.ok(result.includes("PX-59, PX-61 changes"));
-    assert.ok(result.includes("--ticket-key=(PX-59|PX-61)"));
+    assert.ok(result.includes("--ticket-key='(PX-59|PX-61)'"));
     assert.ok(result.includes("show-ticket-context.js"));
   });
 

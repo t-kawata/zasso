@@ -23,7 +23,6 @@ export function writeLog({ outDir, entries = [] }) {
   writeFileSync(join(outDir, 'log.md'), `${lines.join('\n').replace(/\n+$/, '')}\n`);
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function isDate(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }

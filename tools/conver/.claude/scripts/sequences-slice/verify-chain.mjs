@@ -37,8 +37,10 @@ const { ticketIdentity } = require('../tickets/lib/ticket-identity.js');
 const { emitDiagnostic } = require('../lib/diagnostic.js');
 import {
   boundaryClauseDigest,
+  boundaryDirectionSatisfied,
   carryingEdgeFor,
   combinedBoundaryDigest,
+  declaringBoundaryNode,
   parseBoundaryNoteRows,
   projectionMatches,
 } from './lib/boundary-contract.mjs';
@@ -388,6 +390,7 @@ function verifyTicketFormulaObligations(input) {
  * @param {{ view: object, map: object, graph: object, dirsTree: object, tickets: object, registry?: Array<object>, artifact?: object|null }} input
  * @returns {{ ok: boolean, findings: Array<{ code: string, subject: string|null, message: string }> }}
  */
+// [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
 export function verifyChain(input = {}) {
   const {
     view,
@@ -734,18 +737,21 @@ export function verifyChain(input = {}) {
     if (!(edge.contracts ?? []).some((contract) => projectionMatches(contract, row))) {
       findings.push(finding(CHAIN_CODES.BOUNDARY_CONTRACT_MISMATCH, ctrUnit, `graph edge contract does not match the registry projection for ${row.boundary_id}`));
     }
+    const declaringNode = declaringBoundaryNode(graph?.nodes ?? [], row.boundary_id);
     for (const direction of directions) {
       const directionEdge = carryingEdgeFor(graph, ctrNodes, row, { direction });
       if (directionEdge === undefined || directionEdge === null) {
         findings.push(finding(CHAIN_CODES.BOUNDARY_DIRECTION_MISMATCH, ctrUnit, `boundary ${row.boundary_id} has no unambiguous edge for direction ${direction}`));
         continue;
       }
-      const ctrOnFrom = ctrNodes.some((node) => node.id === directionEdge.from);
-      if (direction === 'provides' && !ctrOnFrom) {
-        findings.push(finding(CHAIN_CODES.BOUNDARY_DIRECTION_MISMATCH, ctrUnit, `boundary ${row.boundary_id} is provided but the ctr node is not the edge source`));
-      }
-      if (direction === 'consumes' && ctrOnFrom) {
-        findings.push(finding(CHAIN_CODES.BOUNDARY_DIRECTION_MISMATCH, ctrUnit, `boundary ${row.boundary_id} is consumed but the ctr node is the edge source`));
+      if (!boundaryDirectionSatisfied({ edge: directionEdge, ctrNodes, direction, declaringNode })) {
+        findings.push(finding(
+          CHAIN_CODES.BOUNDARY_DIRECTION_MISMATCH,
+          ctrUnit,
+          direction === 'provides'
+            ? `boundary ${row.boundary_id} is provided but the ctr node is not the edge source`
+            : `boundary ${row.boundary_id} is consumed but the ctr node is the edge source`,
+        ));
       }
     }
     if (checkTickets) {

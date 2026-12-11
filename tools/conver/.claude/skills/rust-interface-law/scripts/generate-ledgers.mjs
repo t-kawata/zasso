@@ -25,7 +25,6 @@ const REDACTION_REVIEW = join(SKILL_ROOT, 'source/redaction.review.json');
 const NORMATIVE_INVENTORY = join(SKILL_ROOT, 'source/normative-inventory.json');
 const DELIVERY = join(SKILL_ROOT, 'source/delivery.json');
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function parseManifest(text) {
   const files = [];
   let current = null;
@@ -43,7 +42,6 @@ function parseManifest(text) {
   return files;
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function listFiles(directory) {
   const collected = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -54,7 +52,6 @@ function listFiles(directory) {
   return collected.sort();
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function exclusion(text, alias) {
   if (basename(alias) === 'README.md') return { reason: 'directory index', phrase: 'Index' };
   if (/review bundle/i.test(text)) {
@@ -63,7 +60,6 @@ function exclusion(text, alias) {
   throw new Error('excluded input needs an explicit reason: ' + alias);
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function main() {
   const aliasPath = process.argv[2] ?? DEFAULT_ALIAS;
   const sourceRoot = resolve(process.argv[3] ?? join(SKILL_ROOT, '..', '..', '..'));
@@ -111,7 +107,6 @@ function main() {
   );
 }
 
-// [::TICKET::] PX-421, PX-422 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-421|PX-422) --for-spec --no-implementation-order`.
 function writeAtomic(filePath, text) {
   mkdirSync(dirname(filePath), { recursive: true });
   const temporary = filePath + '.tmp';

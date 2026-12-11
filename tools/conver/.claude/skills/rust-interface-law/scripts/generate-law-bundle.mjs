@@ -105,7 +105,6 @@ export function generateLawBundle({
   return { rules, sections, ruleMapPath, lockPath, outDir, documents };
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function readDocuments({ sourceRoot, sourcePaths, redaction = [] }) {
   const paths = sourcePaths ?? readdirSync(sourceRoot)
     .filter((file) => file.endsWith('.md'))
@@ -120,13 +119,11 @@ function readDocuments({ sourceRoot, sourcePaths, redaction = [] }) {
   });
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function loadRedaction(sourceDir) {
   const path = join(sourceDir, 'redaction.sha256.json');
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : [];
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function findRegistryText(documents) {
   const registry = documents.find((document) => document.path.includes('15-RULE-REGISTRY'));
   if (!registry) throw new Error('RULE_REGISTRY_MISSING');
@@ -154,7 +151,6 @@ export function parseRuleRegistry(text) {
   return rows;
 }
 
-// [::TICKET::] PX-426, PX-425, PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425|PX-428|PX-427) --for-spec --no-implementation-order`.
 function buildSections({ documents, date }) {
   const sections = [];
   for (const document of documents) {
@@ -181,7 +177,6 @@ function buildSections({ documents, date }) {
   return sections;
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function makeSection({ document, documentSlug, title, body, start, end, date }) {
   const sectionSlug = slug(title);
   return {
@@ -206,7 +201,6 @@ function makeSection({ document, documentSlug, title, body, start, end, date }) 
   };
 }
 
-// [::TICKET::] PX-426, PX-425, PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425|PX-427|PX-428) --for-spec --no-implementation-order`.
 function buildRules({ registry, documents, sections, date }) {
   const registryIds = new Set(registry.map((rule) => rule.id));
   const rules = registry.map((row) => {
@@ -284,7 +278,6 @@ function buildRules({ registry, documents, sections, date }) {
   return rules;
 }
 
-// [::TICKET::] PX-426, PX-425, PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425|PX-427|PX-428) --for-spec --no-implementation-order`.
 function locateRule(ruleId, documents, sections) {
   const ordered = [...documents].sort((left, right) => {
     const leftRegistry = left.path.includes('15-RULE-REGISTRY') ? 1 : 0;
@@ -304,7 +297,6 @@ function locateRule(ruleId, documents, sections) {
   return null;
 }
 
-// [::TICKET::] PX-426, PX-425, PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425|PX-428|PX-427) --for-spec --no-implementation-order`.
 function collectRequires(statement, sectionBody, registryIds, selfId) {
   const text = `${statement}\n${sectionBody}`;
   const found = new Set();
@@ -314,7 +306,6 @@ function collectRequires(statement, sectionBody, registryIds, selfId) {
   return [...found].sort();
 }
 
-// [::TICKET::] PX-426, PX-425, PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425|PX-427|PX-428) --for-spec --no-implementation-order`.
 function renderRuleBody({ row, section, ruleId, related = [] }) {
   const ruleDirectory = `rules/${row.ruleClass.toLowerCase()}`;
   const rulePath = `${ruleDirectory}/${ruleId.toLowerCase()}.md`;
@@ -350,7 +341,6 @@ function renderRuleBody({ row, section, ruleId, related = [] }) {
  * The source citation alone leaves each rule as a leaf. These body links give
  * the OKF graph real rule-to-rule edges and give backlinks a target.
  */
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function renderRelatedSection({ rulePath, related }) {
   const unique = new Map();
   for (const rule of related) {
@@ -366,13 +356,11 @@ function renderRelatedSection({ rulePath, related }) {
   return lines;
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function shortStatement(statement) {
   const text = String(statement ?? '').replace(/\s+/g, ' ').trim();
   return text.length > 80 ? `${text.slice(0, 77)}...` : text;
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function appendSectionRuleLinks({ sections, rules }) {
   const bySection = new Map();
   for (const rule of rules) {
@@ -391,7 +379,6 @@ function appendSectionRuleLinks({ sections, rules }) {
   }
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function makeRuleIndexSection({ rules, date }) {
   const lines = [
     '# Rule index',
@@ -422,13 +409,11 @@ function makeRuleIndexSection({ rules, date }) {
   };
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function loadPackageAliases(sourceDir) {
   const path = join(sourceDir, 'package-aliases.json');
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : { aliases: {} };
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function loadNonNormative(sourceDir) {
   const path = join(sourceDir, 'package-non-normative.json');
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).entries ?? [] : [];
@@ -438,7 +423,6 @@ function loadNonNormative(sourceDir) {
  * Turn package headings into Section concepts (Parts II/III/IV) or
  * Documentation concepts (Part I and front matter).
  */
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function buildPackageSectionConcepts({ tree, date, packageAlias }) {
   const concepts = [];
   for (const heading of tree.headings) {
@@ -484,7 +468,6 @@ function buildPackageSectionConcepts({ tree, date, packageAlias }) {
   return concepts;
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function addPartFourSection({ tree, date, packageAlias, concepts }) {
   const part = tree.parts.find((entry) => entry.id === 'part-iv');
   if (!part) return;
@@ -528,7 +511,6 @@ const PACKAGE_RULE_DEFAULTS = Object.freeze({
   INV: { ruleClass: 'C', parent: 'INV', phase: 'core', verification: 'V4 review.', gate: 'conformance driver' },
 });
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function applyPackageRuleCoverage({ rules, tree, aliases, date, packageAlias, packageSections }) {
   const byRule = new Map(rules.map((rule) => [rule.rule_id, rule]));
   const sectionByPath = new Map(packageSections.map((section) => [section.coveragePath, section]));
@@ -580,7 +562,6 @@ function applyPackageRuleCoverage({ rules, tree, aliases, date, packageAlias, pa
   }
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function makePackageRule({ row, sections, date, packageAlias, byRule }) {
   const id = row.targetConcept;
   const family = id.split('-')[0];
@@ -640,7 +621,6 @@ function makePackageRule({ row, sections, date, packageAlias, byRule }) {
   };
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function rowFromRule(rule) {
   const frontmatter = rule.frontmatter ?? {};
   return {
@@ -654,7 +634,6 @@ function rowFromRule(rule) {
   };
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function phaseFor(ruleId) {
   const prefix = ruleId.split('-')[0];
   if (prefix === 'IMP') return 'adapter';
@@ -668,13 +647,11 @@ function phaseFor(ruleId) {
   return 'operation';
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function appliesFor(row) {
   const interfaceName = { REST: 'rest', WS: 'websocket', CLI: 'cli', GRPC: 'grpc', MCP: 'mcp', A2A: 'a2a' }[row.id.split('-')[0]];
   return interfaceName ?? row.applicability ?? 'all';
 }
 
-// [::TICKET::] PX-426, PX-425, PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425|PX-428|PX-427) --for-spec --no-implementation-order`.
 function renderRuleMap(rules) {
   const byRule = {};
   const aliases = {};
@@ -697,7 +674,6 @@ function renderRuleMap(rules) {
   return { schema: 'law-rule-concepts/v1', byRule, aliases };
 }
 
-// [::TICKET::] PX-426, PX-425, PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425|PX-428|PX-427) --for-spec --no-implementation-order`.
 function renderLock({ rules, sections, documents }) {
   return {
     schema: 'law-atoms/v3',
@@ -717,14 +693,12 @@ function renderLock({ rules, sections, documents }) {
   };
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function renderSourceView(documents) {
   const parts = ['# Source View', '', 'Generated from the source documents. Do not edit.', ''];
   for (const document of documents) parts.push(`# Source: ${document.alias}`, '', document.text.replace(/\n+$/, ''), '');
   return parts.join('\n');
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function loadBundleSync(outDir) {
   const files = listMarkdownFiles(outDir).map((path) => ({
     path: relative(outDir, path).replace(/\\/g, '/'),
@@ -751,7 +725,6 @@ function loadBundleSync(outDir) {
   };
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function listMarkdownFiles(directory) {
   const collected = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -762,34 +735,28 @@ function listMarkdownFiles(directory) {
   return collected.sort();
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function titleOf(text) {
   const line = String(text).split('\n').find((entry) => /^#\s+\S/.test(entry));
   return line ? line.replace(/^#\s+/, '').trim() : null;
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function firstParagraph(text) {
   const line = String(text).split('\n').find((entry) => entry.trim().length > 0 && !entry.startsWith('#'));
   return (line ?? '').trim().slice(0, 200);
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function slug(value) {
   return String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'section';
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function sha256(text) {
   return createHash('sha256').update(String(text), 'utf8').digest('hex');
 }
 
-// [::TICKET::] PX-426, PX-425 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-426|PX-425) --for-spec --no-implementation-order`.
 function writeFile(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);

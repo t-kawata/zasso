@@ -1,4 +1,3 @@
-// [::TICKET::] PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-428 --for-spec --no-implementation-order`.
 /**
  * Parse the self-contained expert review package into parts, headings, and
  * rule table rows.
@@ -28,7 +27,6 @@ export function sectionByPath(tree, path) {
   return tree.headings.find((heading) => heading.path === path) ?? null;
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function readParts(lines, offsets) {
   const parts = [];
   for (let index = 0; index < lines.length; index += 1) {
@@ -52,7 +50,6 @@ function readParts(lines, offsets) {
   return parts;
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function readHeadings(lines, offsets, parts) {
   const headings = [];
   const seen = new Set();
@@ -87,7 +84,6 @@ function readHeadings(lines, offsets, parts) {
   return headings;
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function assignEnds(headings, offsets) {
   for (let index = 0; index < headings.length; index += 1) {
     const heading = headings[index];
@@ -95,7 +91,6 @@ function assignEnds(headings, offsets) {
   }
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function assignText(headings, lines) {
   for (const heading of headings) {
     const startLine = heading.line - 1;
@@ -104,7 +99,6 @@ function assignText(headings, lines) {
   }
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function readRuleRows(lines, headings) {
   const rows = [];
   const seen = new Set();
@@ -146,7 +140,6 @@ function readRuleRows(lines, headings) {
   return rows;
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function parseHeader(line) {
   const names = splitCells(line).map((cell) => cell.toLowerCase());
   const find = (...candidates) => {
@@ -165,17 +158,14 @@ function parseHeader(line) {
   };
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function splitCells(line) {
   return line.replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function stripCode(value) {
   return String(value ?? '').replace(/`/g, '');
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function nearestHeading(headings, line) {
   let found = null;
   for (const heading of headings) {
@@ -185,7 +175,6 @@ function nearestHeading(headings, line) {
   return found;
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function uniquePath(base, seen) {
   if (!seen.has(base)) {
     seen.add(base);
@@ -198,7 +187,6 @@ function uniquePath(base, seen) {
   return path;
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function lineForOffset(lines, offset) {
   let total = 0;
   for (let index = 0; index < lines.length; index += 1) {
@@ -208,7 +196,6 @@ function lineForOffset(lines, offset) {
   return lines.length;
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function lineOffsets(lines) {
   const offsets = [];
   let total = 0;
@@ -219,7 +206,6 @@ function lineOffsets(lines) {
   return offsets;
 }
 
-// [::TICKET::] PX-428, PX-427 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-428|PX-427) --for-spec --no-implementation-order`.
 function slug(value) {
   return String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'part';
 }

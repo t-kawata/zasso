@@ -24,7 +24,6 @@ export function writeDirectoryIndexes({ bundle, outDir }) {
   }
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function groupConcepts(bundle) {
   const groups = new Map();
   for (const concept of bundle.concepts) {
@@ -36,7 +35,6 @@ function groupConcepts(bundle) {
   return groups;
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function groupChildDirectories(bundle) {
   const groups = new Map();
   for (const directory of bundle.directories) {

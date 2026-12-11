@@ -55,7 +55,6 @@ export function conceptBody(concept) {
   return lines.slice(Math.max(0, (concept.bodyStartLine ?? 1) - 1)).join('\n');
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function hashText(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
@@ -66,7 +65,6 @@ function hashText(text) {
  * A hub concept can carry hundreds of edges; repeating rawTarget and line for
  * each one turns a context answer into an edge dump.
  */
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
 function summarizeEdge(edge) {
   return {
     from: edge.from ?? null,

@@ -20,8 +20,10 @@ const fs = require('fs');
 const path = require('path');
 
 const {
+  boundaryDirectionSatisfied,
   carryingEdgeFor,
   combinedBoundaryDigest,
+  declaringBoundaryNode,
   parseBoundaryNoteRows,
   projectionMatches,
 } = require('../sequences-slice/lib/boundary-contract.mjs');
@@ -123,7 +125,7 @@ function directionsFor(view, unitId) {
     .filter((direction) => typeof direction === 'string'))];
 }
 
-// [::TICKET::] PX-315, PX-321, PX-344, PX-346 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-315|PX-321|PX-344|PX-346) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-315, PX-321, PX-344, PX-346, PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-315|PX-321|PX-344|PX-346|PX-502)' --for-spec --no-implementation-order`.
 function verifyGraphContracts(graph, options = {}) {
   const errors = [];
   const seenIds = {};
@@ -210,6 +212,7 @@ function verifyGraphContracts(graph, options = {}) {
     const directions = directionsFor(options.view, ctrUnit);
     const targets = directions.length > 0 ? directions : [null];
     const checkedEdges = new Set();
+    const declaringNode = declaringBoundaryNode(graph.nodes || [], row.boundary_id);
     for (const direction of targets) {
       const edge = carryingEdgeFor(graph, ctrNodes, row, { direction });
       if (edge === undefined) {
@@ -220,12 +223,14 @@ function verifyGraphContracts(graph, options = {}) {
         errors.push({ edge: row.boundary_id, code: 'AMBIGUOUS_BOUNDARY_EDGE', detail: 'more than one edge can carry ' + ctrUnit });
         continue;
       }
-      const ctrOnFrom = ctrNodes.some((node) => node.id === edge.from);
-      if (direction === 'provides' && !ctrOnFrom) {
-        errors.push({ edge: row.boundary_id, code: 'BOUNDARY_DIRECTION_MISMATCH', detail: 'boundary is provided but the ctr node is not the edge source' });
-      }
-      if (direction === 'consumes' && ctrOnFrom) {
-        errors.push({ edge: row.boundary_id, code: 'BOUNDARY_DIRECTION_MISMATCH', detail: 'boundary is consumed but the ctr node is the edge source' });
+      if (!boundaryDirectionSatisfied({ edge, ctrNodes, direction, declaringNode })) {
+        errors.push({
+          edge: row.boundary_id,
+          code: 'BOUNDARY_DIRECTION_MISMATCH',
+          detail: direction === 'provides'
+            ? 'boundary is provided but the ctr node is not the edge source'
+            : 'boundary is consumed but the ctr node is the edge source',
+        });
       }
       const edgeKey = `${edge.from}→${edge.to}(${edge.type})`;
       if (checkedEdges.has(edgeKey)) continue;

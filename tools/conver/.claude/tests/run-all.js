@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
 /**
  * Run all tests
  *
@@ -9,53 +10,9 @@ const { spawnSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
+const { TEST_GLOB, discoverTestFiles } = require('./lib/test-discovery');
+
 const testsDir = __dirname;
-const conftestDir = path.resolve(testsDir, '..');
-const repoRoot = path.resolve(testsDir, '../..');
-const TEST_GLOB = 'tests/**/*.test.{js,cjs}';
-
-/** Matches paths like tests/foo.test.js, tests/foo/bar.test.cjs */
-function matchesTestGlob(relativePath) {
-  const normalized = relativePath.split(path.sep).join('/');
-  if (typeof path.matchesGlob === 'function') {
-    return path.matchesGlob(normalized, TEST_GLOB);
-  }
-
-  return /^tests\/(?:.+\/)?[^/]+\.test\.(?:js|cjs)$/.test(normalized);
-}
-
-function walkFiles(dir, acc = []) {
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      walkFiles(fullPath, acc);
-    } else if (entry.isFile()) {
-      acc.push(fullPath);
-    }
-  }
-  return acc;
-}
-
-function discoverTestFiles() {
-// [::TICKET::] PX-204 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-204 --for-spec --no-implementation-order`.
-  // Discover tests from .claude/tests/ (legacy location)
-  const legacyFiles = walkFiles(testsDir)
-    .map(fullPath => path.relative(conftestDir, fullPath))
-    .filter(matchesTestGlob)
-    .map(relPath => path.relative(testsDir, path.join(conftestDir, relPath)));
-
-  // Discover tests from project-level tests/ (rfc-graph tests, etc.)
-  const projectTestsDir = path.join(repoRoot, 'tests');
-  const projectFiles = fs.existsSync(projectTestsDir)
-    ? walkFiles(projectTestsDir)
-        .map(fullPath => path.relative(repoRoot, fullPath))
-        .filter(matchesTestGlob)
-        .map(repoRelPath => path.resolve(repoRoot, repoRelPath))
-    : [];
-
-  return [...legacyFiles, ...projectFiles].sort();
-}
 
 const testFiles = discoverTestFiles();
 

@@ -35,7 +35,6 @@ export async function main(argv = process.argv.slice(2)) {
   }
 }
 
-// [::TICKET::] PX-425, PX-426, PX-427, PX-428, PX-429, PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426|PX-427|PX-428|PX-429|PX-430) --for-spec --no-implementation-order`.
 function runCommand(command, options, bundle) {
   const now = parseNow(options.now);
   const profile = options.profile ?? 'okf-wiki';
@@ -79,7 +78,6 @@ function runCommand(command, options, bundle) {
       budgetBytes: options.budget ? Number(options.budget) : undefined,
       now,
     });
-    // [::TICKET::] PX-429 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-429 --for-spec --no-implementation-order`.
     // Context is the terminal delivery. Reusing the entry's traversal page
     // lets the caller read why the delivered closure is complete.
     const page = entryIds.length === 1
@@ -123,7 +121,6 @@ function runCommand(command, options, bundle) {
   return fail('UNKNOWN_COMMAND');
 }
 
-// [::TICKET::] PX-425, PX-426, PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426|PX-430) --for-spec --no-implementation-order`.
 function rebuild({ bundle, root, date, format }) {
   const temporary = mkdtempSync(join(tmpdir(), 'okf-rebuild-'));
   try {
@@ -146,7 +143,6 @@ function rebuild({ bundle, root, date, format }) {
   }
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function parseArgs(args) {
   const options = { _: [] };
   for (let index = 0; index < args.length; index += 1) {
@@ -164,28 +160,22 @@ function parseArgs(args) {
   return options;
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function entries(value) {
   return String(value ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function parseNow(value) {
   if (!value || value === true) return new Date();
   return new Date(`${value}T00:00:00Z`);
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 // Machine commands keep JSON; read commands hand the AI a lossless Markdown view.
 const MACHINE_COMMANDS = new Set(['validate', 'lint', 'trust', 'freshness', 'sources', 'rebuild']);
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function resolveDefaultFormat(command) {
   return MACHINE_COMMANDS.has(command) ? FORMAT_JSON : FORMAT_MARKDOWN;
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function print(value, format) {
   try {
     process.stdout.write(formatValue(value, format));
@@ -196,18 +186,12 @@ function print(value, format) {
   }
 }
 
-// [::TICKET::] PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-427|PX-428) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-429 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-429 --for-spec --no-implementation-order`.
 // A directory listing is the first drill-down list. Each entry carries the
 // command that enters it, so the caller never has to derive the next step.
-// [::TICKET::] PX-429 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-429 --for-spec --no-implementation-order`.
 function listCommandEntries(entries, prefix = 'node "$OKF"') {
   return entries.map((entry) => ({ ...entry, command: entryCommand(entry, prefix) }));
 }
 
-// [::TICKET::] PX-429 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-429 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-429, PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-429|PX-430) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function entryCommand(entry, prefix) {
   if (entry.kind === 'concept') return `${prefix} expand --id ${entry.id}`;
   if (entry.kind === 'directory') return `${prefix} list --path ${entry.path}`;
@@ -217,8 +201,6 @@ function entryCommand(entry, prefix) {
   return `${prefix} list --path ${parentDirectory}`;
 }
 
-// [::TICKET::] PX-429, PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-429|PX-430) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function withEnvelope({ id, edges, page }) {
   return {
     id,
@@ -232,7 +214,6 @@ function withEnvelope({ id, edges, page }) {
   };
 }
 
-// [::TICKET::] PX-425, PX-426, PX-427, PX-428 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426|PX-427|PX-428) --for-spec --no-implementation-order`.
 function fail(code, message = code, exitCode = 1) {
   process.stderr.write(`${JSON.stringify({ code, message })}\n`);
   return exitCode;

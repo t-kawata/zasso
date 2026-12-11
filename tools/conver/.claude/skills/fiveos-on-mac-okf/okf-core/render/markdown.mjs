@@ -1,4 +1,3 @@
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 /**
  * Render one traversal response as AI-facing Markdown or verification JSON.
  *
@@ -48,7 +47,6 @@ const HANDLED_KEYS = new Set([
   'edges',
 ]);
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 export function formatValue(value, format = FORMAT_MARKDOWN) {
   if (format === FORMAT_JSON) return `${JSON.stringify(value)}\n`;
   if (format === FORMAT_MARKDOWN) return `${renderValueMarkdown(value)}\n`;
@@ -58,7 +56,6 @@ export function formatValue(value, format = FORMAT_MARKDOWN) {
   );
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 export function renderEnvelopeMarkdown(envelope) {
   return [
     renderPage(envelope.node),
@@ -68,7 +65,6 @@ export function renderEnvelopeMarkdown(envelope) {
   ].join('\n\n');
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 export function renderValueMarkdown(value) {
   if (isTraversalEnvelope(value)) return renderTraversalDocument(value);
   if (Array.isArray(value?.entries)) return renderEntriesDocument(value);
@@ -77,14 +73,11 @@ export function renderValueMarkdown(value) {
   return renderGenericDocument(value);
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function isTraversalEnvelope(value) {
   return Boolean(value && value.protocol === 'okf-traversal/v1' && value.coverage && value.guidance);
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 // Extras precede the four fixed sections so context and edge reads lose nothing.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderTraversalDocument(envelope) {
   const sections = [];
   if (envelope.required) sections.push(renderRequired(envelope.required));
@@ -97,7 +90,6 @@ function renderTraversalDocument(envelope) {
   return `${PAGE_TITLE} — \`${envelope.node?.id ?? envelope.id ?? ''}\`\n\n${sections.join('\n\n')}`;
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderPage(node) {
   return [
     PAGE_HEADING,
@@ -120,7 +112,6 @@ function renderPage(node) {
   ].join('\n');
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderCoverage(coverage) {
   return [
     COVERAGE_HEADING,
@@ -138,7 +129,6 @@ function renderCoverage(coverage) {
   ].join('\n');
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderFrontier(frontier) {
   const lines = frontier.length === 0
     ? ['none']
@@ -154,7 +144,6 @@ function renderFrontier(frontier) {
   return [FRONTIER_HEADING, '', FRONTIER_DESCRIPTION, '', ...lines].join('\n');
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderDecision(guidance, backTo) {
   return [
     DECISION_HEADING,
@@ -172,7 +161,6 @@ function renderDecision(guidance, backTo) {
   ].join('\n');
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderRequired(required) {
   const lines = [REQUIRED_HEADING, '', REQUIRED_DESCRIPTION, ''];
   for (const [key, value] of Object.entries(required)) {
@@ -190,7 +178,6 @@ function renderRequired(required) {
   return lines.join('\n');
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderArtifact(artifact) {
   const lines = [ARTIFACT_HEADING, '', ARTIFACT_DESCRIPTION, ''];
   if (Array.isArray(artifact.concepts)) lines.push(`- concepts: ${renderValueOrNone(artifact.concepts)}`);
@@ -205,7 +192,6 @@ function renderArtifact(artifact) {
   return lines.join('\n');
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderEdges(envelope) {
   const groups = [];
   if (Array.isArray(envelope.outgoing)) groups.push(['outgoing', envelope.outgoing]);
@@ -220,7 +206,6 @@ function renderEdges(envelope) {
   return lines.join('\n');
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderAdditionalFields(envelope) {
   const extraKeys = Object.keys(envelope).filter((key) => !HANDLED_KEYS.has(key));
   if (extraKeys.length === 0) return null;
@@ -229,7 +214,6 @@ function renderAdditionalFields(envelope) {
   return lines.join('\n');
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderEntriesDocument(value) {
   const lines = [ENTRIES_HEADING, '', ENTRIES_DESCRIPTION, ''];
   if (value.path !== undefined) lines.push(`- path: ${value.path}`);
@@ -241,7 +225,6 @@ function renderEntriesDocument(value) {
   return `${PAGE_TITLE} — Directory\n\n${lines.join('\n')}`;
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderResultsDocument(value) {
   const lines = [RESULTS_HEADING, '', RESULTS_DESCRIPTION, ''];
   if (value.query !== undefined) lines.push(`- query: ${value.query}`);
@@ -253,12 +236,10 @@ function renderResultsDocument(value) {
   return `${PAGE_TITLE} — Search\n\n${lines.join('\n')}`;
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderRequiredDocument(value) {
   return `${PAGE_TITLE} — Required\n\n${renderRequired(value)}`;
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderGenericDocument(value) {
   const sections = [];
   for (const [key, item] of Object.entries(value ?? {})) {
@@ -267,7 +248,6 @@ function renderGenericDocument(value) {
   return `${GENERIC_TITLE}\n\n${sections.join('\n')}`;
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderField(key, value) {
   if (typeof value === 'string' && value.includes('\n')) {
     return [`- ${key}:`, '', wrapInFence(value)];
@@ -283,7 +263,6 @@ function renderField(key, value) {
   return [`- ${key}: ${renderValueOrNone(value)}`];
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderInline(value) {
   if (value === null || value === undefined) return 'none';
   if (Array.isArray(value)) return value.length === 0 ? 'none' : value.map((item) => renderInline(item)).join(', ');
@@ -293,18 +272,15 @@ function renderInline(value) {
   return String(value);
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderFreshness(freshness) {
   if (!freshness) return 'none';
   return `status=${freshness.status}, stale=${freshness.stale}, staleAfter=${renderValueOrNone(freshness.staleAfter)}`;
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function collectSourceNames(sources) {
   return (sources ?? []).map((source) => source?.resource ?? source);
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function renderValueOrNone(value) {
   if (value === null || value === undefined) return 'none';
   if (Array.isArray(value)) return value.length === 0 ? 'none' : value.map((item) => renderInline(item)).join(', ');
@@ -312,9 +288,7 @@ function renderValueOrNone(value) {
   return String(value);
 }
 
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js` --ticket-key=PX-430 --for-spec --no-implementation-order`.
 // The fence grows past any backtick run in the body, so the body is verbatim.
-// [::TICKET::] PX-430 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-430 --for-spec --no-implementation-order`.
 function wrapInFence(text) {
   const content = String(text ?? '');
   const longestRun = Math.max(0, ...(content.match(/`+/g) ?? []).map((run) => run.length));

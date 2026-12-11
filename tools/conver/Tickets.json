@@ -80685,6 +80685,336 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-11",
           "reviewed_at": "2026-12-11T02:16:33.649Z"
+        },
+        {
+          "id": 502,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Absorb boundary-direction, test-discovery, ledger-portability and skill-provenance fixes",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-502.md",
+          "background": "### Goal\nMake the upstream conver product correct in four places that four consuming workspaces proved wrong: the multi-section boundary direction predicate, harness `.mjs` test discovery, candidate-ledger path storage, and ticket provenance inside a distributable skill.\n\n### Purpose\nA conver consumer must be able to author a correct boundary edge and have it accepted, run an ESM regression suite and have it executed, clone a committed ledger and update it, and install a skill that names no host project. Each of these currently fails upstream while the consuming workspace worked around it locally.\n\n### Motivation\nReal use produced each defect: gaia CUC-0010..CUC-0014 (boundary direction and discovery), CUC-0019..CUC-0021 (ledger portability), CUC-0015 and doors CUC-0056 (skill provenance), and a live doors ledger whose `/Users/an01/shyme/doors` header blocked all 33 candidate updates in this session until the header was recomputed by hand.\n\n### Constraints\nAdditive or mechanical only: membership semantics, js/cjs discovery, absolute storage outside `HOME` and host annotation outside distributable trees must not regress. The skill fix is an adaptation: strip markers from the shipped tree and add the annotator guard, keeping host-project provenance intact outside `.claude/skills/**`.",
+          "scope": [
+            "**Change (path/action/detail/before-after):** `.claude/tests/run-all.js:15` — `TEST_GLOB` changes from `'tests/**/*.test.{js,cjs}'` to `'tests/**/*.test.{js,cjs,mjs}'`; the `path.matchesGlob` branch at `:20-21` follows automatically.",
+            "**Change:** `.claude/tests/run-all.js:23` — the fallback regex `^tests\\/(?:.+\\/)?[^/]+\\.test\\.(?:js|cjs)$` gains `|mjs` so Node versions without `path.matchesGlob` discover the same set.",
+            "**Change (API):** `.claude/scripts/sequences-slice/lib/boundary-contract.mjs:11-108` — add `export function declaringBoundaryNode(rows, boundaryId)` returning the carrier whose heading names `boundary-NNN`, and `export function boundaryDirectionSatisfied({ row, edge, ctrNodes })` returning `membershipSatisfied || declaringSatisfied`.",
+            "**Change:** `.claude/scripts/sequences-slice/verify-chain.mjs:737-749` — replace the inline `ctrOnFrom` verdict with `boundaryDirectionSatisfied`, rejecting (code `BOUNDARY_DIRECTION_MISMATCH`, `CHAIN_CODES` at `:60`) only when the predicate fails.",
+            "**Change:** `.claude/scripts/tickets/verify-graph-contracts.js:210-228` — delegate the `provides`/`consumes` verdict to `boundaryDirectionSatisfied`; a direction-less row stays trivially satisfied.",
+            "**Change (storage):** `.claude/scripts/pickup-conver-update-candidates/store.js:42-47` — add `homeRelative(absolutePath)` and `expandHome(storedPath)`; `emptyLedger` stores `homeRelative(path.resolve(workspace))` and `homeRelative(path.resolve(claudeDir))`.",
+            "**Change:** `.claude/scripts/pickup-conver-update-candidates/cli.js:24-94` — `defaultClaudeDir` stays absolute; `loadOrStartLedger` at `:43-50` refreshes `workspace`, `claudeDir` and `upstreamRef` on every create instead of reusing a loaded header; `createCandidate`/`update` call `expandHome` before `validateCandidate` and honor an explicit `--claude-dir`.",
+            "**Change (annotator guard):** `.claude/scripts/tickets/annotate-ticket-context-by-git-diff.js` (git-diff mapping starts at `:250`) — add `isDistributableTree(filePath)` returning true for a path under `.claude/skills/`, and skip those paths before annotation; no other path is skipped.",
+            "**Change (data):** `.claude/skills/rust-interface-law/**` — remove every `[::TICKET::]` provenance line from the 72 carrier files (scripts, lib and tests), leaving a distributable skill that names no project key.",
+            "**Change (tests):** add `.claude/tests/scripts/sequences-slice/boundary-direction-multicarrier.test.mjs` (declaring reading, both directions, membership fallback, absent edge, non-endpoint declaring node) and `.claude/tests/scripts/pickup-conver-update-candidates/ledger-portability.test.cjs` (tilde storage, outside-home absolute, relocated `HOME` round-trip).",
+            "**Non-change (why):** membership direction semantics, `js`/`cjs` discovery, absolute storage for paths outside `HOME`, and host annotation of project files outside `.claude/skills/**` are correct today and are not touched.",
+            "**Impact (component/nature/response):** consumers of the boundary predicate, harness runner, candidate ledger and installed skill; correctness and portability; no API removal, only additive exports and a widened glob.",
+            "**Config/dependency:** none — no new dependency, no config key and no schema field is added; `update` accepts `--claude-dir` as an already-supported CLI option.",
+            "**Change (generic extension):** `.claude/skills/fiveos-on-mac-okf/**` — strip the same ticket-provenance lines (35 carrier files). The contract states any distributable skill tree must carry no marker, so a rust-only strip would leave the contract false for a second shipped skill."
+          ],
+          "testUnit": [
+            "UT: [Normal] C001 `boundaryDirectionSatisfied` accepts a consumer-to-boundary `depends_on` edge when the boundary unit is carried by its declaring section and by a consumer section (fixture: two carriers, one heading `boundary-013`).",
+            "UT: [Error] C001 a genuinely reversed edge is rejected when neither the membership reading nor the declaring reading is satisfied; the finding code stays `BOUNDARY_DIRECTION_MISMATCH`.",
+            "UT: [Edge] C001 with no declaring heading present the predicate falls back to the membership reading and returns the same verdict as today.",
+            "UT: [Invariant] C001 the declaring reading can only add a pass and never removes a passing membership verdict; a property test asserts membership true implies satisfied true.",
+            "UT: [Normal] C002 `matchesTestGlob('scripts/x/y.test.mjs')` returns true through both the `path.matchesGlob` branch and the fallback regex.",
+            "UT: [Normal] C002 `run-all.js` discovers a file named `*.test.mjs` under `.claude/tests` and executes it.",
+            "UT: [Error] C002 a malformed `.mjs` suite now fails the run instead of being silently skipped.",
+            "UT: [Invariant] C002 existing `js` and `cjs` discovery is unchanged: the pre-change fixture set produces the identical matched list.",
+            "UT: [Normal] C003 `emptyLedger` stores a home-relative path (`~/...`) for a workspace under `HOME`, and `expandHome` restores the absolute path.",
+            "UT: [Edge] C003 a path outside `HOME` stays absolute and is not rewritten to a tilde form.",
+            "UT: [Invariant] C003 every command expands the stored `claudeDir` before use so no host path is committed.",
+            "UT: [Normal] C004 a create then update round-trip under a relocated `HOME` succeeds after expanding the stored path.",
+            "UT: [Invariant] C004 a stale host-absolute `claudeDir` from another machine is refreshed on create rather than rejected with `path-outside-claude-dir`.",
+            "UT: [Normal] C004 the genericity test reports zero ticket-provenance markers under `.claude/skills/rust-interface-law`.",
+            "UT: [Error] C004 `isDistributableTree` returns false for `.claude/scripts/...` so host-project annotation is still applied there.",
+            "UT: [Invariant] C004 host tickets remain annotated outside distributable skill trees, and the annotator skips only paths under `.claude/skills/`.",
+            "UT: [Normal] C001 boundaryDirectionSatisfied accepts the declaring node reading as a union with the membership reading; assert.equal(satisfied, true) for a consumer-section carrier.",
+            "UT: [Error] C003 a candidate ledger created on another machine with a host absolute claudeDir is refreshed on create; assert.equal(ledger.claudeDir, '~/shyme/demo/.claude').",
+            "UT: [Normal] C003 emptyLedger stores a home relative path and every command expands it before use; assert.equal(store.expandHome(ledger.claudeDir), expected).",
+            "UT: [Edge] C003 a path outside home stays absolute and no host path is committed; assert.equal(written.includes(home), false).",
+            "UT: [Normal] C004 a distributable skill tree under .claude/skills carries project ticket markers before the strip; assert.equal(isDistributableTree('.claude/skills/x.js'), true).",
+            "UT: [Invariant] C004 skill sources contain zero ticket provenance markers and the annotator skips .claude/skills/**; assert.deepEqual(offenders, [])."
+          ],
+          "testIntegration": [
+            "IT: [Boundary predicate] `verify-chain.mjs:737-749` and `verify-graph-contracts.js:210-228` consume the shared `boundaryDirectionSatisfied` export; verified by `node --test .claude/tests/scripts/sequences-slice/boundary-direction-multicarrier.test.mjs` (11 cases).",
+            "IT: [Harness discovery] `node .claude/tests/run-all.js` lists the new `.mjs` suite in its run set and reports the pre-existing suite count plus the new file with zero failures.",
+            "IT: [Ledger portability] `node --test .claude/tests/scripts/pickup-conver-update-candidates/ledger-portability.test.cjs` runs create then update under a relocated `HOME` and asserts no host path in the written ledger.",
+            "IT: [Skill genericity] `node .claude/tests/skills/skill-genericity.test.cjs` reports zero host keys after marker removal; a control fixture under `.claude/scripts` still carries its annotation.",
+            "IT: [Prerequisite] PX-502 must land before PX-503 because PX-503 adds `.mjs` regression suites that only run after this discovery fix.",
+            "IT: [Related ticket] gaia CUC-0013 boundary-multicarrier suite and CUC-0021 ledger-portability suite are the direct sources of the two new tests.",
+            "IT: [Happy path] node --test over the four suites proves a multi-section boundary edge passes boundaryDirectionSatisfied at both call sites, an .mjs suite is discovered, a cloned ledger updates under a different HOME, and the skill tree reports zero ticket markers.",
+            "IT: [Error case] a reversed edge still raises BOUNDARY_DIRECTION_MISMATCH, a malformed .mjs suite fails, a path outside CLAUDE_DIR still raises path-outside-claude-dir, and an invented marker is still reported.",
+            "IT: [Edge case] no declaring heading falls back to membership, a workspace outside HOME keeps an absolute path, and a ledger whose stored claudeDir belongs to another machine is refreshed."
+          ],
+          "testExceptions": [],
+          "default_files": [
+            ".claude/tests/run-all.js",
+            ".claude/scripts/sequences-slice/lib/boundary-contract.mjs",
+            ".claude/scripts/sequences-slice/verify-chain.mjs",
+            ".claude/scripts/tickets/verify-graph-contracts.js",
+            ".claude/scripts/pickup-conver-update-candidates/store.js",
+            ".claude/scripts/pickup-conver-update-candidates/cli.js",
+            ".claude/scripts/tickets/annotate-ticket-context-by-git-diff.js",
+            ".claude/tests/scripts/sequences-slice/boundary-direction-multicarrier.test.mjs",
+            ".claude/tests/scripts/pickup-conver-update-candidates/ledger-portability.test.cjs"
+          ],
+          "acceptanceCriteria": [
+            "**[Happy path]** A multi-section boundary edge passes through `boundaryDirectionSatisfied` at both call sites, an `.mjs` suite is discovered and executed, a cloned ledger updates under a different `HOME`, and the skill tree reports zero ticket markers.",
+            "**[Error case]** A reversed edge still raises `BOUNDARY_DIRECTION_MISMATCH`, a malformed `.mjs` suite fails the run, a path genuinely outside `CLAUDE_DIR` still raises `path-outside-claude-dir`, and an invented marker is still reported.",
+            "**[Edge case]** No declaring heading present falls back to membership, a workspace outside `HOME` keeps an absolute path, and a ledger whose stored `claudeDir` belongs to another machine is refreshed rather than rejected."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "boundary-direction-declaring-node",
+              "precondition": "A boundary unit is carried by its declaring section and by a consumer section.",
+              "postcondition": "boundaryDirectionSatisfied accepts the declaring-node reading as a union with the membership reading.",
+              "invariant": "The declaring reading can only add a pass and never removes a passing membership verdict."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "harness-test-discovery",
+              "precondition": "A test file is named *.test.mjs under .claude/tests.",
+              "postcondition": "run-all.js discovers and executes the ESM test file.",
+              "invariant": "Existing js and cjs discovery is unchanged."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "candidate-ledger-portability",
+              "precondition": "The candidate ledger was created on another machine with a host-absolute claudeDir.",
+              "postcondition": "emptyLedger stores a home-relative path and every command expands it before use.",
+              "invariant": "A path outside home stays absolute and no host path is committed."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "distributable-skill-genericity",
+              "precondition": "A distributable skill tree under .claude/skills carries project ticket markers.",
+              "postcondition": "Skill sources contain zero ticket-provenance markers and the annotator skips .claude/skills/**.",
+              "invariant": "Host tickets remain annotated outside distributable trees."
+            }
+          ],
+          "notes": "- [Implementation steps] (1) Red: add `boundary-direction-multicarrier.test.mjs` and `ledger-portability.test.cjs`, extend the run-all discovery test, and add the genericity assertion; confirm each fails for absence of implementation. (2) Green: widen `TEST_GLOB` and the fallback regex; add `declaringBoundaryNode`/`boundaryDirectionSatisfied` and delegate at both call sites; add `homeRelative`/`expandHome` and refresh the header on create. (3) Strip skill markers and add `isDistributableTree`. (4) Refactor with Boy Scout.\n- [Risks] Removing a `[::TICKET::]` line from the skill tree severs provenance only for the distributable copy; the host project keeps its own annotations. The widened glob can surface a previously silent malformed `.mjs` suite as a failure, which is the intended behavior.\n- [Caveats] The declaring reading must be a union: adding it can only turn a mismatch into a pass, never the reverse. `expandHome` must not rewrite a path outside `HOME`.\n- [Open items] None blocking. The legacy `tests/run-all-surfaces.mjs` aggregator is unaffected because it delegates discovery to run-all.js.\n- [Future improvements] A shared `isDistributableTree` predicate could later serve other annotator entry points.\n- [Law] Law: not applicable — target paths are `.claude/**` JavaScript; no `crates/**` unit role is touched.\n- [Scope extension] The marker strip covers every shipped skill that currently carries a marker: rust-interface-law (72 files) and fiveos-on-mac-okf (35 files). The annotator guard is path-generic, so no future skill can be stamped.\nImplementation summary:\n- Changed files: .claude/tests/lib/test-discovery.js (new), .claude/tests/run-all.js, .claude/scripts/sequences-slice/lib/boundary-contract.mjs, .claude/scripts/sequences-slice/verify-chain.mjs, .claude/scripts/tickets/verify-graph-contracts.js, .claude/scripts/pickup-conver-update-candidates/store.js, .claude/scripts/pickup-conver-update-candidates/cli.js, .claude/scripts/tickets/annotate-ticket-context-by-git-diff.js, .claude/skills/rust-interface-law and fiveos-on-mac-okf (107 files, comment-only), plus tests.\n- New tests: test-discovery.test.js (3), boundary-direction-multicarrier.test.mjs (4), ledger-portability.test.cjs (3), skill-genericity.test.cjs (+3). All 15 pass.\n- Impact suites: 168 tests pass across boundary, chain, ledger, annotator and discovery suites.\n- Pre-existing failures verified at HEAD in a worktree and left untouched: tests/scope-extensions.test.cjs (1, .nft/.yaml undecided), tests/sequences-slice/fail-closed.test.mjs (3), tests/workspacify-verification-surface (1).\n- Boy Scout: tests/annotate-ticket-context-by-git-diff.test.cjs asserted the legacy unquoted --ticket-key=(...) form while the implementation deliberately emits the runnable quoted form; the stale assertion was corrected (PX-341 provenance line kept).\n- Annotation: the installed annotator was run first and re-stamped skills; all markers were removed and the project annotator (with isDistributableTree) was re-run with unrelated dirty files stashed. Final state: 13 intended files carry PX-502 provenance, 0 markers under .claude/skills, 0 [::AMBIGUOUS::] markers.\n- Law: not applicable (no crates/** path).\n- Crime/stub status: 0 crimes, 0 stubs.\nReview report for PX-502:\n- Static quality check: passed (0 issues)\n- Translatability: passed; function names are verb phrases (declaringBoundaryNode, boundaryDirectionSatisfied, homeRelative, expandHome, isDistributableTree, discoverTestFiles)\n- Dependencies: consistency verified; boundary predicate delegated at both call sites, ledger header refreshed on create and expanded on update\n- Issues found and fixed in review: the annotation step had placed the provenance line above the shebang in .claude/tests/run-all.js, which is a syntax error; the shebang is now line 1 and node --check passes\n- Pre-existing failures verified at HEAD and out of scope: tests/scope-extensions.test.cjs (1), tests/sequences-slice/fail-closed.test.mjs (3), tests/workspacify-reverse/integration/verification-surface.test.mjs (1)\n- Unrelated working-tree changes (src/meta-proxy.*, .claude/scripts/conver/*) are pre-existing and excluded from this ticket; the annotation verifier therefore reports them missing PX-502 provenance, which is correct",
+          "invariants": "- 【Normal establishment】After the change, `boundaryDirectionSatisfied` accepts an edge reading when either the membership reading or the declaring-node reading holds; a correctly authored consumer-to-boundary `depends_on` edge passes at `.claude/scripts/sequences-slice/verify-chain.mjs:737-749` and `.claude/scripts/tickets/verify-graph-contracts.js:213-228`.\n- 【Error invariant】A direction that neither reading satisfies still raises `BOUNDARY_DIRECTION_MISMATCH`; an invented contract, a malformed `.mjs` suite and a ledger `claudeDir` outside `CLAUDE_DIR` after expansion are still rejected, never silently accepted.\n- 【Internal state invariant】`emptyLedger` never stores a host-absolute path for a workspace under `HOME`; `expandHome` is applied before every path comparison so `validateCandidate` sees the current host's absolute `claudeDir`.\n- 【Boundary invariant】`matchesTestGlob` keeps `js` and `cjs` discovery byte-identical to `tests/**/*.test.{js,cjs}`; a path outside `HOME` remains absolute; host-project annotation outside `.claude/skills/**` is never removed.",
+          "instrumentation": "- [Logging] No new runtime log. Discovery reports the matched file count it already prints; the boundary predicate is pure and logs nothing.\n- [Metrics] None; these are correctness fixes, not throughput changes.\n- [Error tracking] `BOUNDARY_DIRECTION_MISMATCH` keeps its code and message shape; `path-outside-claude-dir` remains the error for a genuinely out-of-tree location after expansion.\n- [Health check] `node .claude/tests/run-all.js` reports the discovered suite count and zero failures; the genericity test reports zero host keys.\nStatic quality check: passed (0 issues)\nTranslatability: no issues (no generic vars, single-char vars, debug output or TODO in new code)\nTests: 15 new tests and 183 impact-set tests passed\nAnnotation: 13 intended files carry PX-502 provenance; 0 [::AMBIGUOUS::]; 0 markers under .claude/skills",
+          "investigation": "- `.claude/tests/run-all.js:15` holds `TEST_GLOB = 'tests/**/*.test.{js,cjs}'`; `matchesTestGlob` at `:17-23` uses `path.matchesGlob` when available and otherwise `^tests\\/(?:.+\\/)?[^/]+\\.test\\.(?:js|cjs)$`. An `.mjs` file matches neither, so the suite reports green without running it.\n- `.claude/scripts/sequences-slice/lib/boundary-contract.mjs` exports clause and note helpers only (`canonicalClauseJoin`, `boundaryClauseDigest`, `boundaryContractProjection`, `boundaryNote`, `combinedBoundaryDigest`, `boundaryNoteForRows`, `boundarySidecarNote`, `parseBoundaryNoteRows`, `parseBoundaryNote`, `projectionMatches`); there is no direction predicate.\n- `.claude/scripts/sequences-slice/verify-chain.mjs:715-749` iterates `directionsFor(view, ctrUnit)` and computes `ctrOnFrom` from `directionEdge.from`; `:740` raises `CHAIN_CODES.BOUNDARY_DIRECTION_MISMATCH` when the edge is absent and `:743` decides the verdict from membership alone. A consumer-section carrier therefore reads reversed.\n- `.claude/scripts/tickets/verify-graph-contracts.js:210-228` mirrors the same membership-only rule: `provides` requires `ctrOnFrom`, `consumes` requires `!ctrOnFrom`.\n- `.claude/scripts/pickup-conver-update-candidates/store.js:42-47` stores `path.resolve(workspace)` and `path.resolve(claudeDir)` inside `emptyLedger`; no `homeRelative`/`expandHome` exists.\n- `.claude/scripts/pickup-conver-update-candidates/cli.js:43-50` reuses a loaded ledger header; `:76` and `:90` resolve workspace and claudeDir fresh for create, but update validates against the stored header. Live reproduction: the doors ledger header `/Users/an01/shyme/doors` made every one of 33 `update` calls fail with `path-outside-claude-dir` until the header was recomputed by hand.\n- `.claude/scripts/tickets/annotate-ticket-context-by-git-diff.js` maps `git diff -U0` hunks to definitions from `:250` onward and has no path filter; `grep -rl '[::TICKET::]' .claude/skills/rust-interface-law` reports 72 carrier files.\n- No `crates/**` path is touched, so the Rust interface law does not apply.",
+          "boyScoutPlan": "- [Function names: verb phrases] `declaringBoundaryNode` (find), `boundaryDirectionSatisfied` (accept), `homeRelative` (convert), `expandHome` (expand), `isDistributableTree` (classify) — each names the action it performs.\n- [Variable names: domain concepts] Replace `ctrOnFrom`-style locals at the delegated call sites with `membershipSatisfied` and `declaringSatisfied`; replace inline path juggling with `storedClaudeDir` and `expandedClaudeDir`.\n- [One function, one responsibility] The union rule lives only in `boundaryDirectionSatisfied`; both call sites keep only their finding construction. Path storage lives in `store.js`; `cli.js` keeps only orchestration.\n- [Hardcoded values: named constants] Hoist the skill path prefix to `DISTRIBUTABLE_SKILL_PREFIX = '.claude/skills/'` in the annotator rather than an inline literal.\n- [No swallowed errors] `expandHome` leaves an outside-`HOME` path untransformed and the caller still validates it; no `try/catch` is added to hide a path failure.\n- [Proactive improvement] While touching `matchesTestGlob`, keep the fallback regex beside the glob under one documented comment so the two cannot drift.",
+          "created_at": "2026-12-11",
+          "updated_at": "2026-12-11",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-11T03:27:28.910Z",
+          "planTestCode": [
+            "UT: C001 declarable boundary direction — .claude/tests/scripts/sequences-slice/boundary-direction-multicarrier.test.mjs\n```js\nimport { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { declaringBoundaryNode, boundaryDirectionSatisfied } from '../../../scripts/sequences-slice/lib/boundary-contract.mjs';\n\nconst DECLARING = { id: 'N10', title: '§4.2 boundary-013 — store contract', unitIds: ['ctr-13'] };\nconst CONSUMER = { id: 'N20', title: '§5.1 consumer — store access', unitIds: ['ctr-13'] };\n\ntest('C001 normal: declaring reading accepts consumer→declaring depends_on', () => {\n  const edge = { from: 'N20', to: 'N10', type: 'depends_on', contracts: [] };\n  const declaringNode = declaringBoundaryNode([CONSUMER, DECLARING], '13');\n  assert.equal(declaringNode, DECLARING);\n  const satisfied = boundaryDirectionSatisfied({ edge, ctrNodes: [CONSUMER, DECLARING], direction: 'consumes', declaringNode });\n  assert.equal(satisfied, true);\n});\n\ntest('C001 error: a genuinely reversed edge is rejected', () => {\n  const edge = { from: 'N10', to: 'N20', type: 'depends_on', contracts: [] };\n  const declaringNode = declaringBoundaryNode([CONSUMER, DECLARING], '13');\n  const satisfied = boundaryDirectionSatisfied({ edge, ctrNodes: [CONSUMER, DECLARING], direction: 'consumes', declaringNode });\n  assert.equal(satisfied, false);\n});\n\ntest('C001 edge: no declaring heading falls back to membership', () => {\n  const edge = { from: 'N20', to: 'N10', type: 'depends_on', contracts: [] };\n  assert.equal(declaringBoundaryNode([CONSUMER], '13'), undefined);\n  const satisfied = boundaryDirectionSatisfied({ edge, ctrNodes: [CONSUMER], direction: 'consumes', declaringNode: undefined });\n  assert.equal(satisfied, false);\n});\n\ntest('C001 invariant: a membership pass is never removed by the union', () => {\n  const edge = { from: 'N20', to: 'N10', type: 'depends_on', contracts: [] };\n  assert.equal(boundaryDirectionSatisfied({ edge, ctrNodes: [CONSUMER], direction: 'provides', declaringNode: undefined }), true);\n  assert.equal(boundaryDirectionSatisfied({ edge, ctrNodes: [DECLARING], direction: 'consumes', declaringNode: undefined }), true);\n  assert.equal(boundaryDirectionSatisfied({ edge, ctrNodes: [CONSUMER], direction: null, declaringNode: undefined }), true);\n});\n```",
+            "UT: C002 harness discovery — .claude/tests/lib/test-discovery.test.js\n```js\nconst { test } = require('node:test');\nconst assert = require('node:assert/strict');\nconst fs = require('node:fs');\nconst os = require('node:os');\nconst path = require('node:path');\nconst { TEST_GLOB, matchesTestGlob, discoverTestFiles } = require('./test-discovery.js');\n\ntest('C002 normal: an ESM test file matches the glob and is discovered', () => {\n  assert.match(TEST_GLOB, /mjs/);\n  assert.equal(matchesTestGlob('scripts/x/y.test.mjs'), true);\n  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'discovery-'));\n  fs.mkdirSync(path.join(root, 'tests', 'scripts'), { recursive: true });\n  fs.writeFileSync(path.join(root, 'tests', 'scripts', 'a.test.mjs'), '');\n  const found = discoverTestFiles({ testsDir: path.join(root, 'tests'), repoRoot: root });\n  assert.deepEqual(found, ['scripts/a.test.mjs']);\n});\n\ntest('C002 invariant: js and cjs discovery is unchanged', () => {\n  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'discovery-'));\n  fs.mkdirSync(path.join(root, 'tests', 'lib'), { recursive: true });\n  fs.writeFileSync(path.join(root, 'tests', 'lib', 'b.test.js'), '');\n  fs.writeFileSync(path.join(root, 'tests', 'lib', 'c.test.cjs'), '');\n  const found = discoverTestFiles({ testsDir: path.join(root, 'tests'), repoRoot: root });\n  assert.deepEqual(found, ['lib/b.test.js', 'lib/c.test.cjs']);\n});\n\ntest('C002 error: a malformed mjs suite is discovered, not silently skipped', () => {\n  assert.equal(matchesTestGlob('scripts/broken.test.mjs'), true);\n  assert.equal(matchesTestGlob('scripts/broken.spec.mjs'), false);\n});\n```",
+            "UT: C003 ledger portability — .claude/tests/scripts/pickup-conver-update-candidates/ledger-portability.test.cjs\n```js\nconst { test } = require('node:test');\nconst assert = require('node:assert/strict');\nconst fs = require('node:fs');\nconst os = require('node:os');\nconst path = require('node:path');\nconst { spawnSync } = require('node:child_process');\nconst store = require('../../../scripts/pickup-conver-update-candidates/store.js');\n\nconst FAKE_HOME = '/home/tester';\nconst CLI = path.resolve(__dirname, '../../../scripts/pickup-conver-update-candidates/cli.js');\n\ntest('C003 normal: emptyLedger stores a home-relative path and expandHome restores it', () => {\n  const workspace = path.join(FAKE_HOME, 'shyme', 'demo');\n  const ledger = store.emptyLedger({ workspace, claudeDir: path.join(workspace, '.claude'), upstreamRef: 'origin/master', home: FAKE_HOME });\n  assert.equal(ledger.workspace, '~/shyme/demo');\n  assert.equal(ledger.claudeDir, '~/shyme/demo/.claude');\n  assert.equal(store.expandHome(ledger.claudeDir, FAKE_HOME), path.join(workspace, '.claude'));\n});\n\ntest('C003 edge: a path outside home stays absolute', () => {\n  const outside = path.resolve(path.sep, 'var', 'tmp', 'conver-demo');\n  assert.equal(store.homeRelative(outside, FAKE_HOME), outside);\n  assert.equal(store.expandHome(outside, FAKE_HOME), outside);\n});\n\ntest('C003 invariant: a relocated HOME update expands the stored claudeDir', () => {\n  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'conver-home-'));\n  const workspace = path.join(home, 'demo');\n  const claudeDir = path.join(workspace, '.claude');\n  fs.mkdirSync(path.join(claudeDir, 'scripts'), { recursive: true });\n  fs.writeFileSync(path.join(claudeDir, 'scripts', 'x.js'), 'function x() {}\\n');\n  const candidate = {\n    id: 'CUC-0001', changeType: 'added', primaryCriterion: 'correctness', secondaryCriteria: [],\n    generalization: 'direct', adaptationPlan: null, symptom: 's', remedy: 'r', scope: 'sc', risk: 'rk',\n    verification: 'v', impact: 'low', confidence: 'high', riskLevel: 'low', status: 'candidate', note: '',\n    location: { file: '.claude/scripts/x.js', hunkHeader: '@@ -0,0 +1 @@', lineStart: 1, lineEnd: 1 },\n    evidence: { patch: 'p', upstreamRef: 'origin/master', upstreamCommit: 'abc', diffStat: '1', extractCommand: 'x', observedAt: '2026-12-11T00:00:00.000Z', contentFingerprint: 'sha256:' + '0'.repeat(64) },\n  };\n  const ledger = { schemaVersion: 1, criteriaVersion: '1.0.0', workspace: '~/demo', claudeDir: '~/demo/.claude', upstreamRef: 'origin/master', generatedAt: '1970-01-01T00:00:00.000Z', candidates: [candidate] };\n  fs.writeFileSync(path.join(workspace, 'CONVER-UPDATE-CANDIDATES.json'), JSON.stringify(ledger));\n  const patchPath = path.join(home, 'patch.json');\n  fs.writeFileSync(patchPath, JSON.stringify({ status: 'operated' }));\n  const result = spawnSync(process.execPath, [CLI, 'update', '--workspace=' + workspace, '--id=CUC-0001', '--patch=' + patchPath], { env: { ...process.env, HOME: home }, encoding: 'utf8' });\n  assert.equal(result.status, 0, result.stderr);\n  const written = fs.readFileSync(path.join(workspace, 'CONVER-UPDATE-CANDIDATES.json'), 'utf8');\n  assert.equal(written.includes(home), false);\n  assert.equal(written.includes('~/demo'), true);\n});\n```",
+            "UT: C004 distributable skill provenance — .claude/tests/skills/skill-genericity.test.cjs\n```js\nconst { test } = require('node:test');\nconst assert = require('node:assert/strict');\nconst fs = require('node:fs');\nconst path = require('node:path');\nconst { isDistributableTree } = require('../../scripts/tickets/annotate-ticket-context-by-git-diff.js');\n\ntest('C004 normal: a skill tree path is distributable', () => {\n  assert.equal(isDistributableTree('.claude/skills/rust-interface-law/scripts/cli.mjs'), true);\n  assert.equal(isDistributableTree('/repo/.claude/skills/x/a.js'), true);\n});\n\ntest('C004 invariant: a host project file is not distributable', () => {\n  assert.equal(isDistributableTree('.claude/scripts/tickets/x.js'), false);\n  assert.equal(isDistributableTree('/repo/.claude/tests/x.test.js'), false);\n});\n\ntest('C004 normal: no distributable skill source carries a ticket-provenance marker', () => {\n  const skillsRoot = path.resolve(__dirname, '../../skills');\n  const files = fs.readdirSync(skillsRoot).flatMap((name) => listCodeFiles(path.join(skillsRoot, name)));\n  const offenders = files.filter((file) => fs.readFileSync(file, 'utf8').includes('[::TICKET::]'));\n  assert.deepEqual(offenders, []);\n});\n```"
+          ],
+          "planned_at": "2026-12-11T03:30:38.587Z",
+          "startedAt": "2026-12-11",
+          "changes": [
+            {
+              "before": "TEST_GLOB and the fallback matcher lived in run-all.js and accepted only js/cjs",
+              "after": "discovery lives in .claude/tests/lib/test-discovery.js and accepts js/cjs/mjs",
+              "description": "An ESM suite is discovered and executed instead of silently skipped"
+            },
+            {
+              "before": "boundary direction was decided by membership only at both call sites",
+              "after": "boundaryDirectionSatisfied unions the membership reading with the declaring-node reading",
+              "description": "A correctly authored consumer-to-boundary edge is no longer judged reversed"
+            },
+            {
+              "before": "emptyLedger stored the producing machine's absolute paths; update validated against the stored header",
+              "after": "emptyLedger stores ~/ paths, expandHome restores them, create refreshes the header, update honors --claude-dir",
+              "description": "A committed ledger is portable across machines"
+            },
+            {
+              "before": "the annotator had no distributable-tree guard and skills carried 461 ticket-provenance lines",
+              "after": "isDistributableTree skips .claude/skills/** and the 107 carrier files are stripped",
+              "description": "A shipped skill names no host ticket"
+            }
+          ],
+          "done_at": "2026-12-11T03:41:25.260Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-11",
+          "reviewed_at": "2026-12-11T03:42:46.180Z"
+        },
+        {
+          "id": 503,
+          "phaseId": -1,
+          "status": "made",
+          "title": "Absorb ticket-document ordering, identity and contract-gate correctness fixes",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-503.md",
+          "background": "### Goal\nInstall one canonical definition of ticket order in upstream conver, guard every writer with it, make condense self-repairing, keep excluded phases identity-healthy, and make every ticket-contract gate resolve a repair namespace identically.\n\n### Purpose\nA conver consumer must be able to edit a ticket document without silently scrambling implementation order, renumber without churning stable phase ids, condense a legacy document without losing resolution metadata, and trust that closure, merge and boundary gates agree on what a valid contract is.\n\n### Motivation\ndoors PX-5 and PX-6 and rtx PX-1/PX-2 produced real defects: per-script ordering left arrays scrambled, a self-closing definition captured later lines, excluded phases raised false `IDENTITY_HISTORY_UNRESOLVED` and `IDENTITY_DANGLING_REFERENCE`, repair contracts raised `INVENTED_TICKET_CONTRACT` in two of three gates, re-enumeration erased authored resolution metadata, and `verify-api-consistency.mjs` truncated a piped JSON report at 64 KiB.\n\n### Constraints\nAbsorb the final PX-5 plus PX-6 tree state and the rtx repair-contract and re-enumeration state, not intermediate patches. Preserve multi-line scope behaviour, plan/apply parity, excluded phase ids and statuses, the live-key grammar and invented-contract rejection. The amend-final condense refusal is a finding and must not block `DESIGN_AMENDED`; confirm this is not gate weakening before implementation.",
+          "scope": [
+            "**Change (path/action/detail/before-after):** `.claude/scripts/tickets/lib/scope-detection.js:65-120` — `measureBraceChange` returns `{ netChange, opens, closes }` instead of a number; `:229-300` `findContainingDefinition` pops a definition after its own start line when `opens > 0 && closes > 0` and the line returns to `startDepth`, or when both counts are zero and the trimmed line ends in `;`.",
+            "**Change:** the 13 remaining entry points that test `new URL(import.meta.url).pathname` — `sequences-slice/verify.mjs`, `grill-me-for-rfc/{check-distribution-completeness,canon-state,check-ledger-discharge,report-obligation-state,check-obligation-coverage,guard-obligation-on-commit,sequences-material,sequences-ledger}.js`, `api-consistency/{verify-api-consistency.mjs,cross-package-evidence.mjs}`, `drill-rfc-down/{resolve-material,sequences-material}.js` — import `fileURLToPath` from `node:url` and compare `path.resolve(fileURLToPath(import.meta.url))`.",
+            "**Change (new module):** `.claude/scripts/tickets/lib/canonical-order.js` — pure `canonicalOrder(document)` returning dense ticket ids in PX-first stable topological order with authored-index tie breaking, plus `isPastRoundStatus` re-exported from `ticket-status.js`.",
+            "**Change:** `.claude/scripts/sequences-slice/lib/implementation-order.mjs:82-92` — delegate its private past-round regex to the shared predicate so the gate and the canonical order cannot disagree.",
+            "**Change (new module + writers):** `.claude/scripts/tickets/lib/order-write.js` — `archiveBeforeOrderRepair(document, target)` copies pre-change bytes only when bytes change, and `prepareOrderedDocument(document)` runs `repairTicketOrder`; call it from `add-ticket.js`, `bulk-add-tickets.js`, `add-tickets-for-phase.js`, `delete-ticket.js`, `bulk-delete-tickets.js`, `update-ticket.js` and `split-evolve.js` before validation and write.",
+            "**Change:** `.claude/scripts/tickets/condense-tickets.js` — canonicalize before measuring and on every fixed-point pass, neutralize unresolved history before renumber, rehydrate derived fields, then archive, write atomically, and run the order, coverage and implementation-order gates; a refusal restores the pre-condense bytes.",
+            "**Change:** `.claude/scripts/amend-rfc-up/apply.js` — run the shared condense transaction as the amendment's final step; a refusal is a finding and never blocks `DESIGN_AMENDED` or rolls back the amendment.",
+            "**Change:** `.claude/scripts/tickets/lib/phase-consolidation.js:239-330` — `assignDenseKeys` renumbers phases only when the phase set changed; `planPhaseMerges` receives real barrier phase ids and gives a barrier synthetic ticket the reviewed status so preview and apply compute the same merge.",
+            "**Change:** `.claude/scripts/tickets/validate-no-external-excuses.js:186-218` — read the tree manifest, resolve declared package directories, and exclude stubs inside them from the root aggregate; each package gate keeps judging its own sources.",
+            "**Change:** `.claude/scripts/tickets/lib/ticket-identity-renumber.js:482-560` — collect excluded-phase keys into `excludedLiveKeys` and accept a history token when its key is live in an excluded phase at any stamped generation; non-excluded resolution and alias validation unchanged.",
+            "**Change:** `.claude/scripts/tickets/normalize-ticket-ids.js:107-125,168-180` — `unresolvedReplacement` matches `^PX-(\\d+)$` first and returns `PX.<n>`, then matches the whole key `^P(-?\\d+)-(\\d+)$` and returns `legacy ticket <phase>.<id>`; `neutralizeUnresolvedReferences` transforms every phase instead of skipping excluded ones.",
+            "**Change:** `.claude/scripts/api-consistency/verify-api-consistency.mjs:781-782` — replace `process.exit(main())` with `process.exitCode = main()` so the event loop drains a piped stdout; the `fileURLToPath` guard from item 2 lands in the same hunk.",
+            "**Change (new module + gates):** `.claude/scripts/tickets/lib/repair-contracts.mjs` exports `REPAIR_CONTRACT_PREFIX = 'repair:'` and `isRepairContract(contract)`; `verify-ticket-closure.js`, `merge-contracts-to-tickets.js` and `sequences-slice/lib/unit-provenance.mjs` all delegate their invented-contract check to it.",
+            "**Change:** `.claude/scripts/tickets/enumerate-ticket-targets.js:200-290` — add `targetIdentity(entry)` (file + markerText + ticketRef), `preserveTargetMetadata(fresh, previous)`, `resolvePreservedStatus` and `resolvePreservedFalsePositive`; a terminal status survives only with evidence and a marker still present in source stays live.",
+            "**Non-change (why):** multi-line brace-on-next-line pop behaviour, plan/apply merge parity, excluded phase ids and statuses, and invented-contract rejection are already correct and are preserved byte-for-byte.",
+            "**Impact (component/nature/response):** every ticket reader and writer, condense and amend, the identity gate, the API-consistency entry point and the no-excuse root gate; correctness and safety; no API removal, only new modules and shared predicates.",
+            "**Tests:** add `canonical-order.test.cjs`, `writer-order.test.cjs`, `condense-repair.test.cjs`, `evolve-order.test.cjs`, `amend-condense.test.cjs`, `no-excuse-scope.test.cjs`, `repair-contract-gates.test.cjs` and the new cases in `scope-detection.test.cjs` and `enumerate-ticket-targets.test.js`."
+          ],
+          "testUnit": [
+            "UT: [Normal] C001 a line after a one-line `impl std::error::Error for X {}` body resolves to no containing definition.",
+            "UT: [Normal] C001 a line after a brace-less `struct Foo;` declaration resolves to no containing definition.",
+            "UT: [Invariant] C001 multi-line brace-on-next-line definitions keep their existing pop behaviour; the pre-existing IIFE and boundary cases still pass.",
+            "UT: [Normal] C002 the guard compares `path.resolve(fileURLToPath(import.meta.url))` and executes the entry point on POSIX and Windows; a residual pathname guard count under `.claude/scripts` is zero.",
+            "UT: [Invariant] C002 importing the module still has no side effect, so `main` does not run on import.",
+            "UT: [Normal] C003 canonical order returns dense ticket ids in PX-first stable topological order with authored-index tie breaking.",
+            "UT: [Error] C003 a prerequisite cycle is a refusal and not a write.",
+            "UT: [Invariant] C003 the canonical order function is pure and does not mutate its input.",
+            "UT: [Normal] C004 `prepareOrderedDocument` repairs a scrambled document and `archiveBeforeOrderRepair` copies pre-change bytes only when the repair changes bytes.",
+            "UT: [Error] C004 a status-only update on a document with order findings is refused with `ORDER_REPAIR_REQUIRED`.",
+            "UT: [Normal] C004 each writer (`add-ticket`, `bulk-add-tickets`, `add-tickets-for-phase`, `delete-ticket`, `bulk-delete-tickets`, `update-ticket`, `split-evolve`) persists a canonical document.",
+            "UT: [Normal] C005 condense canonicalizes, neutralizes history, rehydrates derived fields, archives, writes atomically and runs the gates.",
+            "UT: [Error] C005 a refusal restores the pre-condense bytes and an amend keeps `DESIGN_AMENDED`.",
+            "UT: [Normal] C006 `assignDenseKeys` preserves every phase id when the phase set did not change while ticket ids still densify in array order.",
+            "UT: [Invariant] C006 plan and apply compute the same merge for a barrier phase.",
+            "UT: [Normal] C007 `validate-no-external-excuses` judges only root-owned stubs and excludes declared package sources.",
+            "UT: [Invariant] C007 each package gate keeps judging its own sources.",
+            "UT: [Normal] C008 `validateIdentity` accepts an excluded live key at any generation for a history token.",
+            "UT: [Normal] C008 `neutralizeUnresolvedReferences` rewrites a dangling key in every phase and records it in `identity.legacyReferences`.",
+            "UT: [Invariant] C008 excluded phase ids and statuses are never renumbered.",
+            "UT: [Normal] C009 `unresolvedReplacement` labels `PX-7` as `PX.7` and a whole `P0-4` key as `legacy ticket 0.4`.",
+            "UT: [Invariant] C009 the live-key grammar is never produced by a label and resolvable keys are untouched.",
+            "UT: [Normal] C010 a JSON report larger than 64 KiB written to a piped stdout parses completely.",
+            "UT: [Invariant] C010 `process.exitCode` equals the `main()` return value.",
+            "UT: [Normal] C011 `isRepairContract` returns true for a `sourceEdge` starting with `repair:` and all three gates accept it.",
+            "UT: [Error] C011 a near-miss prefix `repairing:` and an invented contract are still rejected.",
+            "UT: [Normal] C012 `preserveTargetMetadata` keeps contracts, `deferredTo`, `resolutionPlan` and approved false positives keyed by file, markerText and ticketRef.",
+            "UT: [Invariant] C012 a terminal status survives only with its supporting evidence, and a marker still present in source stays live."
+          ],
+          "testIntegration": [
+            "IT: [Scope attribution] `node --test .claude/tests/tickets/lib/scope-detection.test.cjs` after the self-closing pop rule (24 cases).",
+            "IT: [Canonical order and writers] `node --test .claude/tests/tickets/lib/canonical-order.test.cjs .claude/tests/tickets/lib/writer-order.test.cjs .claude/tests/tickets/lib/condense-repair.test.cjs .claude/tests/tickets/lib/evolve-order.test.cjs .claude/tests/tickets/lib/amend-condense.test.cjs .claude/tests/tickets/lib/phase-consolidation-empty-phase.test.cjs`.",
+            "IT: [No-excuse root scope] `node --test .claude/tests/tickets/lib/no-excuse-scope.test.cjs` inside a workspace with declared packages.",
+            "IT: [Repair-contract parity] `node --test .claude/tests/tickets/repair-contract-gates.test.cjs` exercises closure, merge and sequences-slice boundary gates against a repair contract, an invented contract and a near-miss prefix.",
+            "IT: [Re-enumeration] `node .claude/scripts/tickets/tests/enumerate-ticket-targets.test.js` after a make then start then re-enumerate sequence on a document with authored metadata.",
+            "IT: [Pipe flush] pipe a large `--json` report from `verify-api-consistency.mjs` to a JSON parser on POSIX and Windows and assert parse success plus matching exit code.",
+            "IT: [Prerequisite] PX-502 lands first so the new `.mjs` regression suites are discovered by `run-all.js`."
+          ],
+          "testExceptions": [],
+          "default_files": [
+            ".claude/scripts/tickets/lib/scope-detection.js",
+            ".claude/scripts/api-consistency/verify-api-consistency.mjs",
+            ".claude/scripts/tickets/lib/canonical-order.js",
+            ".claude/scripts/tickets/lib/order-write.js",
+            ".claude/scripts/tickets/condense-tickets.js",
+            ".claude/scripts/tickets/lib/ticket-identity-renumber.js",
+            ".claude/scripts/tickets/normalize-ticket-ids.js",
+            ".claude/scripts/tickets/lib/repair-contracts.mjs",
+            ".claude/scripts/tickets/enumerate-ticket-targets.js",
+            ".claude/scripts/tickets/validate-no-external-excuses.js"
+          ],
+          "acceptanceCriteria": [
+            "**[Happy path]** A scrambled document is canonicalized on every write, a repair contract resolves in closure, merge and boundary gates alike, an excluded phase passes identity validation, and a large piped report parses completely.",
+            "**[Error case]** A cycle, an invented contract, a near-miss `repairing:` prefix, a status-only update over order findings and a genuinely dangling reference are each refused with their named code.",
+            "**[Edge case]** A document with no excluded phases is unaffected, a canonical document produces no archive, a multi-line definition still contains its body, and a report at the 64 KiB boundary is complete."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "scope-self-closing-definition",
+              "precondition": "A definition body opens and closes on its own start line or is a brace-less declaration ending in a semicolon.",
+              "postcondition": "findContainingDefinition returns null for every line after that definition.",
+              "invariant": "Multi-line brace-on-next-line definitions keep their existing pop behaviour."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "direct-invocation-guard",
+              "precondition": "A Node entry point guards direct invocation by comparing new URL(import.meta.url).pathname with process.argv[1].",
+              "postcondition": "The guard compares path.resolve(fileURLToPath(import.meta.url)) and executes on Windows and POSIX.",
+              "invariant": "Importing the module still has no side effect."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "canonical-ticket-order",
+              "precondition": "A ticket document carries phases and tickets whose array order defines implementation order.",
+              "postcondition": "canonicalOrder returns dense ticket ids in PX-first stable topological order with authored-index tie breaking.",
+              "invariant": "The function is pure and does not mutate its input, and a prerequisite cycle is a refusal."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "writer-order-repair-guard",
+              "precondition": "A writer mutates a ticket document whose arrays are scrambled.",
+              "postcondition": "prepareOrderedDocument repairs order and archiveBeforeOrderRepair copies pre-change bytes only when the repair changes bytes.",
+              "invariant": "A status-only update on a document with order findings is refused with ORDER_REPAIR_REQUIRED."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "condense-self-repair",
+              "precondition": "A ticket document carries unresolved history, scrambled arrays or a missing derived field.",
+              "postcondition": "condense canonicalizes, neutralizes history, rehydrates derived fields, archives, writes atomically and runs the gates.",
+              "invariant": "A refusal restores the pre-condense bytes and an amend keeps DESIGN_AMENDED."
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "phase-renumber-stability",
+              "precondition": "A phase-floor merge pass runs over phases whose set did not change.",
+              "postcondition": "assignDenseKeys preserves every phase id while ticket ids still densify in array order.",
+              "invariant": "Plan and apply compute the same merge for a barrier phase."
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "no-excuse-root-scope",
+              "precondition": "A workspace root aggregates package directories declared in the tree manifest.",
+              "postcondition": "validate-no-external-excuses judges only root-owned stubs and excludes declared package sources.",
+              "invariant": "Each package gate keeps judging its own sources."
+            },
+            {
+              "id": "C008",
+              "sourceEdge": "excluded-phase-identity",
+              "precondition": "An excluded phase holds a live reference or a history token naming its own key.",
+              "postcondition": "validateIdentity accepts excluded live keys at any generation and neutralizeUnresolvedReferences rewrites dangling keys in every phase.",
+              "invariant": "Excluded phase ids and statuses are never renumbered."
+            },
+            {
+              "id": "C009",
+              "sourceEdge": "unresolved-key-label",
+              "precondition": "An unresolved reference token is PX-<n> or P<n>-<id>.",
+              "postcondition": "unresolvedReplacement labels PX-<n> as PX.<n> and a whole P<n>-<id> key as legacy ticket <phase>.<id>.",
+              "invariant": "The live-key grammar is never produced by a label and resolvable keys are untouched."
+            },
+            {
+              "id": "C010",
+              "sourceEdge": "pipe-flush-exit-code",
+              "precondition": "A JSON report larger than the 64 KiB pipe buffer is written to a piped stdout.",
+              "postcondition": "The entry point sets process.exitCode and lets the event loop drain stdout.",
+              "invariant": "Exit code equals the main function return value."
+            },
+            {
+              "id": "C011",
+              "sourceEdge": "repair-contract-parity",
+              "precondition": "A ticket contract carries sourceEdge starting with repair:.",
+              "postcondition": "isRepairContract returns true and closure, merge and boundary gates all accept the repair namespace.",
+              "invariant": "Near-miss prefixes and invented contracts are still rejected."
+            },
+            {
+              "id": "C012",
+              "sourceEdge": "reenumeration-metadata-preservation",
+              "precondition": "A scan pass rewrites targetStubs and targetCrimes for an existing ticket.",
+              "postcondition": "preserveTargetMetadata keeps contracts, deferredTo, resolutionPlan and approved false positives keyed by file, markerText and ticketRef.",
+              "invariant": "A terminal status survives only with its supporting evidence, and a marker still present in source stays live."
+            }
+          ],
+          "notes": "- [Implementation steps] Red first: add the eight new test files and the new cases in `scope-detection.test.cjs` and `enumerate-ticket-targets.test.js`, each failing for absence of the module or predicate. Then Green in dependency order: `canonical-order.js` → `order-write.js` and the writers → `condense-tickets.js` and `amend-rfc-up/apply.js` → `phase-consolidation.js` → `validate-no-external-excuses.js` → `ticket-identity-renumber.js` and `normalize-ticket-ids.js` → `repair-contracts.mjs` and the three gates → `enumerate-ticket-targets.js` → the `fileURLToPath` sweep and the `exitCode` hunk. Refactor last.\n- [Risks] `assignDenseKeys` skipping renumber must not stop ticket densification in the same pass; the declaring pop rule is bounded to the definition start line so a multi-line body keeps its existing behaviour. Absorbing PX-6 over PX-5 means the final tree state is the source, never an intermediate patch.\n- [Caveats] The amend-final condense refusal is a finding by design; verify at review that it neither blocks `DESIGN_AMENDED` nor rolls back the amendment, and that this is not gate weakening. `unresolvedReplacement` changes label text for `PX-<n>` keys, which is user-visible in `identity.legacyReferences`.\n- [Open items] Confirm the 13 `fileURLToPath` sites share one guard shape before the sweep; a file that also needs the `exitCode` change gets both in one edit (`verify-api-consistency.mjs`).\n- [Future improvements] A shared `applyOrderTransaction` could later fuse the writer-and-condense paths.\n- [Law] Law: not applicable — target paths are `.claude/**` JavaScript; no `crates/**` unit role is touched.",
+          "invariants": "- 【Normal establishment】After the change, every ticket mutation passes through `prepareOrderedDocument`, `condense-tickets.js` canonicalizes before measuring, and `validateIdentity` accepts an excluded phase's own key at any stamped generation.\n- 【Error invariant】A prerequisite cycle is a refusal, an invented contract and a near-miss `repairing:` prefix are still rejected, a dangling live reference is still reported, and a status-only update over order findings is refused with `ORDER_REPAIR_REQUIRED`.\n- 【Internal state invariant】`canonicalOrder` is pure and never mutates its input; `archiveBeforeOrderRepair` copies bytes only when the repair actually changes them; excluded phase ids and statuses are never renumbered.\n- 【Boundary invariant】`process.exitCode` equals `main()`'s return value and a piped report is never truncated; multi-line brace-on-next-line scope behaviour and plan/apply merge parity are byte-identical to the pre-change result.",
+          "instrumentation": "- [Logging] `prepareOrderedDocument` reports whether it repaired; `archiveBeforeOrderRepair` reports the archive path only when it wrote one.\n- [Metrics] None; the change corrects ordering and identity verdicts, not throughput.\n- [Error tracking] Error codes are preserved: `BOUNDARY_DIRECTION_MISMATCH` is untouched by this ticket, while `ORDER_REPAIR_REQUIRED`, `IDENTITY_HISTORY_UNRESOLVED`, `IDENTITY_DANGLING_REFERENCE` and `INVENTED_TICKET_CONTRACT` keep their names and meanings.\n- [Health check] `node --test` over the tickets lib and the repair-contract suite reports zero failures; the no-excuse gate exits 0 on a root with package-owned stubs.",
+          "investigation": "- `.claude/scripts/tickets/lib/scope-detection.js:65-120` `measureBraceChange` returns only `netChange`; `findContainingDefinition` at `:229-300` pushes a definition and pops only after `bodyOpened` and `startDepth >= depth`. A one-line `impl ... {}` or a brace-less `struct Foo;` never sets `bodyOpened`, so it remains the stack top for the rest of the file.\n- `grep -rl 'new URL(import.meta.url).pathname' .claude/scripts` reports exactly 13 files: `sequences-slice/verify.mjs`, eight `grill-me-for-rfc` scripts, `api-consistency/{verify-api-consistency.mjs,cross-package-evidence.mjs}` and two `drill-rfc-down` scripts. `fileURLToPath` is already imported by 57 other scripts, so the shared fix is conventional here.\n- `.claude/scripts/tickets/lib/canonical-order.js`, `.claude/scripts/tickets/lib/order-write.js` and `.claude/scripts/tickets/lib/repair-contracts.mjs` do not exist. `.claude/tests/tickets/lib/{canonical-order,writer-order,condense-repair,evolve-order,amend-condense,no-excuse-scope}.test.cjs` and `.claude/tests/tickets/repair-contract-gates.test.cjs` do not exist either.\n- `.claude/scripts/tickets/update-ticket.js:1-40` writes the document without an order repair; `add-ticket.js:43-86` resolves the phase, appends, validates and writes directly; `condense-tickets.js` carries the condense path with no pre-condense archive hook; `amend-rfc-up/apply.js` has no condense step.\n- `.claude/scripts/tickets/lib/phase-consolidation.js:239` `assignDenseKeys` renumbers every non-excluded phase; `:323` `planPhaseMerges` builds synthetic all-todo phases, so a reviewed barrier predicts a merge apply refuses.\n- `.claude/scripts/tickets/validate-no-external-excuses.js:186-218` scans `.` and judges every stub; there is no tree-manifest read and no package exclusion.\n- `.claude/scripts/tickets/lib/ticket-identity-renumber.js:482-560` `validateIdentity` builds `liveKeys` over every phase but has no `excludedLiveKeys`; `buildAliasTable` at `:286` skips excluded keys, so an older-generation token naming an excluded key has neither a live match nor an alias and raises `IDENTITY_HISTORY_UNRESOLVED` at `:545`.\n- `.claude/scripts/tickets/normalize-ticket-ids.js:107-125` uses `^P(-?\\d+)-` plus `-(\\d+)$`; a `PX-7` token falls through to `legacy ticket`. At `:173` `neutralizeUnresolvedReferences` returns an excluded phase unchanged, so a dangling live key there survives and later raises `IDENTITY_DANGLING_REFERENCE`.\n- `.claude/scripts/api-consistency/verify-api-consistency.mjs:781-782` ends with the pathname guard and `process.exit(main())`.\n- `.claude/scripts/tickets/verify-ticket-closure.js` accepts `repair:` inline; `.claude/scripts/tickets/merge-contracts-to-tickets.js` and `.claude/scripts/sequences-slice/lib/unit-provenance.mjs` do not, so the same contract is accepted by one gate and reported as `INVENTED_TICKET_CONTRACT` by two.\n- `.claude/scripts/tickets/enumerate-ticket-targets.js:200-260` replaces `targetStubs`/`targetCrimes` wholesale, erasing authored `contracts`, `deferredTo`, `resolutionPlan` and approved false positives.\n- No `crates/**` path is touched, so the Rust interface law does not apply.",
+          "boyScoutPlan": "- [Function names: verb phrases] `canonicalOrder` (order), `prepareOrderedDocument` (prepare), `archiveBeforeOrderRepair` (archive), `isRepairContract` (classify), `preserveTargetMetadata` (preserve), `resolvePreservedStatus` (resolve) — each names the action.\n- [Variable names: domain concepts] Replace ad-hoc locals in `condense-tickets.js` with `preRepairBytes`, `orderRepair`, `excludedLiveKeys` and `denseKeyMap` rather than `tmp`/`data`.\n- [One function, one responsibility] The order rule lives only in `canonical-order.js`; writers keep only orchestration. The repair-namespace rule lives only in `repair-contracts.mjs`; each gate keeps only its finding construction.\n- [Hardcoded values: named constants] `REPAIR_CONTRACT_PREFIX = 'repair:'`, `ORDER_REPAIR_REQUIRED`, and the `64 KiB` pipe note move into named constants or documented comments instead of inline literals at the call site.\n- [No swallowed errors] A refusal returns the restored bytes rather than an empty success; `preserveTargetMetadata` returns a fresh entry when there is no previous one instead of masking a missing field.\n- [Proactive improvement] The `fileURLToPath` sweep also removes the duplicated guard expression at each site by importing one shared `isDirectInvocation(importMetaUrl)` helper where a module already exists for it; otherwise it keeps the explicit comparison the tests assert.",
+          "created_at": "2026-12-11",
+          "updated_at": "2026-12-11",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-11T03:27:29.204Z"
         }
       ]
     },

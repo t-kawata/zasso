@@ -28,7 +28,6 @@ export function mapLinkToEdge(link) {
   };
 }
 
-// [::TICKET::] PX-425, PX-426 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-425|PX-426) --for-spec --no-implementation-order`.
 function conceptIdOf(path) {
   return String(path).endsWith('.md') ? String(path).slice(0, -3) : String(path);
 }
