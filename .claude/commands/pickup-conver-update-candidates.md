@@ -42,7 +42,9 @@ node "$CLAUDE_DIR/scripts/pickup-conver-update-candidates/cli.js" schema
 
 It prints every gate rule, exclusion rule, value category, required location and evidence field, enum, computed-by-create field, and update whitelist. Do not read implementation files for the schema.
 
-## Criteria — criteriaVersion 1.0.0
+## Criteria — criteriaVersion 1.1.0
+
+A1 absorption is the default: unless a change is clearly harmful (including X7, X8, G2) or workspace-only with no possible general form, actively consider a beneficial absorption method; for X1/X2/X3 record the adaptation attempted and why it fails.
 
 Gates, all required: G1 scope under CLAUDE_DIR; G2 non-destructive; G3 no project residue; G4 real evidence; G5 testable; G6 no gate weakening.
 
@@ -64,7 +66,7 @@ node "$CLAUDE_DIR/scripts/pickup-conver-update-candidates/cli.js" scan --workspa
 
 Output: every changed file followed by its complete diff inside a fenced block. `skipped:no-changes` → stop. `[ERROR]` → repair, rerun.
 
-2. Judge each hunk. Apply G1-G6, pick one value category, apply X1-X8, state S-R-G-R-V. Excluded → stdout summary only; never create.
+2. Judge each hunk. Apply G1-G6, pick one value category, apply X1-X8, state S-R-G-R-V. Excluded → stdout summary only; for X1/X2/X3 state the adaptation attempted and why no general form exists; never create.
 
 3. Persist each qualifying hunk as one candidate. `schema` gives the fields; `create` assigns id, fingerprint, status, and note.
 

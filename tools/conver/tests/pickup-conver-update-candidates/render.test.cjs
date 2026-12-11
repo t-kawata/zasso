@@ -22,6 +22,24 @@ const render = require(path.join(
   'pickup-conver-update-candidates',
   'render.js'
 ));
+const criteria = require(path.join(
+  __dirname,
+  '..',
+  '..',
+  '.claude',
+  'scripts',
+  'pickup-conver-update-candidates',
+  'criteria.js'
+));
+const schema = require(path.join(
+  __dirname,
+  '..',
+  '..',
+  '.claude',
+  'scripts',
+  'pickup-conver-update-candidates',
+  'schema.js'
+));
 
 // [::TICKET::] PX-457 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-457 --for-spec --no-implementation-order`.
 function makeLedger(candidates) {
@@ -98,6 +116,15 @@ test('a patch containing a backtick run is fenced with a longer run', () => {
     { ...candidate, evidence: { ...candidate.evidence, patch: '@@ -1 +1 @@\n-```\n+ok' } },
   ]);
   assert.ok(render.renderMarkdown(ledger).includes('````diff'));
+});
+
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
+test('schema Markdown renders the absorption stance section', () => {
+  const markdown = render.renderSchemaMarkdown(schema.describeSchema());
+  assert.ok(markdown.includes('## Absorption stance'));
+  assert.ok(markdown.includes(criteria.ABSORPTION_STANCE.rule));
+  assert.ok(markdown.includes('X7, X8'));
+  assert.ok(markdown.includes('X1, X2, X3'));
 });
 
 test('C001 renders sections only for status=candidate', () => {

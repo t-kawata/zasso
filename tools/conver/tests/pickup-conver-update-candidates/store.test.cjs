@@ -23,6 +23,15 @@ const store = require(path.join(
   'pickup-conver-update-candidates',
   'store.js'
 ));
+const criteria = require(path.join(
+  __dirname,
+  '..',
+  '..',
+  '.claude',
+  'scripts',
+  'pickup-conver-update-candidates',
+  'criteria.js'
+));
 
 const LEDGER_KEYS = ['schemaVersion', 'criteriaVersion', 'workspace', 'claudeDir', 'upstreamRef', 'generatedAt', 'candidates'];
 
@@ -38,13 +47,15 @@ function makeLedger() {
   return { workspace, claudeDir, ledger };
 }
 
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
 test('emptyLedger carries the canonical keys, versions, and no candidates', () => {
   const { workspace } = initRepoWithUpstream();
   const claudeDir = path.join(workspace, '.claude');
   const ledger = store.emptyLedger({ workspace, claudeDir, upstreamRef: 'origin/main' });
   assert.deepEqual(Object.keys(ledger), LEDGER_KEYS);
   assert.equal(ledger.schemaVersion, 1);
-  assert.equal(ledger.criteriaVersion, '1.0.0');
+  assert.equal(ledger.criteriaVersion, '1.1.0');
+  assert.equal(ledger.criteriaVersion, criteria.CRITERIA_VERSION);
   assert.equal(ledger.workspace, path.resolve(workspace));
   assert.equal(ledger.claudeDir, path.resolve(claudeDir));
   assert.deepEqual(ledger.candidates, []);
@@ -64,6 +75,19 @@ test('loadLedger reports a missing ledger without creating one', () => {
   assert.equal(result.exists, false);
   assert.equal(result.ledger, null);
   assert.equal(fs.existsSync(store.ledgerPath(workspace)), false);
+});
+
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
+test('C004 an existing 1.0.0 ledger loads and keeps its recorded version', () => {
+  const { workspace, ledger } = makeLedger();
+  ledger.criteriaVersion = '1.0.0';
+  assert.equal(store.saveLedger(workspace, ledger).ok, true);
+  const loaded = store.loadLedger(workspace);
+  assert.equal(loaded.ok, true);
+  assert.equal(loaded.exists, true);
+  assert.equal(loaded.ledger.criteriaVersion, '1.0.0');
+  assert.equal(loaded.ledger.schemaVersion, 1);
+  assert.deepEqual(Object.keys(loaded.ledger), LEDGER_KEYS);
 });
 
 test('C012 save then load then save keeps the bytes identical', () => {

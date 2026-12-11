@@ -23,9 +23,10 @@ const criteria = require(path.join(
   'criteria.js'
 ));
 
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
 test('criteria exposes the frozen schema and criteria versions', () => {
   assert.equal(criteria.SCHEMA_VERSION, 1);
-  assert.equal(criteria.CRITERIA_VERSION, '1.0.0');
+  assert.equal(criteria.CRITERIA_VERSION, '1.1.0');
   assert.equal(Object.isFrozen(criteria.VALUE_CATEGORIES), true);
   assert.equal(Object.isFrozen(criteria.ADMISSION_GATES), true);
 });
@@ -36,6 +37,19 @@ test('criteria exposes exactly 6 admission gates G1 through G6', () => {
     assert.equal(typeof gate.rule, 'string');
     assert.ok(gate.rule.length > 10);
   }
+});
+
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
+test('criteria exposes a frozen absorption stance A1 with explicit exceptions', () => {
+  const stance = criteria.ABSORPTION_STANCE;
+  assert.equal(Object.isFrozen(stance), true);
+  assert.equal(stance.id, 'A1');
+  assert.equal(stance.presumption, 'absorb');
+  assert.deepEqual([...stance.harmfulExclusions], ['X7', 'X8']);
+  assert.deepEqual([...stance.adaptationAttemptRequired], ['X1', 'X2', 'X3']);
+  assert.match(stance.rule, /absorption is the default/i);
+  assert.match(stance.rule, /actively consider/i);
+  assert.match(stance.rule, /including X7/i);
 });
 
 test('criteria exposes exactly 10 value categories', () => {

@@ -62,6 +62,28 @@ test('schema human output names categories, required fields, computed fields, an
   assert.ok(run.stdout.includes('evidence.contentFingerprint'));
 });
 
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
+test('schema human output names the absorption stance, its rule and both exception lists', () => {
+  const run = runSchema();
+  assert.equal(run.status, 0);
+  assert.ok(run.stdout.includes('Absorption stance'));
+  assert.ok(run.stdout.includes(criteria.ABSORPTION_STANCE.rule));
+  assert.ok(run.stdout.includes('X7, X8'));
+  assert.ok(run.stdout.includes('X1, X2, X3'));
+});
+
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
+test('schema --json carries the stance object shared with criteria', () => {
+  const run = runSchema(['--json']);
+  assert.equal(run.status, 0);
+  const description = JSON.parse(run.stdout);
+  assert.equal(description.stance.id, 'A1');
+  assert.equal(description.stance.presumption, 'absorb');
+  assert.deepEqual(description.stance.harmfulExclusions, ['X7', 'X8']);
+  assert.deepEqual(description.stance.adaptationAttemptRequired, ['X1', 'X2', 'X3']);
+  assert.equal(description.stance.rule, criteria.ABSORPTION_STANCE.rule);
+});
+
 test('schema output is byte-identical across two runs', () => {
   assert.equal(runSchema().stdout, runSchema().stdout);
 });

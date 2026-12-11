@@ -64,7 +64,24 @@ test('C014 README documents the command and both ledger files', () => {
   assert.ok(readme.includes('/pickup-conver-update-candidates'));
   assert.ok(readme.includes('CONVER-UPDATE-CANDIDATES.json'));
   assert.ok(readme.includes('CONVER-UPDATE-CANDIDATES.md'));
-  assert.ok(readme.includes('criteriaVersion 1.0.0'));
+  assert.ok(readme.includes('criteriaVersion ' + criteria.CRITERIA_VERSION));
+});
+
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
+test('C014 README documents the absorption-default stance', () => {
+  const readme = fs.readFileSync(README_PATH, 'utf8');
+  assert.ok(readme.includes('A1'));
+  assert.ok(readme.includes('吸収は原則'));
+});
+
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
+test('C003 the pickup command declares absorption as the default and requires an adaptation attempt', () => {
+  const document = readCommand();
+  assert.match(document, /absorption is the default/i);
+  assert.match(document, /actively consider/i);
+  assert.match(document, /adaptation/i);
+  assert.match(document, /for X1\/X2\/X3 state the adaptation attempted/i);
+  assert.ok(document.includes('A1'));
 });
 
 test('C014 README documents /prepare-conver-update and the candidate-only Markdown', () => {

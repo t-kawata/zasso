@@ -11,7 +11,8 @@
  */
 
 const SCHEMA_VERSION = 1;
-const CRITERIA_VERSION = '1.0.0';
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
+const CRITERIA_VERSION = '1.1.0';
 
 /** Hard gates: a change must satisfy every gate before it can become a candidate. */
 const ADMISSION_GATES = Object.freeze([
@@ -48,6 +49,16 @@ const EXCLUSION_CODES = Object.freeze([
   Object.freeze({ id: 'X7', rule: 'Contains a secret, personal data, or project identifier.' }),
   Object.freeze({ id: 'X8', rule: 'Weakens a safety, fail-closed, or TDD gate.' }),
 ]);
+
+/** The default direction of judgment: absorb, unless one of two named exceptions applies. */
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
+const ABSORPTION_STANCE = Object.freeze({
+  id: 'A1',
+  presumption: 'absorb',
+  rule: 'Absorption is the default: unless a change is clearly harmful to conver, including X7 secret or personal data, X8 gate weakening and G2 destructive, or is optimized for one workspace such that generic absorption is judged impossible, actively consider a beneficial absorption method; for X1, X2 and X3 record the adaptation attempted and why no general form exists.',
+  harmfulExclusions: Object.freeze(['X7', 'X8']),
+  adaptationAttemptRequired: Object.freeze(['X1', 'X2', 'X3']),
+});
 
 /** The only statuses a persisted candidate may carry. */
 // [::TICKET::] PX-490 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-490 --for-spec --no-implementation-order`.
@@ -90,6 +101,7 @@ module.exports = {
   SCHEMA_VERSION,
   CRITERIA_VERSION,
   ADMISSION_GATES,
+  ABSORPTION_STANCE,
   VALUE_CATEGORIES,
   EXCLUSION_CODES,
   STATUSES,

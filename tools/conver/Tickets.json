@@ -80539,6 +80539,152 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-10",
           "reviewed_at": "2026-12-10T12:28:49.493Z"
+        },
+        {
+          "id": 501,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Absorption-presumption stance for conver update preparation: default beneficial absorption with recorded adaptation attempts",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-501.md",
+          "background": "Goal: make /prepare-conver-update and /pickup-conver-update-candidates treat absorption of workspace .claude changes as the default and actively seek a beneficial general form. Purpose: the current rules only enumerate admission gates and exclusion codes, so a judge defaults to rejecting anything not trivially generic and valuable improvements are lost. Motivation: real workspace use produces changes that are project-flavored but reducible to a general rule; the preparer must consider that reduction before excluding. Constraints: additive and non-destructive; preserve every existing taxonomy entry, schema, ledger key, status, command step and test; SCHEMA_VERSION stays 1 and only CRITERIA_VERSION rises to 1.1.0; an existing ledger with criteriaVersion 1.0.0 keeps loading; both command documents stay English and within 120 lines; workspace-specific absorption remains forbidden.",
+          "scope": [
+            "[change:path] .claude/scripts/pickup-conver-update-candidates/criteria.js, schema.js, render.js; .claude/commands/prepare-conver-update.md; .claude/commands/pickup-conver-update-candidates.md; README.md; tests/pickup-conver-update-candidates/criteria.test.cjs, schema-command.test.cjs, render.test.cjs, prepare-command-doc.test.cjs and command-doc.test.cjs.",
+            "[change:action] Add a frozen ABSORPTION_STANCE to criteria.js with presumption absorb, harmful exemptions and adaptation-attempt-required exclusions; export it; include it in describeSchema and renderSchemaMarkdown; add the stance clause to both command documents and README; raise CRITERIA_VERSION to 1.1.0.",
+            "[change:detail] Stance rule: absorption is the default. Unless a change is clearly harmful to conver (X7 secret or personal data, X8 gate weakening, G2 destructive) or is optimized for one workspace such that generic absorption is judged impossible, the preparer must actively consider a beneficial absorption method; for X1/X2/X3 it records the adaptation attempted and why no general form exists. criteria.js remains the single source and schema output carries the rule so the documents do not duplicate it.",
+            "[before-after] Before: the documents say absorb only generic and forbid non-generic, with no positive presumption, so a judge defaults to exclusion. After: both documents state absorption as the default and require a recorded adaptation attempt before an X1/X2/X3 exclusion, while every existing gate, exclusion, category and status remains.",
+            "[api] New frozen export ABSORPTION_STANCE = { id, rule, presumption, harmfulExclusions, adaptationAttemptRequired }; describeSchema gains a stance field; renderSchemaMarkdown gains an Absorption stance section. No CLI flag, ledger field, status, enum or command argument changes.",
+            "[schema] SCHEMA_VERSION stays 1. ABSORPTION_STANCE is id A1, presumption absorb, harmfulExclusions ['X7','X8'], adaptationAttemptRequired ['X1','X2','X3'] and a nonempty rule. CRITERIA_VERSION becomes 1.1.0. Ledger keys and candidate fields are unchanged.",
+            "[config] None.",
+            "[dependency] None; Node built-ins only.",
+            "[non-change] Do not rewrite or delete the existing command documents, criteria taxonomy, CLI commands, ledger schema, tests or renderer; do not weaken any gate or exclusion; do not absorb workspace-specific behavior.",
+            "[impact:component] /prepare-conver-update, /pickup-conver-update-candidates, the schema subcommand output and README.",
+            "[impact:nature] Policy and documentation semantics; no data-model or runtime behavior change beyond schema output.",
+            "[impact:response] A drop or drift of the stance in criteria or either command fails a named test; an old ledger still loads and renders.",
+            "[test-first] Red tests assert the stance in criteria, schema JSON and human output, both command documents, README and old-ledger compatibility before implementation.",
+            "[security] No secrets; no project identifiers enter the shared taxonomy."
+          ],
+          "testUnit": [
+            "UT: @verifies C001 criteria.ABSORPTION_STANCE is frozen and deep-equals an object with id A1, presumption absorb, harmfulExclusions ['X7','X8'], adaptationAttemptRequired ['X1','X2','X3'] and a nonempty rule that names absorption as the default, the harmful exception and the general-form exception.",
+            "UT: @verifies C001 CRITERIA_VERSION is 1.1.0 and SCHEMA_VERSION stays 1.",
+            "UT: @verifies C001 schema.describeSchema().stance deep-equals criteria.ABSORPTION_STANCE.",
+            "UT: @verifies C001 render.renderSchemaMarkdown(schema.describeSchema()) contains the heading Absorption stance, the id A1, the rule text, X7, X8, X1, X2 and X3.",
+            "UT: @verifies C002 .claude/commands/prepare-conver-update.md matches /absorption is the default/i, /actively consider/i, /adaptation/i and contains A1, X1, X2 and X3; it still contains every gate, exclusion, category and status; it is English-only and at most 120 lines.",
+            "UT: @verifies C003 .claude/commands/pickup-conver-update-candidates.md carries the same absorption-default and adaptation-attempt clauses, is English-only and at most 120 lines.",
+            "UT: @verifies C004 store.loadLedger accepts a ledger file with schemaVersion 1 and criteriaVersion 1.0.0; store.emptyLedger returns criteriaVersion criteria.CRITERIA_VERSION 1.1.0 and schemaVersion 1; both carry the same LEDGER_KEYS.",
+            "UT: @verifies C004 REQUIRED_CANDIDATE_FIELDS is exactly symptom, remedy, scope, risk and verification; UPDATABLE_FIELDS, STATUSES and the candidate shape are unchanged by this ticket.",
+            "UT: @verifies C002 README.md contains the absorption-default stance and the string criteriaVersion followed by criteria.CRITERIA_VERSION, so the README cannot drift from the module.",
+            "UT: @verifies C001 ABSORPTION_STANCE is frozen and exported; describeSchema returns it as stance; renderSchemaMarkdown renders its rule and both exception lists.",
+            "UT: @verifies C003 the pickup command carries the same A1 absorption-default and adaptation-attempt clause as the prepare command.",
+            "UT: @verifies C004 an existing ledger carries criteriaVersion 1.0.0 and schemaVersion 1, and a fresh workspace has no ledger.",
+            "UT: @verifies C004 loadLedger accepts, renders and preserves the 1.0.0 ledger; emptyLedger in a fresh workspace records criteria.CRITERIA_VERSION 1.1.0; both keep schemaVersion 1.",
+            "UT: @verifies C004 SCHEMA_VERSION, LEDGER_KEYS, candidate fields, statuses and UPDATABLE_FIELDS are unchanged."
+          ],
+          "testIntegration": [
+            "IT: @verifies C001 spawning cli.js schema prints an Absorption stance section with A1, the rule and both exception lists; cli.js schema --json parses to a stance object; two consecutive runs are byte-identical.",
+            "IT: @verifies C001 the schema JSON stance and the criteria module agree on id, presumption, harmfulExclusions, adaptationAttemptRequired and rule.",
+            "IT: @verifies C004 in a temporary workspace an existing ledger with schemaVersion 1 and criteriaVersion 1.0.0 loads and renders unchanged; in a fresh workspace a created candidate records schemaVersion 1 and criteriaVersion 1.1.0; neither path adds or removes a ledger key.",
+            "IT: @verifies C002 the prepare command document and criteria agree on every gate, exclusion, category and status after the stance is added, and the document still passes the 120-line and English-only checks."
+          ],
+          "testExceptions": [
+            "The AI judgment step is non-deterministic, so a deterministic assertion cannot test the quality of a judgment and this item is not testable; this is not a design defect. Alternative: document-parity and schema-output assertions prove the instruction is present and single-sourced, while judgment quality remains a review concern."
+          ],
+          "default_files": [
+            ".claude/scripts/pickup-conver-update-candidates/criteria.js",
+            ".claude/scripts/pickup-conver-update-candidates/schema.js",
+            ".claude/scripts/pickup-conver-update-candidates/render.js",
+            ".claude/commands/prepare-conver-update.md",
+            ".claude/commands/pickup-conver-update-candidates.md",
+            "README.md",
+            "tests/pickup-conver-update-candidates/criteria.test.cjs",
+            "tests/pickup-conver-update-candidates/schema-command.test.cjs",
+            "tests/pickup-conver-update-candidates/render.test.cjs",
+            "tests/pickup-conver-update-candidates/prepare-command-doc.test.cjs",
+            "tests/pickup-conver-update-candidates/command-doc.test.cjs"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: node .claude/scripts/pickup-conver-update-candidates/cli.js schema prints A1 and the absorption-default rule with harmfulExclusions X7 and X8 and adaptationAttemptRequired X1, X2 and X3; --json carries a stance object; both command documents carry the same clause; README documents it; every targeted test passes.",
+            "Error case: deleting ABSORPTION_STANCE, its export, the describeSchema field, the render section or a document clause fails a named test; a malformed ledger still fails closed; an existing ledger with criteriaVersion 1.0.0 still loads and renders.",
+            "Edge case: X7, X8 and G2 are exempt from the adaptation-attempt requirement; X1, X2 and X3 require a recorded attempt; X4, X5 and X6 keep their existing meaning; both documents stay within 120 lines and English-only; a fresh ledger records 1.1.0 while an old ledger keeps 1.0.0."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "criteria stance and schema exposure",
+              "precondition": "criteria.js is loaded or cli.js schema runs",
+              "postcondition": "ABSORPTION_STANCE is frozen and exported; describeSchema returns it as stance; renderSchemaMarkdown renders its rule and both exception lists",
+              "invariant": "criteria.js is the single source of the stance; removing it, its export or a schema field fails a named test"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "prepare-conver-update judgment and report",
+              "precondition": "the prepare command document is read",
+              "postcondition": "the Judgment section declares absorption as the default and requires a recorded adaptation attempt before X1 X2 X3 exclusion; Step 7 report carries that rationale",
+              "invariant": "every existing gate, exclusion, category and status remains present; the document stays English-only and at most 120 lines"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "pickup command stance parity",
+              "precondition": "the pickup command document is read",
+              "postcondition": "it carries the same A1 absorption-default and adaptation-attempt clause as the prepare command",
+              "invariant": "the two command documents state one policy, not two variants; the pickup document stays at most 120 lines"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "ledger backward compatibility",
+              "precondition": "an existing ledger carries criteriaVersion 1.0.0 and schemaVersion 1, and a fresh workspace has no ledger",
+              "postcondition": "loadLedger accepts, renders and preserves the 1.0.0 ledger; emptyLedger in a fresh workspace records criteria.CRITERIA_VERSION 1.1.0; both keep schemaVersion 1",
+              "invariant": "SCHEMA_VERSION, LEDGER_KEYS, candidate fields, statuses and UPDATABLE_FIELDS are unchanged"
+            }
+          ],
+          "notes": "Implementation steps: (1) Red tests for the stance taxonomy, schema JSON and human output, document parity, README and old-ledger compatibility; (2) Green by adding ABSORPTION_STANCE and threading it through describeSchema and renderSchemaMarkdown; (3) edit both command documents and README, tightening existing telegraphic lines to hold the 120-line budgets; (4) Refactor names and versions. Risks: the prepare document is at 119 lines, so the stance clause needs compression elsewhere; README and tests carry a literal 1.0.0 that must become CRITERIA_VERSION; store.loadLedger keeps an existing ledger criteriaVersion, so only a fresh ledger records 1.1.0. Caveats: no candidate field or status is added; workspace-specific absorption stays forbidden. Open items: resync the installed repo-root .claude copies of the changed files by copy after the source tests pass, never by deletion. Future improvements: a reviewer prompt that reports the adaptation attempt per X1/X2/X3 exclusion. Law: not applicable; targets are Node scripts and Markdown, no crates/** interface path, so rust-interface-law applies exit 3 and is skipped.\nImplementation summary:\n- Changed files: .claude/scripts/pickup-conver-update-candidates/{criteria.js,schema.js,render.js}; .claude/commands/{prepare-conver-update.md,pickup-conver-update-candidates.md}; README.md; tests/pickup-conver-update-candidates/{criteria,schema-command,render,prepare-command-doc,command-doc,store}.test.cjs.\n- Key changes: criteria.js exports frozen ABSORPTION_STANCE A1 and CRITERIA_VERSION 1.1.0; schema.js carries stance; render.js renders the Absorption stance section; both commands and README state the absorption-default rule and the adaptation-attempt requirement.\n- Compatibility: SCHEMA_VERSION stays 1; an existing criteriaVersion 1.0.0 ledger loads, renders and keeps its recorded version; a fresh ledger records 1.1.0; no candidate field, status or update whitelist changed.\n- Test results: 104 pickup tests passed, 7 harness schema tests passed, node --check clean, quality checks 0 issues, contract delivery certificate written.\n- Rejected annotations: the annotator touched unrelated pre-existing changes in .claude/scripts/conver and src/meta-proxy; those PX-501 annotations were removed and only this ticket's files carry provenance.\nReview report:\n- Stance verdict: complete. ABSORPTION_STANCE A1 is the single source in criteria.js, describeSchema and renderSchemaMarkdown expose it, prepare-conver-update and pickup-conver-update-candidates both state absorption as the default with the two exceptions, and README documents it. The prepare report requires the adaptation rationale for X1/X2/X3; the pickup exclusion step now requires the same rationale.\n- Review fixes applied: (1) the pickup Step 2 excluded-summary now requires the adaptation attempted for X1/X2/X3; (2) the A1 harmful exception now reads as inclusive (including X7, X8, G2) so it is not mistaken for a closed list; (3) the prepare rule now says the absorbed form must be generic, so adaptation is not mistaken for a ban.\n- Static quality check: passed (0 issues).\n- Translatability: no new generic variables, magic numbers, debug output or noun-phrase functions in the touched code.\n- Dependencies: SCHEMA_VERSION stays 1; existing criteriaVersion 1.0.0 ledgers load and keep their version; fresh ledgers record 1.1.0.\n- Tests: 104 pickup tests and 7 harness schema tests passed; node --check clean; contract delivery certificate refreshed.\n- Annotation: every PX-501 source and test file carries the PX-501 annotation. The verify tool also reports tools/conver/src/meta-proxy.ts, which is a pre-existing non-ticket change outside PX-501 target files; it was deliberately not attributed to this ticket.",
+          "invariants": "- 【Normal establishment】criteria.js exports a frozen ABSORPTION_STANCE with id A1 and presumption absorb; describeSchema returns it as stance; renderSchemaMarkdown renders an Absorption stance section; both command documents state it.\n- 【Error invariant】Removing ABSORPTION_STANCE, its export, the describeSchema field, the render section or a document clause fails a named test; a malformed or unsupported ledger still returns ERROR:ledger-unparseable or ERROR:ledger-unsupported-schema and never resets silently.\n- 【Internal state invariant】SCHEMA_VERSION remains 1; LEDGER_KEYS, REQUIRED_CANDIDATE_FIELDS, UPDATABLE_FIELDS, STATUSES and the candidate shape are unchanged; criteriaVersion is 1.1.0 only for a fresh ledger, while an existing 1.0.0 ledger keeps its recorded value.\n- 【Boundary invariant】An existing ledger with criteriaVersion 1.0.0 loads and renders unchanged; the prepare and pickup documents remain English-only and at most 120 lines; no project-specific name, path, ticket id, business rule or credential enters the shared stance.",
+          "instrumentation": "- [Logging] None: this ticket changes a shared taxonomy module, schema output and command documents; no runtime log line is added.\n- [Metrics] None: the change has no runtime counter or timing surface.\n- [Error tracking] The existing repair-finding path (createFinding and printFinding in cli.js) remains the reporting surface for validation failures; no new error channel.\n- [Health check] The schema subcommand is the machine-readable health check: it must print the stance on every invocation.\nReview verification: static quality checks 0 issues; node --check clean; 104 pickup tests and 7 harness schema tests passed; cli.js schema emits A1 with the absorption-default rule.",
+          "investigation": "Read .claude/commands/prepare-conver-update.md (119 lines): Judgment at 69-81 lists gates and X codes with no positive presumption; Steps at 83-101; Invariants at 109-118. Read .claude/commands/pickup-conver-update-candidates.md (108 lines): Criteria at 45-55. The 120-line budgets are enforced by tests/pickup-conver-update-candidates/command-doc.test.cjs:98-100 and prepare-command-doc.test.cjs:85-92. Read criteria.js: SCHEMA_VERSION at 13, CRITERIA_VERSION at 14, ADMISSION_GATES at 17-24, VALUE_CATEGORIES at 27-38, EXCLUSION_CODES at 41-50, STATUSES at 54, RENDERABLE_STATUS at 57, REQUIRED_CANDIDATE_FIELDS at 65, UPDATABLE_FIELDS at 68-83 and module.exports at 89-105. Read schema.js describeSchema at 296-325 (gates, exclusions, categories, required, locationRequired, evidenceRequired, enums, computed, updateWhitelist) and render.js renderSchemaMarkdown at 139-166 (Gates, Exclusions, Value categories, Candidate fields, Enums). Read cli.js dispatch at 272-299 and JSON emission at 417-425. Read store.js emptyLedger at 42-52 (records criteria.CRITERIA_VERSION) and loadLedger at 104-131 (validates shape and schemaVersion only; criteriaVersion is only type-checked at 71), so an existing 1.0.0 ledger loads and keeps 1.0.0. Read tests: criteria.test.cjs 26-31 pins 1.0.0; schema-command.test.cjs 44-81 pins rule text and JSON; render.test.cjs 39-145 pins rendering; prepare-command-doc.test.cjs 77-92 and command-doc.test.cjs 58-100 pin parity and line budgets; README lines 530-553 document both commands and criteriaVersion 1.0.0. No second taxonomy copy exists.",
+          "boyScoutPlan": "Touched code is criteria.js, schema.js, render.js and two command documents. Actions: keep ABSORPTION_STANCE a named frozen constant beside the existing taxonomy constants; keep describeSchema and renderSchemaMarkdown single-responsibility by adding one field and one section without new branching; express the version through CRITERIA_VERSION rather than a literal in tests or README; keep command text telegraphic and within the existing 120-line budgets by tightening existing lines, never by deleting a gate, exclusion, category or status; no unwrap, no hardcoded path, no swallowed error. Existing helper names already read as verbs (describeSchema, renderSchemaMarkdown) and stay.",
+          "created_at": "2026-12-11",
+          "updated_at": "2026-12-11",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-11T02:04:26.736Z",
+          "planTestCode": [
+            "UT: @verifies C001 criteria stance and schema exposure\n```js\nconst path = require('node:path');\nconst criteria = require(path.join(__dirname, '..', '..', '.claude', 'scripts', 'pickup-conver-update-candidates', 'criteria.js'));\nconst schema = require(path.join(__dirname, '..', '..', '.claude', 'scripts', 'pickup-conver-update-candidates', 'schema.js'));\nconst render = require(path.join(__dirname, '..', '..', '.claude', 'scripts', 'pickup-conver-update-candidates', 'render.js'));\n\nconst stance = criteria.ABSORPTION_STANCE;\nassert.equal(Object.isFrozen(stance), true);\nassert.deepEqual(\n  {\n    id: stance.id,\n    presumption: stance.presumption,\n    harmfulExclusions: [...stance.harmfulExclusions],\n    adaptationAttemptRequired: [...stance.adaptationAttemptRequired],\n  },\n  { id: 'A1', presumption: 'absorb', harmfulExclusions: ['X7', 'X8'], adaptationAttemptRequired: ['X1', 'X2', 'X3'] }\n);\nassert.match(stance.rule, /absorption is the default/i);\nassert.match(stance.rule, /actively consider/i);\nassert.deepEqual(schema.describeSchema().stance, stance);\nconst markdown = render.renderSchemaMarkdown(schema.describeSchema());\nassert.match(markdown, /## Absorption stance/);\nassert.match(markdown, /X7, X8/);\nassert.match(markdown, /X1, X2, X3/);\nassert.equal(criteria.CRITERIA_VERSION, '1.1.0');\nassert.equal(criteria.SCHEMA_VERSION, 1);\n```",
+            "UT: @verifies C002 prepare command stance and parity\n```js\nconst fs = require('node:fs');\nconst path = require('node:path');\nconst criteria = require(path.join(__dirname, '..', '..', '.claude', 'scripts', 'pickup-conver-update-candidates', 'criteria.js'));\nconst { REPO_ROOT } = require('./fixtures.cjs');\nconst document = fs.readFileSync(path.join(REPO_ROOT, '.claude', 'commands', 'prepare-conver-update.md'), 'utf8');\n\nassert.match(document, /absorption is the default/i);\nassert.match(document, /actively consider/i);\nassert.match(document, /adaptation/i);\nassert.ok(document.includes('A1'));\nfor (const gate of criteria.ADMISSION_GATES) assert.ok(document.includes(gate.id), gate.id);\nfor (const exclusion of criteria.EXCLUSION_CODES) assert.ok(document.includes(exclusion.id), exclusion.id);\nfor (const category of criteria.VALUE_CATEGORIES) assert.ok(document.includes(category), category);\nfor (const status of criteria.STATUSES) assert.ok(document.includes(status), status);\nassert.equal(document.split('\\n').length <= 120, true);\nassert.equal(/[ぁ-んァ-ン一-龥]/.test(document), false);\n```",
+            "UT: @verifies C003 pickup command stance parity\n```js\nconst fs = require('node:fs');\nconst path = require('node:path');\nconst { REPO_ROOT } = require('./fixtures.cjs');\nconst document = fs.readFileSync(path.join(REPO_ROOT, '.claude', 'commands', 'pickup-conver-update-candidates.md'), 'utf8');\n\nassert.match(document, /absorption is the default/i);\nassert.match(document, /actively consider/i);\nassert.match(document, /adaptation/i);\nassert.ok(document.includes('A1'));\nassert.equal(document.split('\\n').length <= 120, true);\nassert.equal(/[ぁ-んァ-ン一-龥]/.test(document), false);\n```",
+            "UT: @verifies C004 ledger backward compatibility\n```js\nconst fs = require('node:fs');\nconst path = require('node:path');\nconst criteria = require(path.join(__dirname, '..', '..', '.claude', 'scripts', 'pickup-conver-update-candidates', 'criteria.js'));\nconst store = require(path.join(__dirname, '..', '..', '.claude', 'scripts', 'pickup-conver-update-candidates', 'store.js'));\nconst { initRepoWithUpstream, makeCandidates } = require('./fixtures.cjs');\nconst { workspace } = initRepoWithUpstream();\nconst claudeDir = path.join(workspace, '.claude');\n\nconst fresh = store.emptyLedger({ workspace, claudeDir, upstreamRef: 'origin/main' });\nassert.equal(fresh.schemaVersion, 1);\nassert.equal(fresh.criteriaVersion, criteria.CRITERIA_VERSION);\nassert.equal(fresh.criteriaVersion, '1.1.0');\n\nconst oldLedger = { ...fresh, criteriaVersion: '1.0.0', candidates: makeCandidates(1) };\nfs.writeFileSync(store.ledgerPath(workspace), JSON.stringify(oldLedger, null, 2) + '\\n');\nconst loaded = store.loadLedger(workspace);\nassert.equal(loaded.ok, true);\nassert.equal(loaded.exists, true);\nassert.equal(loaded.ledger.criteriaVersion, '1.0.0');\nassert.equal(loaded.ledger.schemaVersion, 1);\nassert.deepEqual(Object.keys(loaded.ledger), ['schemaVersion', 'criteriaVersion', 'workspace', 'claudeDir', 'upstreamRef', 'generatedAt', 'candidates']);\nassert.deepEqual(criteria.REQUIRED_CANDIDATE_FIELDS, ['symptom', 'remedy', 'scope', 'risk', 'verification']);\nassert.deepEqual(criteria.STATUSES, ['candidate', 'accepted', 'absorbed', 'operated']);\n```"
+          ],
+          "planned_at": "2026-12-11T02:05:54.556Z",
+          "startedAt": "2026-12-11",
+          "changes": [
+            {
+              "before": "CRITERIA_VERSION was 1.0.0 and criteria.js had no positive absorption stance.",
+              "after": "CRITERIA_VERSION is 1.1.0 and the frozen ABSORPTION_STANCE A1 is exported with presumption absorb, harmfulExclusions X7/X8 and adaptationAttemptRequired X1/X2/X3.",
+              "description": "criteria.js: added the single-source absorption-presumption taxonomy."
+            },
+            {
+              "before": "describeSchema and renderSchemaMarkdown exposed gates, exclusions, categories, fields and enums only.",
+              "after": "describeSchema exposes stance and renderSchemaMarkdown renders an Absorption stance section.",
+              "description": "schema.js and render.js: surfaced the stance in the machine and human schema contract."
+            },
+            {
+              "before": "Both command documents enumerated gates and exclusions with no positive presumption.",
+              "after": "Both documents state that absorption is the default and require a recorded adaptation attempt before X1/X2/X3 exclusion; the prepare report carries that rationale.",
+              "description": "prepare-conver-update.md and pickup-conver-update-candidates.md: applied the A1 stance without removing any existing gate, exclusion, category or status."
+            },
+            {
+              "before": "README documented criteriaVersion 1.0.0 and no stance.",
+              "after": "README documents criteriaVersion 1.1.0 and the absorption-default stance in both command sections.",
+              "description": "README.md: aligned the human documentation with criteria.js."
+            },
+            {
+              "before": "Tests pinned the 1.0.0 taxonomy and did not exercise the stance.",
+              "after": "Tests assert the frozen A1 stance, schema JSON and human output, document parity, README parity and old-ledger compatibility.",
+              "description": "Six pickup test files: encoded the new contract before implementation."
+            }
+          ],
+          "done_at": "2026-12-11T02:09:35.522Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-11",
+          "reviewed_at": "2026-12-11T02:16:33.649Z"
         }
       ]
     },

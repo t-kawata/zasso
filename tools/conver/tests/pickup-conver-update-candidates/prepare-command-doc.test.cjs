@@ -82,6 +82,18 @@ test('C004 every gate, exclusion, category, and status appears in the command do
   for (const status of criteria.STATUSES) assert.ok(document.includes(status), status);
 });
 
+// [::TICKET::] PX-501 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-501 --for-spec --no-implementation-order`.
+test('C002 the command declares absorption as the default and requires an adaptation attempt', () => {
+  const document = readCommand();
+  assert.match(document, /absorption is the default/i);
+  assert.match(document, /actively consider/i);
+  assert.match(document, /adaptation/i);
+  assert.ok(document.includes('A1'));
+  assert.ok(document.includes('X1'));
+  assert.ok(document.includes('X2'));
+  assert.ok(document.includes('X3'));
+});
+
 test('C004 the command document is English-only, placeholder-free, and within 120 lines', () => {
   const document = readCommand();
   assert.equal(/[ぁ-んァ-ン一-龥]/.test(document), false);
