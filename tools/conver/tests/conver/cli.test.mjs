@@ -255,6 +255,8 @@ test('draw writes a usage cache and later runs reuse every unchanged file', asyn
   for (const name of htmlNames) {
     const html = fs.readFileSync(path.join(root, 'progress-gif', name), 'utf8');
     assert.match(html, /"cacheHitInputTokens":1000000/);
+    // deepseek-flash is native Anthropic-shaped, so its 1M input stays
+    // uncached even though 1M tokens are also read from cache.
     assert.match(html, /"cacheMissInputTokens":1000000/);
   }
 

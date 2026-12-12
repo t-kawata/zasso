@@ -9,6 +9,7 @@ import {
   CACHE_FILE_NAME,
   CACHE_SCHEMA,
   LEGACY_CACHE_SCHEMA,
+  LEGACY_LEDGER_SCHEMA,
   machineIdFor,
 } from '../../.claude/scripts/conver/progress-gif/usage-cache.js';
 import { aggregateUsage, dailySeries } from '../../.claude/scripts/conver/progress-gif/usage.js';
@@ -248,6 +249,73 @@ test('C007 the daily I/C/O/D view is derived from exact tokens', () => {
   assert.equal(series[0].cumulative.outputTokens, 890114);
   assert.ok(Math.abs(series[0].cumulative.costUsd - 1.856361084) < 1e-7);
   assert.equal(Math.ceil(series[0].cumulative.costUsd * 100) / 100, 1.86);
+});
+
+test('a superseded v1 ledger converts every section in place instead of dropping foreign records', async () => {
+  const fixture = createFixture();
+  const at = Date.parse('2026-10-05T12:00:00Z');
+  const file = writeLog(fixture, 'session.jsonl', [
+    assistantRecord({
+      id: 'msg-1', cwd: fixture.root, at: '2026-10-05T12:00:00.000Z',
+      input: 100000, cacheRead: 85300, output: 200,
+    }),
+  ]);
+  const stat = fs.statSync(file);
+  const foreignId = 'foreign-host:/elsewhere/.claude';
+  const v1 = {
+    schema: LEGACY_LEDGER_SCHEMA,
+    machines: {
+      [machineIdFor(fixture.configDir)]: {
+        configDir: fixture.configDir,
+        models: ['muse-ember-1.1'],
+        files: {
+          [file]: {
+            size: stat.size,
+            mtimeMs: stat.mtimeMs,
+            ino: stat.ino,
+            records: [['msg-1', at, 0, 100000, 85300, 200]],
+          },
+        },
+      },
+      [foreignId]: {
+        configDir: '/elsewhere/.claude',
+        models: ['muse-ember-1.1', 'deepseek-flash'],
+        files: {
+          '/elsewhere/session.jsonl': {
+            size: 9,
+            mtimeMs: 9,
+            ino: null,
+            records: [
+              // A relay model: v1 stored the inclusive Responses total, so
+              // the uncached part is 100000 - 85300 = 14700.
+              ['foreign-muse', at, 0, 100000, 85300, 200],
+              // A native model: 5000 is already its uncached count and must
+              // not be reduced by the 700 cache reads.
+              ['foreign-native', at, 1, 5000, 700, 50],
+            ],
+          },
+        },
+      },
+    },
+  };
+  fs.mkdirSync(fixture.snapshotDir, { recursive: true });
+  fs.writeFileSync(fixture.cachePath, JSON.stringify(v1));
+
+  const result = await aggregate(fixture, { cachePath: fixture.cachePath });
+
+  // A superseded ledger is converted on load, not discarded: the local
+  // section keeps its cached fingerprint and the foreign section survives.
+  assert.equal(result.cacheStats.filesReused, 1);
+  assert.equal(result.cacheStats.filesParsed, 0);
+  assert.equal(result.total.offpeak.cache_miss_input_tokens, 14700 + 14700 + 5000);
+  assert.equal(result.total.offpeak.cache_hit_input_tokens, 85300 + 85300 + 700);
+  const raw = JSON.parse(fs.readFileSync(fixture.cachePath, 'utf8'));
+  assert.equal(raw.schema, CACHE_SCHEMA);
+  assert.ok(raw.machines[foreignId], 'foreign section survives the schema upgrade');
+  assert.deepEqual(
+    raw.machines[foreignId].files['/elsewhere/session.jsonl'].records.map((record) => record[3]),
+    [14700, 5000],
+  );
 });
 
 test('C009 a warm local run still reuses its own unchanged files', async () => {

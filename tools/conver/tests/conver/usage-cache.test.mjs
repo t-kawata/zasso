@@ -527,6 +527,10 @@ test('PX-495 C004 IT: warm-cache aggregation equals cold-scan aggregation includ
 
   assert.ok(warm.cacheStats.filesReused > 0);
   assert.deepEqual(dailySeries(warm.groups), dailySeries(cold.groups));
-  const expectedMixedUsd = (1 * 0.07 + 1 * 0.002 + 1 * 0.35) + (1 * 0.15 + 1 * 0.003 + 1 * 0.6);
+  // The muse record is relay-shaped, so its 1M input is inclusive and the
+  // uncached part is zero: 1M hits + 1M output at the flat muse table. The
+  // deepseek record is native, so its 1M input stays uncached: 1M miss +
+  // 1M hits + 1M output offpeak.
+  const expectedMixedUsd = (1 * 0.002 + 1 * 0.35) + (1 * 0.15 + 1 * 0.003 + 1 * 0.6);
   assert.ok(Math.abs(dailySeries(warm.groups)[0].dailyCostUsd - expectedMixedUsd) < 1e-9);
 });

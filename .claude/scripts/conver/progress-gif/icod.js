@@ -2,15 +2,17 @@
 // monthly ICOD CLI. Display rounding must stay identical to the GIF title bar,
 // so the ceiling helpers live here instead of being duplicated per caller.
 
-export const MILLION = 1e6;
+import { MILLION } from './usage.js';
+
+export { MILLION };
 export const DEFAULT_MONTH_SPAN = 6;
 
 const MONTH_KEY_LENGTH = 7;
 const MONTHS_PER_YEAR = 12;
 const CELL_HORIZONTAL_PADDING = 2;
 const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
-const TABLE_HEADERS = Object.freeze(['MONTH', 'MISS (M)', 'HIT (M)', 'OUTPUT (M)', 'USD']);
-const COLUMN_ALIGNMENTS = Object.freeze(['left', 'right', 'right', 'right', 'right']);
+const TABLE_HEADERS = Object.freeze(['MONTH', 'RATE', 'MISS (M)', 'HIT (M)', 'OUTPUT (M)', 'USD']);
+const COLUMN_ALIGNMENTS = Object.freeze(['left', 'right', 'right', 'right', 'right', 'right']);
 const TOTAL_LABEL = 'TOTAL';
 const CURRENT_MONTH_NOTE = '  (current month is month-to-date)';
 
@@ -38,6 +40,25 @@ export function formatMillions(value) {
 /** Display rounding for the GIF title: whole dollars, rounded up. */
 export function formatDollars(value) {
   return Math.ceil(Number(value) || 0);
+}
+
+/**
+ * Cache-hit share of prompt tokens, as a one-decimal percentage.
+ *
+ * The denominator is every input token: uncached input plus cache reads.
+ * A month with no input tokens has no observable rate, so it renders as a
+ * dash instead of a misleading 0.0%.
+ *
+ * @param {number} missInputTokens
+ * @param {number} hitInputTokens
+ * @returns {string}
+ */
+export function formatRate(missInputTokens, hitInputTokens) {
+  const miss = Number(missInputTokens) || 0;
+  const hit = Number(hitInputTokens) || 0;
+  const total = miss + hit;
+  if (total <= 0) return '-';
+  return `${((hit / total) * 100).toFixed(1)}%`;
 }
 
 /** The four-part ICOD block used by the draw-progress-gif title bar. */
@@ -174,6 +195,7 @@ function renderBorder(widths, left, join, right) {
 export function formatMonthlyIcodTable(rows, { target = '', range = { from: '', to: '' }, currentMonth = '' } = {}) {
   const body = (rows || []).map((row) => [
     row.month,
+    formatRate(row.cacheMissInputTokens, row.cacheHitInputTokens),
     String(formatMillions(row.cacheMissInputTokens)),
     String(formatMillions(row.cacheHitInputTokens)),
     String(formatMillions(row.outputTokens)),
@@ -182,6 +204,7 @@ export function formatMonthlyIcodTable(rows, { target = '', range = { from: '', 
   const total = sumMonthlyUsage(rows);
   const totalCells = [
     TOTAL_LABEL,
+    formatRate(total.cacheMissInputTokens, total.cacheHitInputTokens),
     String(formatMillions(total.cacheMissInputTokens)),
     String(formatMillions(total.cacheHitInputTokens)),
     String(formatMillions(total.outputTokens)),

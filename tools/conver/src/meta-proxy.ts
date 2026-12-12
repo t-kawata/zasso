@@ -729,11 +729,14 @@ function collectResponsesItems(payload: JsonRecord, ctx: ConversionContext): Col
     }
   }
   const usage = asRecord(payload.usage);
-  collected.inputTokens = numberOrZero(usage.input_tokens);
-  collected.outputTokens = numberOrZero(usage.output_tokens);
   const cachedTokens = asRecord(usage.input_tokens_details).cached_tokens;
   collected.hasCacheReadTokens = typeof cachedTokens === "number";
   collected.cacheReadTokens = numberOrZero(cachedTokens);
+  // Responses input_tokens counts every prompt token including the cached
+  // subset, while Anthropic input_tokens excludes cache reads. Convert at
+  // the boundary so downstream accounting never double-counts cached tokens.
+  collected.inputTokens = Math.max(0, numberOrZero(usage.input_tokens) - collected.cacheReadTokens);
+  collected.outputTokens = numberOrZero(usage.output_tokens);
   return collected;
 }
 

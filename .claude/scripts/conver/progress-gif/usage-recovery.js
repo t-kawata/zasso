@@ -2,12 +2,11 @@
 import { execFileSync } from 'node:child_process';
 
 import { validateUsageCache, writeUsageCache } from './usage-cache.js';
-import { DEFAULT_PRICES, isPeak, jstDateKey } from './usage.js';
+import { bucketCost, DEFAULT_PRICES, isPeak, jstDateKey } from './usage.js';
 
 export const DEFAULT_CACHE_FILE = 'progress-gif/snapshots/usage-cache.json';
 
 const NO_HOLIDAYS = new Set();
-const MILLION = 1e6;
 // An impossible fingerprint forces the owning machine to reparse a partially
 // deduplicated file instead of reusing an entry whose records moved elsewhere.
 const UNUSABLE_FINGERPRINT = Object.freeze({ size: -1, mtimeMs: -1, ino: null });
@@ -79,13 +78,6 @@ function accumulateDay(days, record) {
   bucket.cache_miss_input_tokens += record.miss;
   bucket.cache_hit_input_tokens += record.hit;
   bucket.output_tokens += record.out;
-}
-
-// [::TICKET::] PX-376 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-376 --for-spec --no-implementation-order`.
-function bucketCost(bucket, price) {
-  return (bucket.cache_miss_input_tokens / MILLION) * price.cache_miss_input
-    + (bucket.cache_hit_input_tokens / MILLION) * price.cache_hit_input
-    + (bucket.output_tokens / MILLION) * price.output;
 }
 
 /**
@@ -188,7 +180,8 @@ export async function recoverUsageLedger({ repoRoot, filePath = DEFAULT_CACHE_FI
 
   const dayRows = [...days.keys()].sort(compareText).map((date) => {
     const day = days.get(date);
-    const costUsd = bucketCost(day.offpeak, DEFAULT_PRICES.offpeak) + bucketCost(day.peak, DEFAULT_PRICES.peak);
+    const costUsd = bucketCost(day.offpeak, DEFAULT_PRICES.offpeak).total
+      + bucketCost(day.peak, DEFAULT_PRICES.peak).total;
     return {
       date,
       records: day.offpeak.records + day.peak.records,

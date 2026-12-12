@@ -645,7 +645,10 @@ describe("meta proxy lossless passthrough (R6)", () => {
     await withProxy({ upstreamBase: "https://api.meta.ai", fetchImpl: withCache.fetchImpl }, async (baseUrl) => {
       const res = await postMessage(baseUrl, anthropicRequest());
       const body = await res.json() as Record<string, unknown>;
-      assert.deepEqual(body.usage, { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 7 });
+      // Responses input_tokens includes the cached subset; Anthropic
+      // input_tokens excludes cache reads, so 10 total with 7 cached
+      // becomes 3 uncached plus 7 cache reads.
+      assert.deepEqual(body.usage, { input_tokens: 3, output_tokens: 5, cache_read_input_tokens: 7 });
     });
   });
 
@@ -1613,13 +1616,27 @@ describe("PX-499 decoration SSE stream", () => {
   });
 
   it("deterministic provisional ids: nextProvisionalId drives msg_proxy_<n> with no wall-clock component", async () => {
+    const scheduler = createFakeScheduler();
     const resA = createFakeResponse();
     const resB = createFakeResponse();
     let counter = 41;
-    createSseDecorationStream(resA as never, "muse-ember-1.1", { nextProvisionalId: () => counter++ });
-    createSseDecorationStream(resB as never, "muse-ember-1.1", { nextProvisionalId: () => counter++ });
+    // Inject the fake scheduler: the real timers would keep the process
+    // alive after the assertions and hang the whole suite.
+    const streamA = createSseDecorationStream(resA as never, "muse-ember-1.1", {
+      setInterval: scheduler.setInterval,
+      clearInterval: scheduler.clearInterval,
+      nextProvisionalId: () => counter++,
+    });
+    const streamB = createSseDecorationStream(resB as never, "muse-ember-1.1", {
+      setInterval: scheduler.setInterval,
+      clearInterval: scheduler.clearInterval,
+      nextProvisionalId: () => counter++,
+    });
     assert.match(resA.chunks.join(""), /msg_proxy_41/);
     assert.match(resB.chunks.join(""), /msg_proxy_42/);
+    streamA.finalizeDecorationBlock();
+    streamB.finalizeDecorationBlock();
+    assert.equal(scheduler.pendingCount(), 0);
   });
 
   it("@verifies PX-499/C002 sub-tick boundary: finalize before any tick emits start/stop with zero dots and no error", async () => {

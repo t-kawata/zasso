@@ -147,6 +147,9 @@ test('aggregateUsage dedupes content-block records by message.id', async () => {
 
   assert.equal(result.groups.length, 1);
   const group = result.groups[0];
+  // The merged record carries 100 cache reads against an input_tokens of
+  // 10. That is the Anthropic-native shape (uncached input below the read),
+  // so the 10 uncached tokens survive instead of being floored to zero.
   assert.equal(group.offpeak.cache_miss_input_tokens, 10);
   assert.equal(group.offpeak.cache_hit_input_tokens, 100);
   assert.equal(group.offpeak.output_tokens, 443);
@@ -194,7 +197,135 @@ test('daily cost applies peak and offpeak rates per record', async () => {
   assert.equal(group.offpeak.records, 1);
 
   const series = dailySeries(result.groups, DEFAULT_PRICES);
+  // deepseek-flash is a native Anthropic-shaped model, so its 1M input stays
+  // uncached even though 1M tokens are also read from cache. Offpeak bills
+  // 1M miss + 1M hit + 1M output; peak bills the same at double rates.
+  // (1*0.15 + 1*0.003 + 1*0.6) + (1*0.3 + 1*0.006 + 1*1.2) = 2.259.
   assert.ok(Math.abs(series[0].dailyCostUsd - 2.259) < 1e-9);
+});
+
+test('aggregateUsage does not bill cache reads twice for a proxy-shaped log', async () => {
+  // The meta proxy relays muse models through the Responses API, whose
+  // input_tokens counts the cached subset, while Anthropic input_tokens
+  // excludes cache reads. A relay record reporting 100000 input tokens with
+  // 85300 cache reads therefore has only 14700 uncached tokens; counting the
+  // raw input as miss double-counts every cached token.
+  const fixture = writeUsageFixture({
+    directory: '/tmp/work',
+    records: [
+      assistantRecord({
+        id: 'msg_proxy_1', at: '2026-10-05T12:00:00.000Z', model: 'muse-ember-1.1',
+        input: 100000, cacheRead: 85300, output: 200,
+      }),
+    ],
+  });
+
+  const result = await aggregateUsage({
+    directory: '/tmp/work',
+    configDir: fixture.configDir,
+    dateKey: utcDateKey,
+  });
+
+  const group = result.groups[0];
+  assert.equal(group.offpeak.cache_miss_input_tokens, 14700);
+  assert.equal(group.offpeak.cache_hit_input_tokens, 85300);
+
+  const series = dailySeries(result.groups);
+  // dailySeries prices each group by its model: muse bills 14700 miss,
+  // 85300 hits and 200 output at its flat table.
+  const expectedUsd = (14700 / 1e6) * 0.07 + (85300 / 1e6) * 0.002 + (200 / 1e6) * 0.35;
+  assert.ok(Math.abs(series[0].dailyCostUsd - expectedUsd) < 1e-9);
+  assert.equal(series[0].cacheMissInputTokens, 14700);
+  assert.equal(series[0].cacheHitInputTokens, 85300);
+});
+
+test('aggregateUsage keeps uncached input when a native record reads more cache than its prompt', async () => {
+  // Anthropic-native deepseek shape: a tiny fresh prompt riding on a huge
+  // cache read. Subtracting the read would erase the uncached tokens and
+  // under-bill them, so the reported input must survive untouched.
+  const fixture = writeUsageFixture({
+    directory: '/tmp/work',
+    records: [
+      assistantRecord({ id: 'native-1', at: '2026-10-05T12:00:00.000Z', model: 'deepseek-flash', input: 134, cacheRead: 370816, output: 184 }),
+    ],
+  });
+
+  const result = await aggregateUsage({
+    directory: '/tmp/work',
+    configDir: fixture.configDir,
+    dateKey: utcDateKey,
+  });
+
+  const group = result.groups[0];
+  assert.equal(group.offpeak.cache_miss_input_tokens, 134);
+  assert.equal(group.offpeak.cache_hit_input_tokens, 370816);
+});
+
+test('aggregateUsage keeps native uncached input when the prompt exceeds the cache read', async () => {
+  // A native Anthropic record can carry more uncached input than cache reads
+  // (a large fresh prompt on a small cached prefix). That shape looks like
+  // the relay's inclusive count but is not: subtracting would erase 5000 real
+  // uncached tokens. Only relay models may be converted.
+  const fixture = writeUsageFixture({
+    directory: '/tmp/work',
+    records: [
+      assistantRecord({ id: 'native-2', at: '2026-10-05T12:00:00.000Z', model: 'deepseek-flash', input: 50000, cacheRead: 5000, output: 100 }),
+    ],
+  });
+
+  const result = await aggregateUsage({
+    directory: '/tmp/work',
+    configDir: fixture.configDir,
+    dateKey: utcDateKey,
+  });
+
+  const group = result.groups[0];
+  assert.equal(group.offpeak.cache_miss_input_tokens, 50000);
+  assert.equal(group.offpeak.cache_hit_input_tokens, 5000);
+});
+
+test('aggregateUsage counts the same provisional id from different sessions separately', async () => {
+  // The proxy numbers provisional ids from one when a process starts, so two
+  // unrelated sessions can both report msg_proxy_1 with different usage. A
+  // message id alone is not a request identity: the timestamp separates them.
+  const fixture = writeUsageFixture({
+    directory: '/tmp/work',
+    records: [
+      assistantRecord({ id: 'msg_proxy_1', at: '2026-10-05T12:00:00.000Z', input: 100, output: 10 }),
+    ],
+  });
+  fs.writeFileSync(
+    path.join(fixture.projectDir, 'session-2.jsonl'),
+    `${assistantRecord({ id: 'msg_proxy_1', at: '2026-10-05T13:00:00.000Z', input: 200, output: 20 })}\n`,
+  );
+
+  const result = await aggregateUsage({
+    directory: '/tmp/work',
+    configDir: fixture.configDir,
+    dateKey: utcDateKey,
+  });
+
+  const group = result.groups[0];
+  assert.equal(group.offpeak.cache_miss_input_tokens, 300);
+  assert.equal(group.offpeak.output_tokens, 30);
+});
+
+test('aggregateUsage counts a copied session file once', async () => {
+  // A byte-identical copy of a session log is the same request seen twice,
+  // not two requests: same id and same timestamp must collapse.
+  const line = assistantRecord({ id: 'msg_shared', at: '2026-10-05T12:00:00.000Z', input: 100, output: 10 });
+  const fixture = writeUsageFixture({ directory: '/tmp/work', records: [line] });
+  fs.writeFileSync(path.join(fixture.projectDir, 'session-copy.jsonl'), `${line}\n`);
+
+  const result = await aggregateUsage({
+    directory: '/tmp/work',
+    configDir: fixture.configDir,
+    dateKey: utcDateKey,
+  });
+
+  const group = result.groups[0];
+  assert.equal(group.offpeak.cache_miss_input_tokens, 100);
+  assert.equal(group.offpeak.output_tokens, 10);
 });
 
 test('usageTitleSegments puts four bracketed values after the bare name', () => {

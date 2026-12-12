@@ -14,9 +14,11 @@ import {
 } from './usage-cache.js';
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-const MILLION = 1e6;
 const COST_ROUNDING_SCALE = 1e8;
 const MODEL_FALLBACK = 'unknown';
+const PROVISIONAL_ID_PREFIX = 'msg_proxy_';
+
+export const MILLION = 1e6;
 
 export const DEFAULT_PRICES = Object.freeze({
   offpeak: Object.freeze({ cache_miss_input: 0.15, cache_hit_input: 0.003, output: 0.6 }),
@@ -46,6 +48,51 @@ export const MODEL_PRICES_BY_NAME = Object.freeze({
 // [::TICKET::] PX-495 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-495 --for-spec --no-implementation-order`.
 export function resolveModelPrices(modelName) {
   return MODEL_PRICES_BY_NAME[modelName] ?? DEFAULT_PRICES;
+}
+
+/**
+ * Models the meta proxy relays through the upstream Responses API.
+ *
+ * The pre-fix proxy copied the Responses input_tokens verbatim, and that
+ * count includes the cached subset, while Anthropic input_tokens excludes
+ * cache reads. Only these models can therefore carry the inclusive shape.
+ * A native record (deepseek passthrough, Anthropic direct) always reports
+ * its own uncached count, even when that count exceeds the cache reads, so
+ * the shape must never be inferred from the numbers alone.
+ */
+export const RESPONSES_RELAY_MODELS = Object.freeze([MUSE_EMBER_MODEL]);
+
+/**
+ * The uncached part of a prompt.
+ *
+ * For relay models a v1-style record counts the cached subset inside
+ * input_tokens, so the reads are subtracted. The guard keeps the reported
+ * value when the read exceeds it, which is what the fixed proxy and native
+ * models already produce.
+ *
+ * @param {string} model
+ * @param {number} inputTokens
+ * @param {number} hitTokens
+ * @returns {number}
+ */
+export function uncachedInputTokens(model, inputTokens, hitTokens) {
+  if (!RESPONSES_RELAY_MODELS.includes(model)) return inputTokens;
+  return hitTokens > 0 && inputTokens >= hitTokens ? inputTokens - hitTokens : inputTokens;
+}
+
+/**
+ * Convert one record written under the superseded ledger schema.
+ *
+ * The old parser stored `input_tokens + cache_creation_input_tokens`, which
+ * is already correct for native models; only relay models need the cached
+ * subset removed. Returns the record untouched when no conversion applies.
+ *
+ * @param {{ model: string, miss: number, hit: number }} record
+ * @returns {{ model: string, miss: number, hit: number }}
+ */
+export function migrateSupersededRecord(record) {
+  const miss = uncachedInputTokens(record.model, record.miss, record.hit);
+  return miss === record.miss ? record : { ...record, miss };
 }
 
 export function jstDateKey(ms) {
@@ -263,12 +310,18 @@ async function parseUsageFile(file) {
         invalidTimestamp += 1;
         continue;
       }
+      const hitTokens = tokenCount(usage.cache_read_input_tokens);
+      const reportedInputTokens = tokenCount(usage.input_tokens);
+      const model = record.message.model ?? MODEL_FALLBACK;
+      // Relay models may carry the inclusive Responses total; every other
+      // model is already Anthropic-shaped and keeps its uncached count.
+      const uncached = uncachedInputTokens(model, reportedInputTokens, hitTokens);
       mergeUsageRecord(records, {
         key: record.message.id || record.requestId || anonymousRecordKey(line),
         ms,
-        model: record.message.model ?? MODEL_FALLBACK,
-        miss: tokenCount(usage.input_tokens) + tokenCount(usage.cache_creation_input_tokens),
-        hit: tokenCount(usage.cache_read_input_tokens),
+        model,
+        miss: uncached + tokenCount(usage.cache_creation_input_tokens),
+        hit: hitTokens,
         out: tokenCount(usage.output_tokens),
       });
     }
@@ -286,16 +339,35 @@ async function parseUsageFile(file) {
  * the same key must resolve to one record and never to a sum.
  */
 // [::TICKET::] PX-353 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-353 --for-spec --no-implementation-order`.
-function mergeUsageRecord(unique, record) {
-  const current = unique.get(record.key);
+function mergeUsageRecord(unique, record, keyOf = (candidate) => candidate.key) {
+  const key = keyOf(record);
+  const current = unique.get(key);
   if (!current) {
-    unique.set(record.key, { ...record });
+    unique.set(key, { ...record });
     return;
   }
   current.ms = Math.max(current.ms, record.ms);
   current.miss = Math.max(current.miss, record.miss);
   current.hit = Math.max(current.hit, record.hit);
   current.out = Math.max(current.out, record.out);
+}
+
+/**
+ * Identity of a record while merging across files and machines.
+ *
+ * A native message id (a UUID or an upstream response id) names one message,
+ * so two files that carry it are copies and merge to the maximum. The proxy's
+ * provisional ids are different: it numbers them from one whenever a process
+ * starts, so unrelated sessions can both report msg_proxy_1. Only a matching
+ * timestamp proves those are the same rewritten line.
+ *
+ * @param {{ key: string, ms: number }} record
+ * @returns {string}
+ */
+function acrossFileIdentity(record) {
+  return record.key.startsWith(PROVISIONAL_ID_PREFIX)
+    ? `${record.key}\u0000${record.ms}`
+    : record.key;
 }
 
 /**
@@ -315,6 +387,31 @@ function selectCurrentSection(machines, configDir, machineId) {
     if ([...section.files.keys()].some((file) => fs.existsSync(file))) return { id, section };
   }
   return null;
+}
+
+/**
+ * Convert every section of a cache written under the superseded schema.
+ *
+ * The old parser stored `input_tokens + cache_creation_input_tokens`. That is
+ * still the uncached count for native models, while relay models need the
+ * cached subset removed. Converting in place keeps a foreign machine's
+ * records in the merged total instead of dropping them or leaving their
+ * inflated miss behind until that machine runs again.
+ *
+ * @param {{ machines: Map<string, object>, superseded: boolean }} cached
+ * @returns {Map<string, object>}
+ */
+function convertSupersededMachines(cached) {
+  if (!cached.superseded) return cached.machines;
+  const converted = new Map();
+  for (const [id, section] of cached.machines) {
+    const files = new Map();
+    for (const [file, entry] of section.files) {
+      files.set(file, { ...entry, records: entry.records.map(migrateSupersededRecord) });
+    }
+    converted.set(id, { ...section, files });
+  }
+  return converted;
 }
 
 /**
@@ -378,7 +475,7 @@ export async function aggregateUsage({
   const cached = cacheRequested
     ? await readUsageCache({ cachePath, configDir: resolvedConfigDir, projectKey })
     : null;
-  const cachedMachines = cached ? cached.machines : new Map();
+  const cachedMachines = cached ? convertSupersededMachines(cached) : new Map();
   const currentSection = selectCurrentSection(cachedMachines, resolvedConfigDir, machineId);
   const carriedMachines = new Map();
   const unique = new Map();
@@ -386,7 +483,7 @@ export async function aggregateUsage({
     if (currentSection && id === currentSection.id) continue;
     carriedMachines.set(id, section);
     for (const entry of section.files.values()) {
-      for (const record of entry.records) mergeUsageRecord(unique, record);
+      for (const record of entry.records) mergeUsageRecord(unique, record, acrossFileIdentity);
     }
   }
   const cachedFiles = currentSection ? currentSection.section.files : new Map();
@@ -418,7 +515,7 @@ export async function aggregateUsage({
       if (typeof onFileParsed === 'function') onFileParsed(file);
     }
     nextFiles.set(file, { ...fingerprint, records });
-    for (const record of records) mergeUsageRecord(unique, record);
+    for (const record of records) mergeUsageRecord(unique, record, acrossFileIdentity);
   }
   for (const file of cachedFiles.keys()) {
     if (!nextFiles.has(file)) cacheStats.filesDropped += 1;

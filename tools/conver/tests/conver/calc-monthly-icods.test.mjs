@@ -15,6 +15,7 @@ import {
   formatDollars,
   formatIcodMetrics,
   formatMillions,
+  formatRate,
   formatMonthlyIcodTable,
   resolveDefaultMonthRange,
   sumMonthlyUsage,
@@ -123,13 +124,14 @@ function parseMonthlyRows(stdout) {
   for (const line of stdout.split('\n')) {
     if (!line.startsWith('│')) continue;
     const cells = line.split('│').slice(1, -1).map((cell) => cell.trim());
-    if (cells.length !== 5) continue;
+    if (cells.length !== 6) continue;
     if (!/^\d{4}-\d{2}$/.test(cells[0])) continue;
     rows.set(cells[0], {
-      miss: Number(cells[1]),
-      hit: Number(cells[2]),
-      output: Number(cells[3]),
-      usd: Number(cells[4].replace('$', '')),
+      rate: cells[1],
+      miss: Number(cells[2]),
+      hit: Number(cells[3]),
+      output: Number(cells[4]),
+      usd: Number(cells[5].replace('$', '')),
     });
   }
   return rows;
@@ -429,8 +431,10 @@ test('C006: table renders deterministic Unicode borders and exact-sum TOTAL', ()
   const totalRow = table.split('\n').find((line) => line.includes('TOTAL'));
   assert.match(totalRow, /│ TOTAL/);
   assert.match(totalRow, /\$2/);
+  // One million miss with no hits is a 0.0% hit rate, shown after MONTH.
+  assert.match(totalRow, /│ TOTAL\s+│\s+0\.0%\s+│/);
   const september = table.split('\n').find((line) => line.startsWith('│') && line.includes('2026-09'));
-  assert.match(september, /│\s+1\s+│\s+0\s+│\s+0\s+│\s+\$1\s+│/);
+  assert.match(september, /│\s+0\.0%\s+│\s+1\s+│\s+0\s+│\s+0\s+│\s+\$1\s+│/);
 });
 
 test('C006: zero and sub-million values use the shared ceiling', () => {
@@ -445,9 +449,32 @@ test('C006: zero and sub-million values use the shared ceiling', () => {
   });
   assert.doesNotMatch(table, /current month is month-to-date/);
   const zeroRow = table.split('\n').find((line) => line.startsWith('│') && line.includes('2026-09'));
-  assert.match(zeroRow, /│\s+0\s+│\s+0\s+│\s+0\s+│\s+\$0\s+│/);
+  // No tokens means no observable hit rate; a zero is not shown as 0.0%.
+  assert.match(zeroRow, /│\s+-\s+│\s+0\s+│\s+0\s+│\s+0\s+│\s+\$0\s+│/);
   const oneRow = table.split('\n').find((line) => line.startsWith('│') && line.includes('2026-10'));
-  assert.match(oneRow, /│\s+1\s+│\s+0\s+│\s+0\s+│\s+\$1\s+│/);
+  assert.match(oneRow, /│\s+0\.0%\s+│\s+1\s+│\s+0\s+│\s+0\s+│\s+\$1\s+│/);
+});
+
+test('C006: RATE is the cache-hit share of prompt tokens with one decimal', () => {
+  const rows = [
+    { month: '2026-09', cacheMissInputTokens: 3_000_000, cacheHitInputTokens: 1_000_000, outputTokens: 0, costUsd: 0 },
+    { month: '2026-10', cacheMissInputTokens: 1_000_000, cacheHitInputTokens: 0, outputTokens: 0, costUsd: 0 },
+    { month: '2026-11', cacheMissInputTokens: 0, cacheHitInputTokens: 0, outputTokens: 0, costUsd: 0 },
+  ];
+  const table = formatMonthlyIcodTable(rows, {
+    target: '/tmp/work',
+    range: { from: '2026-09', to: '2026-11' },
+    currentMonth: '2026-12',
+  });
+  const byMonth = (month) => table.split('\n').find((line) => line.startsWith('│') && line.includes(month));
+  // 1M hits out of 4M prompt tokens = 25.0%; 0 of 1M = 0.0%.
+  assert.match(byMonth('2026-09'), /│\s+25\.0%\s+│/);
+  assert.match(byMonth('2026-10'), /│\s+0\.0%\s+│/);
+  assert.match(byMonth('2026-11'), /│\s+-\s+│/);
+  // TOTAL uses the summed tokens, not the mean of the monthly rates:
+  // 1M / 5M = 20.0%.
+  const totalRow = table.split('\n').find((line) => line.includes('TOTAL'));
+  assert.match(totalRow, /│ TOTAL\s+│\s+20\.0%\s+│/);
 });
 
 test('IT C004/C002: CLI rows equal independent aggregate sums', async () => {
@@ -677,6 +704,7 @@ test('IT C002/C001: dailySeries month boundaries match the displayed monthly tot
     assert.deepEqual(
       parsed.get('2026-10'),
       {
+        rate: formatRate(octoberFinal.cacheMissInputTokens, octoberFinal.cacheHitInputTokens),
         miss: formatMillions(octoberFinal.cacheMissInputTokens),
         hit: formatMillions(octoberFinal.cacheHitInputTokens),
         output: formatMillions(octoberFinal.outputTokens),
@@ -720,7 +748,15 @@ test('PX-495 C003 IT: monthly USD sums per-model priced muse and deepseek record
     const result = runCli(['-t', workspace, '--from', '2026-10', '--to', '2026-10'], configDir);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^ICOD — monthly totals \(ceil\)$/m);
-    assert.deepEqual(parseMonthlyRows(result.stdout).get('2026-10'), { miss: 2, hit: 2, output: 2, usd: 2 });
+    // The muse record is relay-shaped, so its 1M input is inclusive and the
+    // uncached part is zero. The deepseek record is native, so its 1M input
+    // stays uncached. USD is muse (1M hit + 1M output = 0.352) plus deepseek
+    // in its peak bucket (10:00 UTC is 19:00 JST; 1M miss + 1M hit + 1M
+    // output = 1.506), totalling 1.858, which ceils to $2.
+    assert.deepEqual(
+      parseMonthlyRows(result.stdout).get('2026-10'),
+      { rate: '66.7%', miss: 1, hit: 2, output: 2, usd: 2 },
+    );
     const totalLine = result.stdout.split('\n').find((line) => line.includes('TOTAL'));
     assert.ok(totalLine.includes('$2'), totalLine);
   } finally {

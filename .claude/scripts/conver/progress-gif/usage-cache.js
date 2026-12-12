@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const CACHE_SCHEMA = 'conver-usage-ledger-v1';
+export const CACHE_SCHEMA = 'conver-usage-ledger-v2';
+export const LEGACY_LEDGER_SCHEMA = 'conver-usage-ledger-v1';
 export const LEGACY_CACHE_SCHEMA = 'conver-usage-cache-v2';
 export const ANCIENT_CACHE_SCHEMA = 'conver-usage-cache-v1';
 export const CACHE_FILE_NAME = 'usage-cache.json';
@@ -160,14 +161,20 @@ function validateLegacyPayload(payload, recordFiles) {
 /**
  * Validate a parsed cache payload against the ledger schema.
  *
- * Both the v3 ledger and the v1/v2 caches are accepted. A v1/v2 payload becomes
- * one machine section keyed by its configDir; machine identity is never used to
- * reject a foreign cache, because the workspace ledger is the merge point.
+ * Every earlier schema is accepted and marked superseded: those records
+ * stored the pre-correction miss count, so the caller converts them in place
+ * before merging. Carrying them is what keeps a foreign section's usage in
+ * the workspace total; dropping the section would silently lose a machine.
+ * A v1/v2 cache payload becomes one machine section keyed by its configDir;
+ * machine identity is never used to reject a foreign cache, because the
+ * workspace ledger is the merge point.
  */
 export function validateUsageCache(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
   let machines = null;
   if (payload.schema === CACHE_SCHEMA) {
+    machines = validateLedgerPayload(payload);
+  } else if (payload.schema === LEGACY_LEDGER_SCHEMA) {
     machines = validateLedgerPayload(payload);
   } else if (payload.schema === LEGACY_CACHE_SCHEMA) {
     if (!isStringList(payload.models)) return null;
@@ -183,7 +190,9 @@ export function validateUsageCache(payload) {
   for (const section of machines.values()) {
     for (const [file, entry] of section.files) files.set(file, entry);
   }
-  return { machines, files };
+  // Every earlier schema stored the pre-correction miss count. The caller
+  // converts those records before merging; this flag is how it knows to.
+  return { machines, files, superseded: payload.schema !== CACHE_SCHEMA };
 }
 
 /** Load a cache; a missing, unreadable or malformed file is a miss, never an error. */

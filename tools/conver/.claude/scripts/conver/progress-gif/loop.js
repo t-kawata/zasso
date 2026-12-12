@@ -1,6 +1,7 @@
 import { dirname } from 'node:path';
 
 import { mtime, readText, ticketsOf, ticketKeyOf, parseTimestamp, parseRunId } from './parse.js';
+import { formatDollars, formatIcodMetrics, formatMillions } from './icod.js';
 import { computePackageObligations, countTicketContracts, isReviewedStatus } from './obligations.js';
 import { readCrystalState, CRYSTAL_TOKEN_COMPLETE } from '../../workspacify-order/lib/crystal-token.mjs';
 
@@ -93,7 +94,6 @@ const PENDING_FIND_PORTION = 0.5;
 // Summing equal crime credits can land a hair below the stage fraction; a
 // remainder smaller than this is floating-point noise, not missing evidence.
 const RESOLVE_CREDIT_EPSILON = 1e-9;
-export const MILLION = 1e6;
 
 // [::TICKET::] PX-352 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-352 --for-spec --no-implementation-order`.
 export const ZERO_USAGE = Object.freeze({
@@ -128,17 +128,6 @@ export function usageAtDate(series, dateKey) {
     else break;
   }
   return found ? { ...found.cumulative } : { ...ZERO_USAGE };
-}
-
-/** Round a token count up to whole millions; display rounding only. */
-// [::TICKET::] PX-354 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-354 --for-spec --no-implementation-order`.
-function formatMillions(value) {
-  return Math.ceil((Number(value) || 0) / MILLION);
-}
-
-// [::TICKET::] PX-354 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-354 --for-spec --no-implementation-order`.
-function formatDollars(value) {
-  return Math.ceil(Number(value) || 0);
 }
 
 const UNKNOWN_DENOMINATOR = '?';
@@ -245,10 +234,7 @@ function titleMetricRuns(label, value) {
 // [::TICKET::] PX-352, PX-354 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-352|PX-354) --for-spec --no-implementation-order`.
 export function usageTitleSegments(name, cumulative, contracts = '0/?', tickets = '0/?', cpc = '$?') {
   const left = name || 'PROGRESS';
-  const metrics = `${formatMillions(cumulative.cacheMissInputTokens)}M / `
-    + `${formatMillions(cumulative.cacheHitInputTokens)}M / `
-    + `${formatMillions(cumulative.outputTokens)}M / `
-    + `$${formatDollars(cumulative.costUsd)}`;
+  const metrics = formatIcodMetrics(cumulative);
   const sections = [
     titleMetricRuns('TICKETS', tickets),
     titleMetricRuns('CONTRACTS', contracts),
