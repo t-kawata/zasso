@@ -1,6 +1,18 @@
 const fs = require("fs"),
   path = require("path");
 const { validateTickets, parseTicketKey } = require("../lib/validate-tickets");
+const { prepareOrderedDocument } = require("./lib/order-write.js");
+
+/** Fields a status-only update may carry without repairing ticket order. */
+const STATUS_ONLY_FIELDS = new Set([
+  "status",
+  "startedAt",
+  "completedAt",
+  "made_at",
+  "planned_at",
+  "done_at",
+  "reviewed_at",
+]);
 const { normalizePath } = require("../lib/malfeasance-utils");
 const { pruneEmptyPhases } = require("./lib/phase-consolidation.js");
 const { toHomeRelativeDeep } = require("../lib/path-utils.js");
@@ -59,7 +71,7 @@ function firstReverseFieldOnForwardTicket(ticket, updates) {
   }
   return reverseModeOf({ ...ticket, ...updates }) === MODE.REVERSE ? null : leaked;
 }
-// [::TICKET::] P22-10, PX-366, PX-401, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(P22-10|PX-366|PX-401|PX-486) --for-spec --no-implementation-order`.
+// [::TICKET::] P22-10, PX-366, PX-401, PX-486, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(P22-10|PX-366|PX-401|PX-486|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function main() {
   const pendingWarnings = [];
   const args = process.argv.slice(2);
@@ -177,6 +189,21 @@ function main() {
     console.log(JSON.stringify({ success: false, error: "Not found: " + key }));
     process.exit(1);
   }
+  const updateFields = Object.keys(updates);
+  const statusOnly = updateFields.length > 0
+    && updateFields.every((field) => STATUS_ONLY_FIELDS.has(field));
+  let prepared;
+  try {
+    prepared = prepareOrderedDocument(data, { targetPath: rp, statusOnly });
+  } catch (error) {
+    if (error.code === "ORDER_REPAIR_REQUIRED") {
+      console.log(JSON.stringify({ success: false, error: error.message, code: error.code }));
+      process.exit(1);
+    }
+    throw error;
+  }
+  data = prepared.document;
+  const updatedKey = prepared.keyMap.get(key) ?? key;
   data = pruneEmptyPhases(data, { excludedPhases: data.identity?.excludedPhases }).document;
   const vr = validateTickets(data);
   if (!vr.valid) {
@@ -205,7 +232,7 @@ function main() {
     recordRunHistory('finish', { ...completedRun, status: 'COMPLETE' });
   }
   console.log(
-    JSON.stringify({ success: true, ticketKey: key, updated: found }),
+    JSON.stringify({ success: true, ticketKey: updatedKey, updated: found }),
   );
 }
 if (require.main === module) main();

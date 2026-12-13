@@ -1,3 +1,4 @@
+// [::TICKET::] PX-504 changes. Details: `node "20 20 12 61 79 80 81 98 701 33 100 204 250 395 398 399 400git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
 'use strict';
 // PX-395 @verifies C001 @verifies C002 @verifies C003 @verifies C004 @verifies C005 @verifies C006
 
@@ -253,7 +254,7 @@ test('a no-change run writes no ledger and calls no workspace order writer (C006
 
 test('/condense-workspace refuses an argument before any script runs (C004)', () => {
   const command = fs.readFileSync(CONDENSE_WORKSPACE_COMMAND, 'utf8');
-  assert.match(command, /\[ -n "\$ARGUMENTS" \]/);
+  assert.match(command, /\[ -n "\$ARGUMENT_LINE" \]/);
   assert.match(command, /UNEXPECTED_ARGUMENT/);
   const firstScriptInvocation = command.indexOf('condense-tickets.js');
   assert.ok(firstScriptInvocation >= 0, 'the command invokes the shared script');
@@ -266,7 +267,7 @@ test('/condense-workspace refuses an argument before any script runs (C004)', ()
 
 test('/condense-tickets stays package-scoped and argument-free (C004)', () => {
   const command = fs.readFileSync(CONDENSE_TICKETS_COMMAND, 'utf8');
-  assert.match(command, /\[ -n "\$ARGUMENTS" \]/);
+  assert.match(command, /\[ -n "\$ARGUMENT_LINE" \]/);
   assert.match(command, /\[ ! -f "Tickets\.json" \]/);
   assert.doesNotMatch(command, /^argument-hint:/m);
   const invocations = command.split('\n').filter((line) => line.includes('condense-tickets.js'));

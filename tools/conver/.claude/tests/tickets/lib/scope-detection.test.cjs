@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// [::TICKET::] PX-504 changes. Details: `node "20 20 12 61 79 80 81 98 701 33 100 204 250 395 398 399 400git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503 changes. Details: `node "20 20 12 61 79 80 81 98 701 33 100 204 250 395 398 399 400git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-503 --for-spec --no-implementation-order`.
 
 /**
  * Unit tests for scope-detection.js (findContainingDefinition).
@@ -269,5 +271,52 @@ describe("findContainingDefinition — IIFE (PX-147)", () => {
     ];
     const result = findContainingDefinition(lines, 1, ".js");
     assert.deepStrictEqual(result, { startLine: 0, name: "anonymous", kind: "function" });
+  });
+});
+
+// =============================================================================
+// findContainingDefinition — self-closing definitions (PX-503 C001)
+// =============================================================================
+
+describe("findContainingDefinition — self-closing definitions (PX-503)", () => {
+  // @verifies C001
+  test("C001: a line after a one-line impl body resolves to no containing definition", () => {
+    const lines = [
+      "impl std::error::Error for X {}", // 0
+      "",                                // 1
+      "fn later() {",                    // 2
+      "}",                               // 3
+      "",                                // 4
+    ];
+    assert.strictEqual(findContainingDefinition(lines, 4, ".rs"), null);
+  });
+
+  // @verifies C001
+  test("C001: a line after a brace-less struct declaration resolves to no containing definition", () => {
+    const lines = [
+      "struct Foo;", // 0
+      "",            // 1
+      "fn later() {",// 2
+      "}",           // 3
+      "",            // 4
+    ];
+    assert.strictEqual(findContainingDefinition(lines, 4, ".rs"), null);
+  });
+
+  // @verifies C001
+  test("C001: a multi-line brace-on-next-line definition still contains its body", () => {
+    const lines = [
+      "fn outer()",      // 0
+      "{",               // 1
+      "  let x = 1;",    // 2
+      "}",               // 3
+      "fn later() {}",   // 4
+      "",                // 5
+    ];
+    assert.deepStrictEqual(
+      findContainingDefinition(lines, 2, ".go"),
+      { startLine: 0, name: "outer", kind: "function" },
+    );
+    assert.strictEqual(findContainingDefinition(lines, 5, ".go"), null);
   });
 });

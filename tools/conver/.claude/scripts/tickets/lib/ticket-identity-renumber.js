@@ -478,12 +478,16 @@ function collectKeyTokens(value, path = '$', tokens = [], skipHistorical = false
 }
 
 /** Check density, live resolution, historical resolution and alias validity. */
-// [::TICKET::] PX-415, PX-416, PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-402) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-402, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-402|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function validateIdentity(document, options = {}) {
   const requireDense = options.requireDense !== false;
   const excluded = excludedPhasesOf(document, options);
   const findings = [];
   const liveKeys = new Set();
+  // An excluded phase keeps its own keys outside the dense renumber. A history
+  // token naming one is a reference to a live ticket, not to lost history, at
+  // any generation the token was stamped with.
+  const excludedLiveKeys = new Set();
   const aliases = document?.identity?.[ALIASES_FIELD] ?? {};
   const currentGeneration = document?.identity?.[GENERATION_FIELD] ?? 0;
 
@@ -493,6 +497,7 @@ function validateIdentity(document, options = {}) {
       const key = ticketKeyOf({ ...ticket, phaseId: phase.id });
       if (liveKeys.has(key)) findings.push({ code: 'IDENTITY_DUPLICATE_KEY', path: `$.phases[${phase.id}].tickets`, key });
       liveKeys.add(key);
+      if (excluded.has(phase.id)) excludedLiveKeys.add(key);
       if (ticket.phaseId !== undefined && ticket.phaseId !== phase.id) {
         findings.push({ code: 'IDENTITY_PHASE_MISMATCH', phaseId: phase.id, ticketId: ticket.id, key });
       }
@@ -536,6 +541,7 @@ function validateIdentity(document, options = {}) {
       const legacyReferences = document?.identity?.legacyReferences ?? {};
       for (const token of historyTokens) {
         if (liveKeys.has(token.key) && token.generation === currentGeneration) continue;
+        if (excludedLiveKeys.has(token.key)) continue;
         const alias = aliases[`${token.key}@g${token.generation}`];
         if (typeof alias === 'string' && liveKeys.has(alias)) continue;
         // A pre-existing key whose owner was lost in an earlier phase move is recorded

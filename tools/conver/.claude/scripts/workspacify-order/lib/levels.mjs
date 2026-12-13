@@ -236,7 +236,7 @@ function assertImplementationOrderCoversPackages(levels, packages) {
  * show the implementation order instead of calling the build order by that name.
  */
 // [::TICKET::] PX-323, PX-325, PX-328 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-325|PX-328) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-467, PX-468 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-467|PX-468) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-467, PX-468, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-467|PX-468|PX-504)' --for-spec --no-implementation-order`.
 function inspectArtifactImplementationOrder({ root, packages, treeManifest, allocateManifest }) {
   const artifactPath = findRootArtifact(root);
   if (artifactPath === null) return { status: 'none' };
@@ -302,7 +302,7 @@ function inspectArtifactImplementationOrder({ root, packages, treeManifest, allo
   }
   const order = topologicalOrder({
     nodes: packages.map((pkg) => pkg.id),
-    edges: precedence.edges.map((edge) => ({ from: edge.fromPackage, to: edge.toPackage, source: edge.source })),
+    edges: precedence.orderingEdges.map((edge) => ({ from: edge.fromPackage, to: edge.toPackage, source: edge.source })),
   });
   if (!order.ok) {
     throw new WorkspacifyOrderError(
@@ -316,6 +316,11 @@ function inspectArtifactImplementationOrder({ root, packages, treeManifest, allo
     // Precedence edges point from the prerequisite to the dependent. The display
     // assertion uses the manifest orientation (from = consumer, to = provider).
     edges: precedence.edges.map((edge) => ({
+      from: edge.toPackage,
+      to: edge.fromPackage,
+      source: edge.source,
+    })),
+    orderingEdges: precedence.orderingEdges.map((edge) => ({
       from: edge.toPackage,
       to: edge.fromPackage,
       source: edge.source,
@@ -625,7 +630,7 @@ export function buildModel({ root, treeManifest, allocateManifest }) {
         to: row.provider_package,
         source: `boundary:${row.boundary_id}`,
       })),
-    ...(artifactResult.status === 'ok' ? artifactResult.edges : []),
+    ...(artifactResult.status === 'ok' ? artifactResult.orderingEdges : []),
   ];
   // The implementation order must satisfy every edge it was derived from. The build
   // fallback is a labelled build order, so it is held to the build edges it claims.

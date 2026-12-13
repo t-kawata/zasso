@@ -14,10 +14,13 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 // [::TICKET::] PX-358 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-358 --for-spec --no-implementation-order`.
 const { isHardEdge, providerConsumerEdge } = require('../../rfc-graph/lib/edge-order.js');
+const { isPastRoundStatus: isPastRoundStatusShared } = require('../../tickets/lib/ticket-status.js');
 
 /** The named findings this module can report. */
 export const PREREQUISITE_CODES = Object.freeze({
   IMPLEMENTATION_ORDER_CYCLE: 'IMPLEMENTATION_ORDER_CYCLE',
+  PREREQUISITE_CYCLE: 'PREREQUISITE_CYCLE',
+  UNRESOLVED_PROVIDER_TICKET: 'UNRESOLVED_PROVIDER_TICKET',
   MISSING_IMPLEMENTER: 'MISSING_IMPLEMENTER',
   MISSING_PACKAGE_VIEW: 'MISSING_PACKAGE_VIEW',
   OWNER_ROLE_UNDECIDED: 'OWNER_ROLE_UNDECIDED',
@@ -77,15 +80,6 @@ export function packageRelevantFindings(findings = [], {
 /** A ticket status that means the implementation is complete. */
 export const COMPLETE_STATUSES = Object.freeze(new Set(['done', 'reviewed']));
 
-/**
- * The round-aware marker phasify-omissions writes for a ticket reviewed in round n.
- *
- * A package that has converged through omission rounds carries `R1`, `R2`, ... instead
- * of `reviewed`. The marker keeps the review round observable, so completion must be
- * judged by the marker's meaning, not by its spelling.
- */
-const ROUND_MARKED_STATUS = /^R[1-9][0-9]*$/;
-
 /** True when the status records a completed implementation. */
 export function isCompleteStatus(status) {
   return COMPLETE_STATUSES.has(status) || isPastRoundStatus(status);
@@ -100,7 +94,7 @@ export function isCompleteStatus(status) {
  * present graph would compare a record with a plan that no longer describes it.
  */
 export function isPastRoundStatus(status) {
-  return typeof status === 'string' && ROUND_MARKED_STATUS.test(status);
+  return isPastRoundStatusShared(status);
 }
 
 const PX_PHASE_ID = -1;
@@ -207,11 +201,16 @@ export function resolveOperationClaims(claims) {
         .map((entry) => entry.packageId),
     )].sort();
     if (implementerPackageIds.length > 0) {
+      const implementerTicketKeys = {};
+      for (const entry of implementers) {
+        if (typeof entry.ticketKey === 'string') implementerTicketKeys[entry.packageId] = entry.ticketKey;
+      }
       const localTicket = implementers.find((entry) => typeof entry.ticketKey === 'string');
       owners.set(operationId, {
         packageId: implementerPackageIds[0],
         implementerPackageIds,
         consumerPackageIds,
+        implementerTicketKeys,
         ...(localTicket === undefined ? {} : { ticketKey: localTicket.ticketKey }),
       });
       continue;
@@ -221,6 +220,9 @@ export function resolveOperationClaims(claims) {
         packageId: entries[0].packageId,
         implementerPackageIds: [entries[0].packageId],
         consumerPackageIds,
+        implementerTicketKeys: typeof entries[0].ticketKey === 'string'
+          ? { [entries[0].packageId]: entries[0].ticketKey }
+          : {},
         ...(typeof entries[0].ticketKey === 'string' ? { ticketKey: entries[0].ticketKey } : {}),
       });
       continue;
@@ -230,6 +232,7 @@ export function resolveOperationClaims(claims) {
       missingImplementer: true,
       implementerPackageIds: [],
       consumerPackageIds,
+      implementerTicketKeys: {},
     });
     findings.push(finding(
       PREREQUISITE_CODES.OWNER_ROLE_UNDECIDED,
@@ -244,9 +247,14 @@ export function resolveOperationClaims(claims) {
 export function addOperationClaim(claims, { operationId, packageId, role = null, ticketKey = undefined }) {
   if (typeof operationId !== 'string' || operationId.length === 0) return claims;
   const entries = claims.get(operationId) ?? [];
-  if (!entries.some((entry) => entry.packageId === packageId)) {
+  const existing = entries.find((entry) => entry.packageId === packageId);
+  if (existing === undefined) {
     entries.push({ packageId, role, ...(ticketKey === undefined ? {} : { ticketKey }) });
     claims.set(operationId, entries);
+  } else if (existing.ticketKey === undefined && ticketKey !== undefined) {
+    // One package may claim the operation from a view unit first and from its
+    // implementing ticket later; the ticket key is the more concrete record.
+    existing.ticketKey = ticketKey;
   }
   return claims;
 }
@@ -521,20 +529,40 @@ export function deriveReferencePackagePrecedence({ artifact = null, registry = [
  * only a reference with no connecting boundary adds an implementation edge.
  */
 // [::TICKET::] PX-323, PX-328 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-328) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-330 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-330 --for-spec --no-implementation-order`.
-export function derivePackagePrecedence({ treeManifest = null, registry = [], artifact = null, operationOwners = new Map(), activeOperationIds = null } = {}) {
+// [::TICKET::] PX-330, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-330|PX-504)' --for-spec --no-implementation-order`.
+function derivePrecedenceSets({ treeManifest = null, registry = [], artifact = null, operationOwners = new Map(), activeOperationIds = null } = {}) {
   const sequence = deriveSequencePrecedence({ artifact, operationOwners, registry, activeOperationIds });
+  const buildEdges = deriveBuildPrecedence(treeManifest);
+  const boundaryEdges = deriveBoundaryPrecedence(registry);
+  const referenceEdges = deriveReferencePackagePrecedence({ artifact, registry, operationOwners });
+  // A same-package step relation is a ticket-level prerequisite, not a package-level
+  // edge; including it here would make the package order cycle on itself.
+  const sequenceEdges = sequence.edges.filter((edge) => edge.fromPackage !== edge.toPackage);
+  const orderingEdges = [...buildEdges, ...boundaryEdges, ...referenceEdges];
   return {
-    edges: [
-      ...deriveBuildPrecedence(treeManifest),
-      ...deriveBoundaryPrecedence(registry),
-      // A same-package step relation is a ticket-level prerequisite, not a package-level
-      // edge; including it here would make the package order cycle on itself.
-      ...sequence.edges.filter((edge) => edge.fromPackage !== edge.toPackage),
-      ...deriveReferencePackagePrecedence({ artifact, registry, operationOwners }),
-    ],
+    orderingEdges,
+    displayEdges: [...buildEdges, ...boundaryEdges, ...sequenceEdges, ...referenceEdges],
     findings: sequence.findings,
   };
+}
+
+/**
+ * The edges that decide the package order.
+ *
+ * Build, boundary and uncovered-reference relations are architectural. A sequence
+ * data relation is a workflow relation; it belongs to the ticket order, not here.
+ */
+export function deriveOrderingPrecedence(input = {}) {
+  const { orderingEdges, findings } = derivePrecedenceSets(input);
+  return { edges: orderingEdges, findings };
+}
+
+/**
+ * The full precedence set: ordering edges plus the sequence edges kept for display.
+ */
+export function derivePackagePrecedence(input = {}) {
+  const { orderingEdges, displayEdges, findings } = derivePrecedenceSets(input);
+  return { edges: displayEdges, orderingEdges, findings };
 }
 
 /**
@@ -646,7 +674,7 @@ function implementingTicketOf(tickets, operationId) {
 
 /** A stable key for one prerequisite entry. */
 // [::TICKET::] PX-323 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-323 --for-spec --no-implementation-order`.
-function prerequisiteKey(entry) {
+export function prerequisiteKey(entry) {
   return [entry.ticket ?? '', entry.package ?? '', entry.kind, entry.source, entry.boundary ?? ''].join('|');
 }
 
@@ -676,8 +704,9 @@ export function ticketPrerequisites({
 } = {}) {
   const prerequisites = new Map();
   const findings = [];
+  const crossPackageTicketEdges = [];
   const hasDistribution = tickets.some((ticket) => (ticket?.distribution?.units ?? []).length > 0);
-  if (!hasDistribution) return { prerequisites, findings };
+  if (!hasDistribution) return { prerequisites, findings, crossPackageTicketEdges };
 
   const byNode = ticketByNodeOf(tickets);
   const add = (consumerTicket, entry) => {
@@ -771,12 +800,38 @@ export function ticketPrerequisites({
           ...(edge.boundaryId === null ? {} : { boundary: edge.boundaryId }),
         });
       } else {
-        add(consumerTicket, {
-          package: providerPackage,
-          kind: 'implementation',
-          source: edge.source,
-          ...(edge.boundaryId === null ? {} : { boundary: edge.boundaryId }),
-        });
+        const providerTicketKey = provider.implementerTicketKeys?.[providerPackage]
+          ?? (providerPackages.length === 1 ? provider.ticketKey : undefined);
+        const prerequisite = typeof providerTicketKey === 'string' && providerTicketKey.length > 0
+          ? {
+            package: providerPackage,
+            ticket: providerTicketKey,
+            kind: 'implementation',
+            source: edge.source,
+            ...(edge.boundaryId === null ? {} : { boundary: edge.boundaryId }),
+          }
+          : {
+            package: providerPackage,
+            kind: 'implementation',
+            source: edge.source,
+            ...(edge.boundaryId === null ? {} : { boundary: edge.boundaryId }),
+          };
+        add(consumerTicket, prerequisite);
+        if (typeof providerTicketKey === 'string' && providerTicketKey.length > 0) {
+          crossPackageTicketEdges.push({
+            providerPackage,
+            providerTicket: providerTicketKey,
+            consumerPackage: packageId,
+            consumerTicket: ticketKeyOf(consumerTicket),
+            source: edge.source,
+          });
+        } else {
+          findings.push(finding(
+            PREREQUISITE_CODES.UNRESOLVED_PROVIDER_TICKET,
+            edge.fromOperation,
+            `provider operation ${edge.fromOperation} in ${providerPackage} resolves to no implementer ticket`,
+          ));
+        }
       }
     }
   }
@@ -887,7 +942,7 @@ export function ticketPrerequisites({
   for (const entries of prerequisites.values()) {
     entries.sort((left, right) => `${left.kind}|${left.ticket ?? left.package}|${left.source}`.localeCompare(`${right.kind}|${right.ticket ?? right.package}|${right.source}`));
   }
-  return { prerequisites, findings };
+  return { prerequisites, findings, crossPackageTicketEdges };
 }
 
 /**
@@ -897,6 +952,20 @@ export function ticketPrerequisites({
  * be in an earlier package level and must already have a Tickets.json; an unsplit package
  * is a named failure, not an assumption.
  */
+/** The ticket keys a package document holds, or null when it is unreadable. */
+// [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+function packageTicketKeys(document) {
+  if (document === null || document === undefined) return null;
+  const phases = Array.isArray(document) ? [{ id: null, tickets: document }] : (document.phases ?? []);
+  const keys = new Set();
+  for (const phase of phases) {
+    for (const ticket of phase?.tickets ?? []) {
+      keys.add(ticketKeyOf({ ...ticket, phaseId: phase.id ?? ticket.phaseId }));
+    }
+  }
+  return keys;
+}
+
 export function checkPlacement({ tickets = [], packageId = null, packageOrder = {}, packageTickets = {} } = {}) {
   const findings = [];
   const indexOfTicket = new Map(tickets.map((ticket, index) => [ticketKeyOf(ticket), index]));
@@ -907,6 +976,19 @@ export function checkPlacement({ tickets = [], packageId = null, packageOrder = 
     if (isPastRoundStatus(ticket?.status)) continue;
     for (const entry of Array.isArray(ticket?.prerequisites) ? ticket.prerequisites : []) {
       if (entry?.kind !== 'implementation') continue;
+      // A named provider ticket is a ticket-level wait. Its package may be at the
+      // same level or later; the runtime evaluator enforces the ticket itself.
+      if (typeof entry.package === 'string' && typeof entry.ticket === 'string') {
+        const providerKeys = packageTicketKeys(packageTickets[entry.package]);
+        if (providerKeys === null) {
+          findings.push(finding(PREREQUISITE_CODES.PREREQUISITE_PACKAGE_UNSPLIT, entry.package, `prerequisite package ${entry.package} has no readable Tickets.json`));
+          continue;
+        }
+        if (!providerKeys.has(entry.ticket)) {
+          findings.push(finding(PREREQUISITE_CODES.PREREQUISITE_TICKET_MISSING, entry.ticket, `ticket ${ticketKeyOf(ticket)} needs ${entry.ticket} in ${entry.package}, which that Tickets.json does not hold`));
+        }
+        continue;
+      }
       if (typeof entry.ticket === 'string') {
         const prerequisiteIndex = indexOfTicket.get(entry.ticket);
         if (prerequisiteIndex === undefined) {
@@ -951,6 +1033,22 @@ export function evaluatePrerequisites({ prerequisites, samePackageStatuses = new
   const findings = [];
   for (const entry of prerequisites) {
     if (entry?.kind !== 'implementation') continue;
+    // A { package, ticket } entry waits for one named provider ticket, not for the
+    // whole provider package. Another ticket in that package is unrelated.
+    if (typeof entry.package === 'string' && typeof entry.ticket === 'string') {
+      const statuses = packageStatuses.get(entry.package);
+      if (statuses === undefined || statuses === null) {
+        findings.push(finding(PREREQUISITE_CODES.PREREQUISITE_TICKETS_MISSING, entry.package, `prerequisite package ${entry.package} has no readable Tickets.json`));
+        continue;
+      }
+      const named = statuses.find((candidate) => candidate?.ticket === entry.ticket);
+      if (named === undefined) {
+        findings.push(finding(PREREQUISITE_CODES.PREREQUISITE_TICKET_MISSING, entry.ticket, `prerequisite ticket ${entry.ticket} (${entry.source}) is not in ${entry.package}`));
+      } else if (!isCompleteStatus(named.status)) {
+        findings.push(finding(PREREQUISITE_CODES.PREREQUISITE_NOT_DONE, entry.ticket, `prerequisite ticket ${entry.ticket} in ${entry.package} is ${named.status}; it must be done or reviewed`));
+      }
+      continue;
+    }
     if (typeof entry.ticket === 'string') {
       const status = samePackageStatuses.get(entry.ticket);
       if (status === undefined) {
@@ -985,4 +1083,59 @@ export function evaluatePrerequisites({ prerequisites, samePackageStatuses = new
     }
   }
   return { ok: findings.length === 0, findings };
+}
+
+/**
+ * Refuse a ticket-level prerequisite cycle across packages.
+ *
+ * The package order cannot express interleaved ownership, so the sequence relation
+ * lives at ticket granularity. Two tickets that each wait for the other are a real
+ * impossibility; a cycle here is not a projection artifact and must fail closed.
+ *
+ * @param {Array<{ providerPackage: string, providerTicket: string,
+ *   consumerPackage: string, consumerTicket: string, source: string }>} edges
+ * @returns {{ ok: boolean, findings: Array<object> }}
+ */
+export function detectTicketPrerequisiteCycle(edges = []) {
+  const dependents = new Map();
+  const indegree = new Map();
+
+  for (const edge of edges) {
+    if (typeof edge?.providerTicket !== 'string' || typeof edge?.consumerTicket !== 'string') continue;
+    const provider = `${edge.providerPackage}:${edge.providerTicket}`;
+    const consumer = `${edge.consumerPackage}:${edge.consumerTicket}`;
+    if (!dependents.has(provider)) dependents.set(provider, []);
+    dependents.get(provider).push(consumer);
+    for (const node of [provider, consumer]) {
+      if (!dependents.has(node)) dependents.set(node, []);
+      if (!indegree.has(node)) indegree.set(node, 0);
+    }
+    indegree.set(consumer, indegree.get(consumer) + 1);
+  }
+
+  const ready = [...indegree.entries()]
+    .filter(([, degree]) => degree === 0)
+    .map(([node]) => node)
+    .sort();
+  const ordered = [];
+  while (ready.length > 0) {
+    const node = ready.shift();
+    ordered.push(node);
+    for (const dependent of dependents.get(node) ?? []) {
+      indegree.set(dependent, indegree.get(dependent) - 1);
+      if (indegree.get(dependent) === 0) ready.push(dependent);
+    }
+    ready.sort();
+  }
+
+  if (ordered.length === indegree.size) return { ok: true, findings: [] };
+  const cyclicKeys = [...indegree.keys()].filter((node) => !ordered.includes(node)).sort();
+  return {
+    ok: false,
+    findings: [finding(
+      PREREQUISITE_CODES.PREREQUISITE_CYCLE,
+      null,
+      `the ticket prerequisite graph has a cycle through ${cyclicKeys.join(', ')}`,
+    )],
+  };
 }

@@ -1,7 +1,8 @@
 const fs = require('fs'), path = require('path');
 const { validateTickets, parseTicketKey } = require('../lib/validate-tickets');
 const { pruneEmptyPhases } = require('./lib/phase-consolidation.js');
-// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
+const { prepareOrderedDocument } = require('./lib/order-write.js');
+// [::TICKET::] PX-486, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function main() {
   const jp = process.argv[2];
   if (!jp) { console.log(JSON.stringify({ success: false, error: 'Usage: ...' })); process.exit(1); }
@@ -22,6 +23,7 @@ function main() {
     if (!found) nf.push(raw);
   }
   data = pruneEmptyPhases(data, { excludedPhases: data.identity?.excludedPhases }).document;
+  data = prepareOrderedDocument(data, { targetPath: rp }).document;
   const vr = validateTickets(data);
   if (!vr.valid) { console.log(JSON.stringify({ success: false, error: 'Validation failed', errors: vr.errors })); process.exit(1); }
   fs.writeFileSync(rp, JSON.stringify(data, null, 2) + '\n', 'utf8');

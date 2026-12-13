@@ -117,6 +117,23 @@ describe("readWorkspace", () => {
     assert.strictEqual(model.packages[0]?.ticketsPath, "/ws/crates/doors-core/Tickets.json");
   });
 
+  // [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+  it("C001: flattens a same-level architectural order that excludes sequence edges", () => {
+    const io = fakeIo({
+      files: new Set([ROOT]),
+      manifests: {
+        [`${ROOT}/${TREE_MANIFEST}`]: tree([
+          { id: "pkg-1", name: "doors-core", path: "crates/doors-core" },
+          { id: "pkg-2", name: "doors-operation", path: "crates/doors-operation" },
+        ]),
+        [`${ROOT}/${ALLOCATE_MANIFEST}`]: allocate(),
+        [`${ROOT}/${ORDER_MANIFEST}`]: order([["pkg-1", "pkg-2"]]),
+      },
+    });
+    const model = readWorkspace(ROOT, io);
+    assert.deepStrictEqual(model.packages.map((entry) => entry.id), ["pkg-1", "pkg-2"]);
+  });
+
   it("keeps the root package path dot", () => {
     const io = fakeIo({
       files: new Set([ROOT]),

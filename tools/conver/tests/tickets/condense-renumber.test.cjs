@@ -1,3 +1,4 @@
+// [::TICKET::] PX-504 changes. Details: `node "20 20 12 61 79 80 81 98 701 33 100 204 250 395 398 399 400git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
 'use strict';
 // PX-402 @verifies C001 @verifies C002 @verifies C003 @verifies C005
 
@@ -122,10 +123,16 @@ test('C001,C002,C003 a merged phase is dense and its prose follows the survivor'
   assert.equal(document.phases[0].tickets[0].notes, 'survivor sees P0-1');
   assert.equal(document.identity.aliases['P0-2@g0'], 'P0-1');
   assert.equal(document.identity.aliases['P0-3@g0'], 'P0-1');
+  // Condensation canonicalizes before measuring, so the absorbed ticket is named
+  // by its canonical key; P0-3@g0 remains the alias that resolves the old key.
+  // The historical entry and the new absorbed entry share the canonical key, so
+  // the record is the entry that carries one.
   const absorbed = document.phases[0].tickets[0].condensedFrom.tickets
-    .find((entry) => entry.key === 'P0-3');
-  assert.equal(absorbed.record.notes, 'absorbed sees P0-2');
-  assert.equal(absorbed.generation, 0);
+    .find((entry) => entry.key === 'P0-2' && entry.record !== undefined);
+  assert.equal(absorbed.record.notes, 'absorbed sees P0-1');
+  // The absorbed record is stamped with the generation the plan ran at; the
+  // canonical pass raised the document generation from 0 to 1.
+  assert.equal(absorbed.generation, 1);
 });
 
 test('C005 a failing gate restores the pre-apply bytes', async () => {

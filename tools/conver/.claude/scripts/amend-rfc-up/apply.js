@@ -16,6 +16,7 @@ const { spawnSync } = require('node:child_process');
 const OWNER_ORDER = Object.freeze(['graphify', 'boundify', 'split']);
 const CLAIMS_DIRECTORY = path.join('target', 'law', 'claims');
 const DESIGN_AMENDMENT_PATH = path.resolve(__dirname, '../tickets/design-amendment.js');
+const CONDENSE_PATH = path.resolve(__dirname, '../tickets/condense-tickets.js');
 const ARTIFACT_RFC = 'rfc';
 
 function fail(code, message, details = {}) {
@@ -94,7 +95,33 @@ function assertInternalGate({ dryRun }) {
 }
 
 /** Apply one claim. A gate runner may simulate the transaction's rollback. */
-function runApply({ claim, ticketKey, packageDir, runner = defaultDesignAmendmentRunner, gateRunner = null }) {
+/** The default condense transaction: one condense-tickets --apply on the package. */
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+function defaultCondenseTransaction({ packageDir }) {
+  const ticketsPath = path.join(packageDir, 'Tickets.json');
+  const result = spawnSync(process.execPath, [CONDENSE_PATH, '--apply', `--tickets=${ticketsPath}`], {
+    cwd: packageDir,
+    encoding: 'utf8',
+  });
+  if (result.status !== 0) {
+    return {
+      ok: false,
+      code: 'CONDENSE_FINDING',
+      message: (result.stderr || result.stdout || '').trim(),
+    };
+  }
+  return { ok: true };
+}
+
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+function runApply({
+  claim,
+  ticketKey,
+  packageDir,
+  runner = defaultDesignAmendmentRunner,
+  gateRunner = null,
+  condenseTransaction = defaultCondenseTransaction,
+}) {
   if (typeof gateRunner === 'function') {
     const gated = gateRunner();
     if (gated && Array.isArray(gated.findings) && gated.findings.length > 0) {
@@ -103,11 +130,33 @@ function runApply({ claim, ticketKey, packageDir, runner = defaultDesignAmendmen
   }
   const claimPath = writeClaimFile({ packageDir, ticketKey, claim });
   const args = designAmendmentArgs({ ticketKey, packageDir, claimPath, apply: true });
-  return runner({ claim, ticketKey, packageDir, claimPath, apply: true, args });
+  const amendment = runner({ claim, ticketKey, packageDir, claimPath, apply: true, args });
+  // Condensation is the amendment's final step. A refusal is a finding: it never
+  // changes the amendment outcome and never rolls the amendment back.
+  if (amendment?.outcome === 'applied') {
+    const condensed = condenseTransaction({ packageDir });
+    if (condensed?.ok === false) {
+      return {
+        ...amendment,
+        condenseFinding: {
+          code: condensed.code ?? 'CONDENSE_FINDING',
+          message: condensed.message ?? '',
+        },
+      };
+    }
+  }
+  return amendment;
 }
 
 /** Dry-run every claim; apply only when every dry-run is clean. */
-function runClaimPlan({ claims, ticketKey, packageDir, runner = defaultDesignAmendmentRunner }) {
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+function runClaimPlan({
+  claims,
+  ticketKey,
+  packageDir,
+  runner = defaultDesignAmendmentRunner,
+  condenseTransaction = defaultCondenseTransaction,
+}) {
   const dryRuns = [];
   for (const claim of claims) {
     const dryRun = runDryRun({ claim, ticketKey, packageDir, runner });
@@ -117,7 +166,7 @@ function runClaimPlan({ claims, ticketKey, packageDir, runner = defaultDesignAme
   }
   const applied = [];
   for (const claim of claims) {
-    const result = runApply({ claim, ticketKey, packageDir, runner });
+    const result = runApply({ claim, ticketKey, packageDir, runner, condenseTransaction });
     applied.push(result);
     if (result.outcome === 'rolled-back') {
       return { outcome: 'rolled-back', dryRuns, applied, result };

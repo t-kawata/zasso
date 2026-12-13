@@ -1,3 +1,4 @@
+// [::TICKET::] PX-504 changes. Details: `node "20 20 12 61 79 80 81 98 701 33 100 204 250 395 398 399 400git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
 'use strict';
 
 /**
@@ -29,6 +30,9 @@ function isRoundCompletedStatus(status) {
   return typeof status === 'string' && ROUND_COMPLETED_STATUS_RE.test(status);
 }
 
+/** The name the implementation-order and canonical-order readers use. */
+const isPastRoundStatus = isRoundCompletedStatus;
+
 // [::TICKET::] PX-415, PX-416 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416) --for-spec --no-implementation-order`.
 function isCompletedStatus(status) {
   return COMPLETED_STATUSES.includes(status) || isRoundCompletedStatus(status);
@@ -48,6 +52,7 @@ module.exports = {
   MERGEABLE_STATUSES,
   STATUS_RANKS,
   isRoundCompletedStatus,
+  isPastRoundStatus,
   isCompletedStatus,
   isMergeableStatus,
 };

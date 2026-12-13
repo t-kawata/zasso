@@ -103,7 +103,7 @@ function fileOwnersOf(document) {
  * as a plain label (`legacy ticket 4.1`) so the prose stops naming a live-key-shaped
  * ticket that does not exist. The original key is recorded in `identity.legacyReferences`.
  */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-402, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function unresolvedReplacement(text, key, fileOwners) {
   // A sentence that names several tickets cannot attribute one file to one of them.
   // Only a single-key sentence uses the declared-file owner as evidence.
@@ -116,12 +116,13 @@ function unresolvedReplacement(text, key, fileOwners) {
     }
     if (owners.size === 1) return [...owners][0];
   }
-  const phase = /^P(-?\d+)-/.exec(key);
-  const ticketId = /-(\d+)$/.exec(key);
-  if (phase === null || ticketId === null) return 'legacy ticket';
-  return phase[1] === '-1'
-    ? `legacy ticket PX.${ticketId[1]}`
-    : `legacy ticket ${phase[1]}.${ticketId[1]}`;
+  // A detached ticket is spelled PX-<n>, not P-1-<n>. Match the whole key so a
+  // label never inherits the live-key grammar and never guesses from a prefix.
+  const detached = /^PX-(\d+)$/.exec(key);
+  if (detached !== null) return `PX.${detached[1]}`;
+  const phased = /^P(-?\d+)-(\d+)$/.exec(key);
+  if (phased === null) return 'legacy ticket';
+  return `legacy ticket ${phased[1]}.${phased[2]}`;
 }
 
 /**
@@ -131,7 +132,7 @@ function unresolvedReplacement(text, key, fileOwners) {
  * key; the repair command may replace it with a current owner or a non-key label, and
  * records every replacement in `identity.legacyReferences`.
  */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-402, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function neutralizeUnresolvedReferences(document, options = {}) {
   const excluded = new Set(options.excludedPhases ?? excludedPhasesOf(options));
   const plan = buildDenseRenumberMap(document?.phases ?? [], { excludedPhases: [...excluded] });
@@ -169,10 +170,12 @@ function neutralizeUnresolvedReferences(document, options = {}) {
   };
 
   const clone = JSON.parse(JSON.stringify(document));
-  clone.phases = (clone.phases ?? []).map((phase, index) => {
-    if (excluded.has(phase.id)) return phase;
-    return { ...phase, tickets: transformValue(phase.tickets ?? [], `$.phases[${index}].tickets`) };
-  });
+  // A dangling key is dangling in every phase. An excluded phase keeps its ids
+  // and statuses, but its prose still gets the same non-key label as any other.
+  clone.phases = (clone.phases ?? []).map((phase, index) => ({
+    ...phase,
+    tickets: transformValue(phase.tickets ?? [], `$.phases[${index}].tickets`),
+  }));
 
   // Historical text is not rewritten, but a key whose owner is lost still needs a
   // resolution. Record it as a legacy label so the identity gate can distinguish

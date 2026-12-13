@@ -1,3 +1,5 @@
+// [::TICKET::] PX-504 changes. Details: `node "20 20 12 61 79 80 81 98 701 33 100 204 250 395 398 399 400git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503 changes. Details: `node "20 20 12 61 79 80 81 98 701 33 100 204 250 395 398 399 400git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-503 --for-spec --no-implementation-order`.
 /**
  * Whether every unit a package was told to implement still has a name at every layer.
  *
@@ -12,6 +14,7 @@
  * had, and the extension is additive rather than a new obligation on old work.
  */
 import { isUnitId } from '../../rfc-graph/lib/unit-ids.mjs';
+import { isRepairContract } from '../../tickets/lib/repair-contracts.mjs';
 
 const SEVERITY_HIGH = 'high';
 
@@ -218,6 +221,7 @@ export function checkBoundaryContracts({
   const registry = new Set(registryBoundaryIds);
   for (const ticket of ticketEntries) {
     for (const contract of Array.isArray(ticket?.contracts) ? ticket.contracts : []) {
+      if (isRepairContract(contract)) continue;
       const edgeResolves = edgeLabels.has(edgeLabelOf(contract));
       const registryResolves = registry.has(contract?.boundaryId)
         || [...registry].some((boundaryId) => contract?.id === `contract-${boundaryId}` || contract?.id === boundaryId);

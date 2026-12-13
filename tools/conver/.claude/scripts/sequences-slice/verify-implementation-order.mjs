@@ -25,6 +25,7 @@ import {
   activeOperationIdsOf,
   checkPlacement,
   derivePackagePrecedence,
+  detectTicketPrerequisiteCycle,
   isPastRoundStatus,
   ownersFromViewsDetailed,
   packageRelevantFindings,
@@ -177,14 +178,14 @@ function ownersFromWorkspace({ workspaceRoot, treeManifest, views = null, roles 
 }
 
 /** The derived package order for one workspace. */
-// [::TICKET::] PX-323, PX-328 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-328) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-323, PX-328, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-323|PX-328|PX-504)' --for-spec --no-implementation-order`.
 function deriveWorkspaceOrder(context) {
   const { treeManifest, artifact, registry, operationOwners, activeOperationIds = null } = context;
   const packageIds = packagesOf(treeManifest).map((pkg) => pkg.id);
   const precedence = derivePackagePrecedence({ treeManifest, registry, artifact, operationOwners, activeOperationIds });
   const order = topologicalOrder({
     nodes: packageIds,
-    edges: precedence.edges.map((edge) => ({ from: edge.fromPackage, to: edge.toPackage, source: edge.source })),
+    edges: precedence.orderingEdges.map((edge) => ({ from: edge.fromPackage, to: edge.toPackage, source: edge.source })),
   });
   return { order, edges: precedence.edges, findings: [...precedence.findings, ...order.findings] };
 }
@@ -254,7 +255,7 @@ function workspaceSidecar(input) {
  *   document: object, artifact: object, registry: Array<object>, treeManifest: object }} packageDerivationInput
  * @returns {Array<object>} the named findings this package contributes
  */
-// [::TICKET::] PX-327, PX-328, PX-414, PX-417, PX-418, PX-419 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-327|PX-328|PX-414|PX-417|PX-418|PX-419) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-327, PX-328, PX-414, PX-417, PX-418, PX-419, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-327|PX-328|PX-414|PX-417|PX-418|PX-419|PX-504)' --for-spec --no-implementation-order`.
 function packagePrerequisiteFindings(packageDerivationInput) {
   const { workspaceRoot, pkg, view, graph, document, artifact, registry, treeManifest } = packageDerivationInput;
   const residualUnitIds = packageDerivationInput.residualUnitIds ?? new Set();
@@ -286,7 +287,7 @@ function packagePrerequisiteFindings(packageDerivationInput) {
       });
     }
   }
-  return findings;
+  return { findings, crossPackageTicketEdges: derivation.crossPackageTicketEdges };
 }
 
 /**
@@ -303,7 +304,7 @@ function removeSidecar(filePath) {
 
 /** Run the workspace gate. */
 // [::TICKET::] PX-323, PX-325, PX-327, PX-328 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-325|PX-327|PX-328) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-330 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-330 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-330, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-330|PX-504)' --for-spec --no-implementation-order`.
 function verifyWorkspace({ workspaceRoot, write }) {
   const treeManifest = readJson(join(workspaceRoot, TREE_MANIFEST_FILE_NAME));
   const allocateManifest = readJson(join(workspaceRoot, ALLOCATE_MANIFEST_FILE_NAME));
@@ -340,6 +341,7 @@ function verifyWorkspace({ workspaceRoot, write }) {
   // The placement check trusts the array the ticket carries. Re-derive it first, with
   // the same rule the package gate applies, so an empty or edited field cannot pass the
   // workspace gate while the package gate would reject the same workspace.
+  const crossPackageTicketEdges = [];
   for (const pkg of packagesOf(treeManifest)) {
     const document = packageTickets[pkg.id];
     const view = views[pkg.id];
@@ -357,7 +359,7 @@ function verifyWorkspace({ workspaceRoot, write }) {
       }
       continue;
     }
-    findings.push(...packagePrerequisiteFindings({
+    const derivation = packagePrerequisiteFindings({
       workspaceRoot,
       pkg,
       view,
@@ -367,8 +369,15 @@ function verifyWorkspace({ workspaceRoot, write }) {
       registry,
       treeManifest,
       residualUnitIds,
-    }));
+    });
+    findings.push(...derivation.findings);
+    crossPackageTicketEdges.push(...derivation.crossPackageTicketEdges);
   }
+  // The package order is architectural; the ticket order carries the sequence data
+  // relations. A cycle in that ticket graph is a real impossibility, not a package
+  // projection artifact, so it fails the workspace gate and withholds the sidecar.
+  const cycle = detectTicketPrerequisiteCycle(crossPackageTicketEdges);
+  findings.push(...cycle.findings);
   const orderIndex = levelIndex(order.levels);
   for (const pkg of packagesOf(treeManifest)) {
     const document = packageTickets[pkg.id];
@@ -402,7 +411,7 @@ function verifyWorkspace({ workspaceRoot, write }) {
 }
 
 /** Run the package gate. */
-// [::TICKET::] PX-323, PX-325, PX-327, PX-328, PX-343, PX-414, PX-417, PX-418, PX-419 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-325|PX-327|PX-328|PX-343|PX-414|PX-417|PX-418|PX-419) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-323, PX-325, PX-327, PX-328, PX-343, PX-414, PX-417, PX-418, PX-419, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-323|PX-325|PX-327|PX-328|PX-343|PX-414|PX-417|PX-418|PX-419|PX-504)' --for-spec --no-implementation-order`.
 function verifyPackage({ packageDir, write }) {
   const ticketsPath = join(packageDir, 'Tickets.json');
   const document = readJson(ticketsPath);
@@ -491,7 +500,8 @@ function verifyPackage({ packageDir, write }) {
     [...workspaceOwnersResult.findings, ...workspaceOrder.findings],
     local,
   );
-  const findings = [...derivation.findings, ...workspaceFindings];
+  const packageCycle = detectTicketPrerequisiteCycle(derivation.crossPackageTicketEdges);
+  const findings = [...derivation.findings, ...packageCycle.findings, ...workspaceFindings];
   if (!write) {
     const existingSidecar = readJson(join(packageDir, IMPLEMENTATION_ORDER_FILE_NAME));
     if (existingSidecar?.sourceDigests !== undefined) {

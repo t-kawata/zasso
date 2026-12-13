@@ -27,6 +27,8 @@ const {
   ticketKeyOf,
   LEDGER_RECORD_FIELD,
 } = require('./lib/ticket-partition.js');
+const { canonicalOrder, repairTicketOrderDetailed } = require('./lib/canonical-order.js');
+const { neutralizeUnresolvedReferences } = require('./normalize-ticket-ids.js');
 const {
   attachPrerequisites,
   writeTicketDistributionAggregate,
@@ -281,7 +283,7 @@ function buildWorkloadContext(artifacts) {
 }
 
 /** Build the condensation plan without writing anything. */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-402) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-402, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-402|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function buildPlan(artifacts, options = {}) {
   if (artifacts.ticketsDocument === null || artifacts.ticketsDocument === undefined) {
     const error = new Error('Tickets.json is unreadable');
@@ -309,10 +311,16 @@ function buildPlan(artifacts, options = {}) {
     .digest('hex');
   // Condensation is per phase; the floor is decided on its output. Preview the
   // merge here so --plan and --apply report the same phase count.
+  const mergeStatusPolicy = artifacts.mergeStatusPolicy ?? 'todo';
+  const barrierPhaseIds = mergeStatusPolicy === 'todo'
+    ? (artifacts.ticketsDocument?.phases ?? [])
+      .filter((phase) => (phase.tickets ?? []).some((ticket) => ticket.status !== 'todo'))
+      .map((phase) => phase.id)
+    : [];
   const phaseConsolidation = planPhaseMerges(
     phases.map((phase) => ({ id: phase.phaseId, name: '', summary: '', nodeIds: [], tickets: [] })),
     phases.map((phase) => phase.after),
-    { excludedPhases: artifacts.ticketsDocument?.identity?.excludedPhases, mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo' },
+    { excludedPhases: artifacts.ticketsDocument?.identity?.excludedPhases, mergeStatusPolicy, barrierPhaseIds },
   );
   return { phases, totalBefore, totalAfter, digest, skipped, phaseConsolidation };
 }
@@ -648,7 +656,7 @@ function collectOmissionFindings(document) {
 }
 
 /** Run the post-write gates for a package. */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-443) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-443, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-443|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function runGates(artifacts, document) {
   const omissionFindings = collectOmissionFindings(document);
   if (omissionFindings.length > 0) {
@@ -690,6 +698,15 @@ function runGates(artifacts, document) {
       throw error;
     }
   }
+  const order = canonicalOrder(document);
+  if (order.findings.length > 0 || order.changed) {
+    const detail = order.findings.length > 0
+      ? order.findings.map((entry) => `${entry.code}: ${entry.phaseId ?? '?'}`).join('; ')
+      : 'ticket order is not canonical';
+    const error = new Error(`canonical order: ${detail}`);
+    error.code = 'CONDENSE_GATE_FAILED';
+    throw error;
+  }
 }
 
 // [::TICKET::] PX-394 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-394 --for-spec --no-implementation-order`.
@@ -727,7 +744,7 @@ function computeTicketSetDigest(document) {
  * pass condenses that set; the loop stops when a pass merges nothing. Phase
  * count never grows, so the pass bound is the starting phase count plus one.
  */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-486) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-486, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-486|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function condenseToFixedPoint(artifacts, startDocument) {
   let current = JSON.parse(JSON.stringify(startDocument));
   let changed = false;
@@ -747,6 +764,21 @@ function condenseToFixedPoint(artifacts, startDocument) {
       current = pruned.document;
       changed = true;
     }
+    // The partition measures work in array order. Canonicalize before measuring so
+    // a scrambled writer output never decides which tickets merge.
+    let canonical;
+    try {
+      canonical = repairTicketOrderDetailed(current);
+    } catch (error) {
+      return { ok: false, code: error.code ?? 'ORDER_REPAIR_REQUIRED', findings: error.findings ?? [] };
+    }
+    if (canonical.document !== current) {
+      current = canonical.document;
+      changed = true;
+      // A canonical pass can densify ids before renumberDocument sees them; the
+      // result is still a renumbering the caller must report.
+      renumbered = true;
+    }
     const plan = buildPlan({ ...artifacts, ticketsDocument: current }, {
       merge: true,
       rebuildContracts: artifacts.graph !== null,
@@ -763,11 +795,29 @@ function condenseToFixedPoint(artifacts, startDocument) {
     }
     applyGroupDistributions(plan, originalTicketsByKey);
 
-    const next = JSON.parse(JSON.stringify(current));
+    let next = JSON.parse(JSON.stringify(current));
     next.phases = (next.phases ?? []).map((phase) => {
       const phasePlan = planByPhase.get(phase.id);
       return { ...phase, tickets: phasePlan === undefined ? phase.tickets : phasePlan.tickets };
     });
+
+    // A dangling key would make the renumber refuse. Neutralize it first — the
+    // replacement is a plain label, so the renumber sees no unresolved live key.
+    const neutralized = neutralizeUnresolvedReferences(next, {
+      excludedPhases: next.identity?.excludedPhases,
+    });
+    if (neutralized.changed) {
+      next = neutralized.document;
+      next.identity = {
+        ...(next.identity ?? {}),
+        generation: next.identity?.generation ?? 0,
+        excludedPhases: next.identity?.excludedPhases ?? [-1],
+        ...(Object.keys(neutralized.legacyReferences).length > 0
+          ? { legacyReferences: neutralized.legacyReferences }
+          : {}),
+      };
+      changed = true;
+    }
 
     // New condensedFrom records are stamped with this generation. Preserved
     // records still carry keys from older generations, and validation reads
