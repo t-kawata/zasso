@@ -43,7 +43,7 @@ test('C005 boundify without preflight still requires the Dirs-Tree', () => {
     writePackage(packageDir, multiPackageFixture(), { withDirs: false });
     const result = run(['--stage=boundify', `--package=${packageDir}`]);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /MISSING_LAYER/);
+    assert.match(result.stdout, /MISSING_LAYER/);
   });
 });
 
@@ -54,7 +54,7 @@ test('C006 a workspace with no root artifact is MISSING_SIDECAR, not a silent pa
     writePackage(packageDir, multiPackageFixture(), { withDirs: false });
     const result = run(['--stage=graphify', `--package=${packageDir}`]);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /MISSING_SIDECAR/);
+    assert.match(result.stdout, /MISSING_SIDECAR/);
   });
 });
 
@@ -67,7 +67,7 @@ test('C006 an explicit empty registry is MISSING_REGISTRY inside a workspace', (
     writePackage(packageDir, fixture, { withDirs: false });
     const result = run(['--stage=graphify', `--package=${packageDir}`, '--registry=']);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /MISSING_REGISTRY/);
+    assert.match(result.stdout, /MISSING_REGISTRY/);
   });
 });
 

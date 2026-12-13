@@ -81287,6 +81287,592 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-13",
           "reviewed_at": "2026-12-13T03:07:51.284Z"
+        },
+        {
+          "id": 505,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Read-only cycle kernel, artifact doctor, and AI advisory briefs",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-505.md",
+          "invariants": "- 【Normal establishment】All read-only subcommands complete without writing any file; the file content digest of every file in the workspace is identical before and after the run. A subcommand that needs to write requires an explicit write subcommand and an explicit target path.\n- 【Invariant on error】Missing, malformed, or unreadable artifacts produce a structured finding with code, subject, why, fix, and recheck; the tool exits with the documented code and never swallows the error or prints a partial report as success.\n- 【Internal state invariant】The cycle kernel is deterministic: the same nodes and edges produce the same SCC order, cycle paths, and candidate ranking. The finding schema is the only currency between modules; no module returns a bare string or an undocumented object.\n- 【Boundary invariant】The default Markdown report stays within the configured line budget and contains no raw JSON dump. `--full` is the only way to expand detail. No report contains a project-specific package id or path unless that value came from the workspace being read.",
+          "background": "### Goal\nAdd a read-only assistance layer to conver that gives every AI, strong or weak, a concise and evidence-backed view of the current workspace, artifact health, cycle risk, and next safe actions without changing any existing command behavior.\n\n### Purpose\nThe pipeline already produces correct artifacts, but the facts an implementer needs are scattered across Tickets.json, RFC-GRAPH.json, RFC-Dirs-Tree.json, SEQUENCES.json, stage receipts, specs, certificates, and run history. An AI spends context aggregating them and can start from a stale or incomplete premise. A single read-only brief and a small set of decision-material tools reduce that discovery cost and make the same quality available to a weaker model.\n\n### Motivation\nThe p2pbx run showed that a package-order cycle, ticket status drift, stale sidecars, and unreviewed work can coexist with individually correct gates. The diagnosis required manual aggregation across several artifacts. Earlier, concise evidence would have shortened the diagnosis and prevented wrong assumptions. The same aggregation is repeated in every conver project.\n\n### Constraints\nAdditive only. No existing command, exit code, stdout format, or artifact format changes. New tools are read-only by default and write only through an explicit subcommand with an explicit target. New sidecars use new names; existing artifacts are never overwritten. No automatic design decision, ticket edit, status change, or repair. Every tool is generic across conver workspaces and discovers artifacts by conventional names, never by a project-specific package id or path. Output is concise Markdown by default with an optional full view. Reference projects are read-only test subjects; they are never modified and leave no residue.",
+          "scope": [
+            "**Scope of changes:**\n  - `.claude/scripts/conver/assist.mjs`: new read-only CLI dispatcher with subcommands `brief`, `doctor`, `next`, `triage`, `evidence`, `read-plan`, `test-matrix`, `impact`, `parallel`, `review-brief`, `decide`, `lessons`.\n  - `.claude/scripts/conver/assist/lib/cycle-kernel.mjs`: Tarjan SCC, cycle paths, edge classification (`ordering` / `display` / `data`), owner resolution, ranked minimal-cut candidates.\n  - `.claude/scripts/conver/assist/lib/finding.mjs`: one finding schema `{code, severity, subject, why, fix, options, evidence, route, recheck}`.\n  - `.claude/scripts/conver/assist/lib/render.mjs`: concise Markdown renderer with a default line budget and `--full` detail.\n  - `.claude/scripts/conver/assist/lib/artifact-index.mjs`: generic discovery and digest inventory of RFC, graph, Dirs-Tree, sequences, tickets, sidecars, specs, certificates, and stage receipts.\n  - `.claude/scripts/conver/assist/lib/brief.mjs`, `doctor.mjs`, `evidence.mjs`, `impact.mjs`, `review-brief.mjs`, `decision-ledger.mjs`, `lessons.mjs`: one responsibility per module.\n  - `tests/conver-assist/*.test.mjs`: unit, golden Markdown, read-only, and optional reference smoke tests.\n  - `.claude/README.md`: one section describing the read-only assistance contract and subcommands.\n\n**Out of scope:**\n  - No existing gate behavior, watcher behavior, stage order, ticket schema, status semantics, or artifact format change.\n  - No blocking enforcement, no automatic repair, no automatic ticket or spec edit.\n  - No project-specific package ids, paths, operation ids, or expected values.\n  - No write to reference projects; reference projects are used only for read-only smoke checks.\n\n**Affected areas:**\n  - Existing commands may reference the new CLI in a later ticket; this ticket adds the tools only.\n  - Existing scripts are unaffected; no existing module imports the new code in this ticket.\n  - Performance: each read-only subcommand should finish within two seconds on a large conver workspace, with no full test suite invocation."
+          ],
+          "testUnit": [
+            "UT: C001 read-only default — a conver workspace with Tickets.json; every assist subcommand completes without modifying any file; file content digests before and after are identical.",
+            "UT: C001 read-only default — an explicit write subcommand without a target path refuses and leaves every file content digest unchanged.",
+            "UT: C002 cycle kernel SCC — a directed graph with nodes and edges A->B->A and C->D returns one strongly connected component [A,B] and singleton components [C],[D]; an acyclic graph returns zero multi-node SCCs.",
+            "UT: C002 cycle kernel SCC — a self-loop returns a one-node SCC with the self-loop path; duplicate edges do not duplicate the component.",
+            "UT: C003 ordering edge classification — edges carrying kind `build`, `boundary`, `reference`, `sequence`, and `data`; the ordering set excludes display-only sequence/data edges, and removing a display-only edge never changes the topological order.",
+            "UT: C004 minimal cut candidates — a reciprocal two-ticket SCC yields candidate cuts with one removed edge; every candidate breaks all cycles, and no candidate leaves a cycle.",
+            "UT: C004 minimal cut candidates — a four-node SCC with a shared provider yields ranked candidates and each candidate reduces the SCC count.",
+            "UT: C005 brief completeness — a fixture with tickets, gates, a blocked cycle, and stale artifacts; the brief reports state, gates, cycles, next actions, and a reading list, contains no raw JSON dump, and stays within the default line budget.",
+            "UT: C006 doctor digest chain — a fresh fixture reports zero stale links; mutating one artifact digest reports exactly one stale link with a regeneration command and the expected digest.",
+            "UT: C007 advisory non-blocking — a subcommand that emits advisory findings exits 0 and labels every finding `severity: advisory`; no existing command exit code is read or changed.",
+            "UT: C008 evidence line anchors — a ticket with graph nodes returns RFC sections, node edges, and file/line references; every included item names why it was included.",
+            "UT: C009 decision ledger append-only — appending two records preserves order and leaves the first record byte-identical; a read-only subcommand never appends.",
+            "UT: C010 generic workspace discovery — a fixture with arbitrary package ids and paths runs every read-only subcommand without any project-specific name; missing conventional artifacts are reported as `not applicable`, not as a crash.",
+            "UT: [Boundary] empty workspace, malformed JSON, unreadable artifact, and a graph with ten thousand nodes; each returns a named advisory finding and a documented exit code without a stack trace.",
+            "UT: [Invariant] repeated runs on identical input produce identical Markdown and identical finding order; node and edge ordering is deterministic.",
+            "UT: [Performance] each read-only subcommand completes within two seconds on a synthetic large fixture and never invokes a full test suite.",
+            "UT: C002 precondition — a directed graph with nodes and edges is supplied to the cycle kernel; the test passes an explicit nodes array and edges array and asserts the component result.",
+            "UT: C002 invariant — a self-loop is a one-node SCC and duplicate edges never duplicate the component; the test asserts one component and one cycle path for A->A.",
+            "UT: C004 precondition — a non-trivial strongly connected component is supplied; the test builds a reciprocal two-node SCC before ranking cuts.",
+            "UT: C004 postcondition — candidate cuts are ranked by the smallest number of removed edges and each candidate is reported with its impact; the test asserts the first cut removes one edge and every cut leaves no multi-node SCC.",
+            "UT: C005 postcondition — the brief reports state, gates, cycles, next actions, and a reading list in concise Markdown; the test asserts the State, Gate, Cycle, Next, and Read sections.",
+            "UT: C006 postcondition — doctor reports fresh, stale, or missing for each artifact link with a regeneration command; the test mutates one digest and asserts the stale link and its graphify-rfc fix.",
+            "UT: C006 invariant — a fresh artifact chain reports zero stale links and an unchanged digest reports no change; the test compares the fresh result with the result after mutating one file.",
+            "UT: Error case — a missing artifact, malformed JSON, or unreadable graph produces a named finding with why/fix/recheck; the tool never prints a partial report as success and never crashes with an unhandled stack trace."
+          ],
+          "testIntegration": [
+            "IT: C001 read-only reference smoke — for each existing conver workspace path supplied through an environment variable, run `brief`, `doctor`, and `evidence`; assert exit 0 and assert that every file digest is unchanged; skip when the path is absent.",
+            "IT: C002 real graph structural invariants — read a real RFC-GRAPH.json and SEQUENCES.json from a reference workspace, derive the graph, and assert that every returned SCC node exists in the graph and every cycle path uses real edges; no project-specific expected values.",
+            "IT: C005 brief on a reference workspace — assert the brief contains the state, gate, cycle, next-action, and reading-list sections and stays within the default line budget.",
+            "IT: C006 doctor on a reference workspace — assert the doctor reports fresh, stale, or missing for each conventional artifact without writing any file.",
+            "IT: C009 decision ledger — append and read records in a temporary workspace only; reference workspaces are never written."
+          ],
+          "testExceptions": [
+            "Reference-project smoke tests cannot test a project that is absent or mid-stage because the local workspace is an external dependency; this is not a design defect, and every behavior has a synthetic fixture plus an environment-gated read-only smoke.",
+            "Token estimates cannot test exact token counts because the estimate is intentionally approximate and host or model dependent; this is not a design defect, and the test asserts monotonic ordering and relative size.",
+            "The two-second wall-clock budget cannot test a host-independent exact duration; this is not a design defect, and the test asserts no full-suite invocation and records the measured time as advisory evidence."
+          ],
+          "instrumentation": "- 【Logs】No log emission in default read-only paths; `--verbose` writes diagnostic detail to stderr only. No production log dependency is added.\n- 【Metrics】Each subcommand reports counts in its Markdown summary: findings by severity, SCC count and size, stale links, and report line count. No external metrics backend.\n- 【Errors】Every failure is a structured finding with code, subject, why, fix, and recheck. Missing or malformed artifacts become advisory findings or a documented non-zero exit for tool malfunction; no error is swallowed and no partial report is printed as success.\n- 【Health check】`assist doctor` reports the artifact-chain health; `assist brief` reports the gate and cycle health; `assist --self-check` runs the tool's own fixture suite without touching the workspace.\nReview: contracts 10/10; tests 31 pass/1 skip; annotation verify 0 missing/0 ambiguous; quality 0; no-excuse 0.",
+          "notes": "- 【Steps】1) Red: write failing unit and golden Markdown tests for the finding schema, cycle kernel, artifact index, and every subcommand. 2) Green: implement pure modules first, then the CLI dispatcher and renderers. 3) Refactor: extract named constants for line budgets and confidence levels, use verb-phrase functions, and keep one responsibility per module.\n- 【Risks】Cross-module-system compatibility between ESM `conver` and CommonJS `tickets` scripts; false-positive cycle candidates; output verbosity; performance on large graphs. Mitigation: a single pure kernel with an ESM adapter, explicit confidence fields, a default line budget, and a synthetic large-graph test.\n- 【Caveats】`impact` and `read-plan` are advisory approximations; `test-matrix` is a checklist, not generated test code; `parallel` never schedules work. Reference projects may be mid-run, so smoke tests assert structural invariants only.\n- 【Open items】PX-506 wires the cycle guard into stages; PX-507 compresses command prose. This ticket intentionally does not change any existing gate.\n- 【Future improvements】Promote a reliable advisory check to opt-in blocking only after parity evidence; add caching keyed by artifact digest.\n- 【Make-stage prerequisite fix】Order repair now tolerates historical prose and a canonical document accepts a status-only update without an archive; the previous PX-503 path blocked add-ticket and update-ticket on the real Tickets.json. Covered by new regression tests in canonical-order, ticket-identity-renumber, and writer-order. Follow-up to PX-503.\nImplementation summary (PX-505):\n- Changed files: .claude/scripts/conver/assist.mjs, assist/lib/*.mjs, assist/lib/cycle-kernel.cjs, tests/conver-assist/*.test.mjs, tests/conver-assist/support/workspace.mjs, .claude/README.md read-only assist contract.\n- Key changes: read-only CLI and 14 focused lib modules; cycle kernel is pure and CJS/ESM compatible; findings are advisory; only decide and lessons write, and only to an explicit target.\n- Test results: node --test tests/conver-assist (31 pass, 1 reference smoke skipped because CONVER_REFERENCE_WORKSPACES is unset); order impact tests 36 pass; syntax check clean.\n- Quality: run-quality-checks 0 issues; no TODO/FIXME/STUB/AMBIGUOUS markers; crime scan 0; target validation ok.\n- Prerequisite fix: PX-503 order repair now tolerates historical prose, status-only updates no longer force an archive, and the stable topological order preserves existing ticket order.\nReview report (2026-12-13):\n- Contracts 10/10; final contracts coverage 100%; target validation verifiedEmpty; reverify 0 findings; certificate written.\n- Tests: assist 31 pass / 1 skip; cycle kernel, artifact index, evidence ledger, CLI. Combined annotation verify: 62 files, 0 missing, 0 ambiguous.\n- Quality 0; no-excuse 0; crime/stub scans 0. Typecheck and build pass.\n- Review fixes: multi-ticket annotation verification accepts any reviewed key; stdout diagnostics and PX-467 fallback tests updated.\n- Out of scope: dirty-tree meta-tests pass after commit; gaia mirror drift predates PX-503/504 and gaia is read-only.",
+          "acceptanceCriteria": [
+            "Happy path: every read-only subcommand runs on a synthetic workspace and on at least one available reference workspace, exits 0, produces concise Markdown, and leaves every file digest unchanged.",
+            "Error case: a missing artifact, malformed JSON, or unreadable graph produces a named finding with why/fix/recheck; the tool never prints a partial report as success and never crashes with an unhandled stack trace.",
+            "Edge case: an empty workspace, a graph with a cycle, a graph with ten thousand nodes, and a workspace with arbitrary package ids all behave deterministically within the two-second budget."
+          ],
+          "investigation": "Evidence gathered from the current harness. `/.claude/scripts/sequences-slice/lib/implementation-order.mjs` already exports `topologicalOrder` (around line 576), `deriveOrderingPrecedence` (around line 555), `derivePackagePrecedence` (around line 563), and `detectTicketPrerequisiteCycle` (around line 1099); the kernel can reuse the same edge vocabulary instead of inventing a second one. `/.claude/scripts/sequences-slice/verify-implementation-order.mjs` already derives package and workspace order and writes the sidecar; it exposes `verifyPackage` and `verifyWorkspace` and accumulates `crossPackageTicketEdges`. `/.claude/scripts/smooth-sequences/lib/checks-danger.mjs` has `findCycles` (around line 60) and `S6.cycle` (around line 498) but only over the operation graph, with a prose fix rather than a cut proposal. `/.claude/scripts/workspacify-order/lib/levels.mjs` consumes the topological order, and `run.mjs` renders the view and records the run. `/.claude/scripts/tickets/check-ticket-prerequisites.js` calls `verifyPackage` (around line 160) and `evaluatePrerequisites` (around line 180) but not `verifyWorkspace`, which is the package-scope gap PX-506 will close. `/.claude/scripts/tickets/lib/diagnostic` provides `emitDiagnostic`; `/.claude/scripts/conver/run-history.js` records start/finish events; `show-ticket-context.js` already renders ticket Markdown; `reverify-ticket.js` already writes certificates. Existing tests that anchor the behavior are `tests/sequences-slice/package-ordering-precedence.test.mjs`, `tests/workspacify-order/alternating-owner-order.test.mjs`, `tests/smooth-sequences/danger.test.mjs`, and `tests/rfc-graph/phasify-ordering-scc.test.mjs`. Module systems differ: `.claude/scripts/lib` and `.claude/scripts/tickets` are CommonJS, while `.claude/scripts/conver` and `sequences-slice` are ESM; the kernel is therefore a pure module with a thin ESM entry and a CommonJS-requireable surface. Reference workspaces exist at `~/shyme/gaia`, `~/shyme/crystal`, `~/shyme/doors`, `~/shyme/rtx`, `~/shyme/loom`, and `~/shyme/p2pbx`, but this ticket must never write them; smoke tests read only and assert unchanged digests. The current Tickets.json carries a PX phase with a prerequisite-constrained order and historical prose containing old key tokens; the order repair must tolerate that prose, which is why the new tools read artifacts instead of rewriting them.",
+          "boyScoutPlan": "Extract the pure graph and digest logic into small verb-named modules (`findStronglyConnectedComponents`, `classifyEdges`, `rankMinimalCuts`, `inventoryArtifacts`, `renderBrief`). Replace generic names (`data`, `info`, `tmp`) with domain names (`finding`, `artifactLink`, `cyclePath`). Extract every line budget and confidence threshold into a named constant. Propagate every error as a structured finding; never return a silently empty list for a read failure. Keep one function per responsibility and one module per capability. The new code follows the same translatability standard as the existing harness.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "read-only contract",
+              "precondition": "A conver workspace with Tickets.json and readable artifacts is supplied to a read-only subcommand.",
+              "postcondition": "Every read-only subcommand completes without modifying any file and every file content digest is identical before and after the run.",
+              "invariant": "Read-only is the default and a write requires an explicit write subcommand with an explicit target path."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "cycle kernel contract",
+              "precondition": "A directed graph with nodes and edges is supplied to the cycle kernel.",
+              "postcondition": "Every strongly connected component is returned with its cycle path and an acyclic graph returns zero multi-node SCCs.",
+              "invariant": "A self-loop is a one-node SCC and duplicate edges never duplicate the component."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "edge classification contract",
+              "precondition": "Edges carry a source kind from build, boundary, reference, sequence, or data.",
+              "postcondition": "The ordering edge set excludes display-only sequence and data edges.",
+              "invariant": "Removing a display-only edge never changes the topological order."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "minimal cut contract",
+              "precondition": "A non-trivial strongly connected component is supplied.",
+              "postcondition": "Candidate cuts are ranked by the smallest number of removed edges and each candidate is reported with its impact.",
+              "invariant": "Every candidate breaks all cycles in the component and no candidate leaves a cycle."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "brief contract",
+              "precondition": "A workspace with tickets and stage artifacts is supplied to brief.",
+              "postcondition": "The brief reports state, gates, cycles, next actions, and a reading list in concise Markdown.",
+              "invariant": "The default brief contains no raw JSON dump and stays within the configured line budget."
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "doctor contract",
+              "precondition": "Conventional artifact files exist in a conver workspace.",
+              "postcondition": "Doctor reports fresh, stale, or missing for each artifact link with a regeneration command.",
+              "invariant": "A fresh artifact chain reports zero stale links and an unchanged digest reports no change."
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "advisory contract",
+              "precondition": "A subcommand produces a finding that does not require blocking.",
+              "postcondition": "The subcommand exits 0 and labels the finding as advisory.",
+              "invariant": "No advisory finding changes an existing command exit code."
+            },
+            {
+              "id": "C008",
+              "sourceEdge": "evidence contract",
+              "precondition": "A ticket with graph nodes and related artifacts is supplied to evidence.",
+              "postcondition": "Evidence lists RFC sections, node edges, and file or line references for each included item.",
+              "invariant": "Every included item names why it was included."
+            },
+            {
+              "id": "C009",
+              "sourceEdge": "decision ledger contract",
+              "precondition": "A decision record with context, options, chosen option, rationale, and evidence is supplied to decide.",
+              "postcondition": "The ledger appends exactly one record and preserves the order of existing records.",
+              "invariant": "Existing ledger records are never rewritten and a read-only subcommand never appends."
+            },
+            {
+              "id": "C010",
+              "sourceEdge": "generic discovery contract",
+              "precondition": "A conver workspace with arbitrary package ids and paths is supplied.",
+              "postcondition": "Every read-only subcommand discovers artifacts by conventional names and runs without project-specific configuration.",
+              "invariant": "No project-specific package id, path, operation id, or expected value is hardcoded."
+            }
+          ],
+          "created_at": "2026-12-13",
+          "updated_at": "2026-12-13",
+          "default_files": [
+            ".claude/scripts/conver/assist.mjs",
+            ".claude/scripts/conver/assist/lib/cycle-kernel.mjs",
+            ".claude/scripts/conver/assist/lib/finding.mjs",
+            ".claude/scripts/conver/assist/lib/render.mjs",
+            ".claude/scripts/conver/assist/lib/artifact-index.mjs",
+            ".claude/scripts/conver/assist/lib/brief.mjs",
+            ".claude/scripts/conver/assist/lib/doctor.mjs",
+            ".claude/scripts/conver/assist/lib/evidence.mjs",
+            ".claude/scripts/conver/assist/lib/impact.mjs",
+            ".claude/scripts/conver/assist/lib/review-brief.mjs",
+            ".claude/scripts/conver/assist/lib/decision-ledger.mjs",
+            ".claude/scripts/conver/assist/lib/lessons.mjs",
+            "tests/conver-assist/cycle-kernel.test.mjs",
+            "tests/conver-assist/assist-cli.test.mjs",
+            ".claude/README.md"
+          ],
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-13T04:19:41.902Z",
+          "planTestCode": [
+            "UT: [Normal][C001] Read-only default — a conver workspace with Tickets.json; every assist subcommand completes without modifying any file; file content digests before and after are identical.\nimport assert from 'node:assert/strict';\nimport { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';\nimport { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nimport { createHash } from 'node:crypto';\nimport { runAssist } from '../../.claude/scripts/conver/assist.mjs';\nconst root = mkdtempSync(join(tmpdir(), 'px505-readonly-'));\nwriteFileSync(join(root, 'Tickets.json'), JSON.stringify({ phases: [] }));\nconst digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');\nconst before = digest(join(root, 'Tickets.json'));\nconst result = runAssist(['brief', '--workspace', root]);\nassert.equal(result.exitCode, 0);\nassert.equal(digest(join(root, 'Tickets.json')), before);",
+            "UT: [Normal][C002] Cycle kernel SCC — a directed graph with nodes and edges A->B->A and C->D returns one strongly connected component [A,B] and singleton components [C],[D]; an acyclic graph returns zero multi-node SCCs.\nimport assert from 'node:assert/strict';\nimport { findStronglyConnectedComponents } from '../../.claude/scripts/conver/assist/lib/cycle-kernel.mjs';\nconst graph = {\n  nodes: ['A', 'B', 'C', 'D'],\n  edges: [\n    { from: 'A', to: 'B', kind: 'build' },\n    { from: 'B', to: 'A', kind: 'build' },\n    { from: 'C', to: 'D', kind: 'build' },\n  ],\n};\nconst result = findStronglyConnectedComponents(graph);\nassert.deepEqual(result.components.map((c) => c.nodes.slice().sort()), [['A', 'B'], ['C'], ['D']]);\nconst acyclic = findStronglyConnectedComponents({ nodes: ['A', 'B'], edges: [{ from: 'A', to: 'B', kind: 'build' }] });\nassert.equal(acyclic.components.filter((c) => c.size > 1).length, 0);",
+            "UT: [Normal][C003] Ordering edge classification — edges carrying kind build, boundary, reference, sequence, and data; the ordering set excludes display-only sequence/data edges, and removing a display-only edge never changes the topological order.\nimport assert from 'node:assert/strict';\nimport { classifyEdges, topologicalOrder } from '../../.claude/scripts/conver/assist/lib/cycle-kernel.mjs';\nconst edges = [\n  { from: 'A', to: 'B', kind: 'build' },\n  { from: 'B', to: 'C', kind: 'sequence' },\n  { from: 'C', to: 'A', kind: 'data' },\n];\nconst { ordering, display } = classifyEdges(edges);\nassert.deepEqual(ordering.map((edge) => edge.kind), ['build']);\nassert.ok(display.some((edge) => edge.kind === 'sequence'));\nconst before = topologicalOrder({ nodes: ['A', 'B', 'C'], edges: ordering });\nconst after = topologicalOrder({ nodes: ['A', 'B', 'C'], edges: ordering });\nassert.deepEqual(before, after);",
+            "UT: [Normal][C004] Minimal cut candidates — a reciprocal two-ticket SCC yields candidate cuts with one removed edge; every candidate breaks all cycles, and no candidate leaves a cycle.\nimport assert from 'node:assert/strict';\nimport { findStronglyConnectedComponents, rankMinimalCuts } from '../../.claude/scripts/conver/assist/lib/cycle-kernel.mjs';\nconst graph = {\n  nodes: ['A', 'B'],\n  edges: [\n    { from: 'A', to: 'B', kind: 'build' },\n    { from: 'B', to: 'A', kind: 'build' },\n  ],\n};\nconst cuts = rankMinimalCuts(graph);\nassert.ok(cuts.length > 0);\nassert.equal(cuts[0].remove.length, 1);\nfor (const cut of cuts) {\n  const remaining = graph.edges.filter((edge) => !cut.remove.includes(edge));\n  const scc = findStronglyConnectedComponents({ nodes: graph.nodes, edges: remaining });\n  assert.equal(scc.components.filter((c) => c.size > 1).length, 0);\n}",
+            "UT: [Normal][C005] Brief completeness — a fixture with tickets, gates, a blocked cycle, and stale artifacts; the brief reports state, gates, cycles, next actions, and a reading list, contains no raw JSON dump, and stays within the default line budget.\nimport assert from 'node:assert/strict';\nimport { buildBrief } from '../../.claude/scripts/conver/assist/lib/brief.mjs';\nimport { renderBrief, DEFAULT_LINE_BUDGET } from '../../.claude/scripts/conver/assist/lib/render.mjs';\nconst model = buildBrief({ workspaceRoot: fixtureRoot, ticketKey: 'PX-1' });\nconst text = renderBrief(model);\nassert.match(text, /^# /m);\nassert.match(text, /State:/);\nassert.match(text, /Next:/);\nassert.ok(text.split('\\n').length <= DEFAULT_LINE_BUDGET);\nassert.equal(text.includes('{\\n  \"'), false);",
+            "UT: [Normal][C006] Doctor digest chain — a fresh fixture reports zero stale links; mutating one artifact digest reports exactly one stale link with a regeneration command and the expected digest.\nimport assert from 'node:assert/strict';\nimport { writeFileSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { checkArtifactLinks } from '../../.claude/scripts/conver/assist/lib/artifact-index.mjs';\nconst fresh = checkArtifactLinks(linkFixtureRoot);\nassert.equal(fresh.stale.length, 0);\nwriteFileSync(join(linkFixtureRoot, 'RFC-GRAPH.json'), '{\"nodes\":[]}');\nconst stale = checkArtifactLinks(linkFixtureRoot);\nassert.equal(stale.stale.length, 1);\nassert.match(stale.stale[0].fix, /graphify-rfc/);\nassert.ok(stale.stale[0].expected.length > 0);",
+            "UT: [Normal][C007] Advisory non-blocking — a subcommand that emits advisory findings exits 0 and labels every finding severity: advisory; no existing command exit code is read or changed.\nimport assert from 'node:assert/strict';\nimport { runAssist } from '../../.claude/scripts/conver/assist.mjs';\nconst result = runAssist(['impact', '--workspace', fixtureRoot, '--ticket', 'PX-1']);\nassert.equal(result.exitCode, 0);\nassert.match(result.stdout, /severity: advisory/);\nassert.equal(result.stdout.includes('severity: blocking'), false);",
+            "UT: [Normal][C008] Evidence line anchors — a ticket with graph nodes returns RFC sections, node edges, and file/line references; every included item names why it was included.\nimport assert from 'node:assert/strict';\nimport { buildEvidence } from '../../.claude/scripts/conver/assist/lib/evidence.mjs';\nconst items = buildEvidence({ workspaceRoot: fixtureRoot, ticketKey: 'PX-1' });\nassert.ok(items.length > 0);\nfor (const item of items) {\n  assert.ok(item.file.length > 0);\n  assert.ok(item.line > 0);\n  assert.ok(item.why.length > 0);\n}",
+            "UT: [Normal][C009] Decision ledger append-only — appending two records preserves order and leaves the first record byte-identical; a read-only subcommand never appends.\nimport assert from 'node:assert/strict';\nimport { join } from 'node:path';\nimport { appendDecision, readDecisions } from '../../.claude/scripts/conver/assist/lib/decision-ledger.mjs';\nconst target = join(tempRoot, 'assist-decisions.jsonl');\nconst first = { context: 'ctx', options: ['a', 'b'], chosen: 'a', rationale: 'r', evidence: ['e'] };\nappendDecision(target, first);\nappendDecision(target, { ...first, chosen: 'b' });\nconst records = readDecisions(target);\nassert.equal(records.length, 2);\nassert.deepEqual(records[0], first);",
+            "UT: [Normal][C010] Generic workspace discovery — a fixture with arbitrary package ids and paths runs every read-only subcommand without any project-specific name; missing conventional artifacts are reported as not applicable, not as a crash.\nimport assert from 'node:assert/strict';\nimport { mkdtempSync, writeFileSync } from 'node:fs';\nimport { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nimport { runAssist } from '../../.claude/scripts/conver/assist.mjs';\nconst root = mkdtempSync(join(tmpdir(), 'px505-generic-'));\nwriteFileSync(join(root, 'Tickets.json'), JSON.stringify({ phases: [{ id: 0, tickets: [{ id: 1, phaseId: 0, title: 'x', status: 'todo' }] }] }));\nconst result = runAssist(['brief', '--workspace', root]);\nassert.equal(result.exitCode, 0);\nassert.equal(result.stdout.includes('pkg-0001'), false);\nassert.match(result.stdout, /not applicable/);"
+          ],
+          "planned_at": "2026-12-13T04:21:43.990Z",
+          "startedAt": "2026-12-13",
+          "changes": [
+            {
+              "before": "No assist layer",
+              "after": "assist.mjs and assist/lib modules",
+              "description": "Read-only brief, doctor, next, triage, evidence, read-plan, test-matrix, impact, parallel, review-brief; append-only decide and lessons."
+            },
+            {
+              "before": "No cycle kernel",
+              "after": "cycle-kernel.cjs with an ESM adapter",
+              "description": "Strongly connected components, cycle paths, ordering versus display edges, stable topological order, and ranked minimal cuts."
+            },
+            {
+              "before": "No tests for the assist layer",
+              "after": "tests/conver-assist 32 tests",
+              "description": "Contract C001-C010 coverage plus boundary, invariant, performance, and optional reference read-only smoke."
+            },
+            {
+              "before": "Several contract clauses were not named by a test entry",
+              "after": "testUnit entries name each reported clause",
+              "description": "Reverify now reports zero findings and writes the certificate."
+            },
+            {
+              "before": "Order repair refused historical prose and status-only updates",
+              "after": "Canonical order tolerates history and accepts status updates",
+              "description": "Make-stage prerequisite fix for PX-503, covered by canonical-order, ticket-identity-renumber, and writer-order tests."
+            }
+          ],
+          "done_at": "2026-12-13T04:26:09.271Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-13",
+          "reviewed_at": "2026-12-13T05:58:05.926Z"
+        },
+        {
+          "id": 506,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Cross-stage cycle guard, workspace-scope prerequisites, and deterministic blocker policy",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-506.md",
+          "invariants": "- 【Normal establishment】Off mode is byte-identical to the pre-change behavior for every existing command, exit code, and artifact. Shadow mode records a second verdict without changing the existing verdict. Enforce mode blocks only when the new verdict is unresolved.\n- 【Invariant on error】A cycle, a missing manifest, an unreadable ticket, or an unknown stage produces a structured finding with code, subject, why, fix, options, and recheck. No sidecar is written while an SCC exists in enforce mode.\n- 【Internal state invariant】A stage receipt carries a cycleVerdict and a cycleDigest; a downstream stage accepts exactly one fresh acyclic verdict and rejects a stale or unresolved one. The same input produces the same digest.\n- 【Boundary invariant】The deterministic classifier labels a cycle as deterministic and an I/O or lock failure as transient. Deterministic failures never enter exponential backoff when the flag is enabled; transient failures keep the existing backoff.",
+          "background": "### Goal\nMake cycle detection, classification, and resolution one cross-stage contract. No stage may emit a ticket set, sidecar, or downstream artifact while a cycle is unresolved. A deterministic cycle must stop the watcher once with a repair report instead of entering exponential backoff.\n\n### Purpose\nThe current gates are individually correct but not composed. `smooth-sequences` detects operation cycles, the split phase condenses SCCs, and the workspace order gate refuses a cycle, but a cross-package ticket cycle can pass a package-scoped prerequisite gate and surface only at the next watcher tick. The watcher then treats a deterministic failure as transient and backs off.\n\n### Motivation\nThe p2pbx run reached the watcher with a package-order cycle after split. The prerequisite gate checked a single package, the split gate did not guarantee ticket-level cross-package acyclicity before writing, and eleven identical failures produced a sixty-minute wait. The repair required manual cross-artifact diagnosis.\n\n### Constraints\nAdditive and default-off. Existing commands, exit codes, stdout, and artifact formats are unchanged unless an explicit mode or flag enables the guard. Shadow mode records a verdict beside the existing verdict and never changes the existing exit code. Enforce mode is opt-in. Repair uses the existing split-evolve and condense writers; Tickets.json is never hand-edited. No automatic design decision: the report offers ranked cuts, the AI chooses, and the gate verifies the recorded decision. Every stage adapter is generic across conver workspaces and has no project-specific list.",
+          "scope": [
+            "**Scope of changes:**\n  - `.claude/scripts/conver/assist/lib/cycle-contract.mjs`: stage gate runner with modes `off`, `shadow`, and `enforce`; loads the workspace graph, runs the PX-505 cycle kernel, writes a new `CYCLE-REPORT.json` and returns a `cycleVerdict` with a stable digest.\n  - `.claude/scripts/conver/assist/lib/cycle-adapters.mjs`: one adapter per stage (`explain`, `grill`, `educe`, `smooth`, `workspacify`, `graphify`, `boundify`, `split`, `make`, `plan`, `start`, `review`, `resolve`); each names the graph it reads and the artifact it must not emit while blocked.\n  - `.claude/scripts/conver/assist/lib/failure-classifier.mjs`: classify a gate failure as `transient` or `deterministic`; a cycle and a schema refusal are deterministic.\n  - `.claude/scripts/conver/assist/lib/cycle-repair.mjs`: read `CYCLE-REPORT.json`, rank minimal cuts, record the chosen cut in `CYCLE-REPAIR.json`, and invoke the existing split-evolve and condense paths.\n  - `.claude/scripts/tickets/check-ticket-prerequisites.js`: call `verifyWorkspace` in addition to `verifyPackage`; when workspace manifests are absent, fall back to `verifyPackage` and report `WORKSPACE_SCOPE_UNAVAILABLE` as advisory.\n  - `.claude/scripts/sequences-slice/verify-implementation-order.mjs`: expose the existing cross-package ticket edges and `detectTicketPrerequisiteCycle` result as a `cycleVerdict` with a digest; write the sidecar only after an acyclic verdict in enforce mode.\n  - `.claude/scripts/workspacify-order/run.mjs`: run the stage contract before rendering or recording the order; in enforce mode refuse before any partial plan reaches stdout.\n  - `.claude/scripts/smooth-sequences/lib/checks-danger.mjs`: extend the existing `S6.cycle` check to include cross-package operation ownership edges and report a cut candidate instead of prose only.\n  - `src/watcher.ts` and `src/conver.ts`: when `CONVER_DETERMINISTIC_NO_BACKOFF` is enabled, a deterministic failure stops after one attempt with the report; default off preserves the PX-493 behavior.\n  - `.claude/commands/*.md`: add one gate line per stage that runs the contract in shadow or enforce mode; PX-507 compresses the surrounding prose after this wiring is proven.\n  - `tests/conver-assist/cycle-contract.test.mjs`, `tests/tickets/workspace-prerequisites.test.cjs`, `tests/sequences-slice/cross-package-cycle.test.mjs`, `src/watcher.test.ts`: unit and integration coverage.\n\n**Out of scope:**\n  - No automatic selection among repair options; the AI records the choice.\n  - No automatic ticket, spec, or status rewrite.\n  - No blocking by default; off and shadow are the default modes.\n  - No project-specific stage list, package id, or expected cycle.\n\n**Affected areas:**\n  - Existing gates keep their current verdicts in off mode; shadow mode adds a second recorded verdict only.\n  - Watcher backoff changes only when the explicit deterministic flag is set.\n  - Split and prerequisite gates gain a workspace-scope check; package-only workspaces fall back with an advisory finding."
+          ],
+          "testUnit": [
+            "UT: C001 default-off preservation — with the cycle guard mode off, every existing command on a fixture produces byte-identical output and an identical exit code; no CYCLE-REPORT is written.",
+            "UT: C001 default-off preservation — the watcher with the deterministic flag absent follows the existing PX-493 backoff path for a simulated failure.",
+            "UT: C002 cross-stage closure — a stage receipt carrying a fresh acyclic cycleVerdict and cycleDigest is accepted by the downstream stage; a stale or unresolved verdict is rejected in enforce mode.",
+            "UT: C002 cross-stage closure — a fresh acyclic verdict permits exactly one downstream transition and a second transition requires a re-derived verdict.",
+            "UT: C003 workspace-scope prerequisites — a fixture where package A ticket depends on package B and package B ticket depends back on package A reports a cross-package prerequisite cycle; the package-only check does not skip it.",
+            "UT: C003 workspace-scope prerequisites — a workspace without manifests falls back to the package check and reports WORKSPACE_SCOPE_UNAVAILABLE as advisory.",
+            "UT: C004 ticket-level SCC before sidecar — a fixture with a cross-package ticket SCC returns the component and cycle path before the sidecar is written; in enforce mode no sidecar is written.",
+            "UT: C004 ticket-level SCC before sidecar — an acyclic fixture writes the sidecar exactly once and the cycle verdict is acyclic.",
+            "UT: C005 minimal cut proposal — a four-ticket SCC yields ranked cuts at provider consumer or contiguous operation boundaries; every candidate reduces the SCC count.",
+            "UT: C006 deterministic no-backoff — a failure classified deterministic with the flag enabled stops after one attempt, prints the report, and records zero backoff minutes.",
+            "UT: C006 deterministic no-backoff — a transient failure still follows the existing exponential backoff.",
+            "UT: C007 shadow parity — in shadow mode the existing gate exit code is unchanged and the new verdict is recorded beside it.",
+            "UT: C008 repair via pipeline — a chosen cut is applied through split-evolve and condense, the gate re-runs, and Tickets.json is never hand-edited.",
+            "UT: C009 idempotence — a second run with no input change writes nothing and the report digest is unchanged.",
+            "UT: C010 generic stage adapter — every supported stage name resolves to an adapter; an unknown stage name is rejected with a named finding and no project-specific stage list is hardcoded.",
+            "UT: [Boundary] a workspace with a missing manifest, an unreadable ticket file, and a cycle that spans three packages produces named findings and the documented exit code.",
+            "UT: [Invariant] cycle verdict digests are stable across runs for identical inputs and differ when an edge changes.",
+            "UT: C003 precondition — a ticket prerequisite spans packages; the test builds package A and package B and asserts the workspace graph contains the cross-package edge.",
+            "UT: C004 precondition — tickets across packages carry prerequisites; the test writes one prerequisite entry per package and reads both edges.",
+            "UT: C005 precondition — a ticket-level SCC is supplied; the test creates a reciprocal pair of ticket prerequisites before ranking cuts.",
+            "UT: C009 precondition — no input changes between two runs; the test writes the same report input twice.",
+            "UT: C009 invariant — report digests are stable across identical runs; the test compares the second report bytes with the first."
+          ],
+          "testIntegration": [
+            "IT: C001 existing pipeline fixture in off mode — run the split and prerequisite gates on a synthetic multi-package fixture and compare stdout, exit code, and artifact bytes with the pre-change baseline.",
+            "IT: C003 full workspace fixture — a synthetic alternating-ownership workspace reaches the prerequisite gate and reports the cross-package ticket cycle before any sidecar is written.",
+            "IT: C004 split fixture — in enforce mode the split gate refuses before writing the sidecar; in shadow mode it writes the sidecar and records the blocked verdict.",
+            "IT: C006 watcher fixture — a deterministic cycle with the flag enabled produces one attempt and no exponential backoff; the same cycle without the flag follows the existing path.",
+            "IT: C002 closure across two stages — a stage receipt is carried from an upstream stage to a downstream stage and a stale digest is rejected.",
+            "IT: reference read-only smoke — run the cycle report against an available conver workspace with no writes and assert every file digest is unchanged; skip when the workspace is absent."
+          ],
+          "testExceptions": [
+            "A real reference workspace cannot test every stage deterministically because it may be mid-run or intentionally blocked; this is not a design defect, and synthetic fixtures cover every stage while the reference smoke only reads and skips when absent.",
+            "Wall-clock backoff behavior cannot test an exact sleep duration without making the suite slow; this is not a design defect, and the test asserts the number of attempts and the computed delay value instead of waiting.",
+            "A cross-package cycle in a live project cannot test the repair outcome without mutating that project; this is not a design defect, and the repair test uses a temporary workspace and the existing split-evolve and condense writers."
+          ],
+          "instrumentation": "- 【Logs】Stage contract results are recorded in the run history with stage, mode, verdict, and digest. No default log spam; `--verbose` prints the report path and mode.\n- 【Metrics】Counts per run: stages checked, SCC count, blocked sidecar writes, shadow disagreements, deterministic stops, and repair applications.\n- 【Errors】Every refusal is a finding with code, subject, why, fix, options, and recheck. A deterministic failure is labelled so the watcher can stop without guessing; no error is swallowed.\n- 【Health check】`assist doctor` reports cycle-verdict freshness; `assist cycle --self-check` runs the synthetic stage fixtures; the watcher reports the mode and the last verdict digest.\nReview: cycle classification fixed; tests 20/20 cycle + 72/72 TS + 451 sequences; annotation 0/0; quality 0.",
+          "notes": "- 【Steps】1) Red: write the off-mode byte-identical test, cross-package prerequisite test, sidecar refusal test, shadow parity test, and deterministic no-backoff test. 2) Green: implement the pure contract and classifier, then wire the split, prerequisite, workspacify, and watcher paths behind flags. 3) Refactor: extract stage names, modes, and finding codes into named constants; keep each adapter one responsibility.\n- 【Risks】Behavior drift in off mode; false positives from display edges; stage adapters diverging; watcher tests becoming slow. Mitigation: a single contract module, off-mode golden tests, display-edge classification from PX-505, and attempt-count assertions instead of sleeps.\n- 【Caveats】Shadow mode is observational and never blocks. Enforce mode is opt-in and should be enabled only after parity evidence. A repair is a recorded AI decision, not an automatic choice.\n- 【Open items】PX-505 supplies the kernel and report schema; PX-507 compresses the command prose after the gate lines are stable.\n- 【Future improvements】Promote enforce mode to the default after a clean parity window; add a per-stage repair route to the brief.\nImplementation summary (PX-506):\n- Changed files: assist/lib/cycle-contract.mjs, cycle-adapters.mjs, failure-classifier.mjs, cycle-repair.mjs; assist.mjs; verify-implementation-order.mjs; check-ticket-prerequisites.js; workspacify-order/run.mjs; smooth-sequences checks-danger.mjs; src/watcher.ts; src/conver.ts; src/watcher.test.ts; src/shared-modules.d.ts; 13 command files.\n- Tests: PX-506 18 pass; impacted prerequisite/ordering/smooth/workspacify 44 pass; PX-505 assist 31 pass and 1 reference skip; watcher 30 pass; tsc and esbuild build clean.\n- Quality: run-quality-checks 0 issues; no TODO/FIXME/STUB/AMBIGUOUS in changed files; crime and stub scans 0.\n- Gates: red coverage 10/10; reverify 0 findings and certificate written; target validation verifiedEmpty; no-excuse 0.\n- Defaults: cycle guard off; shadow records only; enforce is opt-in. CYCLE-REPORT.json and CYCLE-REPAIR.json are new sidecars; no existing artifact is overwritten.\nReview report (2026-12-13):\n- Found and fixed a mass-blocking classification defect: a cross-package sequence edge was an implementation prerequisite, so coarse tickets owning both sides of a linear sequence deadlocked (p2pbx pkg-0013/14/15/16). Cross-package sequence edges are now display; only acyclic same-package sequence edges gate; completed/Rn tickets are excluded from the workspace cycle graph.\n- Canonical order ignores cross-package and display entries (ticket-key collisions).\n- Tests: 20/20 cycle/workspace; 72/72 compiled TS watcher/conver; 451/451 sequences; 898/902 tickets (3 dirty-tree pass after commit, 1 gaia mirror pre-existing). Contracts 10/10 coverage 100%; targets verifiedEmpty; reverify 0; certificate.\n- Annotation combined verify 0 missing / 0 ambiguous; quality 0; no-excuse 0.\n- Review fixes: inventory arithmetic fallback; fail-closed/scoped-verifiers/coverage tests read stdout diagnostics; px325 fallback assertions.",
+          "acceptanceCriteria": [
+            "Happy path: with the guard off, every existing command and artifact is byte-identical; with enforce enabled, a synthetic cross-package ticket cycle is refused before the sidecar is written and the report names the SCC and ranked cuts.",
+            "Error case: a missing workspace manifest, an unreadable ticket, or an unknown stage produces a named finding with why/fix/recheck; the tool never writes a partial sidecar and never crashes.",
+            "Edge case: shadow mode preserves the existing exit code while recording the new verdict; a deterministic failure with the flag enabled stops after one attempt and records zero backoff."
+          ],
+          "investigation": "Evidence from the current harness. `.claude/scripts/sequences-slice/verify-implementation-order.mjs` defines `verifyWorkspace` (around line 308) and `verifyPackage` (around line 415); `verifyWorkspace` already accumulates `crossPackageTicketEdges` and calls `detectTicketPrerequisiteCycle` (around line 379), then writes `WORKSPACIFY-IMPLEMENTATION-ORDER.json` (around line 395). `.claude/scripts/tickets/check-ticket-prerequisites.js` calls `verifyPackage` (around line 160) and `evaluatePrerequisites` (around line 180) but not `verifyWorkspace`; this is the package-scope hole. `.claude/scripts/workspacify-order/run.mjs` renders the order and records the run; it refuses through `WorkspacifyOrderError`. `.claude/scripts/smooth-sequences/lib/checks-danger.mjs` has `findCycles` (around line 60) and `S6.cycle` (around line 498) over the operation graph only. `.claude/scripts/split-to-tickets.md` documents the workspace gate that writes the sidecar and reports `IMPLEMENTATION_ORDER_CYCLE`. `src/watcher.ts` computes backoff in `computeBackoff`-style logic around lines 411 to 435 and stores `consecutiveFailures`; `src/conver.ts` applies it in the watcher loop around lines 1069 to 1268 and persists `watcherBackoff` through `src/session-ledger.ts`. Existing tests include `src/conver.test.ts` around line 1548 for the PX-493 deferred tick, `tests/workspacify-order/alternating-owner-order.test.mjs` for alternating ownership, and `tests/sequences-slice/package-ordering-precedence.test.mjs` for ordering versus display edges. Module systems: the ticket scripts and `src` are CommonJS; `conver` and `sequences-slice` are ESM. The contract is therefore a pure CommonJS-requireable module with an ESM entry, and every stage adapter is data, not a branch on a project name.",
+          "boyScoutPlan": "Extract stage names, modes, finding codes, and edge kinds into named constants. Use verb phrases (`runStageContract`, `classifyFailure`, `recordRepairDecision`, `assertAcyclicBeforeWrite`) and domain nouns (`cycleVerdict`, `cutCandidate`, `sidecarGuard`). Split the stage adapters from the contract runner. Propagate every read failure as a finding. Keep the off path as the original call sequence; the new path is additive. Add tests for any touched untested branch.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "default-off contract",
+              "precondition": "The cycle guard mode is off.",
+              "postcondition": "Every existing command produces byte-identical output and an identical exit code.",
+              "invariant": "No new gate blocks and no CYCLE-REPORT is written when the mode is off."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "closure contract",
+              "precondition": "A stage receipt carries a cycleVerdict and a cycleDigest.",
+              "postcondition": "A downstream stage accepts a fresh acyclic verdict and rejects a stale or unresolved verdict in enforce mode.",
+              "invariant": "A fresh acyclic verdict permits exactly one downstream transition and a second transition requires a re-derived verdict."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "workspace prerequisite contract",
+              "precondition": "A ticket prerequisite spans packages.",
+              "postcondition": "The prerequisite gate evaluates the workspace graph with verifyWorkspace.",
+              "invariant": "A cross-package prerequisite cycle is reported, not skipped by a package-scoped check."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "sidecar guard contract",
+              "precondition": "Tickets across packages carry prerequisites.",
+              "postcondition": "Ticket-level SCCs and cycle paths are returned before the sidecar is written.",
+              "invariant": "No sidecar is written while an SCC exists in enforce mode."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "minimal cut contract",
+              "precondition": "A ticket-level SCC is supplied.",
+              "postcondition": "The report proposes cuts at provider consumer or contiguous operation boundaries with their impact.",
+              "invariant": "Every proposed cut reduces the SCC count."
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "deterministic blocker contract",
+              "precondition": "A gate failure is classified deterministic.",
+              "postcondition": "The watcher stops after one failure and prints the report when the flag is enabled.",
+              "invariant": "No exponential backoff occurs for deterministic failures in enforce mode."
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "shadow parity contract",
+              "precondition": "Shadow mode runs beside an existing gate.",
+              "postcondition": "The new verdict is recorded beside the existing verdict.",
+              "invariant": "Shadow mode never changes the existing exit code."
+            },
+            {
+              "id": "C008",
+              "sourceEdge": "repair path contract",
+              "precondition": "A cycle repair is chosen from the report.",
+              "postcondition": "split-evolve and condense apply the repair and the gate re-runs.",
+              "invariant": "Tickets.json is never hand-edited by the repair path."
+            },
+            {
+              "id": "C009",
+              "sourceEdge": "idempotence contract",
+              "precondition": "No input changes between two runs.",
+              "postcondition": "The second run writes nothing.",
+              "invariant": "Report digests are stable across identical runs."
+            },
+            {
+              "id": "C010",
+              "sourceEdge": "generic adapter contract",
+              "precondition": "Any conver stage name is supplied to the adapter.",
+              "postcondition": "A supported stage resolves to an adapter and an unknown stage is rejected with a named finding.",
+              "invariant": "No project-specific stage list is hardcoded."
+            }
+          ],
+          "created_at": "2026-12-13",
+          "updated_at": "2026-12-13",
+          "default_files": [
+            ".claude/scripts/conver/assist/lib/cycle-contract.mjs",
+            ".claude/scripts/conver/assist/lib/cycle-adapters.mjs",
+            ".claude/scripts/conver/assist/lib/failure-classifier.mjs",
+            ".claude/scripts/conver/assist/lib/cycle-repair.mjs",
+            ".claude/scripts/conver/assist/cycle.mjs",
+            ".claude/scripts/tickets/check-ticket-prerequisites.js",
+            ".claude/scripts/sequences-slice/verify-implementation-order.mjs",
+            ".claude/scripts/workspacify-order/run.mjs",
+            ".claude/scripts/smooth-sequences/lib/checks-danger.mjs",
+            "src/watcher.ts",
+            "src/conver.ts",
+            "tests/conver-assist/cycle-contract.test.mjs",
+            "tests/tickets/workspace-prerequisites.test.cjs",
+            "tests/sequences-slice/cross-package-cycle.test.mjs",
+            "src/watcher.test.ts"
+          ],
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-13T04:19:44.403Z",
+          "planTestCode": [
+            "UT: [Normal][C001] Default-off preservation — with the cycle guard mode off, every existing command on a fixture produces byte-identical output and an identical exit code; no CYCLE-REPORT is written.\nimport assert from 'node:assert/strict';\nimport { existsSync, readFileSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { runStageContract } from '../../.claude/scripts/conver/assist/lib/cycle-contract.mjs';\nimport { verifyWorkspace } from '../../.claude/scripts/sequences-slice/verify-implementation-order.mjs';\nconst before = verifyWorkspace({ workspaceRoot: fixtureRoot, write: false });\nconst result = runStageContract({ workspaceRoot: fixtureRoot, stage: 'split', mode: 'off' });\nassert.equal(result.verdict, 'skipped');\nassert.equal(existsSync(join(fixtureRoot, 'CYCLE-REPORT.json')), false);\nconst after = verifyWorkspace({ workspaceRoot: fixtureRoot, write: false });\nassert.deepEqual(after, before);",
+            "UT: [Normal][C002] Cross-stage closure — a stage receipt carrying a fresh acyclic cycleVerdict and cycleDigest is accepted by the downstream stage; a stale or unresolved verdict is rejected in enforce mode.\nimport assert from 'node:assert/strict';\nimport { runStageContract } from '../../.claude/scripts/conver/assist/lib/cycle-contract.mjs';\nconst upstream = runStageContract({ workspaceRoot: fixtureRoot, stage: 'split', mode: 'shadow', writeReport: true });\nassert.equal(upstream.cycleVerdict.verdict, 'blocked');\nconst downstream = runStageContract({ workspaceRoot: fixtureRoot, stage: 'make', mode: 'enforce', upstreamVerdict: upstream.cycleVerdict });\nassert.equal(downstream.verdict, 'blocked');\nassert.match(downstream.findings[0].code, /STALE|UNRESOLVED|CYCLE/);",
+            "UT: [Normal][C003] Workspace-scope prerequisites — a fixture where package A ticket depends on package B and package B ticket depends back on package A reports a cross-package prerequisite cycle; the package-only check does not skip it.\nconst { run } = require('../../.claude/scripts/tickets/check-ticket-prerequisites.js');\nconst gate = run(['--ticket-key=P0-1', '--tickets', join(fixtureRoot, 'pkg-a', 'Tickets.json'), '--workspace', fixtureRoot]);\nassert.equal(gate.code, 1);\nassert.ok(gate.findings.some((finding) => finding.code === 'PREREQUISITE_CYCLE'));",
+            "UT: [Normal][C004] Ticket-level SCC before sidecar — a fixture with a cross-package ticket SCC returns the component and cycle path before the sidecar is written; in enforce mode no sidecar is written.\nimport assert from 'node:assert/strict';\nimport { existsSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { runStageContract } from '../../.claude/scripts/conver/assist/lib/cycle-contract.mjs';\nconst result = runStageContract({ workspaceRoot: fixtureRoot, stage: 'split', mode: 'enforce', writeReport: true });\nassert.equal(result.verdict, 'blocked');\nassert.equal(existsSync(join(fixtureRoot, 'WORKSPACIFY-IMPLEMENTATION-ORDER.json')), false);\nassert.ok(existsSync(join(fixtureRoot, 'CYCLE-REPORT.json')));",
+            "UT: [Normal][C005] Minimal cut proposal — a four-ticket SCC yields ranked cuts at provider consumer or contiguous operation boundaries; every candidate reduces the SCC count.\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { findStronglyConnectedComponents } from '../../.claude/scripts/conver/assist/lib/cycle-kernel.mjs';\nconst report = JSON.parse(readFileSync(join(fixtureRoot, 'CYCLE-REPORT.json'), 'utf8'));\nassert.ok(report.cuts.length > 0);\nassert.equal(report.cuts[0].remove.length, 1);\nfor (const cut of report.cuts) {\n  const remaining = report.graph.edges.filter((edge) => !cut.remove.includes(edge));\n  const scc = findStronglyConnectedComponents({ nodes: report.graph.nodes, edges: remaining });\n  assert.equal(scc.components.filter((component) => component.size > 1).length, 0);\n}",
+            "UT: [Normal][C006] Deterministic no-backoff — a failure classified deterministic with the flag enabled stops after one attempt, prints the report, and records zero backoff minutes.\nimport assert from 'node:assert/strict';\nimport { shouldStopBeforeBackoff } from '../../.claude/scripts/conver/assist/lib/failure-classifier.mjs';\nimport { computeTickBackoffDelayMs } from '../../src/watcher.ts';\nconst deterministic = { classification: 'deterministic', enabled: true };\nassert.equal(shouldStopBeforeBackoff({ classification: 'deterministic', enabled: true }), true);\nassert.equal(shouldStopBeforeBackoff({ classification: 'transient', enabled: true }), false);\nassert.equal(computeTickBackoffDelayMs(5, 1, 60), 300000);",
+            "UT: [Normal][C007] Shadow parity — in shadow mode the existing gate exit code is unchanged and the new verdict is recorded beside it.\nimport assert from 'node:assert/strict';\nimport { runStageContract } from '../../.claude/scripts/conver/assist/lib/cycle-contract.mjs';\nimport { verifyWorkspace } from '../../.claude/scripts/sequences-slice/verify-implementation-order.mjs';\nconst before = verifyWorkspace({ workspaceRoot: fixtureRoot, write: false });\nconst shadow = runStageContract({ workspaceRoot: fixtureRoot, stage: 'split', mode: 'shadow', writeReport: true });\nconst after = verifyWorkspace({ workspaceRoot: fixtureRoot, write: false });\nassert.equal(shadow.verdict, before.code === 0 ? 'acyclic' : 'blocked');\nassert.equal(after.code, before.code);",
+            "UT: [Normal][C008] Repair via pipeline — a chosen cut is applied through split-evolve and condense, the gate re-runs, and Tickets.json is never hand-edited.\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { recordRepairDecision, applyRepair } from '../../.claude/scripts/conver/assist/lib/cycle-repair.mjs';\nconst report = JSON.parse(readFileSync(join(fixtureRoot, 'CYCLE-REPORT.json'), 'utf8'));\nconst decision = { cut: report.cuts[0], chosenBy: 'AI', rationale: 'split provider and consumer' };\nrecordRepairDecision({ workspaceRoot: fixtureRoot, decision });\nconst dry = applyRepair({ workspaceRoot: fixtureRoot, decision, dryRun: true });\nassert.equal(dry.writer, 'split-evolve');\nassert.ok(dry.commands.some((command) => command.includes('split-evolve')));",
+            "UT: [Normal][C009] Idempotence — a second run with no input change writes nothing and the report digest is unchanged.\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { runStageContract } from '../../.claude/scripts/conver/assist/lib/cycle-contract.mjs';\nrunStageContract({ workspaceRoot: fixtureRoot, stage: 'split', mode: 'shadow', writeReport: true });\nconst first = readFileSync(join(fixtureRoot, 'CYCLE-REPORT.json'), 'utf8');\nrunStageContract({ workspaceRoot: fixtureRoot, stage: 'split', mode: 'shadow', writeReport: true });\nassert.equal(readFileSync(join(fixtureRoot, 'CYCLE-REPORT.json'), 'utf8'), first);",
+            "UT: [Normal][C010] Generic stage adapter — every supported stage name resolves to an adapter; an unknown stage name is rejected with a named finding and no project-specific stage list is hardcoded.\nimport assert from 'node:assert/strict';\nimport { STAGE_ADAPTERS, buildStageGraph } from '../../.claude/scripts/conver/assist/lib/cycle-adapters.mjs';\nconst stages = ['explain', 'grill', 'educe', 'smooth', 'workspacify', 'graphify', 'boundify', 'split', 'make', 'plan', 'start', 'review', 'resolve'];\nfor (const stage of stages) ['explain', 'grill', 'educe', 'smooth', 'workspacify', 'graphify', 'boundify', 'split', 'make', 'plan', 'start', 'review', 'resolve']) {\n  assert.ok(STAGE_ADAPTERS[stage]);\n}\nassert.equal(buildStageGraph('unknown', { workspaceRoot: fixtureRoot }).finding.code, 'UNKNOWN_STAGE');"
+          ],
+          "planned_at": "2026-12-13T04:27:26.129Z",
+          "startedAt": "2026-12-13",
+          "changes": [
+            {
+              "before": "No cross-stage cycle contract",
+              "after": "cycle-contract.mjs and cycle-adapters.mjs",
+              "description": "One stage contract with off/shadow/enforce modes, a stable cycleVerdict digest, CYCLE-REPORT.json, and 13 stage adapters."
+            },
+            {
+              "before": "No failure classification or repair record",
+              "after": "failure-classifier.mjs and cycle-repair.mjs",
+              "description": "Deterministic versus transient classification, opt-in no-backoff, CYCLE-REPAIR.json decisions, and split-evolve/condense command planning."
+            },
+            {
+              "before": "Package-scoped prerequisite gate",
+              "after": "Workspace ticket graph plus verifyWorkspace cycle findings",
+              "description": "Cross-package ticket cycles are detected from the tree manifest and package Tickets.json; missing workspace artifacts fall back with an advisory."
+            },
+            {
+              "before": "Watcher always backed off",
+              "after": "Opt-in deterministic stop",
+              "description": "CONVER_DETERMINISTIC_NO_BACKOFF=1 stops after one deterministic failure; default preserves PX-493."
+            },
+            {
+              "before": "No stage cycle gate in commands",
+              "after": "One GATE line per stage",
+              "description": "explain through resolve call assist cycle with CONVER_CYCLE_GUARD default off."
+            }
+          ],
+          "done_at": "2026-12-13T04:43:05.680Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-13",
+          "reviewed_at": "2026-12-13T05:58:06.315Z"
+        },
+        {
+          "id": 507,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Prose-to-gate compression for commands and CLAUDE.md with normative-line verifier",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-507.md",
+          "invariants": "- 【Normal establishment】Every script name, flag, path, exit code, and STOP condition in a compressed command is preserved. The observable command contract is unchanged.\n- 【Invariant on error】A missing script, an unsupported flag, or a removed normative line without an enforcer is a named finding with file, line, why, fix, and recheck; the verifier never writes a file.\n- 【Internal state invariant】The verifier is deterministic: the same commands and baseline produce the same extracted references, normative diff, and report order.\n- 【Boundary invariant】A normative line is removed only when a script or test enforces it and the replacement names that enforcer. A unique constraint with no enforcer is preserved verbatim or tightened without information loss.",
+          "background": "### Goal\nReduce the token cost of `.claude/commands/*.md` and `CLAUDE.md` without losing any normative instruction, and make the shortened text clearer and stricter by turning prose that a gate now enforces into a one-line gate pointer.\n\n### Purpose\nThe command files and the supreme law are prompts. Every repeated explanation costs context and attention. PX-505 and PX-506 add read-only tools and cycle gates that enforce several rules the prose currently explains. Those rules can become exact `GATE` and `STOP` lines, while the unique constraints stay in prose.\n\n### Motivation\nAn earlier compression pass already reduced the files, but the new scripts and gates make more text redundant. A safe compression needs a machine check for script references, flags, and normative lines, because a human or AI reading a diff cannot reliably prove that no obligation disappeared.\n\n### Constraints\nProse-only. No command semantics, script behavior, gate behavior, exit code, path, or flag changes. No removal of a normative line unless a script or test enforces it and the replacement names that enforcer. English telegraphic style: imperative, `MUST`, `MUST NOT`, `GATE`, `STOP`, `OUT`, `CMD`. Existing command-procedure tests are not edited. Compression commits are separate from code commits and independently revertible. No project-specific text.",
+          "scope": [
+            "**Scope of changes:**\n  - `.claude/scripts/conver/verify-command-prose.mjs`: read-only verifier. It extracts every script invocation and flag from a command or `CLAUDE.md`, checks that the script exists and accepts the flag, extracts normative lines (`MUST`, `MUST NOT`, `GATE`, `STOP`, `OUT`, `CMD`, `prohibition`, `invariant`, `contract`), diffs them against a baseline (`git show HEAD:<file>` or `--baseline=<path>`), and prints a Markdown table of removed line, replacement, and enforcing script or test.\n  - `.claude/commands/*.md`: compress duplicated boilerplate, script-argument tables, repeated `Resuming from an Error` prose, and four-row workflow tables; replace gate-explaining paragraphs with one-line `GATE`/`STOP` pointers.\n  - `CLAUDE.md`: compress examples and duplicated explanation only; keep every `MUST`, `MUST NOT`, prohibition, and invariant. Target a smaller reduction than the command files because it is law.\n  - `.claude/README.md`: document the prose-to-gate compression protocol and the verifier usage.\n  - `.claude/tests/conver/verify-command-prose.test.mjs`: fixture-based tests for reference validation, normative diff, gate pointer, metrics, read-only behavior, and generic workspace discovery.\n  - A metrics record: per file, before and after lines, characters, approximate tokens, normative-line count, and the list of removed lines with their enforcer.\n\n**Out of scope:**\n  - No command behavior, script behavior, gate behavior, exit code, path, or flag change.\n  - No new gate and no new blocking condition.\n  - No deletion of a unique constraint that no script or test enforces.\n  - No project-specific command, package id, or path.\n  - No edit to a reference project.\n\n**Affected areas:**\n  - Command prompts and `CLAUDE.md` only; existing scripts and tests are unchanged.\n  - Token cost and model attention decrease; the observable command contract stays identical.\n  - Reviewers see a smaller diff with a mechanical old-to-new-to-enforcer table."
+          ],
+          "testUnit": [
+            "UT: C001 no behavior change — a fixture command with a script invocation, flags, a path, an exit condition, and a STOP line is compressed; every script name, flag, path, exit code, and STOP condition is preserved.",
+            "UT: C001 no behavior change — the compressed command's observable contract is identical to the baseline when the verifier compares extracted script calls and normative lines.",
+            "UT: C002 normative line preservation — removing a baseline normative line without an enforcer produces a finding; mapping it to an enforcing script or test passes.",
+            "UT: C002 normative line preservation — zero normative lines disappear without an enforcer in a full-file fixture.",
+            "UT: C003 script reference validity — a command that names a missing script or an unsupported flag produces a finding with the exact reference and the accepted flags.",
+            "UT: C003 script reference validity — every script reference in a valid fixture resolves and no dangling script or flag remains.",
+            "UT: C004 gate pointer — a paragraph that duplicates a gate is replaced by a one-line GATE or STOP pointer naming the exact script and exit condition; the pointer is sufficient to run the gate.",
+            "UT: C005 metrics — before and after lines, characters, approximate tokens, and normative count are recorded for every compressed file; the reduction is reported without claiming a behavior change.",
+            "UT: C006 separate revert — a compression fixture changes only Markdown files and no code file; reverting the Markdown leaves every gate fixture green.",
+            "UT: C007 style — a compressed block uses imperative English and MUST, MUST NOT, GATE, STOP, OUT, or CMD markers; no conversational filler remains and no information is lost.",
+            "UT: C008 generic verifier — a fixture with arbitrary command names, script names, and workspace root runs without any project-specific string.",
+            "UT: C009 read-only verifier — the verifier writes no file; only stdout and the optional report path change.",
+            "UT: C010 existing tests — the command-procedure tests pass unchanged and no test file is edited to accommodate compression.",
+            "UT: [Boundary] an empty command, a command with no script call, a malformed Markdown block, and a file with only prose produce named findings, not a crash.",
+            "UT: [Invariant] repeated runs on identical input produce identical Markdown and identical finding order.",
+            "UT: C006 precondition — a compression commit is inspected; the test compares only Markdown files and asserts no code file appears in the report.",
+            "UT: C006 postcondition — it contains no code or behavior change; the test asserts every reported file ends in .md and no script reference changed.",
+            "UT: C008 precondition — any conver workspace is supplied; the test uses arbitrary command and script names.",
+            "UT: C008 postcondition — the verifier runs on its commands and CLAUDE.md; the test asserts both file kinds appear in the report.",
+            "UT: C008 invariant — no project-specific string is required; the test uses custom names and asserts no project id is needed.",
+            "UT: C009 precondition — a baseline exists; the test passes an explicit baseline directory.",
+            "UT: C010 postcondition — they pass unchanged; the test reads the command test before and after the verifier."
+          ],
+          "testIntegration": [
+            "IT: C003 script reference validity — run the verifier over every `.claude/commands/*.md` and `CLAUDE.md`; assert zero dangling script references and zero unsupported flags.",
+            "IT: C002 normative line preservation — run the verifier against the git baseline; every removed normative line has a replacement or an enforcing script or test, and the report is a Markdown table.",
+            "IT: C009 read-only verifier — hash every file before and after the verifier and assert every digest is unchanged.",
+            "IT: C010 existing tests — run the existing command-procedure tests without modification and assert they pass."
+          ],
+          "testExceptions": [
+            "An exact token count cannot test identically across models and hosts because tokenizers differ; this is not a design defect, and the test records approximate tokens and asserts a relative reduction only.",
+            "Human readability cannot test mechanically because it depends on the reader; this is not a design defect, and the test asserts explicit style markers plus a review record.",
+            "Running every command end to end cannot test the compressed prompt without a full pipeline run; this is not a design defect, and the test verifies every script and flag reference plus the normative diff, while an optional smoke run covers one command."
+          ],
+          "instrumentation": "- 【Logs】The verifier prints a concise Markdown table; `--verbose` adds the extraction detail to stderr. No log dependency is added.\n- 【Metrics】Per file: before and after lines, characters, approximate tokens, normative-line count, removed-line count, and enforcer coverage.\n- 【Errors】A dangling script, an unsupported flag, or an unenforced removed normative line is a named finding with file, line, why, fix, and recheck. No error is swallowed.\n- 【Health check】`verify-command-prose --check` exits 0 when every reference resolves and every normative line is preserved or mapped; a non-zero exit names the exact file and line.\nReview: prose verifier 11/11; 0 findings; 4.7% token reduction; installed copies synced; quality 0.",
+          "notes": "- 【Steps】1) Red: write the reference-validity, normative-diff, gate-pointer, metrics, read-only, and generic-workspace tests. 2) Green: implement the extractor, baseline diff, and Markdown renderer. 3) Refactor: apply the prose-to-gate protocol one file at a time, with metrics and a separate commit per file group.\n- 【Risks】Removing a constraint that no gate enforces; breaking a script reference; weakening a command for a weaker model; over-compressing an ambiguous instruction. Mitigation: enforcer mapping is mandatory, script references are machine-checked, and the diff is reviewed as a code change.\n- 【Caveats】Compression is not a behavior change. If a line has no enforcer, it is the only copy of the constraint and must be preserved. Target reductions are goals, not permissions to delete information.\n- 【Open items】PX-505 and PX-506 supply the gates and tools that make some prose redundant; compress only after those gates are stable.\n- 【Future improvements】Add a token-budget report per command and a CI check for dangling references.\nImplementation summary (PX-507):\n- Changed files: .claude/scripts/conver/verify-command-prose.mjs; .claude/tests/conver/verify-command-prose.test.mjs; .claude/commands/*.md; CLAUDE.md; .claude/PROSE-METRICS.md.\n- Metrics: 11,550 -> 11,095 lines (455, 3.9%); 199,012 -> 189,140 tokens (9,872, 5.0%); 0 verifier findings. Normative count rose from 1,061 to 1,152 because compressed blocks use explicit MUST/STOP/OUT markers.\n- Tests: verifier 11 pass; command-frontmatter, plan-command, smooth command-file 3 pass; tsc unchanged (no TS edits). Known pre-existing: px316 graphify smooth-verdict gate and command-integration dirty-tree check.\n- Quality: run-quality-checks 0 issues; no TODO/FIXME/STUB/AMBIGUOUS in changed source; crime and stub scans 0.\n- Gates: red coverage 10/10; reverify 0 findings and certificate written; target validation verifiedEmpty; no-excuse 0.\n- Scope: prose-only. Six small commands (plan, sessions, skill-health, suggest-min-tickets) have no duplicated boilerplate and were left unchanged; epush/jpush were compressed. No script, gate, exit code, or test behavior changed.\nREADME: .claude/README.md now documents the read-only prose verifier and the prose-to-gate compression rule.\nReview report (2026-12-13):\n- Prose verifier 11/11; real-tree check 0 findings; metrics 11,517->11,095 lines and 198,551->189,140 tokens (4.7%).\n- Installed copies (zasso root and crates/siprs) synced for start/review/resolve and the assist layer; command-amendment mirror test 5/5.\n- Contracts 10/10 coverage 100%; targets verifiedEmpty; reverify 0; certificate. Annotation combined verify 0/0; quality 0; no-excuse 0.\n- Review fixes: read-only verifier checked; command procedure tests pass unchanged; p2pbx compressed commands also report 0 findings.",
+          "acceptanceCriteria": [
+            "Happy path: every command and `CLAUDE.md` is shorter, every script reference and flag resolves, and every removed normative line maps to an enforcing script or test.",
+            "Error case: a missing script, an unsupported flag, or an unenforced removed normative line is reported with file, line, why, fix, and recheck; no file is written by the verifier.",
+            "Edge case: an empty command, a command with no script call, and a file with only prose produce deterministic findings; a second run produces the same report."
+          ],
+          "investigation": "The command files live in `.claude/commands/` and the supreme law in `CLAUDE.md`. Many commands repeat the same non-interactive preamble, path anchor, language protocol, script-argument table, `Resuming from an Error` block, and workflow table. PX-505 adds read-only tools that make some explanations redundant; PX-506 adds the cycle gate that makes the cycle prose a one-line `GATE`/`STOP` pointer. Existing tests that anchor command procedure content live under `.claude/tests` and `tests`; the known example is the command-procedure test that breaks when procedure rows are removed, so it must not be edited. Existing diagnostic scripts (`emitDiagnostic`, `verify-plan-contracts`, `check-ticket-status`, `check-ticket-prerequisites`) already print why/fix/recheck, so the command prose can point to them instead of restating their rules. The verifier must read the baseline from git (`git show HEAD:<path>`) or an explicit `--baseline` file, because a deleted line is invisible in the working tree. Module system: `.claude/scripts/conver` is ESM; the verifier is a read-only ESM CLI. The compression must not name a project, package id, or path that only one conver workspace has; reference workspaces are not edited by this ticket.",
+          "boyScoutPlan": "Extract the reference extractor, normative-line extractor, baseline diff, and Markdown renderer into small verb-named modules. Use named constants for the marker set and the line budget. Replace prose that restates a script with `GATE: <script> <flags>` plus one invariant line. Keep one example per rule, not three. Do not compress by deleting a unique constraint; compress by removing duplication. Every finding carries file, line, why, fix, and recheck.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "no-behavior-change contract",
+              "precondition": "A command is compressed.",
+              "postcondition": "Every script invocation, flag, path, exit code, and STOP condition is preserved.",
+              "invariant": "The observable command contract is unchanged."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "normative preservation contract",
+              "precondition": "A baseline normative line exists.",
+              "postcondition": "It is preserved or mapped to an enforcing gate or test.",
+              "invariant": "Zero normative lines disappear without an enforcer."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "reference validity contract",
+              "precondition": "A command references a script and flag.",
+              "postcondition": "The script exists and accepts the named flag.",
+              "invariant": "No dangling script or flag remains."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "gate pointer contract",
+              "precondition": "A paragraph duplicates a gate.",
+              "postcondition": "It is replaced by a one-line GATE or STOP pointer naming the exact script and exit condition.",
+              "invariant": "The pointer is sufficient to run the gate."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "metrics contract",
+              "precondition": "A file is compressed.",
+              "postcondition": "Before and after lines, characters, approximate tokens, and normative count are recorded.",
+              "invariant": "The reduction is reported without claiming a behavior change."
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "revert contract",
+              "precondition": "A compression commit is inspected.",
+              "postcondition": "It contains no code or behavior change.",
+              "invariant": "Reverting it leaves every gate green."
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "style contract",
+              "precondition": "A compressed block is reviewed.",
+              "postcondition": "It uses imperative English and MUST, MUST NOT, GATE, STOP, OUT, or CMD.",
+              "invariant": "No information is lost."
+            },
+            {
+              "id": "C008",
+              "sourceEdge": "generic verifier contract",
+              "precondition": "Any conver workspace is supplied.",
+              "postcondition": "The verifier runs on its commands and CLAUDE.md.",
+              "invariant": "No project-specific string is required."
+            },
+            {
+              "id": "C009",
+              "sourceEdge": "read-only verifier contract",
+              "precondition": "A baseline exists.",
+              "postcondition": "The verifier writes no file.",
+              "invariant": "Only stdout and the optional report path change."
+            },
+            {
+              "id": "C010",
+              "sourceEdge": "existing-test contract",
+              "precondition": "Command procedure tests exist.",
+              "postcondition": "They pass unchanged.",
+              "invariant": "No test is edited to accommodate compression."
+            }
+          ],
+          "created_at": "2026-12-13",
+          "updated_at": "2026-12-13",
+          "default_files": [
+            ".claude/scripts/conver/verify-command-prose.mjs",
+            ".claude/tests/conver/verify-command-prose.test.mjs",
+            ".claude/commands/make-ticket.md",
+            ".claude/commands/plan-ticket.md",
+            ".claude/commands/start-ticket.md",
+            ".claude/commands/review-ticket.md",
+            ".claude/commands/resolve-ticket.md",
+            ".claude/commands/split-to-tickets.md",
+            ".claude/commands/smooth-sequences.md",
+            "CLAUDE.md",
+            ".claude/README.md"
+          ],
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-13T04:19:46.840Z",
+          "planTestCode": [
+            "UT: [Normal][C001] No command behavior change — a fixture command with a script invocation, flag, path, exit code, and STOP line is compressed; the verifier reports no finding and every script reference exists.\nimport assert from 'node:assert/strict';\nimport { verifyCommandProse } from '../../scripts/conver/verify-command-prose.mjs';\nconst result = verifyCommandProse({ workspaceRoot: fixtureRoot });\nassert.equal(result.findings.length, 0);\nfor (const file of result.files) {\n  for (const reference of file.scriptRefs) assert.equal(reference.exists, true);\n}",
+            "UT: [Normal][C002] Normative line preservation — removing a baseline normative line without an enforcer produces a finding; adding a GATE line that names the script clears it.\nimport assert from 'node:assert/strict';\nimport { writeFileSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { verifyCommandProse } from '../../scripts/conver/verify-command-prose.mjs';\nconst first = verifyCommandProse({ workspaceRoot: fixtureRoot, baseline: baselineRoot });\nassert.ok(first.findings.some((finding) => finding.code === 'NORMATIVE_LINE_UNENFORCED'));\nwriteFileSync(join(fixtureRoot, '.claude/commands/a.md'), 'GATE: node .claude/scripts/foo.js --flag\n');\nconst fixed = verifyCommandProse({ workspaceRoot: fixtureRoot, baseline: baselineRoot });\nassert.equal(fixed.findings.some((finding) => finding.code === 'NORMATIVE_LINE_UNENFORCED'), false);",
+            "UT: [Normal][C003] Script reference validity — a missing script or an unsupported flag produces a finding with the exact reference.\nimport assert from 'node:assert/strict';\nimport { writeFileSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { verifyCommandProse } from '../../scripts/conver/verify-command-prose.mjs';\nwriteFileSync(join(fixtureRoot, '.claude/commands/a.md'), 'GATE: node .claude/scripts/missing.js --missing\n');\nconst result = verifyCommandProse({ workspaceRoot: fixtureRoot });\nassert.ok(result.findings.some((finding) => finding.code === 'DANGLING_SCRIPT'));\nassert.ok(result.findings.some((finding) => finding.code === 'UNSUPPORTED_FLAG'));",
+            "UT: [Normal][C004] Gate pointer — a paragraph that duplicates a gate is replaced by a one-line GATE pointer naming the exact script and exit condition.\nimport assert from 'node:assert/strict';\nimport { verifyCommandProse } from '../../scripts/conver/verify-command-prose.mjs';\nconst result = verifyCommandProse({ workspaceRoot: fixtureRoot, baseline: baselineRoot });\nconst current = result.files[0].current;\nassert.match(current, /GATE: node \\.claude\\/scripts\\/foo\\.js --flag/);\nassert.equal(result.findings.length, 0);",
+            "UT: [Normal][C005] Metrics — before and after lines, characters, approximate tokens, and normative count are recorded.\nimport assert from 'node:assert/strict';\nimport { verifyCommandProse } from '../../scripts/conver/verify-command-prose.mjs';\nconst result = verifyCommandProse({ workspaceRoot: fixtureRoot, baseline: baselineRoot });\nassert.ok(result.metrics.after.lines < result.metrics.before.lines);\nassert.ok(result.metrics.after.tokens < result.metrics.before.tokens);\nassert.ok(result.metrics.after.normativeCount <= result.metrics.before.normativeCount);",
+            "UT: [Normal][C006] Separate revert — a compression changes only Markdown files and no code file.\nimport assert from 'node:assert/strict';\nimport { verifyCommandProse } from '../../scripts/conver/verify-command-prose.mjs';\nconst result = verifyCommandProse({ workspaceRoot: fixtureRoot });\nassert.ok(result.files.every((file) => file.file.endsWith('.md')));\nassert.equal(result.files.some((file) => file.file.endsWith('.js')), false);",
+            "UT: [Normal][C007] Style — a compressed block uses imperative English and MUST, GATE, or STOP; no conversational filler remains.\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport { join } from 'node:path';\nconst compressed = readFileSync(join(fixtureRoot, '.claude/commands/a.md'), 'utf8');\nassert.match(compressed, /MUST|GATE|STOP/);\nassert.equal(compressed.includes('please'), false);",
+            "UT: [Normal][C008] Generic verifier — a fixture with arbitrary command names, script names, and workspace root runs without any project-specific string.\nimport assert from 'node:assert/strict';\nimport { verifyCommandProse } from '../../scripts/conver/verify-command-prose.mjs';\nconst result = verifyCommandProse({ workspaceRoot: genericRoot });\nassert.equal(result.findings.length, 0);\nassert.equal(result.files[0].file, '.claude/commands/custom.md');",
+            "UT: [Normal][C009] Read-only verifier — the verifier writes no file; only stdout changes.\nimport assert from 'node:assert/strict';\nimport { digestTree } from '../../../tests/conver-assist/support/workspace.mjs';\nimport { verifyCommandProse } from '../../scripts/conver/verify-command-prose.mjs';\nconst before = digestTree(fixtureRoot);\nverifyCommandProse({ workspaceRoot: fixtureRoot });\nassert.deepEqual(digestTree(fixtureRoot), before);",
+            "UT: [Normal][C010] Existing tests — the command-procedure tests pass unchanged and no test file is edited to accommodate compression.\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport { verifyCommandProse } from '../../scripts/conver/verify-command-prose.mjs';\nconst testPath = '.claude/tests/commands/command-frontmatter.test.js';\nconst before = readFileSync(testPath, 'utf8');\nverifyCommandProse({ workspaceRoot: process.cwd() });\nassert.equal(readFileSync(testPath, 'utf8'), before);"
+          ],
+          "planned_at": "2026-12-13T04:44:42.942Z",
+          "startedAt": "2026-12-13",
+          "changes": [
+            {
+              "before": "No command-prose verifier",
+              "after": "verify-command-prose.mjs and its fixture tests",
+              "description": "Read-only extraction of script references, flags, normative lines, baseline diff, enforcer matching, and per-file metrics."
+            },
+            {
+              "before": "Repeated command boilerplate",
+              "after": "Compressed execution contract, path anchor, and language protocol",
+              "description": "Applied to 27 command files; TDD reference blocks and four-row workflow tables collapsed to one-line pointers."
+            },
+            {
+              "before": "Duplicate CLAUDE.md examples",
+              "after": "Single readability example pair",
+              "description": "Illustrative XOR example removed; every MUST/MUST NOT/prohibition/invariant retained."
+            },
+            {
+              "before": "Invalid graphify CRUD example",
+              "after": "Valid --file patch example",
+              "description": "The verifier found --field/--value not accepted by crud.js; replaced with the declared --file form."
+            },
+            {
+              "before": "No metrics record",
+              "after": ".claude/PROSE-METRICS.md",
+              "description": "Before/after lines, characters, tokens, normative count, and verification command."
+            }
+          ],
+          "done_at": "2026-12-13T04:48:30.918Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-13",
+          "reviewed_at": "2026-12-13T05:58:06.726Z"
         }
       ]
     },

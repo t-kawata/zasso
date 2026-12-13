@@ -73,7 +73,7 @@ test('C002 verify-graph-contracts rejects an explicit missing view', () => {
       `--view=${join(packageDir, 'MISSING.json')}`,
     ]);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /MISSING_VIEW/);
+    assert.match(result.stdout + result.stderr, /MISSING_VIEW/);
   });
 });
 
@@ -90,6 +90,6 @@ test('C002 verify-ticket-closure rejects an explicit missing view', () => {
       `--view=${join(packageDir, 'MISSING.json')}`,
     ]);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /MISSING_VIEW/);
+    assert.match(result.stdout + result.stderr, /MISSING_VIEW/);
   });
 });

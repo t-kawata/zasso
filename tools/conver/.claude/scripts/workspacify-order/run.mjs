@@ -31,6 +31,7 @@ import { loadWorkspace, resolveWorkspaceRoot } from './lib/workspace.mjs';
 import { buildModel, focusPackage } from './lib/levels.mjs';
 import { render } from './lib/render.mjs';
 import { recordFinish, recordStart } from '../conver/run-history.js';
+import { GUARD_MODES, resolveGuardMode, runStageContract } from '../conver/assist/lib/cycle-contract.mjs';
 
 const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
@@ -48,7 +49,7 @@ const RECORD_FLAG = '--record';
  * @returns {number} the process exit code
  */
 // [::TICKET::] PX-223 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-223 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-323, PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-366) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-323, PX-366, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-323|PX-366|PX-506)' --for-spec --no-implementation-order`.
 function renderImplementationOrder(argv) {
 // [::TICKET::] PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-366 --for-spec --no-implementation-order`.
   if (argv.length > MAXIMUM_ARGUMENTS) {
@@ -61,6 +62,22 @@ function renderImplementationOrder(argv) {
   const startDirectory = argv.length === 0 ? process.cwd() : dirname(resolve(argv[0]));
   const root = resolveWorkspaceRoot(startDirectory);
   const loaded = loadWorkspace(root);
+
+  // The cycle contract runs before the plan is rendered or recorded. Off is the
+  // default and reads nothing; enforce refuses before any partial plan reaches stdout.
+  const guardMode = resolveGuardMode();
+  if (guardMode !== GUARD_MODES.OFF) {
+    const contract = runStageContract({
+      workspaceRoot: root,
+      stage: 'workspacify',
+      mode: guardMode,
+      writeReport: true,
+    });
+    if (guardMode === GUARD_MODES.ENFORCE && contract.verdict === 'blocked') {
+      const detail = contract.findings[0]?.why ?? 'the workspace graph has a cycle';
+      throw new WorkspacifyOrderError(`cycle guard blocked the workspace order: ${detail}`, { artefact: 'cycle' });
+    }
+  }
 
   // The focus is settled before the model is built, so a seed that names nothing fails
   // before any work is spent and long before anything could reach stdout.

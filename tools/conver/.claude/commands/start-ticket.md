@@ -6,12 +6,15 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+GATE: node .claude/scripts/conver/assist.mjs cycle --stage=start --mode=${CONVER_CYCLE_GUARD:-off}
+
 > **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
 > Free-form text after the first newline is input to incorporate — never a reason to reject.
 
-MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
-
-Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
+MUST run uninterrupted, non-interactively through the final Step. DO NOT ask, confirm, wait, or end the turn early.
+Decide from code, types, tests, docs, and local conventions; choose minimal, backward-compatible, reversible changes.
+STOP only on final-Step completion or an unresolvable external blocker.
+OUT: final report only — outcome, artifacts, validation, assumptions, external blockers, risks.
 
 # /start-ticket
 
@@ -19,34 +22,16 @@ Strictly prohibit questions, confirmations, approvals, options, and human-decisi
 
 **Role**: Implementation of the ticket.
 
-**Path anchor (mandatory — resolve once).**
-
-Run this once at the start of the command:
-
-```bash
-printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"
-```
-
-Record the printed absolute path as `CLAUDE_DIR`. In every later bash block, use that literal path: substitute it into `node "$CLAUDE_DIR/scripts/..."`, or assign `CLAUDE_DIR="<the printed path>"` at the top of the block. Do not run `git rev-parse` again, and do not assume the current directory is the repository root.
+**Path anchor.** `CMD: printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"` → `CLAUDE_DIR`. MUST use that literal path in later blocks; do not re-run `git rev-parse`.
 
 ## Language Protocol
 
-| Context | Language |
-|---|---|
-| Chat, proposals, explanations addressing user | Japanese only |
-| Code comments | English |
-| Design docs, plans, tasks | English |
-| Runtime logs | English |
-| Every other non-user-directed context | English |
+MUST: chat Japanese · code comments English · design docs/plans/tasks English · runtime logs English.
 
 ## Position in the Workflow
 
 The workflow flow is `make → plan → start → review`, currently executing `start`.
 
-- **`/make-ticket`**: Creates and details an implementation specification (spec) document.
-- **`/plan-ticket`**: Detailed implementation-level planning.
-- **`/start-ticket`**: Implementation.
-- **`/review-ticket`**: Reviews completed tickets.
 
 ## Argument Interpretation
 
@@ -220,46 +205,7 @@ Comply with the **Implementation Order** below and the following supreme laws:
 
 **Formula obligations.** Every `## Formula Obligations` row is an implementation obligation. Realize it at `implementation.path#symbol` with the named `design.class` and `design.how`; carry the `origin` quotation into the code comment that explains the constraint; add every named test. A changed digest, a missing symbol, or a test obligation that does not exist is a defect; do not mark the ticket done.
 
-#### **Reference — Implementation Order (TDD Red-Green-Refactor)**
-
-Implementation must strictly follow the **Red → Green → Refactor** sequence. Skipping steps, reordering, or parallel execution is prohibited.
-
-##### 1. Red — Fully Implement Failing Tests
-
-Before writing a single line of implementation code, write a failing test suite that achieves 100% coverage of the spec's **Goal, Purpose, Motivation, Constraints, Scope, Acceptance Criteria, and Invariants**. Coverage of these seven elements is mandatory; partial implementation is not acceptable.
-
-When the ticket defines **Contracts** (Precondition/Postcondition/Invariant from graph edge annotation), the Red phase must first translate each Contract into testable form — input schemas, output assertions, and invariant predicates — before implementing them as concrete test code. A Contract whose Precondition/Postcondition/Invariant cannot be expressed as a testable assertion is not yet fully specified.
-
-- Tests must cover all observable behaviors, edge cases, failure modes, and invariants. Any behavior not covered is considered undefined and fails review.
-- If a feature is deterministic yet fundamentally untestable, this is not a testing gap but an architectural defect. Redesign the system until it is testable before proceeding to implementation.
-- Confirm that all tests fail red due to the absence of implementation. Tests that pass green by accident (e.g., meaningless assertions) are invalid.
-
-##### 2. Green — Implement Behavior (No Stubs, No Test Modification)
-
-Implement the **behavior** specified by the tests; do not treat passing the tests as an end in itself. Tests are a means of verifying correctness, not the goal itself.
-
-- Implementations that merely satisfy the literal wording of tests—via hardcoding, input-specific branching, or stubbed return values—are prohibited. The implementation must be a generalized, correct solution.
-- If it is impossible to distinguish, via testing, whether an implementation is genuine or a disguised green, this indicates a design flaw caused by insufficient coverage. Add tests until the distinction is possible before proceeding with implementation.
-- Modifying, deleting, or weakening tests to make an implementation pass is strictly forbidden. The implementation must conform to the tests; the reverse is never acceptable.
-- An implementation whose correctness cannot be proven is invalid. It is not considered complete until it (or its design) is restructured into a provably correct form.
-
-##### 3. Refactor — Apply the Boy Scout Rule (Green State Only)
-
-Refactor only after all tests are green. Refactoring in a red state is prohibited.
-
-- Apply the Boy Scout Rule (leave the code cleaner than you found it; readability = translatability) to eliminate `unwrap()` calls, hardcoded values, false comments, and untested code in anything you touch.
-- Verify that all tests remain green before and after each refactoring step. If a refactor breaks green, roll it back immediately.
-
-##### Definition of Done
-
-Implementation is considered incomplete unless all of the following are satisfied:
-
-- The tests fully and precisely specify the intended behavior.
-- The implementation passes all tests green, without exception.
-- Correctness is empirically guaranteed by the tests (not a disguised green).
-- No gap exists between test coverage and intended behavior.
-
-Green without red, green achieved by modifying tests, and green achieved through stubs are all violations and constitute incomplete work.
+Implementation Order: MUST follow CLAUDE.md §1 TDD Red→Green→Refactor. No skip, reorder, or parallel. Definition of Done = CLAUDE.md §1 D1-D6. No test modification, no stubs, no disguised Green.
 
 #### **No-Justification Rule**
 

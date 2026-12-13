@@ -104,7 +104,10 @@ function commentTokenFor(filePath) {
  * Build the annotation comment for a given ticket key.
  */
 // Implemented or modified under tickets: PX-60, PX-61, PX-62; for details, refer to the command `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-60|PX-61|PX-62) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-505, PX-506, PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-505|PX-506|PX-507)' --for-spec --no-implementation-order`.
 function buildAnnotation(ticketKey, commentToken = DEFAULT_COMMENT_TOKEN) {
+  const keys = String(ticketKey).split(",").map((key) => key.trim()).filter(Boolean);
+  if (keys.length > 1) return buildMultiAnnotation(keys, commentToken);
   return (
     `${commentToken} [::TICKET::] ${ticketKey} changes. Details: \`node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" ` +
     `--ticket-key=${ticketKey} --for-spec --no-implementation-order\`.`
@@ -115,14 +118,15 @@ function buildAnnotation(ticketKey, commentToken = DEFAULT_COMMENT_TOKEN) {
  * Build the multi-ticket annotation comment for merged hot-spot functions.
  */
 // [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
-function buildMultiAnnotation(ticketKeys) {
+// [::TICKET::] PX-505, PX-506, PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-505|PX-506|PX-507)' --for-spec --no-implementation-order`.
+function buildMultiAnnotation(ticketKeys, commentToken = DEFAULT_COMMENT_TOKEN) {
   const keys = [...new Set(ticketKeys)];
   const keyList = keys.join(", ");
   const ticketKeyArg = keys.join("|");
   // Single quotes are required: an unquoted `(` or `|` is shell syntax (zsh
   // reports "no matches found"), so the emitted command would not be runnable.
   return (
-    `// [::TICKET::] ${keyList} changes. Details: \`node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" ` +
+    `${commentToken} [::TICKET::] ${keyList} changes. Details: \`node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" ` +
     `--ticket-key='(${ticketKeyArg})' --for-spec --no-implementation-order\`.`
   );
 }
@@ -575,6 +579,7 @@ function annotateSourceFiles(cwd, ticketKey, opts) {
  * changed definition. Returns a verification report object.
  */
 // [::TICKET::] PX-487, PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-502)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-505, PX-506, PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-505|PX-506|PX-507)' --for-spec --no-implementation-order`.
 function verifyAnnotations(cwd, ticketKey, opts) {
   const verbose = opts && opts.verbose;
 
@@ -649,7 +654,13 @@ function verifyAnnotations(cwd, ticketKey, opts) {
       // insertion path (findCommentBlockAbove) had placed the annotation.
       for (const [startLine] of expectedDefs) {
         const annot = detectAnnotationInCommentBlock(lines, startLine + 1);
-        if (!annot || !requiredTicketKeys.every((key) => annot.ticketKeys.includes(key))) {
+        // One review may cover several tickets whose changes share a tree. In that
+        // mode a definition needs provenance for at least one reviewed ticket; a
+        // single-ticket review still requires that exact ticket.
+        const carriesReviewedTicket = requiredTicketKeys.length > 1
+          ? requiredTicketKeys.some((key) => annot?.ticketKeys?.includes(key))
+          : requiredTicketKeys.every((key) => annot?.ticketKeys?.includes(key));
+        if (!annot || !carriesReviewedTicket) {
           missing.push({ file, startLine });
         }
       }

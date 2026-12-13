@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-
+// [::TICKET::] PX-505 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-505 --for-spec --no-implementation-order`.
 /**
  * PX-503 C004 — every writer repairs ticket order, archives only real changes,
  * and refuses a status-only update over order findings.
@@ -63,6 +63,17 @@ describe('prepareOrderedDocument (PX-503 C004)', () => {
   });
 
   // @verifies C004
+  test('C004: a canonical document accepts a status-only update without an archive', () => {
+    const canonical = repairTicketOrder(scrambledDocument());
+    const targetPath = temporaryTarget(canonical);
+    const updated = JSON.parse(JSON.stringify(canonical));
+    updated.phases[0].tickets[0].status = 'made';
+    const result = prepareOrderedDocument(updated, { targetPath, statusOnly: true });
+    assert.strictEqual(result.changed, false);
+    assert.strictEqual(result.archivePath, null);
+  });
+
+  // @verifies C004
   test('C004: a status-only update over order findings is refused with ORDER_REPAIR_REQUIRED', () => {
     const document = scrambledDocument();
     const targetPath = temporaryTarget(document);
@@ -107,7 +118,12 @@ describe('ticket writers persist canonical order (PX-503 C004)', () => {
     const run = runWriter('add-ticket.js', [targetPath, 'P0'], { title: 'third', status: 'todo' });
     assert.strictEqual(run.status, 0, run.stderr);
     const result = JSON.parse(run.stdout);
-    assert.strictEqual(result.ticketKey, 'P0-2');
+    // Stable topological order keeps the authored consumer before the newly appended ticket.
+    assert.strictEqual(result.ticketKey, 'P0-3');
+    assert.deepStrictEqual(
+      JSON.parse(fs.readFileSync(targetPath, 'utf8')).phases[0].tickets.map((ticket) => ticket.title),
+      ['provider', 'consumer', 'third'],
+    );
     assertCanonical(targetPath);
   });
 

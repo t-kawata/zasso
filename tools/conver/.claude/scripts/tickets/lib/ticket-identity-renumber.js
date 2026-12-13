@@ -204,13 +204,18 @@ function buildDenseRenumberMap(phases, options = {}) {
  * @param {{ rewritten?: number }} [stats]
  * @returns {*}
  */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
-function remapLiveReferences(value, keyMap, path = '$', findings = [], stats = null) {
+// [::TICKET::] PX-402, PX-505, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-505|PX-506)' --for-spec --no-implementation-order`.
+function remapLiveReferences(value, keyMap, path = '$', findings = [], stats = null, options = {}) {
   if (typeof value === 'string') {
     return value.replace(KEY_TOKEN_PATTERN, (match, prefix, key) => {
       const mapped = keyMap.get(key);
       if (mapped === undefined) {
-        findings.push({ code: 'IDENTITY_HISTORY_UNRESOLVED', path, key });
+        // A key absent from the dense map may be historical prose or a fixture
+        // literal. Order repair must leave it alone; condense keeps the strict
+        // default and still reports it as an unresolved live reference.
+        if (options.strictReferences !== false) {
+          findings.push({ code: 'IDENTITY_HISTORY_UNRESOLVED', path, key });
+        }
         return match;
       }
       if (mapped !== key && stats !== null && stats !== undefined) {
@@ -220,7 +225,7 @@ function remapLiveReferences(value, keyMap, path = '$', findings = [], stats = n
     });
   }
   if (Array.isArray(value)) {
-    return value.map((entry, index) => remapLiveReferences(entry, keyMap, `${path}[${index}]`, findings, stats));
+    return value.map((entry, index) => remapLiveReferences(entry, keyMap, `${path}[${index}]`, findings, stats, options));
   }
   if (value !== null && typeof value === 'object') {
     const remapped = {};
@@ -229,7 +234,7 @@ function remapLiveReferences(value, keyMap, path = '$', findings = [], stats = n
         remapped[field] = entry;
         continue;
       }
-      remapped[field] = remapLiveReferences(entry, keyMap, `${path}.${field}`, findings, stats);
+      remapped[field] = remapLiveReferences(entry, keyMap, `${path}.${field}`, findings, stats, options);
     }
     return remapped;
   }
@@ -310,13 +315,13 @@ function buildAliasTable(document, keyMap, generation, extraAliases = new Map(),
  * Walking them would report every PX key as an unresolved live reference even though
  * the phase is deliberately outside the numbering.
  */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
-function remapPhases(phases, keyMap, excluded, findings, stats) {
+// [::TICKET::] PX-402, PX-505, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-505|PX-506)' --for-spec --no-implementation-order`.
+function remapPhases(phases, keyMap, excluded, findings, stats, options = {}) {
   return (phases ?? []).map((phase, index) => {
     if (excluded.has(phase.id)) return phase;
     return {
       ...phase,
-      tickets: remapLiveReferences(phase.tickets ?? [], keyMap, `$.phases[${index}].tickets`, findings, stats),
+      tickets: remapLiveReferences(phase.tickets ?? [], keyMap, `$.phases[${index}].tickets`, findings, stats, options),
     };
   });
 }
@@ -578,7 +583,7 @@ function validateIdentity(document, options = {}) {
 }
 
 /** Apply a pre-computed key map; used by phase consolidation. */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-402, PX-505, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-505|PX-506)' --for-spec --no-implementation-order`.
 function remapDocumentWithKeyMap(document, keyMap, options = {}) {
   const generationBefore = options.generationBefore ?? document?.identity?.[GENERATION_FIELD] ?? 0;
   const excluded = excludedPhasesOf(document, options);
@@ -586,7 +591,8 @@ function remapDocumentWithKeyMap(document, keyMap, options = {}) {
   stampHistoricalGeneration(clone, generationBefore);
   const findings = [];
   const stats = { rewritten: 0 };
-  clone.phases = remapPhases(clone.phases, keyMap, excluded, findings, stats);
+  const remapOptions = { strictReferences: options.strictReferences !== false };
+  clone.phases = remapPhases(clone.phases, keyMap, excluded, findings, stats, remapOptions);
   const implementerChanges = remapImplementerIds(clone.phases, keyMap);
   deduplicatePrerequisites(clone.phases);
   if (options.assignIds === true) assignDenseIds(clone.phases, excluded);
@@ -609,7 +615,7 @@ function remapDocumentWithKeyMap(document, keyMap, options = {}) {
 }
 
 /** Renumber a whole document and rewrite every live reference. */
-// [::TICKET::] PX-415, PX-416, PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-402) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-402, PX-505, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-402|PX-505|PX-506)' --for-spec --no-implementation-order`.
 function renumberDocument(document, options = {}) {
   const excluded = excludedPhasesOf(document, options);
   const generationBefore = document?.identity?.[GENERATION_FIELD] ?? 0;
@@ -627,7 +633,8 @@ function renumberDocument(document, options = {}) {
   stampHistoricalGeneration(clone, generationBefore);
   const findings = [];
   const stats = { rewritten: 0 };
-  clone.phases = remapPhases(clone.phases, plan.keyMap, excluded, findings, stats);
+  const remapOptions = { strictReferences: options.strictReferences !== false };
+  clone.phases = remapPhases(clone.phases, plan.keyMap, excluded, findings, stats, remapOptions);
   const implementerChanges = remapImplementerIds(clone.phases, plan.keyMap);
   deduplicatePrerequisites(clone.phases);
 

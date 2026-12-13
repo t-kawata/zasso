@@ -1,3 +1,4 @@
+// [::TICKET::] PX-505 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-505 --for-spec --no-implementation-order`.
 'use strict';
 // PX-402 @verifies C001 @verifies C002 @verifies C003 @verifies C004 @verifies C006 @verifies C007
 
@@ -135,6 +136,13 @@ test('C002 [Error] an unresolvable live key becomes a named finding', () => {
   assert.equal(findings[0].code, 'IDENTITY_HISTORY_UNRESOLVED');
   assert.equal(findings[0].key, 'P9-9');
   assert.equal(findings[0].path, '$.notes');
+});
+
+test('C002 [Boundary] non-strict remap leaves an unresolved historical key without a finding', () => {
+  const findings = [];
+  const result = remapLiveReferences('P9-9', new Map(), '$.notes', findings, null, { strictReferences: false });
+  assert.equal(result, 'P9-9');
+  assert.equal(findings.length, 0);
 });
 
 test('C003 [Normal] history keeps old keys and gains the pre-renumber generation', () => {

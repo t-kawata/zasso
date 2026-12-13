@@ -1,3 +1,4 @@
+// [::TICKET::] PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-506 --for-spec --no-implementation-order`.
 // watcher.ts — prioritized watcher filters, validation and config loading.
 //
 // A watcher config holds one top-level interval and an ordered list of
@@ -7,6 +8,9 @@
 // workspace configs keep working without being edited.
 import { readFileSync } from "node:fs";
 import { getLocalizedIsoDate, isInTimeWindow } from "./time-window.js";
+import { shouldStopBeforeBackoff } from "../.claude/scripts/conver/assist/lib/failure-classifier.mjs";
+
+export { shouldStopBeforeBackoff };
 
 const TIME_FORMAT_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_FORMAT_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;

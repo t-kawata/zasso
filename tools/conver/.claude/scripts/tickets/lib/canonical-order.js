@@ -45,7 +45,7 @@ function excludedPhaseIdsOf(document) {
  *
  * @returns {{ ok: true, keys: string[] } | { ok: false, cycle: string[] }}
  */
-// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503, PX-504, PX-505, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504|PX-505|PX-506)' --for-spec --no-implementation-order`.
 function orderPhaseTickets(phase, phaseId) {
   const tickets = Array.isArray(phase?.tickets) ? phase.tickets : [];
   const keyByIndex = tickets.map((ticket) => keyOf(phaseId, ticket.id));
@@ -57,6 +57,11 @@ function orderPhaseTickets(phase, phaseId) {
     const consumerKey = keyByIndex[index];
     for (const entry of tickets[index]?.prerequisites ?? []) {
       if (entry?.kind !== 'implementation' || typeof entry.ticket !== 'string') continue;
+      // A cross-package entry names a provider another package owns. A local ticket
+      // that happens to share the key is not that provider.
+      if (typeof entry.package === 'string') continue;
+      // A display edge is workflow order; it cannot move a ticket in the array.
+      if (entry?.ordering === 'display') continue;
       if (!authoredIndex.has(entry.ticket) || entry.ticket === consumerKey) continue;
       dependents.get(entry.ticket).push(consumerKey);
       indegree.set(consumerKey, indegree.get(consumerKey) + 1);
@@ -66,16 +71,14 @@ function orderPhaseTickets(phase, phaseId) {
   const remaining = new Set(keyByIndex);
   const keys = [];
   while (remaining.size > 0) {
-    const ready = [...remaining]
+    const [next] = [...remaining]
       .filter((key) => indegree.get(key) === 0)
       .sort((left, right) => authoredIndex.get(left) - authoredIndex.get(right));
-    if (ready.length === 0) return { ok: false, cycle: [...remaining].sort() };
-    for (const key of ready) {
-      remaining.delete(key);
-      keys.push(key);
-      for (const dependent of dependents.get(key)) {
-        indegree.set(dependent, indegree.get(dependent) - 1);
-      }
+    if (next === undefined) return { ok: false, cycle: [...remaining].sort() };
+    remaining.delete(next);
+    keys.push(next);
+    for (const dependent of dependents.get(next)) {
+      indegree.set(dependent, indegree.get(dependent) - 1);
     }
   }
   return { ok: true, keys };
@@ -151,7 +154,7 @@ function canonicalOrder(document) {
  *
  * @returns {{ document: object, keyMap: Map<string, string> }}
  */
-// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503, PX-504, PX-505, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504|PX-505|PX-506)' --for-spec --no-implementation-order`.
 function repairTicketOrderDetailed(document) {
   const order = canonicalOrder(document);
   if (order.findings.length > 0) {
@@ -161,7 +164,7 @@ function repairTicketOrderDetailed(document) {
     throw error;
   }
   if (order.changed === false) {
-    return { document, keyMap: new Map() };
+    return { document, keyMap: new Map(), changed: false };
   }
 
   const reordered = {
@@ -172,14 +175,22 @@ function repairTicketOrderDetailed(document) {
       tickets: phase.tickets,
     })),
   };
-  const renumbered = renumberDocument(reordered, { forceChanged: true });
+  // Reordering an excluded phase changes array order but not public keys. Running
+  // the dense renumber there would rewrite historical prose for no identity gain.
+  const excluded = excludedPhaseIdsOf(document);
+  const idsChange = order.phases.some((phase) => !excluded.has(phase.id)
+    && phase.tickets.some((ticket, index) => ticket.id !== index + 1));
+  if (!idsChange) {
+    return { document: reordered, keyMap: new Map(), changed: true };
+  }
+  const renumbered = renumberDocument(reordered, { forceChanged: true, strictReferences: false });
   if (renumbered.findings.length > 0) {
     const error = new Error(renumbered.findings[0].code);
     error.code = renumbered.findings[0].code;
     error.findings = renumbered.findings;
     throw error;
   }
-  return { document: renumbered.document, keyMap: renumbered.keyMap };
+  return { document: renumbered.document, keyMap: renumbered.keyMap, changed: true };
 }
 
 /** Apply the canonical order and return only the repaired document. */

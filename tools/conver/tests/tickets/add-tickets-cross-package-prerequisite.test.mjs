@@ -111,5 +111,6 @@ test('C002: the cross-package prerequisite names the provider ticket', () => {
     ticket: 'P0-1',
     kind: 'implementation',
     source: 'sequence:e-s1:st-a->st-b',
+    ordering: 'display',
   });
 });

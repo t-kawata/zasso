@@ -15,6 +15,19 @@ const require = createRequire(import.meta.url);
 // [::TICKET::] PX-358 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-358 --for-spec --no-implementation-order`.
 const { isHardEdge, providerConsumerEdge } = require('../../rfc-graph/lib/edge-order.js');
 const { isPastRoundStatus: isPastRoundStatusShared } = require('../../tickets/lib/ticket-status.js');
+const { findStronglyConnectedComponents } = require('../../conver/assist/lib/cycle-kernel.cjs');
+
+/**
+ * A prerequisite that describes workflow order, not implementation order.
+ *
+ * Sequence data edges show how facts flow at runtime. When coarse tickets own
+ * operations on both sides of that flow, the edge set can cycle even though the
+ * sequence itself is acyclic. Those edges stay visible in the sidecar but never
+ * gate a ticket; the architectural edges (graph, build, boundary) still do.
+ */
+export function isDisplayPrerequisite(entry) {
+  return entry?.ordering === 'display';
+}
 
 /** The named findings this module can report. */
 export const PREREQUISITE_CODES = Object.freeze({
@@ -705,8 +718,9 @@ export function ticketPrerequisites({
   const prerequisites = new Map();
   const findings = [];
   const crossPackageTicketEdges = [];
+  const sequenceTicketEdges = [];
   const hasDistribution = tickets.some((ticket) => (ticket?.distribution?.units ?? []).length > 0);
-  if (!hasDistribution) return { prerequisites, findings, crossPackageTicketEdges };
+  if (!hasDistribution) return { prerequisites, findings, crossPackageTicketEdges, sequenceTicketEdges };
 
   const byNode = ticketByNodeOf(tickets);
   const add = (consumerTicket, entry) => {
@@ -765,6 +779,7 @@ export function ticketPrerequisites({
     ? sequence.findings
     : packageRelevantFindings(sequence.findings, { localOperationIds });
   findings.push(...sequenceFindings);
+  const sequenceLinks = [];
   for (const edge of sequence.edges) {
     const provider = operationOwners.get(edge.fromOperation);
     const consumer = operationOwners.get(edge.toOperation);
@@ -781,6 +796,7 @@ export function ticketPrerequisites({
       findings.push(finding(PREREQUISITE_CODES.MISSING_IMPLEMENTER, edge.toOperation, `consumer operation ${edge.toOperation} reaches no ticket`));
       continue;
     }
+    const consumerKey = `${packageId}:${ticketKeyOf(consumerTicket)}`;
 
     const providerPackages = provider.implementerPackageIds ?? [provider.packageId];
     for (const providerPackage of providerPackages) {
@@ -793,39 +809,52 @@ export function ticketPrerequisites({
           continue;
         }
         if (providerTicket === consumerTicket) continue;
-        add(consumerTicket, {
-          ticket: ticketKeyOf(providerTicket),
-          kind: 'implementation',
-          source: edge.source,
-          ...(edge.boundaryId === null ? {} : { boundary: edge.boundaryId }),
+        sequenceLinks.push({
+          providerKey: `${packageId}:${ticketKeyOf(providerTicket)}`,
+          consumerKey,
+          consumerTicket,
+          crossPackage: false,
+          crossEdge: null,
+          entry: {
+            ticket: ticketKeyOf(providerTicket),
+            kind: 'implementation',
+            source: edge.source,
+            ...(edge.boundaryId === null ? {} : { boundary: edge.boundaryId }),
+          },
         });
       } else {
         const providerTicketKey = provider.implementerTicketKeys?.[providerPackage]
           ?? (providerPackages.length === 1 ? provider.ticketKey : undefined);
-        const prerequisite = typeof providerTicketKey === 'string' && providerTicketKey.length > 0
-          ? {
-            package: providerPackage,
-            ticket: providerTicketKey,
-            kind: 'implementation',
-            source: edge.source,
-            ...(edge.boundaryId === null ? {} : { boundary: edge.boundaryId }),
-          }
-          : {
-            package: providerPackage,
-            kind: 'implementation',
-            source: edge.source,
-            ...(edge.boundaryId === null ? {} : { boundary: edge.boundaryId }),
-          };
-        add(consumerTicket, prerequisite);
         if (typeof providerTicketKey === 'string' && providerTicketKey.length > 0) {
-          crossPackageTicketEdges.push({
-            providerPackage,
-            providerTicket: providerTicketKey,
-            consumerPackage: packageId,
-            consumerTicket: ticketKeyOf(consumerTicket),
-            source: edge.source,
+          sequenceLinks.push({
+            providerKey: `${providerPackage}:${providerTicketKey}`,
+            consumerKey,
+            consumerTicket,
+            crossPackage: true,
+            crossEdge: {
+              providerPackage,
+              providerTicket: providerTicketKey,
+              consumerPackage: packageId,
+              consumerTicket: ticketKeyOf(consumerTicket),
+              source: edge.source,
+            },
+            entry: {
+              package: providerPackage,
+              ticket: providerTicketKey,
+              kind: 'implementation',
+              source: edge.source,
+              ...(edge.boundaryId === null ? {} : { boundary: edge.boundaryId }),
+            },
           });
         } else {
+          // No ticket names the provider. The package-wide entry is the only actionable
+          // form, and it cannot participate in the ticket cycle.
+          add(consumerTicket, {
+            package: providerPackage,
+            kind: 'implementation',
+            source: edge.source,
+            ...(edge.boundaryId === null ? {} : { boundary: edge.boundaryId }),
+          });
           findings.push(finding(
             PREREQUISITE_CODES.UNRESOLVED_PROVIDER_TICKET,
             edge.fromOperation,
@@ -834,6 +863,35 @@ export function ticketPrerequisites({
         }
       }
     }
+  }
+
+  // A same-package sequence edge inside a non-trivial ticket component cannot order
+  // the two tickets: the sequence is a runtime flow, while the coarse tickets own
+  // operations on both sides of it. Demote exactly those local edges to display; an
+  // acyclic local edge keeps its implementation meaning.
+  //
+  // A cross-package sequence edge is always display. Package implementation order is
+  // decided by the architectural build and boundary edges, and a cross-package data
+  // relation is a workflow fact. Treating it as a ticket wait lets two coarse tickets
+  // that each own operations on both sides of a linear sequence deadlock each other.
+  const localLinks = sequenceLinks.filter((link) => !link.crossPackage);
+  const sequenceNodes = [...new Set(localLinks.flatMap((link) => [link.providerKey, link.consumerKey]))].sort();
+  const { components } = findStronglyConnectedComponents({
+    nodes: sequenceNodes,
+    edges: localLinks.map((link) => ({ from: link.providerKey, to: link.consumerKey })),
+  });
+  const cyclicNodes = new Set(
+    components
+      .filter((component) => component.size > 1)
+      .flatMap((component) => component.nodes),
+  );
+  for (const link of sequenceLinks) {
+    const localCycle = !link.crossPackage
+      && cyclicNodes.has(link.providerKey)
+      && cyclicNodes.has(link.consumerKey);
+    const display = link.crossPackage || localCycle;
+    add(link.consumerTicket, display ? { ...link.entry, ordering: 'display' } : link.entry);
+    if (link.crossPackage) sequenceTicketEdges.push(link.crossEdge);
   }
 
   // A build edge says this package depends on the provider package. Every ticket in the
@@ -942,7 +1000,7 @@ export function ticketPrerequisites({
   for (const entries of prerequisites.values()) {
     entries.sort((left, right) => `${left.kind}|${left.ticket ?? left.package}|${left.source}`.localeCompare(`${right.kind}|${right.ticket ?? right.package}|${right.source}`));
   }
-  return { prerequisites, findings, crossPackageTicketEdges };
+  return { prerequisites, findings, crossPackageTicketEdges, sequenceTicketEdges };
 }
 
 /**
@@ -976,6 +1034,7 @@ export function checkPlacement({ tickets = [], packageId = null, packageOrder = 
     if (isPastRoundStatus(ticket?.status)) continue;
     for (const entry of Array.isArray(ticket?.prerequisites) ? ticket.prerequisites : []) {
       if (entry?.kind !== 'implementation') continue;
+      if (isDisplayPrerequisite(entry)) continue;
       // A named provider ticket is a ticket-level wait. Its package may be at the
       // same level or later; the runtime evaluator enforces the ticket itself.
       if (typeof entry.package === 'string' && typeof entry.ticket === 'string') {
@@ -1033,6 +1092,7 @@ export function evaluatePrerequisites({ prerequisites, samePackageStatuses = new
   const findings = [];
   for (const entry of prerequisites) {
     if (entry?.kind !== 'implementation') continue;
+    if (isDisplayPrerequisite(entry)) continue;
     // A { package, ticket } entry waits for one named provider ticket, not for the
     // whole provider package. Another ticket in that package is unrelated.
     if (typeof entry.package === 'string' && typeof entry.ticket === 'string') {

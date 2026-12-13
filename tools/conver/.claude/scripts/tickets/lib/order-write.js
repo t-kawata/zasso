@@ -34,12 +34,13 @@ function writeOrderRepairArchive(targetPath, originalBytes) {
 }
 
 /** Repair the document and compare it with the bytes already on disk. */
-// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503, PX-504, PX-505, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504|PX-505|PX-506)' --for-spec --no-implementation-order`.
 function repairAndCompare(document, targetPath) {
-  const { document: repaired, keyMap } = repairTicketOrderDetailed(document);
-  const repairedBytes = serializeTicketDocument(repaired);
+  const { document: repaired, keyMap, changed } = repairTicketOrderDetailed(document);
   const originalBytes = fs.readFileSync(targetPath, 'utf8');
-  return { repaired, keyMap, changed: repairedBytes !== originalBytes, originalBytes };
+  // The update itself changes bytes; only an order repair is an archive-worthy
+  // change. A status-only update over a canonical document must be allowed.
+  return { repaired, keyMap, changed, originalBytes };
 }
 
 /**

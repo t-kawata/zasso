@@ -26,6 +26,10 @@ import type { StageName, StagePlan } from "./stage-plan.js";
 import { StageEngineError, classifyFailure, runStagePlan } from "./stage-engine.js";
 import { buildDiagnostic, formatDiagnostic, LoopRepairError } from "./error.js";
 import { detectHarnessDrift } from "./harness-drift.js";
+import {
+  classifyGateFailure,
+  shouldStopBeforeBackoff,
+} from "../.claude/scripts/conver/assist/lib/failure-classifier.mjs";
 import type {
   ActionCommitRecord,
   PipelineStepRecord,
@@ -984,7 +988,7 @@ interface WatcherModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493|PX-506)' --for-spec --no-implementation-order`.
 async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutcome> {
   const { cli, plan, model, display, config, packageScopeRequest, resolvedPackageScope, sessionRuntime } = input;
   const requested = packageScopeRequest.names;
@@ -1133,6 +1137,30 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
     });
   };
   const recordTickFailure = (err: unknown): void => {
+    const classification = classifyGateFailure(err);
+    if (shouldStopBeforeBackoff({
+      classification: classification.classification,
+      enabled: process.env.CONVER_DETERMINISTIC_NO_BACKOFF === "1",
+    })) {
+      const message = err instanceof Error ? err.message : String(err);
+      process.stdout.write(
+        `[watcher] deterministic blocker: ${classification.code ?? classification.why} (${message})\n`,
+      );
+      exitReason = "stopped";
+      stopDetail = {
+        code: classification.code ?? "DETERMINISTIC_BLOCKER",
+        stage: null,
+        packageId: null,
+        packageName: null,
+        ticketKey: null,
+        command: null,
+        round: null,
+        reason: message,
+        remedy: classification.next,
+      };
+      terminationHandle.stop();
+      return;
+    }
     const result = registerTickFailure(backoffState, Date.now(), config);
     backoffState = result.state;
     persistBackoffState();

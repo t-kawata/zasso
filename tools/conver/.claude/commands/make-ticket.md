@@ -6,47 +6,29 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+GATE: node .claude/scripts/conver/assist.mjs cycle --stage=make --mode=${CONVER_CYCLE_GUARD:-off}
+
 > **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
 > Free-form text after the first newline is input to incorporate — never a reason to reject.
 
-MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
-
-Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
+MUST run uninterrupted, non-interactively through the final Step. DO NOT ask, confirm, wait, or end the turn early.
+Decide from code, types, tests, docs, and local conventions; choose minimal, backward-compatible, reversible changes.
+STOP only on final-Step completion or an unresolvable external blocker.
+OUT: final report only — outcome, artifacts, validation, assumptions, external blockers, risks.
 
 # /make-ticket
 
 Role: Creates and details an implementation specification (spec) document.
 
-**Path anchor (mandatory — resolve once).**
-
-Run this once at the start of the command:
-
-```bash
-printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"
-```
-
-Record the printed absolute path as `CLAUDE_DIR`. In every later bash block, use that literal path: substitute it into `node "$CLAUDE_DIR/scripts/..."`, or assign `CLAUDE_DIR="<the printed path>"` at the top of the block. Do not run `git rev-parse` again, and do not assume the current directory is the repository root.
+**Path anchor.** `CMD: printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"` → `CLAUDE_DIR`. MUST use that literal path in later blocks; do not re-run `git rev-parse`.
 
 ## Language Protocol
 
-| Context | Language |
-|---|---|
-| Chat, proposals, explanations addressing user | Japanese only |
-| Code comments | English |
-| Design docs, plans, tasks | English |
-| Runtime logs | English |
-| Every other non-user-directed context | English |
+MUST: chat Japanese · code comments English · design docs/plans/tasks English · runtime logs English.
 
 ## Position in the Workflow
 
 Flow: `make → plan → start → review`. Current: `make`.
-
-| Stage | Role |
-|---|---|
-| `make` | Create/detail implementation spec |
-| `plan` | Detailed implementation-level planning |
-| `start` | Implementation |
-| `review` | Review completed ticket |
 
 Upstream contract: ticket-definition process provides a ticket key and, if present, ticket metadata.
 Downstream contract: implementation-planning process consumes a schema-valid spec.
@@ -207,42 +189,7 @@ Markers: `[::TEMPLATE-STUB::<field-name>::]` in 11 fields.
 
 Apply during Step 5 investigation and Step 6 test-field completion.
 
-#### Reference — Implementation Order (TDD Red-Green-Refactor)
-
-**1. Red — Fully Implement Failing Tests**
-
-Before any implementation code, write failing tests covering 100% of Goal, Purpose, Motivation, Constraints, Scope, Acceptance Criteria, and Invariants.
-
-- Contract first: translate every Precondition/Postcondition/Invariant to input schemas, output assertions, invariant predicates; then concrete tests.
-- Cover all observable behavior, edge cases, failure modes, invariants. Uncovered behavior is undefined; review fails.
-- Deterministic yet fundamentally untestable → architectural defect; redesign before implementation.
-- Confirm failures are due to absent implementation. Accidental Green, including meaningless assertions, is invalid.
-
-**2. Green — Implement Behavior (No Stubs, No Test Modification)**
-
-Implement the specified generalized behavior. Tests verify correctness; passing tests is not the end.
-
-- No hardcoding, input-specific branching, stubbed returns, or disguised Green.
-- If tests cannot distinguish genuine behavior from disguised Green, add tests before implementation.
-- Never modify, delete, or weaken tests to pass.
-- Unprovable correctness is invalid; restructure design or implementation until provable.
-
-**3. Refactor — Apply the Boy Scout Rule (Green State Only)**
-
-Refactor only after all tests are Green.
-
-- In touched code, remove `unwrap()`, hardcoded values, false comments, untested code; readability = translatability.
-- Verify Green before and after each refactor. Break Green → rollback immediately.
-
-**Definition of Done**
-
-All required:
-- tests fully and precisely specify intended behavior
-- all tests pass Green
-- tests empirically guarantee correctness; no disguised Green
-- no gap between intended behavior and test coverage
-
-Green without Red, test-modified Green, or stub Green → incomplete.
+Implementation Order: MUST follow CLAUDE.md §1 TDD Red→Green→Refactor. No skip, reorder, or parallel. Definition of Done = CLAUDE.md §1 D1-D6. No test modification, no stubs, no disguised Green.
 
 #### Test Field Reference
 

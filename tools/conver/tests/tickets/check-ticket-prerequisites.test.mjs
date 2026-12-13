@@ -76,7 +76,7 @@ test('C006 a done same-package prerequisite passes', () => {
 
 test('C006 a missing cross-package Tickets.json is PREREQUISITE_TICKETS_MISSING', () => {
   const root = workspace();
-  const ticketsPath = writeTickets(join(root, 'crates/pkg-2'), [{ id: 0, tickets: [ticket(1, 'made', [{ package: 'pkg-1', kind: 'implementation', source: 'sequence:s' }])] }]);
+  const ticketsPath = writeTickets(join(root, 'crates/pkg-2'), [{ id: 0, tickets: [ticket(1, 'made', [{ package: 'pkg-1', kind: 'implementation', source: 'boundary:b1' }])] }]);
   const result = run(['--ticket-key=P0-1', `--tickets=${ticketsPath}`, `--workspace=${root}`]);
   assert.equal(result.code, 1);
   assert.ok(result.findings.some((entry) => entry.code === 'PREREQUISITE_TICKETS_MISSING' && entry.subject === 'pkg-1'));
@@ -87,7 +87,7 @@ test('C006 a cross-package implementer status is read from its Tickets.json', ()
   const root = workspace();
   const providerPath = writeTickets(join(root, 'crates/pkg-1'), [{ id: 0, tickets: [ticket(1, 'done', [], [operationUnit('op-A')])] }]);
   assert.ok(providerPath);
-  const ticketsPath = writeTickets(join(root, 'crates/pkg-2'), [{ id: 0, tickets: [ticket(1, 'made', [{ package: 'pkg-1', kind: 'implementation', source: 'sequence:s' }])] }]);
+  const ticketsPath = writeTickets(join(root, 'crates/pkg-2'), [{ id: 0, tickets: [ticket(1, 'made', [{ package: 'pkg-1', kind: 'implementation', source: 'boundary:b1' }])] }]);
   const result = run(['--ticket-key=P0-1', `--tickets=${ticketsPath}`, `--workspace=${root}`]);
   assert.equal(result.code, 0);
   assert.equal(result.verdict.ok, true);
@@ -97,7 +97,7 @@ test('C006 a cross-package implementer status is read from its Tickets.json', ()
 test('C006 a planned cross-package implementer blocks entry', () => {
   const root = workspace();
   writeTickets(join(root, 'crates/pkg-1'), [{ id: 0, tickets: [ticket(1, 'planned', [], [operationUnit('op-A')])] }]);
-  const ticketsPath = writeTickets(join(root, 'crates/pkg-2'), [{ id: 0, tickets: [ticket(1, 'made', [{ package: 'pkg-1', kind: 'implementation', source: 'sequence:s' }])] }]);
+  const ticketsPath = writeTickets(join(root, 'crates/pkg-2'), [{ id: 0, tickets: [ticket(1, 'made', [{ package: 'pkg-1', kind: 'implementation', source: 'boundary:b1' }])] }]);
   const result = run(['--ticket-key=P0-1', `--tickets=${ticketsPath}`, `--workspace=${root}`]);
   assert.equal(result.code, 1);
   assert.ok(result.findings.some((entry) => entry.code === 'PREREQUISITE_NOT_DONE'));

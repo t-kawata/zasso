@@ -234,7 +234,7 @@ test('C005 an earlier same-package placement passes', () => {
 });
 
 test('C005 a later cross-package placement is PREREQUISITE_PACKAGE_BEFORE', () => {
-  const tickets = [{ id: 1, phaseId: 0, prerequisites: [{ package: 'pkg-1', kind: 'implementation', source: 'sequence:s' }] }];
+  const tickets = [{ id: 1, phaseId: 0, prerequisites: [{ package: 'pkg-1', kind: 'implementation', source: 'graph:x->y' }] }];
   const result = checkPlacement({
     tickets,
     packageId: 'pkg-2',
@@ -246,7 +246,7 @@ test('C005 a later cross-package placement is PREREQUISITE_PACKAGE_BEFORE', () =
 });
 
 test('C005 an unsplit prerequisite package is PREREQUISITE_PACKAGE_UNSPLIT', () => {
-  const tickets = [{ id: 1, phaseId: 0, prerequisites: [{ package: 'pkg-1', kind: 'implementation', source: 'sequence:s' }] }];
+  const tickets = [{ id: 1, phaseId: 0, prerequisites: [{ package: 'pkg-1', kind: 'implementation', source: 'graph:x->y' }] }];
   const result = checkPlacement({
     tickets,
     packageId: 'pkg-2',
@@ -287,7 +287,7 @@ test('C006 done and reviewed prerequisites pass', () => {
 
 test('C006 a missing cross-package Tickets.json is PREREQUISITE_TICKETS_MISSING', () => {
   const result = evaluatePrerequisites({
-    prerequisites: [{ package: 'pkg-1', kind: 'implementation', source: 'sequence:s' }],
+    prerequisites: [{ package: 'pkg-1', kind: 'implementation', source: 'graph:x->y' }],
     samePackageStatuses: new Map(),
     packageStatuses: new Map([['pkg-1', null]]),
   });
@@ -297,7 +297,7 @@ test('C006 a missing cross-package Tickets.json is PREREQUISITE_TICKETS_MISSING'
 
 test('C006 a cross-package unfinished implementer is PREREQUISITE_NOT_DONE', () => {
   const result = evaluatePrerequisites({
-    prerequisites: [{ package: 'pkg-1', kind: 'implementation', source: 'sequence:s' }],
+    prerequisites: [{ package: 'pkg-1', kind: 'implementation', source: 'graph:x->y' }],
     samePackageStatuses: new Map(),
     packageStatuses: new Map([['pkg-1', [{ ticket: 'P0-1', status: 'planned', implements: true }]]]),
   });

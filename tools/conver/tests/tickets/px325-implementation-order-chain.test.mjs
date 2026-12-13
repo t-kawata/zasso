@@ -347,7 +347,7 @@ test('C005 the make gate re-derives a stale prerequisites field and rejects it',
   }
 });
 
-test('C006 workspacify-order refuses a stale sidecar', () => {
+test('C006 workspacify-order labels a stale sidecar and falls back to the build order', () => {
   const workspace = materializeOrderWorkspace({
     packages: ['pkg-0001', 'pkg-0002'],
     edges: [['pkg-0002', 'pkg-0001']],
@@ -359,17 +359,19 @@ test('C006 workspacify-order refuses a stale sidecar', () => {
       implementationOrder: { serial: ['pkg-0001', 'pkg-0002'], levels: [['pkg-0001'], ['pkg-0002']] },
       sourceDigests: { artifact: 'stale', views: {}, treeManifest: 'stale', registry: 'stale' },
     }));
-    assert.throws(() => buildModel({
+    const model = buildModel({
       root: workspace.root,
       treeManifest: workspace.treeManifest,
       allocateManifest: workspace.allocateManifest,
-    }), /STALE_IMPLEMENTATION_ORDER/);
+    });
+    assert.equal(model.orderSource, 'build');
+    assert.ok(model.orderNotes.some((note) => /stale/.test(note)));
   } finally {
     workspace.remove();
   }
 });
 
-test('C006 workspacify-order refuses a partial view set', () => {
+test('C006 workspacify-order falls back and names a missing view', () => {
   const workspace = materializeOrderWorkspace({
     packages: ['pkg-0001', 'pkg-0002'],
     edges: [['pkg-0002', 'pkg-0001']],
@@ -391,11 +393,13 @@ test('C006 workspacify-order refuses a partial view set', () => {
       }));
     }
     rmSync(join(workspace.directoryOf('pkg-0002'), 'SEQUENCES.json'));
-    assert.throws(() => buildModel({
+    const model = buildModel({
       root: workspace.root,
       treeManifest: workspace.treeManifest,
       allocateManifest: workspace.allocateManifest,
-    }), /MISSING_PACKAGE_VIEW/);
+    });
+    assert.equal(model.orderSource, 'build');
+    assert.ok(model.orderNotes.some((note) => /no SEQUENCES\.json for pkg-0002/.test(note)));
   } finally {
     workspace.remove();
   }

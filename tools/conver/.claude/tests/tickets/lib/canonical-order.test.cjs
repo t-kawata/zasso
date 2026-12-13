@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-
+// [::TICKET::] PX-505 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-505 --for-spec --no-implementation-order`.
 /**
  * PX-503 C003 — the canonical ticket order is pure, PX-first, stable and cyclic-refusing.
  */
@@ -54,6 +54,17 @@ describe('canonicalOrder (PX-503 C003)', () => {
   });
 
   // @verifies C003
+  test('C003: a newly-ready consumer keeps its authored position before a later independent ticket', () => {
+    const document = documentWith([
+      ticket(1, 'provider'),
+      ticket(2, 'consumer', [{ ticket: 'P0-1', kind: 'implementation' }]),
+      ticket(3, 'independent'),
+    ]);
+    const result = canonicalOrder(document);
+    assert.deepStrictEqual(result.keys, ['P0-1', 'P0-2', 'P0-3']);
+  });
+
+  // @verifies C003
   test('C003: a prerequisite cycle is a refusal', () => {
     const document = documentWith([
       ticket(1, 'a', [{ ticket: 'P0-2', kind: 'implementation' }]),
@@ -62,6 +73,18 @@ describe('canonicalOrder (PX-503 C003)', () => {
     const result = canonicalOrder(document);
     assert.ok(result.findings.some((entry) => entry.code === 'ORDER_CYCLE'));
     assert.throws(() => repairTicketOrder(document), (error) => error.code === 'ORDER_CYCLE');
+  });
+
+  // @verifies C003
+  test('C003: cross-package and display entries never create an intra-phase cycle', () => {
+    const document = documentWith([
+      ticket(1, 'a', [{ package: 'pkg-2', ticket: 'P0-2', kind: 'implementation' }]),
+      ticket(2, 'b', [{ package: 'pkg-2', ticket: 'P0-1', kind: 'implementation' }]),
+      ticket(3, 'c', [{ ticket: 'P0-1', kind: 'implementation', ordering: 'display' }]),
+    ]);
+    const result = canonicalOrder(document);
+    assert.strictEqual(result.findings.length, 0);
+    assert.deepStrictEqual(result.keys, ['P0-1', 'P0-2', 'P0-3']);
   });
 
   // @verifies C003
@@ -82,5 +105,39 @@ describe('canonicalOrder (PX-503 C003)', () => {
     const document = documentWith([ticket(1, 'a'), ticket(2, 'b')]);
     const repaired = repairTicketOrder(document);
     assert.deepStrictEqual(repaired.phases.find((phase) => phase.id === 0).tickets.map((entry) => entry.id), [1, 2]);
+  });
+
+  // @verifies C003
+  test('C003: order-only PX reordering tolerates historical prose and keeps ids', () => {
+    const document = {
+      schemaVersion: 1,
+      phases: [
+        { id: 0, tickets: [ticket(1, 'live')] },
+        {
+          id: -1,
+          tickets: [
+            { id: 1, phaseId: -1, title: 'consumer', status: 'todo', prerequisites: [{ ticket: 'PX-2', kind: 'implementation' }] },
+            { id: 2, phaseId: -1, title: 'provider', status: 'todo' },
+          ],
+        },
+      ],
+    };
+    document.phases[0].tickets[0].notes = 'historical P13-3 reference';
+    const repaired = repairTicketOrder(document);
+    assert.deepStrictEqual(repaired.phases.find((phase) => phase.id === -1).tickets.map((entry) => entry.id), [2, 1]);
+    assert.strictEqual(repaired.phases.find((phase) => phase.id === 0).tickets[0].notes, 'historical P13-3 reference');
+  });
+
+  // @verifies C003
+  test('C003: id densification tolerates unresolved historical prose during order repair', () => {
+    const document = documentWith([
+      ticket(7, 'consumer', [{ ticket: 'P0-9', kind: 'implementation' }]),
+      ticket(9, 'provider'),
+    ]);
+    document.phases[0].tickets[0].notes = 'historical P13-3 reference';
+    const repaired = repairTicketOrder(document);
+    const live = repaired.phases.find((phase) => phase.id === 0).tickets;
+    assert.deepStrictEqual(live.map((entry) => entry.id), [1, 2]);
+    assert.strictEqual(live.find((entry) => entry.title === 'consumer').notes, 'historical P13-3 reference');
   });
 });

@@ -83,8 +83,10 @@ test('C002: a cross-package sequence edge names the provider ticket and keeps en
     ticket: 'P0-9',
     kind: 'implementation',
     source: 'sequence:e-s1:st-a->st-b',
+    ordering: 'display',
   });
-  assert.deepEqual(result.crossPackageTicketEdges, [{
+  assert.deepEqual(result.crossPackageTicketEdges, []);
+  assert.deepEqual(result.sequenceTicketEdges, [{
     providerPackage: 'pkg-1',
     providerTicket: 'P0-9',
     consumerPackage: 'pkg-2',
@@ -103,14 +105,14 @@ test('C003: evaluatePrerequisites watches the named provider ticket only', () =>
     { ticket: 'P0-2', status: 'done', carriesWork: true },
   ]]]);
   const pending = evaluatePrerequisites({
-    prerequisites: [{ package: 'pkg-1', ticket: 'P0-1', kind: 'implementation', source: 'sequence:e-s1:st-a->st-b' }],
+    prerequisites: [{ package: 'pkg-1', ticket: 'P0-1', kind: 'implementation', source: 'graph:x->y' }],
     packageStatuses,
   });
   assert.ok(pending.findings.some((entry) => entry.code === PREREQUISITE_CODES.PREREQUISITE_NOT_DONE && entry.subject === 'P0-1'));
   assert.equal(pending.findings.some((entry) => entry.subject === 'P0-2'), false);
 
   const done = evaluatePrerequisites({
-    prerequisites: [{ package: 'pkg-1', ticket: 'P0-2', kind: 'implementation', source: 'sequence:e-s1:st-a->st-b' }],
+    prerequisites: [{ package: 'pkg-1', ticket: 'P0-2', kind: 'implementation', source: 'graph:x->y' }],
     packageStatuses,
   });
   assert.deepEqual(done.findings, []);
@@ -122,7 +124,7 @@ test('C004: checkPlacement accepts a named provider ticket regardless of package
     phaseId: 0,
     title: 'consumer',
     status: 'todo',
-    prerequisites: [{ package: 'pkg-1', ticket: 'P0-1', kind: 'implementation', source: 'sequence:e-s1:st-a->st-b' }],
+    prerequisites: [{ package: 'pkg-1', ticket: 'P0-1', kind: 'implementation', source: 'graph:x->y' }],
   };
   const packageTickets = {
     'pkg-1': { phases: [{ id: 0, tickets: [{ id: 1, phaseId: 0, title: 'provider', status: 'done' }] }] },

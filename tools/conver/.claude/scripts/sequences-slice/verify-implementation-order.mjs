@@ -304,7 +304,7 @@ function removeSidecar(filePath) {
 
 /** Run the workspace gate. */
 // [::TICKET::] PX-323, PX-325, PX-327, PX-328 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-325|PX-327|PX-328) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-330, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-330|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-330, PX-504, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-330|PX-504|PX-506)' --for-spec --no-implementation-order`.
 function verifyWorkspace({ workspaceRoot, write }) {
   const treeManifest = readJson(join(workspaceRoot, TREE_MANIFEST_FILE_NAME));
   const allocateManifest = readJson(join(workspaceRoot, ALLOCATE_MANIFEST_FILE_NAME));
@@ -407,7 +407,14 @@ function verifyWorkspace({ workspaceRoot, write }) {
       removeSidecar(sidecarPath);
     }
   }
-  return { code: findings.length === 0 ? EXIT_OK : EXIT_FAILURE, findings, order, edges };
+  return {
+    code: findings.length === 0 ? EXIT_OK : EXIT_FAILURE,
+    findings,
+    order,
+    edges,
+    crossPackageTicketEdges,
+    cycle,
+  };
 }
 
 /** Run the package gate. */

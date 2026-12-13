@@ -22,7 +22,8 @@ const { findAllocateManifest } = require('../lib/package-artifacts');
 const { parseTicketKey } = require('../lib/validate-tickets');
 const { recordRunHistory } = require('../lib/run-history-recorder.cjs');
 const { evaluatePrerequisites, ticketKeyOf } = require('../sequences-slice/lib/implementation-order.mjs');
-const { verifyPackage } = require('../sequences-slice/verify-implementation-order.mjs');
+const { verifyPackage, verifyWorkspace } = require('../sequences-slice/verify-implementation-order.mjs');
+const { detectWorkspaceTicketCycle } = require('../conver/assist/lib/cycle-adapters.mjs');
 const { emitDiagnostic } = require('../lib/diagnostic');
 
 const EXIT_OK = 0;
@@ -132,7 +133,7 @@ function collectPackageStatuses({ prerequisites, workspaceRoot }) {
  *
  * @returns {{ code: number, verdict: object, findings: Array<object> }}
  */
-// [::TICKET::] PX-323, PX-325, PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-325|PX-366) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-323, PX-325, PX-366, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-323|PX-325|PX-366|PX-506)' --for-spec --no-implementation-order`.
 function run(argv = process.argv.slice(2)) {
   const ticketKey = argumentFor(argv, 'ticket-key');
   if (ticketKey === null) {
@@ -173,16 +174,46 @@ function run(argv = process.argv.slice(2)) {
   }
 
   const workspaceRoot = resolveWorkspaceRoot(argumentFor(argv, 'workspace'), ticketsPath);
+  const workspaceFindings = [];
+  if (workspaceRoot === null
+    || !fs.existsSync(path.join(workspaceRoot, 'WORKSPACIFY-TREE-MANIFEST.json'))
+    || !fs.existsSync(path.join(workspaceRoot, 'WORKSPACIFY-ALLOCATE-MANIFEST.json'))) {
+    workspaceFindings.push({
+      code: 'WORKSPACE_SCOPE_UNAVAILABLE',
+      subject: ticketsPath,
+      message: 'the workspace manifests are absent; the gate falls back to the package scope',
+    });
+  } else {
+    const ticketCycle = detectWorkspaceTicketCycle({ workspaceRoot });
+    if (!ticketCycle.ok) workspaceFindings.push(...ticketCycle.findings);
+    try {
+      // The workspace gate is authoritative for the cycle. Its unrelated missing-artifact
+      // findings belong to the stage that owns those artifacts, not to this entry gate.
+      const workspaceGate = verifyWorkspace({ workspaceRoot, write: false });
+      for (const finding of workspaceGate.findings ?? []) {
+        if (finding.code === 'PREREQUISITE_CYCLE') workspaceFindings.push(finding);
+      }
+    } catch (error) {
+      workspaceFindings.push({
+        code: 'PREREQUISITE_ORDER_UNREADABLE',
+        subject: workspaceRoot,
+        message: error.message,
+      });
+    }
+  }
+
   const result = evaluatePrerequisites({
     prerequisites,
     samePackageStatuses: statusesOf(document),
     packageStatuses: collectPackageStatuses({ prerequisites, workspaceRoot }),
   });
+  const findings = [...(result.findings ?? []), ...workspaceFindings];
+  const blockingWorkspaceFindings = workspaceFindings.filter((finding) => finding.code !== 'WORKSPACE_SCOPE_UNAVAILABLE');
   return {
-    code: result.ok ? EXIT_OK : EXIT_FAILURE,
+    code: result.ok && blockingWorkspaceFindings.length === 0 ? EXIT_OK : EXIT_FAILURE,
     ticketStatus: ticket.status ?? 'todo',
     verdict: result,
-    findings: result.findings ?? [],
+    findings,
   };
 }
 

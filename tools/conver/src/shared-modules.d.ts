@@ -1,3 +1,4 @@
+// [::TICKET::] PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-506 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-471 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-471 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-460 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-460 --for-spec --no-implementation-order`.
@@ -142,6 +143,21 @@ declare module "*workspacify-order/lib/pipeline-cells.mjs" {
     model: PipelineStageMarks,
     id: string,
   ): PipelineCell[];
+}
+
+declare module "*failure-classifier.mjs" {
+  export function classifyGateFailure(input: unknown): {
+    classification: "deterministic" | "transient";
+    code: string | null;
+    confidence: "high" | "low";
+    why: string;
+    next: string;
+  };
+  export function isDeterministicFailure(input: unknown): boolean;
+  export function shouldStopBeforeBackoff(input: {
+    classification: "deterministic" | "transient";
+    enabled: boolean;
+  }): boolean;
 }
 
 declare module "*workspacify-order/helpers/order-workspace.mjs" {

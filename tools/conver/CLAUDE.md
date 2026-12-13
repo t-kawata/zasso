@@ -133,29 +133,6 @@ Boy Scout triggers (fix when you touch code showing these):
 | generic names (`x`, `data`, `info`, `tmp`) | rename to domain concept |
 | hardcoded value | extract into named constant |
 
-```rust
-// ❌ Untranslatable: impossible to understand without comments
-fn apply(v: &[u8], p: &[u8], k: &[u8]) -> Vec<u8> {
-    let mut r = v.to_vec();
-    for (i, &b) in p.iter().enumerate() {
-        r[i % v.len()] ^= b;
-    }
-    r
-}
-
-// ✅ Translatable: function names and structure tell the story
-fn encrypt_with_xor(plaintext: &[u8], key: &[u8], iv: &[u8]) -> Vec<u8> {
-    let mut ciphertext = iv.to_vec();
-    xor_with_key(&mut ciphertext, plaintext, key);
-    ciphertext
-}
-
-fn xor_with_key(buffer: &mut Vec<u8>, data: &[u8], key: &[u8]) {
-    for (i, &byte) in data.iter().enumerate() {
-        buffer[i % buffer.len()] ^= byte;
-    }
-}
-```
 
 Division of labor: code (names, structure) says **what** it does; comments say **why** and **what constraints apply**. Needing a comment to know *what* the code does is poor readability, not a comment gap.
 

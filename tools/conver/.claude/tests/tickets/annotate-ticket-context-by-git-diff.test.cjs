@@ -19,7 +19,7 @@ const os = require("os");
 
 let parseGitDiffUnified0, changedLinesToDefinitions, annotateSourceFiles;
 let detectAnnotationLine, detectAnnotationAtLine, mergeAnnotation;
-let buildMultiAnnotation, processFile;
+let buildMultiAnnotation, processFile, buildAnnotation;
 
 before(() => {
   // The module exports grow after the PX-62 rewrite.
@@ -33,6 +33,7 @@ before(() => {
   detectAnnotationAtLine = mod.detectAnnotationAtLine;
   mergeAnnotation = mod.mergeAnnotation;
   buildMultiAnnotation = mod.buildMultiAnnotation;
+  buildAnnotation = mod.buildAnnotation;
   processFile = mod.processFile;
   // Must exist after PX-62 rewrite
   assert.ok(typeof parseGitDiffUnified0 === "function",
@@ -454,5 +455,21 @@ describe("PX-147 integration — temp git repo real write path", () => {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+
+describe("buildAnnotation multi-key review", () => {
+  test("a comma-separated review key renders a detectable multi annotation", () => {
+    const line = buildAnnotation("PX-505,PX-506,PX-507");
+    const detected = detectAnnotationLine(line);
+    assert.deepStrictEqual(detected.ticketKeys, ["PX-505", "PX-506", "PX-507"]);
+    assert.ok(line.includes("--ticket-key='(PX-505|PX-506|PX-507)'"));
+  });
+
+  test("a single key keeps the single format", () => {
+    const line = buildAnnotation("PX-505");
+    const detected = detectAnnotationLine(line);
+    assert.deepStrictEqual(detected.ticketKeys, ["PX-505"]);
   });
 });

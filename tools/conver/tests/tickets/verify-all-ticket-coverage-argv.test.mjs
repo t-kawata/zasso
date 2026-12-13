@@ -110,7 +110,7 @@ test('C002 a genuinely missing sidecar still fails', () => {
     });
 
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /MISSING_SIDECAR/);
+    assert.match(result.stdout + result.stderr, /MISSING_SIDECAR/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

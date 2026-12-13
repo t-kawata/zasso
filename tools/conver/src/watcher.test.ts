@@ -1,3 +1,4 @@
+// [::TICKET::] PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-506 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-435 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-435 --for-spec --no-implementation-order`.
 // watcher.test.ts — prioritized filters, days and legacy config normalization.
 import { describe, it } from "node:test";
@@ -387,6 +388,17 @@ describe("once repair delay (PX-493)", () => {
     assert.ok(computeOnceRepairDelayMs(1, 0.999) <= 1500);
     assert.ok(computeOnceRepairDelayMs(1, 0.999) >= 1000);
     assert.equal(computeOnceRepairDelayMs(1, 2), 1500); // random unit clamped to <=1
+  });
+});
+
+// PX-506 C006: a deterministic blocker stops before exponential backoff only when
+// the explicit flag is enabled.
+describe("deterministic blocker (PX-506)", () => {
+  it("C006: shouldStopBeforeBackoff is true only for deterministic + enabled", async () => {
+    const { shouldStopBeforeBackoff } = await import("./watcher.js");
+    assert.equal(shouldStopBeforeBackoff({ classification: "deterministic", enabled: true }), true);
+    assert.equal(shouldStopBeforeBackoff({ classification: "deterministic", enabled: false }), false);
+    assert.equal(shouldStopBeforeBackoff({ classification: "transient", enabled: true }), false);
   });
 });
 
