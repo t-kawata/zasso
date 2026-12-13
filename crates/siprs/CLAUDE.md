@@ -254,3 +254,14 @@ found unmarked incomplete impl →
 none found → next
 
 List all stubs: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/review/find-all-stubs.js" src`
+
+## conver-project-advisor — MUST
+
+Before out-of-pkg write/command; pre-impl planning; unclear ticket/contract/order relation; stuck pkg; pre-multi-pkg review → read-only adviser:
+
+```bash
+node .claude/scripts/conver/advisor.js --angle=<order,ticket,contract> --purpose=<plan|review|diagnose|report> --scope=<workspace|package:<id>|file:<path>>
+node .claude/scripts/conver/advisor.js --preset=crossing --from=<pkg> --to=<pkg> --reason="..." --evidence=<fact>
+```
+
+Auto-discovers workspace; evidence `file:line`/JSON pointer; redacts secrets; `--write` → `.conver/advisories/` only. Contract/angles/purposes: `.claude/skills/conver-project-advisor/SKILL.md`.
