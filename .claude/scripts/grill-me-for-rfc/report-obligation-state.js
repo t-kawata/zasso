@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-503 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-341 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-341 --for-spec --no-implementation-order`.
 /**
  * Report the obligation state of a workspace without deciding anything about it.
@@ -19,6 +21,7 @@
  * the grill would act on.
  */
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { main as coverageGateMain, readJsonOrNull } from './check-obligation-coverage.js';
 import { findPackageDirectories, main as dischargeGateMain } from './check-ledger-discharge.js';
@@ -220,7 +223,7 @@ export function main(argv = process.argv.slice(2)) {
 }
 
 // The reporter is spawned as a program by a session and by its tests, so the entry point is explicit.
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   process.exit(main());
 }
 

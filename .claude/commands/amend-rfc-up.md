@@ -9,9 +9,10 @@ disable-model-invocation: true
 > **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
 > Free-form text after the first newline is input to incorporate — never a reason to reject.
 
-MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
-
-Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
+MUST run uninterrupted, non-interactively through the final Step. DO NOT ask, confirm, wait, or end the turn early.
+Decide from code, types, tests, docs, and local conventions; choose minimal, backward-compatible, reversible changes.
+STOP only on final-Step completion or an unresolvable external blocker.
+OUT: final report only — outcome, artifacts, validation, assumptions, external blockers, risks.
 
 # /amend-rfc-up
 
@@ -29,13 +30,7 @@ Record the printed path as `CLAUDE_DIR`. Use that literal path below. Do not run
 
 ## Language Protocol
 
-| Context | Language |
-|---|---|
-| Chat, proposals, explanations addressing user | Japanese only |
-| Code comments | English |
-| Design docs, plans, tasks | English |
-| Runtime logs | English |
-| Every other non-user-directed context | English |
+MUST: chat Japanese · code comments English · design docs/plans/tasks English · runtime logs English.
 
 ## Arguments
 

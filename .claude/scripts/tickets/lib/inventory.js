@@ -273,7 +273,8 @@ function detectConflicts({ adapter, clauses }) {
  * @param {{sourceElements: object[], clauses: object[], exclusions: object[]}} input
  * @returns {{sourceElements:number, emitted:number, excluded:number, unaccounted:number, exclusions:object[], findings:object[]}}
  */
-// [::TICKET::] PX-436, PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-436|PX-487) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-436, PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-436|PX-487)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-505, PX-506, PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-505|PX-506|PX-507)' --for-spec --no-implementation-order`.
 function reconcileSource({ sourceElements, clauses, exclusions }) {
   const elements = Array.isArray(sourceElements) ? sourceElements : [];
   const clauseList = Array.isArray(clauses) ? clauses : [];
@@ -298,11 +299,9 @@ function reconcileSource({ sourceElements, clauses, exclusions }) {
     if (excludedSourceKeys.has(sourceKey)) return false;
     return true;
   }).length;
-  const clauseSourceCount = clauseList.reduce(
-    (sum, clause) => sum + (Array.isArray(clause?.source) ? clause.source.length : 0),
-    0,
-  );
-  const arithmeticUnaccounted = Math.max(0, total - clauseSourceCount - excluded);
+  // The fallback is the plain population difference: a source element with no
+  // identity fields is accounted for by one emitted clause or one exclusion.
+  const arithmeticUnaccounted = Math.max(0, total - emitted - excluded);
   const unaccounted = Math.min(identityUnaccounted, arithmeticUnaccounted);
 
   const findings = unaccounted === 0 ? [] : [{

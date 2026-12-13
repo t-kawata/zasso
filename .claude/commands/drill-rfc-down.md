@@ -22,25 +22,11 @@ Invariants:
 - validation failure: no promote; read English `[ERROR] Cause: ... Action: ...`; fix staging via designated CRUD; retry.
 - Step 5 high finding → back to Step 2; read-only verifier never writes.
 
-**Path anchor (mandatory — resolve once).**
-
-Run this once at the start of the command:
-
-```bash
-printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"
-```
-
-Record the printed absolute path as `CLAUDE_DIR`. In every later bash block, use that literal path: substitute it into `node "$CLAUDE_DIR/scripts/..."`, or assign `CLAUDE_DIR="<the printed path>"` at the top of the block. Do not run `git rev-parse` again, and do not assume the current directory is the repository root.
+**Path anchor.** `CMD: printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"` → `CLAUDE_DIR`. MUST use that literal path in later blocks; do not re-run `git rev-parse`.
 
 ## Language Protocol
 
-| Context | Language |
-|---|---|
-| Chat, proposals, explanations addressing user | Japanese only |
-| Code comments | English |
-| Design docs, plans, tasks | English |
-| Runtime logs | English |
-| Every other non-user-directed context | English |
+MUST: chat Japanese · code comments English · design docs/plans/tasks English · runtime logs English.
 
 <!-- question-gate:begin -->
 ## Core Rule

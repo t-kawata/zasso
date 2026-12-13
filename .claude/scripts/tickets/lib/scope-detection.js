@@ -26,6 +26,7 @@ const { DEFINITION_PATTERN_METAS } = require("./scope-detection-constants");
  * Returns "brace" for C-family or "indent" for Python/Ruby.
  */
 // Implemented or modified under tickets: PX-61, PX-62; for details, refer to the command `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-61|PX-62) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
 function detectLanguage(lines, languageHint) {
   if (languageHint === ".py" || languageHint === ".rb") return "indent";
   if (languageHint) return "brace";
@@ -59,11 +60,13 @@ function detectLanguage(lines, languageHint) {
  *
  * @param {string} line
  * @param {{ inBlockComment: boolean }} state — mutated in-place
- * @returns {number} net brace depth change for this line
+ * @returns {{ netChange: number, opens: number, closes: number }}
  */
-// [::TICKET::] PX-62, PX-63 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-62|PX-63) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-62, PX-63, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-62|PX-63|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function measureBraceChange(line, state) {
   let netChange = 0;
+  let opens = 0;
+  let closes = 0;
   let inString = false;
   let stringChar = null;
   let escaped = false;
@@ -111,13 +114,19 @@ function measureBraceChange(line, state) {
     }
 
     // -- Brace characters (only in code context) --
-    if (ch === "{") netChange++;
-    if (ch === "}") netChange--;
+    if (ch === "{") {
+      netChange++;
+      opens++;
+    }
+    if (ch === "}") {
+      netChange--;
+      closes++;
+    }
   }
 
   // Depth never goes below 0 for an individual line's net change.
   // The caller applies floor-at-zero when adding to running depth.
-  return netChange;
+  return { netChange, opens, closes };
 }
 
 /**
@@ -225,7 +234,7 @@ function extractResult(entry) {
  * @param {string}   [languageHint] — optional ".rs" | ".py" etc.
  * @returns {{ startLine: number, name: string, kind: string } | null}
  */
-// [::TICKET::] PX-62, PX-63 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-62|PX-63) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-62, PX-63, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-62|PX-63|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function findContainingDefinition(lines, targetLine, languageHint) {
   // -- Input validation --
   if (!Array.isArray(lines) || lines.length === 0) return null;
@@ -274,10 +283,26 @@ function findContainingDefinition(lines, targetLine, languageHint) {
     }
 
     // -- Apply brace depth changes for this line --
-    const netChange = measureBraceChange(line, state);
-    const previousDepth = depth;
+    const { netChange, opens, closes } = measureBraceChange(line, state);
     depth += netChange;
     if (depth < 0) depth = 0; // never negative
+
+    // A definition whose body opens and closes on its own start line, or a
+    // brace-less declaration ending in a semicolon, owns no line after itself.
+    // Without this pop it stays the stack top and captures the rest of the file.
+    const selfClosingDefinition = definitionStack[definitionStack.length - 1];
+    if (selfClosingDefinition !== undefined && selfClosingDefinition.startLine === i) {
+      const closesOnItsOwnLine = opens > 0
+        && closes > 0
+        && depth === selfClosingDefinition.startDepth;
+      const isBraceLessDeclaration = opens === 0
+        && closes === 0
+        && line.trim().endsWith(";");
+      if (closesOnItsOwnLine || isBraceLessDeclaration) {
+        definitionStack.pop();
+        continue;
+      }
+    }
 
     // -- Mark definitions whose body has opened (depth > startDepth) --
     if (definitionStack.length > 0 && depth > definitionStack[definitionStack.length - 1].startDepth) {

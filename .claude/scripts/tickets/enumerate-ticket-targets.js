@@ -94,6 +94,75 @@ function extractTicketRef(line) {
   return m ? m[1] : null;
 }
 
+/** The authored identity of one target: the file, its marker text and its ticket ref. */
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+function targetIdentity(entry) {
+  return `${entry?.file ?? ''}\u0000${entry?.markerText ?? ''}\u0000${entry?.ticketRef ?? ''}`;
+}
+
+/** True when a previous entry carries an approved false-positive decision. */
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+function hasApprovedFalsePositive(entry) {
+  return entry?.status === 'false_positive'
+    && typeof entry?.falsePositive?.approvedBy === 'string'
+    && entry.falsePositive.approvedBy.length > 0;
+}
+
+/** The approval block a previous entry carries, or undefined. */
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+function resolvePreservedFalsePositive(entry) {
+  return hasApprovedFalsePositive(entry) ? { ...entry.falsePositive } : undefined;
+}
+
+/**
+ * A live marker wins over a resolved status; an approved false positive survives.
+ *
+ * `resolved` is evidence the marker was removed. A fresh scan found the marker, so
+ * the entry is live again and its status returns to pending.
+ */
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+function resolvePreservedStatus(fresh, previous) {
+  if (previous === undefined || previous === null) return fresh?.status ?? 'pending';
+  if (hasApprovedFalsePositive(previous)) return 'false_positive';
+  return 'pending';
+}
+
+/**
+ * Carry authored metadata across a re-enumeration by identity.
+ *
+ * A terminal record whose marker is gone is still kept: its absence from the fresh
+ * scan is the evidence that resolved it.
+ */
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+function preserveTargetMetadata(freshEntries, previousEntries) {
+  const previousByIdentity = new Map((previousEntries ?? []).map((entry) => [targetIdentity(entry), entry]));
+  const preserved = (freshEntries ?? []).map((fresh) => {
+    const previous = previousByIdentity.get(targetIdentity(fresh));
+    if (previous === undefined) return { ...fresh };
+    const merged = {
+      ...fresh,
+      contracts: Array.isArray(previous.contracts) ? previous.contracts : fresh.contracts,
+      deferredTo: previous.deferredTo ?? fresh.deferredTo,
+      resolutionPlan: typeof previous.resolutionPlan === 'string' && previous.resolutionPlan.length > 0
+        ? previous.resolutionPlan
+        : fresh.resolutionPlan,
+      status: resolvePreservedStatus(fresh, previous),
+    };
+    const falsePositive = resolvePreservedFalsePositive(previous);
+    if (falsePositive !== undefined) merged.falsePositive = falsePositive;
+    return merged;
+  });
+
+  const freshIdentities = new Set((freshEntries ?? []).map(targetIdentity));
+  for (const previous of previousEntries ?? []) {
+    if (freshIdentities.has(targetIdentity(previous))) continue;
+    if (previous?.status === 'resolved' || hasApprovedFalsePositive(previous)) {
+      preserved.push({ ...previous });
+    }
+  }
+  return preserved;
+}
+
 /**
  * Scan a directory recursively for STUB markers.
  * @param {string} dirPath — Directory to scan
@@ -225,6 +294,7 @@ function writeTargetsToTickets(ticketsPath, ticketKey, targetStubs, targetCrimes
  * @param {string} [ticketsPath] — Path to Tickets.json (for writing). If omitted, skip writing.
  * @returns {object|null} — {targetStubs, targetCrimes, isEmpty, verifiedEmpty} or null on error
  */
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
 function enumerateTargets(dirPath, ownTicketKey, ticketsData, ticketsPath) {
   if (!dirPath || !ownTicketKey || !ticketsData) {
     return null;
@@ -243,18 +313,27 @@ function enumerateTargets(dirPath, ownTicketKey, ticketsData, ticketsPath) {
   const { targetStubs, targetCrimes } = scanDirectory(resolvedPath, ticketsData, ownTicketKey);
 
   const isEmpty = targetStubs.length === 0 && targetCrimes.length === 0;
+  const existingTicket = findTicket(ticketsData, ownTicketKey);
+  const preservedStubs = preserveTargetMetadata(
+    targetStubs,
+    Array.isArray(existingTicket?.targetStubs) ? existingTicket.targetStubs : [],
+  );
+  const preservedCrimes = preserveTargetMetadata(
+    targetCrimes,
+    Array.isArray(existingTicket?.targetCrimes) ? existingTicket.targetCrimes : [],
+  );
 
   const result = {
-    targetStubs,
-    targetCrimes,
+    targetStubs: preservedStubs,
+    targetCrimes: preservedCrimes,
     isEmpty: isEmpty,
-    verifiedEmpty: isEmpty ? 'verified_empty' : false,
+    verifiedEmpty: preservedStubs.length === 0 && preservedCrimes.length === 0 ? 'verified_empty' : false,
     found: targetStubs.length + targetCrimes.length,
   };
 
   // Write to Tickets.json if path provided
   if (ticketsPath) {
-    result.writtenToTickets = writeTargetsToTickets(ticketsPath, ownTicketKey, targetStubs, targetCrimes);
+    result.writtenToTickets = writeTargetsToTickets(ticketsPath, ownTicketKey, preservedStubs, preservedCrimes);
   }
 
   return result;
@@ -329,4 +408,14 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { enumerateTargets, findTicket, classifyStubs, extractTicketRef, writeTargetsToTickets };
+module.exports = {
+  enumerateTargets,
+  findTicket,
+  classifyStubs,
+  extractTicketRef,
+  writeTargetsToTickets,
+  preserveTargetMetadata,
+  resolvePreservedStatus,
+  resolvePreservedFalsePositive,
+  targetIdentity,
+};

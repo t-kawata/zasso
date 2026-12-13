@@ -145,7 +145,7 @@ function nextPhase(phases, index) {
  * @param {{ minTicketsPerPhase?: number, excludedPhases?: number[] }} [options]
  * @returns {{ phases, keyMap, changed, mergedCount, beforeCounts, afterCounts }}
  */
-// [::TICKET::] PX-415, PX-416, PX-407, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-407|PX-486) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-407, PX-486, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-407|PX-486|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function mergeSmallPhases(phases, options = {}) {
   const minimum = options.minTicketsPerPhase ?? MIN_TICKETS_PER_PHASE;
   const excluded = new Set(options.excludedPhases ?? DEFAULT_EXCLUDED_PHASES);
@@ -165,7 +165,10 @@ function mergeSmallPhases(phases, options = {}) {
   );
   const mergedCount = mergePhaseOrder(working, minimum, barriers);
   const survivors = working.filter((phase) => phase !== null);
-  const { keyMap, changed } = assignDenseKeys(base, excluded, survivors);
+  const phaseSetChanged = mergedCount > 0 || pruned.changed;
+  const { keyMap, changed } = assignDenseKeys(base, excluded, survivors, {
+    renumberPhases: phaseSetChanged,
+  });
   const result = rebuildPhaseOrder(base, excluded, survivors);
 
   return {
@@ -235,8 +238,8 @@ function mergePhaseOrder(working, minimum, barriers = new Set()) {
  *
  * Excluded-phase keys map to themselves so a caller's lookup stays total.
  */
-// [::TICKET::] PX-415, PX-416 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416) --for-spec --no-implementation-order`.
-function assignDenseKeys(original, excluded, survivors) {
+// [::TICKET::] PX-415, PX-416, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-503|PX-504)' --for-spec --no-implementation-order`.
+function assignDenseKeys(original, excluded, survivors, { renumberPhases = true } = {}) {
   const keyMap = new Map();
   for (const phase of original) {
     if (!phase || !excluded.has(phase.id)) continue;
@@ -257,8 +260,12 @@ function assignDenseKeys(original, excluded, survivors) {
   let changed = false;
   survivors.forEach((phase, phaseIndex) => {
     const oldPhaseId = phase.id;
-    if (oldPhaseId !== phaseIndex) changed = true;
-    phase.id = phaseIndex;
+    // A merge that did not change the phase set must not churn stable phase ids;
+    // only the ticket ids densify. A changed phase set still renumbers phases.
+    if (renumberPhases) {
+      if (oldPhaseId !== phaseIndex) changed = true;
+      phase.id = phaseIndex;
+    }
     phase.tickets = (phase.tickets ?? []).map((ticket, ticketIndex) => {
       const newId = ticketIndex + 1;
       const newKey = ticketKeyOf({ phaseId: phase.id, id: newId });
@@ -319,8 +326,9 @@ function rebuildPhaseOrder(original, excluded, survivors) {
  * @param {Array<object>} phases — phases carrying `id`
  * @param {number[]} counts — the planned ticket count of each phase, same order
  */
-// [::TICKET::] PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-407 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-407, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-407|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function planPhaseMerges(phases, counts, options = {}) {
+  const barrierPhaseIds = new Set(options.barrierPhaseIds ?? []);
   const synthetic = (Array.isArray(phases) ? phases : []).map((phase, index) => ({
     id: phase.id,
     name: phase.name ?? `P${phase.id}`,
@@ -330,7 +338,9 @@ function planPhaseMerges(phases, counts, options = {}) {
       id: ticketIndex + 1,
       phaseId: phase.id,
       title: '',
-      status: 'todo',
+      // A reviewed barrier blocks the merge in apply. The preview must model the
+      // same barrier, or plan and apply disagree on the phase count.
+      status: barrierPhaseIds.has(phase.id) ? 'reviewed' : 'todo',
     })),
   }));
   const result = mergeSmallPhases(synthetic, options);

@@ -24,6 +24,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 
 const { validateTickets } = require('../lib/validate-tickets');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const { buildNodeToFileMap } = require('../rfc-graph/validate-phasify.js');
 const { providerConsumerEdge } = require('../rfc-graph/lib/edge-order.js');
 const {
@@ -613,7 +614,7 @@ async function projectScriptOwnedFields(document, graph, dirsTree, view, map = n
  * when no identity matches at all, and a written report otherwise. No branch
  * refuses or stops.
  */
-// [::TICKET::] PX-373 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-373 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-373, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-373|PX-503|PX-504)' --for-spec --no-implementation-order`.
 async function runEvolve({ ticketsPath, graphPath, dirsTreePath, viewPath = null, map = null }) {
   if (!fs.existsSync(ticketsPath)) {
     return { mode: 'fresh', changed: false };
@@ -635,6 +636,7 @@ async function runEvolve({ ticketsPath, graphPath, dirsTreePath, viewPath = null
   const plan = planTicketPlacement(delta, ticketsDocument, graph);
   let evolved = applyTicketEvolution(ticketsDocument, plan);
   evolved = await projectScriptOwnedFields(evolved, graph, dirsTree, view, map);
+  evolved = prepareOrderedDocument(evolved, { targetPath: ticketsPath }).document;
 
   const validation = validateTickets(evolved);
   if (!validation.valid) {

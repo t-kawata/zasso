@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-503 --for-spec --no-implementation-order`.
 /**
  * Run the criterion when work leaves the workspace, and decide nothing about it.
  *
@@ -19,6 +21,7 @@
  * the tooling is installed into.
  */
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { CRITERION_BOUNDARY } from '../sequences-slice/lib/distribution-criterion.mjs';
 import { toHomeRelative } from '../lib/path-utils.js';
@@ -101,7 +104,7 @@ export function main(rawInput, directory = process.cwd()) {
 }
 
 // A hook is spawned as a program with its input on stdin, so the entry point reads the stream.
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const chunks = [];
   process.stdin.on('data', (chunk) => chunks.push(chunk));
   process.stdin.on('end', () => process.exit(main(chunks.join(''))));

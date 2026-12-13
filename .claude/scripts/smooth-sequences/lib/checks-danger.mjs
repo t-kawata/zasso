@@ -13,6 +13,7 @@ import { SURFACES, surfaceAvailabilityOf } from './surfaces.mjs';
 import { routeForOperation, routeForSpecRow, routeForStep } from './repair-route.mjs';
 import { validateEscape, validatePositionDisposition } from '../../shared-obligations/judgment.mjs';
 import { resolveActPatterns } from './act-vocabulary.mjs';
+import { rankMinimalCuts } from '../../conver/assist/lib/cycle-kernel.mjs';
 
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
 const ESCAPES = new Set(['suppliedRule', 'excluded']);
@@ -31,7 +32,7 @@ function addFinding(findings, checkId, subject, entry) {
 }
 
 /** The operation graph edges implied by consumed and produced facts. */
-// [::TICKET::] PX-273, PX-274, PX-285, PX-297 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-273|PX-274|PX-285|PX-297) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-273, PX-274, PX-285, PX-297, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-273|PX-274|PX-285|PX-297|PX-506)' --for-spec --no-implementation-order`.
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
 function buildOperationEdges(index) {
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
@@ -47,6 +48,42 @@ function buildOperationEdges(index) {
   for (const step of index.artifact.steps ?? []) {
     for (const consumed of step.contract?.consumes ?? []) {
       for (const producer of producers.get(consumed) ?? []) {
+        if (!edges.has(producer.operation)) edges.set(producer.operation, new Set());
+        edges.get(producer.operation).add(step.operation);
+      }
+    }
+  }
+  // Cross-package ownership is a real dependency only when the index declares owners.
+  // Without owners this function is byte-identical to the package-local graph.
+  const crossPackage = buildCrossPackageOperationEdges(index);
+  for (const [from, targets] of crossPackage) {
+    if (!edges.has(from)) edges.set(from, new Set());
+    for (const target of targets) edges.get(from).add(target);
+  }
+  return edges;
+}
+
+/** Operation edges that cross a package ownership boundary. */
+export function buildCrossPackageOperationEdges(index) {
+  const owners = index?.operationOwners;
+  if (owners === undefined || owners === null) return new Map();
+  const ownerOf = (operation) => {
+    const value = owners instanceof Map ? owners.get(operation) : owners[operation];
+    return String(value?.packageId ?? value ?? '');
+  };
+  const producers = new Map();
+  for (const step of index.artifact?.steps ?? []) {
+    for (const produced of step.contract?.produces ?? []) {
+      if (!producers.has(produced)) producers.set(produced, []);
+      producers.get(produced).push(step);
+    }
+  }
+  const edges = new Map();
+  for (const step of index.artifact?.steps ?? []) {
+    for (const consumed of step.contract?.consumes ?? []) {
+      for (const producer of producers.get(consumed) ?? []) {
+        if (producer.operation === step.operation) continue;
+        if (ownerOf(producer.operation) === ownerOf(step.operation)) continue;
         if (!edges.has(producer.operation)) edges.set(producer.operation, new Set());
         edges.get(producer.operation).add(step.operation);
       }
@@ -495,12 +532,26 @@ function findEscapeActConflicts(index) {
 export function collectDangers(index) {
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
   const findings = [];
-  for (const cycle of findCycles(buildOperationEdges(index))) {
+  const operationEdges = buildOperationEdges(index);
+  const graphNodes = new Set();
+  const graphEdges = [];
+  for (const [from, targets] of operationEdges) {
+    graphNodes.add(from);
+    for (const to of targets) {
+      graphNodes.add(to);
+      graphEdges.push({ from, to, kind: 'sequence' });
+    }
+  }
+  const cut = rankMinimalCuts({ nodes: [...graphNodes], edges: graphEdges })[0];
+  const cutText = cut === undefined
+    ? 'break the cycle by removing a consumed fact or reordering the steps'
+    : `break the cycle by cutting ${cut.remove.map((edge) => `${edge.from}->${edge.to}`).join(', ')}`;
+  for (const cycle of findCycles(operationEdges)) {
     addFinding(findings, 'S6.cycle', cycle.join(' -> '), {
       className: 'danger',
       route: routeForSpecRow('S6.cycle', index, cycle.join(' -> ')),
       why: `the operation dependency graph contains the cycle ${cycle.join(' -> ')}`,
-      fix: 'break the cycle by removing a consumed fact or reordering the steps',
+      fix: cutText,
     });
   }
   findings.push(...findUnreachableOperations(index));

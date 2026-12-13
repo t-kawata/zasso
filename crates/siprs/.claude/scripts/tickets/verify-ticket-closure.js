@@ -19,6 +19,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { isRepairContract } = require('./lib/repair-contracts.mjs');
 const {
   boundaryClauseDigest,
   projectionMatches,
@@ -133,7 +134,7 @@ function edgeLabelOf(contract) {
   return String(contract.sourceEdge || '').replace(/\s*\((?:internal|inbound)\)\s*$/i, '').trim();
 }
 
-// [::TICKET::] PX-306, PX-312, PX-313, PX-315, PX-318, PX-322, PX-343, PX-344, PX-346 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-306|PX-312|PX-313|PX-315|PX-318|PX-322|PX-343|PX-344|PX-346) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-306, PX-312, PX-313, PX-315, PX-318, PX-322, PX-343, PX-344, PX-346, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-306|PX-312|PX-313|PX-315|PX-318|PX-322|PX-343|PX-344|PX-346|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function verifyClosure(tickets, graph, options = {}) {
   const errors = [];
   const edges = graph.edges || [];
@@ -307,6 +308,7 @@ function verifyClosure(tickets, graph, options = {}) {
   const stepIds = new Set(options.stepIds ?? []);
   for (const ticket of tickets) {
     for (const contract of Array.isArray(ticket.contracts) ? ticket.contracts : []) {
+      if (isRepairContract(contract)) continue;
       const edgeResolves = edgeLabels.has(edgeLabelOf(contract));
       const registryResolves = registrySet.has(contract.boundaryId)
         || [...registrySet].some((boundaryId) => contract.id === 'contract-' + boundaryId || contract.id === boundaryId);

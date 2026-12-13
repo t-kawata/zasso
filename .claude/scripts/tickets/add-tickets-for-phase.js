@@ -28,6 +28,7 @@
 const fs = require("fs");
 const path = require("path");
 const { bulkAddTickets } = require("./bulk-add-tickets.js");
+const { prepareOrderedDocument } = require("./lib/order-write.js");
 const { buildNodeToFileMap } = require("../rfc-graph/validate-phasify.js");
 const { isUnitId, writeUnitIdsToTicket } = require("../rfc-graph/lib/unit-ids.mjs");
 const { ticketIdentity, ticketIdentityOf } = require("./lib/ticket-identity.js");
@@ -546,6 +547,7 @@ function priorImplementedUnits(ticketsDocument, currentPhase) {
  * falls back to its view candidate, and an undecided candidate stays undecided so the gate
  * can fail closed instead of guessing.
  */
+// [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
 function buildOperationOwners({ view, workspaceRoot, tickets, rolesByPackage = {}, activeOperationIds = null }) {
   const {
     addOperationClaim,
@@ -565,12 +567,12 @@ function buildOperationOwners({ view, workspaceRoot, tickets, rolesByPackage = {
     const ticket = implementingTicketFor(tickets, operationId);
     return ticket === undefined ? undefined : ticketKeyOf(ticket);
   };
-  const record = (unit, packageId, packageRoles) => {
+  const record = (unit, packageId, packageRoles, resolveImplementerTicket = localImplementer) => {
     const operationId = unit?.operationId ?? (typeof unit?.unitId === 'string' && unit.unitId.startsWith('op-') ? unit.unitId.slice(3) : null);
     if (operationId === null) return;
     if (activeOperationIds !== null && activeOperationIds !== undefined && !activeOperationIds.has(operationId)) return;
     const role = packageRoles.get(unit.unitId) ?? unit.roleCandidate ?? null;
-    const ticketKey = packageId === view?.packageId && role === 'implementer' ? localImplementer(operationId) : undefined;
+    const ticketKey = role === 'implementer' ? resolveImplementerTicket(operationId) : undefined;
     addOperationClaim(claims, { operationId, packageId, role, ticketKey });
   };
 
@@ -587,8 +589,12 @@ function buildOperationOwners({ view, workspaceRoot, tickets, rolesByPackage = {
       const foreignRoles = rolesFromView(foreignView, new Map());
       for (const [unitId, role] of rolesByPackage[pkg.id] ?? []) foreignRoles.set(unitId, role);
       rolesFromTickets(foreignTickets, foreignRoles);
-      for (const unit of foreignView.ownedOperationUnits ?? []) record(unit, pkg.id, foreignRoles);
-      for (const unit of foreignView.obligationUnits ?? []) record(unit, pkg.id, foreignRoles);
+      const foreignImplementer = (operationId) => {
+        const ticket = implementingTicketFor(foreignTickets, operationId);
+        return ticket === undefined ? undefined : ticketKeyOf(ticket);
+      };
+      for (const unit of foreignView.ownedOperationUnits ?? []) record(unit, pkg.id, foreignRoles, foreignImplementer);
+      for (const unit of foreignView.obligationUnits ?? []) record(unit, pkg.id, foreignRoles, foreignImplementer);
     }
   }
   return resolveOperationClaims(claims).owners;
@@ -725,6 +731,7 @@ async function attachPrerequisites({ ticketsDocument, graphData, view, packageDi
   }
 }
 
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
 async function main() {
   const parsed = parseCliArguments(process.argv);
   if (parsed.error) {
@@ -1002,6 +1009,7 @@ async function main() {
       process.exit(EXIT_FAILURE);
     }
   }
+  ticketsDocument = prepareOrderedDocument(ticketsDocument, { targetPath: resolvedPath }).document;
   writeJsonAtomically(resolvedPath, ticketsDocument);
 
   // 8. Output results

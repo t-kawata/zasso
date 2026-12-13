@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-503 --for-spec --no-implementation-order`.
 /**
  * cross-package-evidence.mjs --workspace=<root> --package=<target-dir> --id=<package-id>
  *   --gates=<gate-results.json> --out=<evidence.json> [--repair=<finding-id> ...]
@@ -11,6 +13,7 @@
  * hand-written authorization cannot pass as a measurement.
  */
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { digestOfFindings } from './finding-identity.mjs';
@@ -173,6 +176,6 @@ export function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   process.exit(main());
 }

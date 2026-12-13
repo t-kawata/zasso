@@ -6,36 +6,25 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
+GATE: node .claude/scripts/conver/assist.mjs cycle --stage=workspacify --mode=${CONVER_CYCLE_GUARD:-off}
+
 > **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
 > Free-form text after the first newline is input to incorporate — never a reason to reject.
 
-MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally. Waiting is NOT completion: use Monitor, background tasks, or polling; resume immediately. NEVER say “waiting,” “I will report later,” or equivalent. Intermediate status is not output. Time limits change validation method only: narrow by impact, target tests, or parallelize/background work; NEVER reduce completion criteria, defer, or justify deferral.
-
-Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions. If indeterminate, choose the minimal, backward-compatible, reversible, conventional, lowest-risk change. Flow: analyze → decide → implement → validate → fix → revalidate → complete. Ambiguity, uncertainty, failures, and missing preferences are not stopping conditions: inspect, retry, monitor, isolate, safely fall back, and continue. If about to ask, defer, wait, or provide progress-only output, delete it and perform the next concrete action. Final report ONLY: outcome, artifacts, validation, assumptions/rationale, unavoidable external blockers, and remaining risks.
+MUST run uninterrupted, non-interactively through the final Step. DO NOT ask, confirm, wait, or end the turn early.
+Decide from code, types, tests, docs, and local conventions; choose minimal, backward-compatible, reversible changes.
+STOP only on final-Step completion or an unresolvable external blocker.
+OUT: final report only — outcome, artifacts, validation, assumptions, external blockers, risks.
 
 # /workspacify-reverse
 
 Role: take an existing project with substantial implementation; run R0–R8 once; publish `ORIGIN-LONG-SPEC.json` and rendered Markdown. Entrance to the two later fit-loop rotations, not a hand-assembled human step. It does not judge whether reverse engineering succeeded; that judgement follows several loop rounds.
 
-**Path anchor (mandatory — resolve once).**
-
-Run this once at the start of the command:
-
-```bash
-printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"
-```
-
-Record the printed absolute path as `CLAUDE_DIR`. In every later bash block, use that literal path: substitute it into `node "$CLAUDE_DIR/scripts/..."`, or assign `CLAUDE_DIR="<the printed path>"` at the top of the block. Do not run `git rev-parse` again, and do not assume the current directory is the repository root.
+**Path anchor.** `CMD: printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"` → `CLAUDE_DIR`. MUST use that literal path in later blocks; do not re-run `git rev-parse`.
 
 ## Language Protocol
 
-| Context | Language |
-|---|---|
-| Chat, proposals, explanations addressing user | Japanese only |
-| Code comments | English |
-| Design docs, plans, tasks | English |
-| Runtime logs | English |
-| Every other non-user-directed context | English |
+MUST: chat Japanese · code comments English · design docs/plans/tasks English · runtime logs English.
 
 **First-Class Rule — [::STUB::] Marker is an Absolute Obligation**: every incomplete implementation (stub, mock, placeholder, temporary implementation, by any name) **must** carry a `[::STUB::]` marker without exception — an absolute, inviolable law. Violations are recorded as crimes in Malfeasance.json. In all phases of this command, read Malfeasance.json and verify there are no unresolved crimes. On discovery: resolve immediately, or add the marker and record the crime on the spot.
 

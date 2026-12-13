@@ -7,9 +7,10 @@ description: "現在のブランチの未コミット変更・未pushコミッ�
 > **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
 > Free-form text after the first newline is input to incorporate — never a reason to reject.
 
-Pipeline commands (/workspacify-*, /graphify-rfc, /split-to-tickets, /boundify-graph, /make-ticket, /plan-ticket, /start-ticket, /review-ticket, /resolve-ticket, /consolidate-stubs, /find-omissions, /crystalize-readme, /epush-branch, /jpush-branch) run uninterrupted through final Step. End turn only on final-Step completion or unresolvable external blocker. Waiting ≠ completion: Monitor/background/poll, resume. Never output progress-only.
-
-No questions, confirmations, approvals, options, delegation. Read the evidence printed by Step 1; choose nothing beyond it. Prose synthesis is the only remaining work. Indeterminate → minimal, backward-compatible, reversible, conventional, lowest-risk. Ambiguity/failure ≠ stop: inspect, retry, monitor, isolate, fall back, continue. Final report only: outcome, artifacts, validation, assumptions, external blockers, risks.
+MUST run uninterrupted, non-interactively through the final Step. DO NOT ask, confirm, wait, or end the turn early.
+Decide from code, types, tests, docs, and local conventions; choose minimal, backward-compatible, reversible changes.
+STOP only on final-Step completion or an unresolvable external blocker.
+OUT: final report only — outcome, artifacts, validation, assumptions, external blockers, risks.
 
 **Never run tests, builds, linters, or formatters. This command commits and pushes only.**
 

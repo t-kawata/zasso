@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-503 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-377 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-377 --for-spec --no-implementation-order`.
 /**
  * canon-state.js <rfc-dir> [--json]
@@ -24,6 +26,7 @@
  *   canon-state.js <rfc-dir> [--json]
  */
 import fs from 'fs';
+import { fileURLToPath } from 'node:url';
 import path from 'path';
 // [::TICKET::] PX-377 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-377 --for-spec --no-implementation-order`.
 import stageReceipt from '../rfc-graph/lib/stage-receipt.js';
@@ -173,6 +176,6 @@ export function main(argv = process.argv.slice(2)) {
     : EXIT_SUCCESS;
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   process.exit(main());
 }

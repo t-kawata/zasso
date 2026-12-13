@@ -2,6 +2,7 @@ const fs = require('fs'), path = require('path');
 const { validateTickets } = require('../lib/validate-tickets');
 const { pruneEmptyPhases } = require('./lib/phase-consolidation.js');
 const { toHomeRelativeDeep } = require('../lib/path-utils.js');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 
 /**
  * Bulk-add multiple batches of tickets to an existing Tickets.json (non-destructive: discards changes on validation failure).
@@ -10,8 +11,8 @@ const { toHomeRelativeDeep } = require('../lib/path-utils.js');
  * @param {Array} batches — array of batches to add. Each batch is { phaseId?, phaseName?, tickets: [...] }
  * @returns {{ success: boolean, added: number, tickets?: Array, error?: string, errors?: Array }}
  */
-// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
-function bulkAddTickets(data, batches) {
+// [::TICKET::] PX-487, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-503|PX-504)' --for-spec --no-implementation-order`.
+function bulkAddTickets(data, batches, options = {}) {
   // A committed ticket names no machine, including a path embedded in prose.
   batches = toHomeRelativeDeep(batches);
   const added = [];
@@ -54,6 +55,15 @@ function bulkAddTickets(data, batches) {
   // The batches are applied first, so a phase they filled keeps its tickets; an
   // inherited zero-ticket phase leaves at this read-modify-write boundary.
   data.phases = pruneEmptyPhases(data, { excludedPhases: data.identity?.excludedPhases }).document.phases;
+  if (typeof options.targetPath === 'string') {
+    const prepared = prepareOrderedDocument(data, { targetPath: options.targetPath });
+    // The caller writes the object it passed in, so the repair must land in it.
+    data.phases = prepared.document.phases;
+    if (prepared.document.identity !== undefined) data.identity = prepared.document.identity;
+    for (const entry of added) {
+      entry.ticketKey = prepared.keyMap.get(entry.ticketKey) ?? entry.ticketKey;
+    }
+  }
   const validationResult = validateTickets(data);
   if (!validationResult.valid) {
     return { success: false, error: 'Validation failed', errors: validationResult.errors };
@@ -61,6 +71,7 @@ function bulkAddTickets(data, batches) {
   return { success: true, added: added.length, tickets: added };
 }
 
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
 function main() {
   const ticketsJsonPath = process.argv[2];
   if (!ticketsJsonPath) {
@@ -80,7 +91,7 @@ function main() {
     console.log(JSON.stringify({ success: false, error: 'Must be array' }));
     process.exit(1);
   }
-  const result = bulkAddTickets(data, batches);
+  const result = bulkAddTickets(data, batches, { targetPath: resolvedPath });
   if (!result.success) {
     console.log(JSON.stringify(result));
     process.exit(1);

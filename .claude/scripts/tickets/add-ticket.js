@@ -4,6 +4,7 @@ const { validateTickets } = require("../lib/validate-tickets");
 const { toHomeRelativeDeep } = require("../lib/path-utils.js");
 const { DEFAULT_EXCLUDED_PHASES } = require("./lib/ticket-identity-renumber.js");
 const { pruneEmptyPhases } = require("./lib/phase-consolidation.js");
+const { prepareOrderedDocument } = require("./lib/order-write.js");
 
 /**
  * Resolve a phase from the argument (phaseArg).
@@ -39,7 +40,7 @@ function resolvePhase(phases, phaseArg) {
  * @param {Object} ticketData — ticket data to add (phaseName is stripped if present)
  * @returns {{ success: boolean, ticketKey?: string, phase?: string, path?: string, error?: string }}
  */
-// [::TICKET::] PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-486 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-486, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function addTicket(ticketsJsonPath, phaseArg, ticketData) {
   // A committed ticket must name no machine, including a path embedded in prose.
   ticketData = toHomeRelativeDeep(ticketData);
@@ -74,6 +75,10 @@ function addTicket(ticketsJsonPath, phaseArg, ticketData) {
   const { phaseName, ...cleanTicketData } = ticketData;
   const ticket = { id: newId, phaseId: phase.id, status: "todo", ...cleanTicketData };
   phase.tickets.push(ticket);
+  const producedKey = (phase.id === -1 ? "PX" : "P" + phase.id) + "-" + newId;
+  const prepared = prepareOrderedDocument(data, { targetPath: resolvedPath });
+  data = prepared.document;
+  const finalKey = prepared.keyMap.get(producedKey) ?? producedKey;
   const validationResult = validateTickets(data);
   if (!validationResult.valid) {
     phase.tickets.pop();
@@ -86,7 +91,7 @@ function addTicket(ticketsJsonPath, phaseArg, ticketData) {
   fs.writeFileSync(resolvedPath, JSON.stringify(data, null, 2) + "\n", "utf8");
   return {
     success: true,
-    ticketKey: (phase.id === -1 ? "PX" : "P" + phase.id) + "-" + newId,
+    ticketKey: finalKey,
     phase: phase.name,
     path: resolvedPath,
   };

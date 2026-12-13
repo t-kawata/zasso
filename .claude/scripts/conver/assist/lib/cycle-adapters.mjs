@@ -50,6 +50,7 @@ export function ticketKeyOf(phaseId, id) {
 }
 
 /** A status that records a completed implementation; `R1` is a past round. */
+// [::TICKET::] PX-505, PX-506, PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-505|PX-506|PX-507)' --for-spec --no-implementation-order`.
 function isCompleteStatus(status) {
   return status === 'done' || status === 'reviewed' || /^R[1-9][0-9]*$/.test(String(status ?? ''));
 }

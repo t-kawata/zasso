@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-503 --for-spec --no-implementation-order`.
 /**
  * verify-api-consistency.mjs --workspace=<root> [--json]
  *
@@ -17,6 +19,7 @@
  * Exit 1 — at least one blocking finding.
  */
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import repairFinding from '../lib/repair-finding.js';
@@ -778,6 +781,8 @@ export function main(argv = process.argv.slice(2)) {
   return result.ok ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
-  process.exit(main());
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  // process.exit would drop a piped report larger than the 64 KiB pipe buffer.
+  // Assigning the code lets the event loop drain stdout before the process exits.
+  process.exitCode = main();
 }

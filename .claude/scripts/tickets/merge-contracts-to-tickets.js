@@ -19,6 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const { toHomeRelativeDeep } = require('../lib/path-utils.js');
+const { isRepairContract } = require('./lib/repair-contracts.mjs');
 const { isUnitId } = require('../rfc-graph/lib/unit-ids.mjs');
 const {
   boundaryClauseDigest,
@@ -383,7 +384,7 @@ function mergeContracts(tickets, graph, registryContracts = [], stepSidecar = nu
  * @param {string[]} [registryBoundaryIds]
  * @returns {Array<{code: string, ticketId: number|null, boundaryId?: string, contractId?: string}>}
  */
-// [::TICKET::] PX-306, PX-312, PX-313, PX-318, PX-322, PX-431 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-306|PX-312|PX-313|PX-318|PX-322|PX-431) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-306, PX-312, PX-313, PX-318, PX-322, PX-431, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-306|PX-312|PX-313|PX-318|PX-322|PX-431|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function verifyMergedBoundaryContracts(tickets, graph, registryContracts = [], stepSidecar = null) {
   const findings = [];
   const edgeLabels = new Set((graph.edges || []).map((edge) => edge.from + '→' + edge.to));
@@ -439,6 +440,7 @@ function verifyMergedBoundaryContracts(tickets, graph, registryContracts = [], s
         }
         continue;
       }
+      if (isRepairContract(contract)) continue;
       const label = String(contract.sourceEdge || '').replace(/\s*\((?:internal|inbound)\)\s*$/i, '').trim();
       const registryMatch = registryIds.has(contract.boundaryId)
         || (typeof contract.registryContractId === 'string'

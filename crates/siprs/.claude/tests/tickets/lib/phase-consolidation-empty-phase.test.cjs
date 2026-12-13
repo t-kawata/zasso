@@ -1,3 +1,5 @@
+// [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-503 --for-spec --no-implementation-order`.
 'use strict';
 
 /**
@@ -87,5 +89,36 @@ describe('mergeSmallPhases empty-phase handling', () => {
     assert.equal(second.changed, false);
     assert.equal(second.droppedEmptyCount, 0);
     assert.deepEqual(second.phases.map((entry) => entry.id), [0]);
+  });
+});
+
+const { planPhaseMerges } = require('../../../scripts/tickets/lib/phase-consolidation.js');
+
+describe('phase ids and plan/apply parity (PX-503 C006)', () => {
+  // @verifies C006
+  test('C006: a phase-set-preserving merge keeps every phase id while ticket ids densify', () => {
+    const result = mergeSmallPhases([
+      phase(3, [ticket(3, 3), ticket(1, 3), ticket(2, 3)]),
+    ], { minTicketsPerPhase: 3 });
+
+    assert.equal(result.mergedCount, 0);
+    assert.equal(result.phases[0].id, 3);
+    assert.deepEqual(result.phases[0].tickets.map((entry) => entry.id), [1, 2, 3]);
+  });
+
+  // @verifies C006
+  test('C006: plan and apply compute the same merge for a barrier phase', () => {
+    const planned = planPhaseMerges(
+      [{ id: 0, name: 'P0' }, { id: 1, name: 'P1' }],
+      [1, 1],
+      { barrierPhaseIds: [1], mergeStatusPolicy: 'todo' },
+    );
+    const applied = mergeSmallPhases([
+      phase(0, [ticket(1, 0, 'todo')]),
+      phase(1, [ticket(1, 1, 'reviewed')]),
+    ], { mergeStatusPolicy: 'todo' });
+
+    assert.equal(planned.mergedCount, applied.mergedCount);
+    assert.equal(planned.mergedCount, 0);
   });
 });

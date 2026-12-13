@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-503 --for-spec --no-implementation-order`.
 /**
  * check-ledger-discharge.js <WORKSPACE_ROOT>
  *
@@ -25,6 +27,7 @@
  * Design context: tools/conver/docs/FIX-PLAN006.md sections 3.5 and 3.6.
  */
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { toHomeRelative } from '../lib/path-utils.js';
@@ -150,7 +153,7 @@ function main(argv = process.argv.slice(2)) {
 }
 
 // The gate is spawned as a program by the grill and by its tests, so the entry point is explicit.
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   process.exit(main());
 }
 

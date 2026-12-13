@@ -190,15 +190,50 @@ function scanStubs(dir) {
   return out.stubs || [];
 }
 
+/** The package directories the workspace tree manifest declares, or an empty list. */
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+function declaredPackageDirectories(root) {
+  const manifestPath = path.join(path.resolve(root), 'WORKSPACIFY-TREE-MANIFEST.json');
+  if (!fs.existsSync(manifestPath)) return [];
+  try {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    return (manifest?.workspace?.packages ?? [])
+      .filter((pkg) => typeof pkg?.path === 'string' && pkg.path.length > 0)
+      .map((pkg) => path.resolve(root, pkg.path));
+  } catch {
+    return [];
+  }
+}
+
+/** True when file lives below directory. */
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+function isInside(directory, file) {
+  const relative = path.relative(directory, path.resolve(file));
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+/**
+ * The stubs the root aggregate owns: every stub under the scan root except those
+ * inside a package the tree manifest declares. A package gate scans its own
+ * directory, finds no manifest above it, and keeps judging its own sources.
+ */
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+function rootOwnedStubs(dir) {
+  const stubs = scanStubs(dir);
+  const packageDirectories = declaredPackageDirectories(dir);
+  if (packageDirectories.length === 0) return stubs;
+  return stubs.filter((stub) => !packageDirectories.some((directory) => isInside(directory, stub.file)));
+}
+
 /**
  * Validate every stub under a directory.
  * @param {string} dir — Directory to scan
  * @param {object} ticketsData — Parsed Tickets.json
  * @returns {{total: number, pass: number, fail: number, failures: Array}}
  */
-// [::TICKET::] PX-120, PX-121, PX-132 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-120|PX-121|PX-132) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-120, PX-121, PX-132, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-120|PX-121|PX-132|PX-503|PX-504)' --for-spec --no-implementation-order`.
 function validateStubs(dir, ticketsData, forConsolidate) {
-  const stubs = scanStubs(dir);
+  const stubs = rootOwnedStubs(dir);
   const failures = [];
   let pass = 0;
   for (const stub of stubs) {

@@ -30,7 +30,7 @@ const TOKEN_BYTES = 4;
 const ENFORCER_TERM_RATIO = 0.25;
 
 /** Normalize a script path written inside a command prompt. */
-// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-507 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-507)' --for-spec --no-implementation-order`.
 function normalizeScriptPath(script) {
   return script
     .replaceAll('"', '')
@@ -78,13 +78,13 @@ export function diffNormative(before, current) {
 }
 
 /** Significant words of a line, used to match a removed line to its enforcer. */
-// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-507 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-507)' --for-spec --no-implementation-order`.
 function significantTerms(text) {
   return [...new Set(String(text).toLowerCase().split(/[^a-z0-9_]+/).filter((word) => word.length > 3))];
 }
 
 /** Whether a current GATE/STOP/test line covers the removed normative line. */
-// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-507 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-507)' --for-spec --no-implementation-order`.
 function isEnforced(removedText, currentText) {
   const terms = significantTerms(removedText);
   if (terms.length === 0) return true;
@@ -99,7 +99,7 @@ function isEnforced(removedText, currentText) {
 }
 
 /** Flags a script source accepts, from its literal `--flag` occurrences. */
-// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-507 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-507)' --for-spec --no-implementation-order`.
 function flagsOfScript(scriptPath) {
   try {
     const source = readFileSync(scriptPath, 'utf8');
@@ -121,7 +121,7 @@ function flagsOfScript(scriptPath) {
 }
 
 /** The baseline text, from a directory or git HEAD. */
-// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-507 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-507)' --for-spec --no-implementation-order`.
 function baselineText(workspaceRoot, file, baseline) {
   if (typeof baseline === 'string' && baseline.length > 0) {
     const path = join(baseline, file);
@@ -139,7 +139,7 @@ function baselineText(workspaceRoot, file, baseline) {
 }
 
 /** Metrics for one text. */
-// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-507 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-507)' --for-spec --no-implementation-order`.
 function metricsOf(text) {
   const characters = text.length;
   return {
@@ -151,7 +151,7 @@ function metricsOf(text) {
 }
 
 /** The files this verifier owns, relative to the workspace root. */
-// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-507 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-507 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-507)' --for-spec --no-implementation-order`.
 function collectFiles(workspaceRoot) {
   const files = [];
   const commandsDir = join(workspaceRoot, '.claude', 'commands');

@@ -16,6 +16,10 @@ const os = require('os');
 let enumerateTargets;
 let findTicket;
 let classifyStubs;
+let preserveTargetMetadata;
+let resolvePreservedStatus;
+let resolvePreservedFalsePositive;
+let targetIdentity;
 
 let passed = 0;
 let failed = 0;
@@ -44,6 +48,10 @@ try {
   enumerateTargets = mod.enumerateTargets;
   findTicket = mod.findTicket;
   classifyStubs = mod.classifyStubs;
+  preserveTargetMetadata = mod.preserveTargetMetadata;
+  resolvePreservedStatus = mod.resolvePreservedStatus;
+  resolvePreservedFalsePositive = mod.resolvePreservedFalsePositive;
+  targetIdentity = mod.targetIdentity;
 } catch (e) {
   failed++;
   console.log('  ✗ Failed to load enumerate-ticket-targets.js: ' + e.message + '\n');
@@ -290,11 +298,48 @@ console.log('\n## P0-2 — src/build is scanned\n');
 
   const result = enumerateTargets(dir, 'PX-77', makeTicketsData(-1, 77));
 
-// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-503|PX-504)' --for-spec --no-implementation-order`.
   assert(result.targetStubs.some(function (s) { return s.file.endsWith('src/build/build_commands.rs'); }),
     'P0-2: a src/build module marker is enumerated as a targetStub');
 
   fs.rmSync(dir, { recursive: true, force: true });
+})();
+
+console.log('\n## PX-503 C012 — authored metadata survives re-enumeration\n');
+
+// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+(function () {
+  const identity = {
+    file: 'src/a.js',
+    markerText: '// [::STUB::] PX-77: fix the parser',
+    ticketRef: 'PX-77',
+  };
+  const previous = [{
+    ...identity,
+    id: 'S1',
+    contracts: [{ id: 'C1' }],
+    deferredTo: 'PX-9',
+    resolutionPlan: 'apply the parser fix',
+    status: 'resolved',
+  }];
+  const fresh = [{ ...identity, id: 'S2', contracts: [], deferredTo: null, status: 'pending' }];
+
+  const merged = preserveTargetMetadata(fresh, previous);
+  assertDeepEqual(merged[0].contracts, [{ id: 'C1' }], 'C012: contracts survive by identity');
+  assertStrictEqual(merged[0].deferredTo, 'PX-9', 'C012: deferredTo survives by identity');
+  assertStrictEqual(merged[0].resolutionPlan, 'apply the parser fix', 'C012: resolutionPlan survives by identity');
+  assertStrictEqual(merged[0].status, 'pending', 'C012: a marker still present stays live');
+
+  const approved = preserveTargetMetadata(fresh, [{
+    ...identity,
+    status: 'false_positive',
+    falsePositive: { justification: 'intentional', approvedBy: 'reviewer' },
+  }]);
+  assertStrictEqual(approved[0].status, 'false_positive', 'C012: an approved false positive survives');
+  assertStrictEqual(resolvePreservedFalsePositive(approved[0]).approvedBy, 'reviewer', 'C012: the approval block survives');
+
+  assertStrictEqual(resolvePreservedStatus(fresh[0], previous[0]), 'pending', 'C012: resolved does not survive a live marker');
+  assertStrictEqual(targetIdentity(identity), targetIdentity({ ...identity }), 'C012: identity is file + markerText + ticketRef');
 })();
 
 // Cleanup
