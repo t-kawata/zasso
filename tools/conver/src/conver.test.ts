@@ -645,6 +645,8 @@ mock.module("./session.js", {
       return "";
     },
     setAgentStderrSink: (): void => {},
+    drainScopeJournal: (): unknown[] => [],
+    clearScopeJournal: (): void => {},
   },
 });
 

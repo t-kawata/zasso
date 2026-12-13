@@ -15,8 +15,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { buildDiagnostic, CommandTimeoutError, LoopRepairError } from "./error.js";
-import { withSession, runCommand } from "./session.js";
+import { withSession, runCommand, drainScopeJournal } from "./session.js";
 import type { RunCommandOptions, AcpSession, SessionConfig } from "./session.js";
+import { createCommandScope } from "./advisor/scope.js";
+import { snapshotWorkspace, verifyWorkspace } from "./advisor/diff.js";
+import type { DiffResult } from "./advisor/diff.js";
+import type { ScopeEvent } from "./session-ledger.js";
 import {
   PICKUP_COMMAND,
   runPickupAtBoundary,
@@ -105,7 +109,7 @@ export interface DisplayHooks {
   onPackageScopeResolved?(packageNames: readonly string[]): void;
 }
 
-// [::TICKET::] PX-404, PX-454, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-404|PX-454|PX-493)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-404, PX-454, PX-493, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-404|PX-454|PX-493|PX-509)' --for-spec --no-implementation-order`.
 export interface LoopOptions {
   apiKey: string;
   model: string;
@@ -130,6 +134,8 @@ export interface LoopOptions {
   selectedImplementationStages?: ReadonlySet<StageName>;
   watcherConfig?: WatcherConfig;
   display?: DisplayHooks;
+  /** Receives scope decisions, grants and protected/out-of-scope violations. */
+  scopeEventSink?: (event: ScopeEvent) => void;
 }
 
 /** Options for the workspace loop: the validated model is the package source. */
@@ -771,7 +777,7 @@ async function runPickupBeforePush(
   });
 }
 
-// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-449|PX-466|P28-1) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509)' --for-spec --no-implementation-order`.
 async function runResolve(
   pkg: WorkspacePackage,
   options: WorkspaceLoopOptions,
@@ -790,6 +796,7 @@ async function runResolve(
     options,
     command: "/resolve-ticket",
     ticketKey: null,
+    deps,
     execute: () =>
       runWithDeps(pkg, config, deps, async (session) => {
         await deps.runCommand(session, "/resolve-ticket", resolveOptions);
@@ -807,6 +814,7 @@ async function runResolve(
       options,
       command: "/epush-branch",
       ticketKey: null,
+      deps,
       execute: () =>
         runWithDeps(pkg, config, deps, async (session) => {
           await deps.runCommand(session, "/epush-branch", pushOptions);
@@ -850,7 +858,7 @@ interface BoundaryCommandInput {
   isResume: boolean;
 }
 
-// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-449|PX-466|P28-1) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509)' --for-spec --no-implementation-order`.
 async function runBoundary(input: BoundaryCommandInput): Promise<void> {
   const { pkg, command, options, deps, ticketKey, isResume } = input;
   const runOptions = {
@@ -866,6 +874,7 @@ async function runBoundary(input: BoundaryCommandInput): Promise<void> {
     options,
     command: label,
     ticketKey,
+    deps,
     execute: () =>
       runWithDeps(pkg, toSessionConfig(options), deps, async (session) => {
         await deps.runCommand(session, command, runOptions);
@@ -1059,26 +1068,87 @@ interface CommandExecutionInput {
  * Run one command while publishing it to the display. The end hook is in a
  * finally block: a failed command must not leave its name on the NOW row.
  */
-// [::TICKET::] PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-449 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-449, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-449|PX-509)' --for-spec --no-implementation-order`.
 interface DisplayedCommandInput {
   pkg: WorkspacePackage;
   options: WorkspaceLoopOptions;
   command: string;
   ticketKey: string | null;
+  deps: PackageLoopDeps;
   execute: () => Promise<void>;
 }
 
-// [::TICKET::] PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-449 --for-spec --no-implementation-order`.
-async function runDisplayedCommand(input: DisplayedCommandInput): Promise<void> {
-  input.options.display?.onCommandStart?.(input.pkg.name, input.command, input.ticketKey);
-  try {
-    await input.execute();
-  } finally {
-    input.options.display?.onCommandEnd?.();
+/** Protected state changed during a command; the tick must stop after restore. */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+export class ScopeViolationError extends Error {
+  readonly code = "SCOPE_VIOLATION";
+
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+  constructor(packageName: string, paths: readonly string[]) {
+    super(
+      `protected state was modified during a ${packageName} command and restored: ${paths.join(", ")}`,
+    );
+    this.name = "ScopeViolationError";
   }
 }
 
-// [::TICKET::] PX-413, PX-449, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-449|PX-466) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-449, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-449|PX-509) --for-spec --no-implementation-order`.
+async function runDisplayedCommand(input: DisplayedCommandInput): Promise<void> {
+  input.options.display?.onCommandStart?.(input.pkg.name, input.command, input.ticketKey);
+  const scope = createCommandScope(input.pkg.directory);
+  const snapshot = snapshotWorkspace(input.options.workspace.root, scope);
+  let failure: unknown;
+  let diff: DiffResult = { violations: [], restored: [] };
+  try {
+    await input.execute();
+  } catch (error) {
+    failure = error;
+  } finally {
+    try {
+      diff = verifyWorkspace(snapshot, input.options.workspace.root, scope, {
+        command: input.command,
+      });
+      const decisions = drainScopeJournal();
+      const sink = input.options.scopeEventSink;
+      if (sink !== undefined) {
+        for (const decision of decisions) {
+          sink({
+            at: decision.at,
+            packageId: input.pkg.id,
+            command: input.command,
+            tool: decision.tool,
+            path: decision.path,
+            verdict: decision.verdict,
+            reason: decision.reason,
+            ...(decision.grantKind === undefined ? {} : { grantKind: decision.grantKind }),
+          });
+        }
+        for (const violation of diff.violations) {
+          sink({
+            at: new Date().toISOString(),
+            packageId: input.pkg.id,
+            command: input.command,
+            tool: null,
+            path: violation.path,
+            verdict: violation.reason === "PROTECTED_STATE" ? "reject" : "allow",
+            reason: violation.reason,
+          });
+        }
+      }
+    } finally {
+      input.options.display?.onCommandEnd?.();
+    }
+  }
+  const protectedPaths = diff.violations
+    .filter((violation) => violation.reason === "PROTECTED_STATE")
+    .map((violation) => violation.path);
+  if (protectedPaths.length > 0) {
+    throw new ScopeViolationError(input.pkg.name, protectedPaths);
+  }
+  if (failure !== undefined) throw failure;
+}
+
+// [::TICKET::] PX-413, PX-449, PX-466, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|PX-449|PX-466|PX-509)' --for-spec --no-implementation-order`.
 async function executeCommand(input: CommandExecutionInput): Promise<void> {
   const { session, options, pkg, action, escalationLevel, deps } = input;
   printCommandHeader(action.command, action.ticketKey);
@@ -1087,6 +1157,7 @@ async function executeCommand(input: CommandExecutionInput): Promise<void> {
     options,
     command: action.command,
     ticketKey: action.ticketKey,
+    deps,
     execute: async () => {
       await deps.runCommand(session, `${action.command} ${action.ticketKey}`, {
         ...toRunCommandOptions(options, pkg, `${action.command} ${action.ticketKey}`),

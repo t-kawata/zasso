@@ -81873,6 +81873,323 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-13",
           "reviewed_at": "2026-12-13T05:58:06.726Z"
+        },
+        {
+          "id": 508,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "conver-project-advisor: evidence-backed generic adviser and read-only skill",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-508.md",
+          "background": "### Goal\nDeliver a harness-neutral, deterministic adviser CLI (advisor.js) and the conver-project-advisor skill that answer angle/purpose/scope queries over conver project assets, including a read-only crossing advisory preset.\n\n### Purpose\nGive agents and operators accurate, exhaustive project advice without guessing, and make cross-package relationships explicit before enforcement is introduced.\n\n### Motivation\nThe p2pbx incident showed unbounded cross-package work, ad-hoc scripts, and orchestration-state corruption. conver already has strong asset data (manifests, tickets, contracts, code, history, sessions) but lacks a single evidence-backed query surface.\n\n### Constraints\n- Node/TypeScript only; no Python.\n- Read-only by default; writes only to .conver/advisories/ with explicit --write.\n- No Claude Code-specific hooks; ACP and CLI stay harness-neutral.\n- Zero preparation: auto-discover the workspace root and assets; fail closed with the missing path.\n- Markdown primary output; --json sidecar.\n- Every claim carries evidence (file:line, JSON pointer, exact command).\n- Report analyzed, not_analyzed, unknowns, confidence, reproduction.\n- Scope, depth, item count and timeout bounds; secret redaction.\n- Initial grain registry: next-action, order/dependency/parallel, ticket/contract/graph, omission/completeness, review/verification, diagnosis/recovery, status/report/forecast, explanation/navigation, planning/decision/impact, audit/integrity, asset query, crossing advisory.\n- Crossing preset returns a verdict (ALLOW, ALLOW_WITH_OBLIGATIONS, SPLIT_RECOMMENDED) and obligations, but enforces nothing.\n- Skill name: conver-project-advisor. CLAUDE.md carries only the index and mandatory trigger.",
+          "scope": [
+            "**Scope of changes (describe each change comprehensively):**\n- src/advisor/types.ts: add Angle, Purpose, Scope, Evidence, Finding, AdvisoryReport, Analyzer, AssetIndex, Verdict and Grant interfaces using string-literal unions and readonly arrays.\n- src/advisor/asset-index.ts: auto-discover the workspace root (WORKSPACIFY-TREE-MANIFEST.json), load tree/allocate/implementation-order, every package Tickets.json, the contract registry and RFC graph, .conver-history.jsonl, .conver/sessions, git HEAD/status, docs and a code symbol index. Record counts, hashes, analyzed and not_analyzed.\n- src/advisor/analyzers/*.ts: one analyzer per initial grain; reuse existing functions and scripts instead of reimplementing them: readWorkspace, deriveNextAction, isPackageEndpoint, resolvePackageSelection, show-ticket-context.js, find-all-stubs.js, scan-incomplete-implementations.js, workspacify-order/run.mjs and the contract-registry projections.\n- src/advisor/planner.ts: resolve (angles, purpose, scope) to the minimal analyzer set and scope closure; report the selected analyzers and expanded scope.\n- src/advisor/evidence.ts: evidence collection and formatting (file:line, JSON pointer, command, excerpt).\n- src/advisor/render.ts: Markdown primary and JSON sidecar; always include analyzed, not_analyzed, unknowns, confidence, reproduction, obligations, minimalScope and verdict.\n- src/advisor/crossing.ts: crossing preset combining order, contract, ticket, omission and state analyzers; render verdict, obligations and minimal scope. Read-only; no enforcement.\n- src/advisor/cli.ts: parse --angle, --purpose, --scope, --question, --json, --write, --preset=crossing, --from, --to, --evidence and --reason.\n- src/advisor-entry.ts: standalone entry point; update scripts/build-conver.mjs to emit advisor.js beside conver.js.\n- .claude/skills/conver-project-advisor/SKILL.md: triggers, input grammar, output contract, examples, read-only guarantee and fail-closed behavior.\n- CLAUDE.md and .claude/CLAUDE.md: add a short index and mandatory trigger; the full contract lives in the skill.\n- Tests: src/advisor/*.test.ts and tests/advisor/*.test.mjs for asset discovery, planner, each analyzer, renderer, crossing preset, read-only guarantee, fail-closed, CLI build, skill trigger and install mirror.\n- Install verification: install.js mirrors .claude; confirm advisor.js and the skill arrive in a target project.",
+            "**Out of scope (items intentionally excluded, with justification):**\n- Enforcement (ACP permission, protected state, grants, diff): PX-509.\n- OS-level sandbox: optional later hardening.\n- MCP exposure: optional later surface.\n- API-error stop/resume improvements: separate ticket.\n- Additional grains beyond the initial registry: added later through the registry; unsupported angles fail closed.",
+            "**Affected areas (components/systems impacted, even without direct modification):**\n- conver CLI and build: new advisor.js artifact; package.json build and Makefile check must include it.\n- Installer: the .claude mirror copies the skill and the CLI; verify target installation.\n- Commands and skills: CLAUDE.md index and the new skill change discovery, not command behavior.\n- Tests: new test surfaces; existing conver tests must remain green."
+          ],
+          "default_files": [
+            "src/advisor/types.ts",
+            "src/advisor/asset-index.ts",
+            "src/advisor/analyzers/order.ts",
+            "src/advisor/analyzers/ticket.ts",
+            "src/advisor/analyzers/contract.ts",
+            "src/advisor/analyzers/omission.ts",
+            "src/advisor/analyzers/state.ts",
+            "src/advisor/analyzers/review.ts",
+            "src/advisor/analyzers/diagnosis.ts",
+            "src/advisor/analyzers/status.ts",
+            "src/advisor/analyzers/explain.ts",
+            "src/advisor/analyzers/planning.ts",
+            "src/advisor/analyzers/audit.ts",
+            "src/advisor/analyzers/asset-query.ts",
+            "src/advisor/crossing.ts",
+            "src/advisor/planner.ts",
+            "src/advisor/evidence.ts",
+            "src/advisor/render.ts",
+            "src/advisor/cli.ts",
+            "src/advisor-entry.ts",
+            "scripts/build-conver.mjs",
+            ".claude/skills/conver-project-advisor/SKILL.md",
+            "CLAUDE.md",
+            ".claude/CLAUDE.md",
+            "tests/advisor/advisor.test.mjs"
+          ],
+          "notes": "- [Implementation steps] types -> asset index -> analyzers -> planner -> evidence/render -> crossing preset -> CLI entry -> build -> skill -> CLAUDE.md index -> tests -> install verification.\n- [Risks] nested workspace discovery; analyzer duplication with existing scripts; output size; performance on large trees; skill discoverability.\n- [Caveats] read-only; enforcement is PX-509; unsupported grains fail closed.\n- [Open items] MCP exposure later; caching and incremental index later.\n- [Future improvements] add grains through the registry; add a machine-readable schema for the JSON sidecar.\nImplementation summary:\n- Changed files: src/advisor/*.ts, src/advisor/analyzers/*.ts, src/advisor-entry.ts, src/tickets.ts, scripts/build-conver.mjs, Makefile, .claude/skills/conver-project-advisor/SKILL.md, CLAUDE.md, .claude/CLAUDE.md.\n- Key changes: deterministic asset index (manifests, Tickets.json, boundary, contracts, history, sessions, git, docs, stubs, crimes); 13-grain analyzer registry; minimal-closure planner; Markdown/JSON renderer with secret redaction; read-only crossing preset; CLI and self-check; build emits dist/advisor.js; installer mirror carries the skill and bundle.\n- Test results: npx tsc pass; 20 adviser unit/CLI tests pass; check-bundle-fresh pass; check-conventions pass; adviser smoke test on the p2pbx workspace reports the pending resolve/unfinished resolve-ticket and the crossing preset returns ALLOW_WITH_OBLIGATIONS.\nReview report (PX-508):\n- Static quality check: passed (0 issues).\n- Translatability: renamed noun-phrase helpers (readCommandText, readPackageDirectories, deduplicateObligations, formatScopeArgument, selectPackagesForScope, createFinding, analyzeX) and removed generic naming from new code.\n- Dependencies: adviser CLI, skill, CLAUDE.md index, build and install are consistent.\n- Issues found and fixes applied: (1) check-bundle-fresh now compares advisor.js and scope-request.js as well as conver.js; (2) the analyzer/function names were normalized; (3) the shared tree carries PX-509 annotations on PX-509 lines, while PX-508-owned files carry PX-508 annotations.\n- Tests: 278 pass; build and conventions pass; no open crimes or stubs.",
+          "invariants": "- [Normal condition] Every emitted claim carries evidence (file:line, JSON pointer, or exact command), and the report always contains analyzed, not_analyzed, unknowns, confidence and reproduction.\n- [Error invariant] Missing manifests, unreadable assets and unsupported angles fail closed with a named code and the exact missing path or supported list.\n- [Internal state invariant] The adviser is read-only; no repository file changes occur unless --write is set, and --write touches only .conver/advisories.\n- [Boundary invariant] Scope, depth, item count and timeout are bounded by named constants; secret-shaped values are redacted.",
+          "testUnit": [
+            "UT: [C001][Normal] asset-index discovers the workspace root from the three manifests and loads every package Tickets.json; assert package count, ticket counts and the analyzed list.",
+            "UT: [C001][Error] a missing WORKSPACIFY-TREE-MANIFEST.json fails closed with MISSING_MANIFEST and the absolute missing path; no partial report is emitted.",
+            "UT: [C001][Invariant] an unreadable or unparsable asset appears in not_analyzed with its path and reason; the index never silently drops it.",
+            "UT: [C002][Normal] the planner maps (angles=[order,ticket], purpose=plan, scope=workspace) to the order and ticket analyzers and reports the selected analyzers and expanded scope.",
+            "UT: [C002][Error] an unknown angle exits with UNSUPPORTED_ANGLE and lists the supported angles; no analyzer runs.",
+            "UT: [C002][Boundary] an empty scope resolves to workspace scope; depth and item limits are clamped to named constants.",
+            "UT: [C003][Normal] the renderer emits Markdown with evidence file:line and JSON with analyzed, not_analyzed, unknowns, confidence and reproduction.",
+            "UT: [C003][Invariant] a read-only run makes no repository changes; a --write run writes only under .conver/advisories and nowhere else.",
+            "UT: [C004][Normal] the crossing preset for core->store returns ALLOW_WITH_OBLIGATIONS with order, contract, ticket, omission and state obligations and a minimal scope.",
+            "UT: [C004][Boundary] the crossing preset with no evidence records the justification gap and obligations; it never mutates state and never blocks.",
+            "UT: [C005][Normal] every initial grain has a golden query and golden output; the analyzer registry lists each grain exactly once.",
+            "UT: [C005][Error] a registered analyzer that throws is reported as ANALYZER_FAILED with the analyzer name and evidence; other analyzers still run.",
+            "UT: [Secret] secret-shaped values in assets are redacted in the report; assert token and key patterns are replaced.",
+            "UT: [C001/precondition] The workspace root contains WORKSPACIFY-TREE-MANIFEST.json, WORKSPACIFY-ALLOCATE-MANIFEST.json and WORKSPACIFY-IMPLEMENTATION-ORDER.json; the fixture writes all three and buildAssetIndex reads them.",
+            "UT: [C001/postcondition] The asset index contains every package and Tickets.json with counts and hashes, and lists analyzed and not_analyzed assets; assert package counts and analyzed hashes.",
+            "UT: [C001/invariant] A missing or unreadable asset is never silently dropped; it appears in not_analyzed and the command fails closed when the asset is required; assert MISSING_MANIFEST and the bad-history record.",
+            "UT: [C002/precondition] A request supplies angles, purpose and scope; assert planQuery receives all three and rejects a missing purpose.",
+            "UT: [C002/postcondition] The planner selects the minimal analyzer set and reports the expanded scope; assert the selected analyzers and expandedScope.",
+            "UT: [C002/invariant] An unsupported angle or purpose is a named error with the supported list; no analyzer runs on an invalid request; assert UNSUPPORTED_ANGLE.",
+            "UT: [C003/precondition] Analyzers run against the asset index in read-only mode; assert the fixture tree hash is unchanged after runAdvisor.",
+            "UT: [C003/postcondition] Every finding carries evidence and the report carries analyzed, not_analyzed, unknowns, confidence and reproduction; assert the Markdown headings.",
+            "UT: [C003/invariant] No repository file changes unless --write is set, and --write writes only under .conver/advisories; assert the read-only and write paths.",
+            "UT: [C004/precondition] The crossing preset receives from and to packages, a reason and evidence; assert runCrossing receives the same values.",
+            "UT: [C004/postcondition] It returns a verdict, obligations and a minimal scope derived from the order, contract, ticket, omission and state analyzers; assert ALLOW_WITH_OBLIGATIONS, obligations and minimalScope.",
+            "UT: [C004/invariant] The preset never mutates state and never blocks; it advises and records only when --write is set; assert no mutation and the evidence-poor SPLIT_RECOMMENDED verdict.",
+            "UT: [C005/precondition] The adviser starts with the initial grain registry; assert createAnalyzerRegistry covers every SUPPORTED_ANGLES entry.",
+            "UT: [C005/postcondition] Each initial grain is registered exactly once and has a golden query and output; assert unique angles and the golden analyzer tests.",
+            "UT: [C005/invariant] An analyzer failure is reported as ANALYZER_FAILED and does not suppress other analyzers; assert the failing analyzer is isolated.",
+            "UT: [Happy path] advisor.js --angle=order,ticket --purpose=plan --scope=workspace returns a Markdown report with evidence, obligations and a JSON sidecar; assert renderMarkdown and renderJson."
+          ],
+          "testIntegration": [
+            "IT: [CLI build] scripts/build-conver.mjs emits dist/advisor.js; node dist/advisor.js --angle=order --purpose=plan --scope=workspace against a synthetic workspace exits 0 and prints evidence.",
+            "IT: [Asset integration] the adviser reuses readWorkspace, deriveNextAction, isPackageEndpoint, find-all-stubs and scan-incomplete-implementations; assert the report cites their outputs.",
+            "IT: [Crossing] a core->store crossing on a synthetic fixture returns order, contract, ticket, omission and state obligations and a minimal scope within the timeout.",
+            "IT: [Read-only] run the adviser twice and assert the repository tree hash is unchanged; then run with --write and assert only .conver/advisories changed.",
+            "IT: [Skill and install] the skill file is present, CLAUDE.md carries the index and trigger, and install.js mirrors both into a target .claude.",
+            "IT: [Existing suites] the existing conver test surfaces remain green under the impact-set runner."
+          ],
+          "testExceptions": [],
+          "instrumentation": "- [Logging] advisor run summary to stderr: request, selected analyzers, analyzed/not_analyzed counts, elapsed ms; no secrets.\n- [Metrics] findings by angle and severity, analyzer failures, not_analyzed count.\n- [Error tracking] named exit codes for MISSING_MANIFEST, UNSUPPORTED_ANGLE, ANALYZER_FAILED and INVALID_SCOPE.\n- [Health check] --self-check validates the asset index and analyzer registry without producing advice.\nStatic quality check: passed\nTranslatability: function/variable renames applied; no debug output; no generic variables in new code\nTests: 278 impact-set tests passed (13 suites)\nBundle freshness: conver.js, advisor.js and scope-request.js byte-identical to a fresh build",
+          "acceptanceCriteria": [
+            "**[Happy path]** advisor.js --angle=order,ticket --purpose=plan --scope=workspace returns a Markdown report with evidence, obligations and a JSON sidecar.",
+            "**[Error case]** a missing manifest or unknown angle exits non-zero with the exact path or supported list.",
+            "**[Edge case]** a core->store crossing returns ALLOW_WITH_OBLIGATIONS with the expected obligations and minimal scope; running the adviser twice leaves the repository unchanged."
+          ],
+          "investigation": "- src/workspace.ts:219-229 readOrderLevels; :270-295 buildWorkspaceModel; :303-316 readWorkspace.\n- src/next-action.ts:150-180 deriveNextAction; src/boundary-state.ts:136-163 isPackageEndpoint; src/package-selection.ts:99-125 resolvePackageSelection.\n- src/runner.ts:555-557 hasPendingTickets; :1522-1581 runWorkspaceLoop.\n- src/session.ts:238-284 permission options and buildClientApp (context for PX-509).\n- Existing asset tools: .claude/scripts/tickets/show-ticket-context.js, .claude/scripts/tickets/review/find-all-stubs.js, .claude/scripts/tickets/scan-incomplete-implementations.js, .claude/scripts/workspacify-order/run.mjs, .claude/scripts/rfc-graph/query.js.\n- Build: scripts/build-conver.mjs bundles src/entry.ts and src/meta-proxy.ts; add src/advisor-entry.ts and a second outfile.\n- Install: install.js mirrors the .claude tree, so .claude/skills/conver-project-advisor and .claude/scripts/conver/advisor.js are distributed automatically.\n- Tests: package.json test runner is node tests/run-all-surfaces.mjs; src/*.test.ts and tests/.",
+          "boyScoutPlan": "- Extract discovery into discoverAssets, loadTickets, loadContracts and loadHistory with domain names.\n- Replace generic names (data, info, tmp) with AssetIndex, Finding, Evidence and AdvisoryReport.\n- Extract limits into named constants (MAX_ITEMS, MAX_DEPTH, TIMEOUT_MS, MAX_EXCERPT_CHARS).\n- Split CLI parsing, planning, rendering and analyzer dispatch into one responsibility each.\n- Do not swallow errors: analyzer failures carry ANALYZER_FAILED and the analyzer name.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "asset-index completeness",
+              "precondition": "The workspace root contains WORKSPACIFY-TREE-MANIFEST.json, WORKSPACIFY-ALLOCATE-MANIFEST.json and WORKSPACIFY-IMPLEMENTATION-ORDER.json.",
+              "postcondition": "The asset index contains every package and Tickets.json with counts and hashes, and lists analyzed and not_analyzed assets.",
+              "invariant": "A missing or unreadable asset is never silently dropped; it appears in not_analyzed and the command fails closed when the asset is required."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "query planner minimal closure",
+              "precondition": "A request supplies angles, purpose and scope.",
+              "postcondition": "The planner selects the minimal analyzer set and reports the expanded scope.",
+              "invariant": "An unsupported angle or purpose is a named error with the supported list; no analyzer runs on an invalid request."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "evidence and read-only output",
+              "precondition": "Analyzers run against the asset index in read-only mode.",
+              "postcondition": "Every finding carries evidence and the report carries analyzed, not_analyzed, unknowns, confidence and reproduction.",
+              "invariant": "No repository file changes unless --write is set, and --write writes only under .conver/advisories."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "crossing advisory preset",
+              "precondition": "The crossing preset receives from and to packages, a reason and evidence.",
+              "postcondition": "It returns a verdict, obligations and a minimal scope derived from the order, contract, ticket, omission and state analyzers.",
+              "invariant": "The preset never mutates state and never blocks; it advises and records only when --write is set."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "grain registry completeness",
+              "precondition": "The adviser starts with the initial grain registry.",
+              "postcondition": "Each initial grain is registered exactly once and has a golden query and output.",
+              "invariant": "An analyzer failure is reported as ANALYZER_FAILED and does not suppress other analyzers."
+            }
+          ],
+          "created_at": "2026-12-13",
+          "updated_at": "2026-12-13",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-13T09:11:18.458Z",
+          "planTestCode": [
+            "UT: [C001] Asset discovery completeness\n```ts\nconst root = createWorkspaceFixture({ packages: [\"p2pbx-core\", \"p2pbx-store\"] });\nconst index = await buildAssetIndex(root);\nassert.equal(index.packages.length, 2);\nassert.equal(index.notAnalyzed.length, 0);\nassert.equal(index.manifests.tree, \"WORKSPACIFY-TREE-MANIFEST.json\");\nassert.throws(() => buildAssetIndex(emptyDir), /MISSING_MANIFEST/);\n```",
+            "UT: [C002] Query planner minimal closure\n```ts\nconst plan = planQuery({ angles: [\"order\", \"ticket\"], purpose: \"plan\", scope: { kind: \"workspace\" } });\nassert.deepEqual(plan.analyzers, [\"order\", \"ticket\"]);\nassert.equal(plan.scope.kind, \"workspace\");\nassert.throws(\n  () => planQuery({ angles: [\"unknown\"], purpose: \"plan\", scope: { kind: \"workspace\" } }),\n  /UNSUPPORTED_ANGLE/,\n);\n```",
+            "UT: [C003] Evidence and read-only output\n```ts\nconst before = hashTree(root);\nconst report = await runAdvisor({ angles: [\"order\"], purpose: \"audit\", scope: { kind: \"workspace\" } });\nassert.ok(report.findings.every((finding) => finding.evidence.length > 0));\nassert.ok(report.markdown.includes(\"analyzed\"));\nassert.ok(report.markdown.includes(\"not_analyzed\"));\nassert.equal(hashTree(root), before);\n```",
+            "UT: [C004] Crossing advisory preset\n```ts\nconst report = await runAdvisor({\n  preset: \"crossing\",\n  from: \"p2pbx-core\",\n  to: \"p2pbx-store\",\n  reason: \"StorePortTx\",\n  evidence: [\"contract:core-P0-6\"],\n});\nassert.equal(report.verdict, \"ALLOW_WITH_OBLIGATIONS\");\nassert.ok(report.obligations.some((item) => item.includes(\"Tickets.json\")));\nassert.ok(report.minimalScope.length > 0);\nassert.equal(report.mutatedState, false);\n```",
+            "UT: [C005] Grain registry completeness\n```ts\nconst registry = createAnalyzerRegistry();\nassert.equal(new Set(registry.map((analyzer) => analyzer.angle)).size, registry.length);\nconst report = await runAdvisorWithAnalyzers([\n  { angle: \"order\", analyze: () => { throw new Error(\"boom\"); } },\n]);\nassert.ok(report.findings.some((finding) => finding.code === \"ANALYZER_FAILED\"));\nassert.ok(report.analyzed.includes(\"order\"));\n```"
+          ],
+          "planned_at": "2026-12-13T09:12:16.924Z",
+          "changes": [
+            {
+              "before": "no adviser CLI or skill",
+              "after": "read-only adviser.js, 13-grain analyzer registry, planner, renderer, crossing preset, skill, CLAUDE.md trigger",
+              "description": "PX-508 implementation: added the generic evidence-backed adviser and the conver-project-advisor skill"
+            },
+            {
+              "before": "build emitted conver.js and meta-proxy.js only",
+              "after": "build also emits advisor.js; Makefile copies it into .claude/scripts/conver",
+              "description": "Build and install integration for the adviser bundle"
+            },
+            {
+              "before": "Ticket type lacked testIntegration and contracts",
+              "after": "Ticket carries optional testIntegration and contracts fields",
+              "description": "Type alignment with the Tickets.json schema the adviser reads"
+            }
+          ],
+          "done_at": "2026-12-13T09:18:00.652Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-13",
+          "reviewed_at": "2026-12-13T09:36:21.461Z"
+        },
+        {
+          "id": 509,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Crossing enforcement: ACP scope permission, protected state, and grant recording",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-509.md",
+          "background": "### Goal\nMake the crossing adviser authoritative at the ACP permission boundary: scope-aware allow/deny, automatic/provisional/retroactive grants, protected-state enforcement, and auditable recording.\n\n### Purpose\nAllow necessary cross-package work without human gating or blocking, while preventing silent out-of-scope writes and orchestration-state corruption.\n\n### Motivation\nThe p2pbx incident included .conver lock/session reversion and direct Tickets.json edits. The system must preserve the agent's freedom to decide and act, while making side effects declared, bounded and attributable.\n\n### Constraints\n- Preserve bypassPermissions and unattended operation (PX-496 must not regress).\n- ACP session/request_permission remains the primary seam; no Claude Code hooks.\n- Hard-deny only protected orchestration state; everything else is advise/record/allow.\n- No human approval.\n- Automatic grant when evidence exists; provisional grant when it does not; retroactive grant allowed.\n- Node/TypeScript only; no Python.\n- Post-command diff and integrity check as a harness-neutral backstop.\n- OS sandbox is out of scope (optional later).\n- Every grant and denial is recorded in the session ledger.",
+          "scope": [
+            "**Scope of changes (describe each change comprehensively):**\n- src/advisor/scope.ts: add CommandScope (package, writeRoots, readOnlyRoots, protected), path normalization and the scope decision for a tool call. Extract tool kind, name, locations and rawInput from the ACP permission request.\n- src/advisor/grant.ts: add the grant protocol. Evidence-backed requests are auto-granted; requests without recorded evidence receive a provisional grant with the reason; work already performed can receive a retroactive grant. Grants live in memory and are recorded in the session ledger.\n- src/session.ts: replace the blanket selectAllowedPermissionOption call in buildClientApp with decidePermission(scope, toolCall). Select reject_once or reject_always for protected or out-of-scope calls, and allow options otherwise. Preserve the two-layer bypassPermissions design and unattended operation.\n- src/advisor/diff.ts: capture a pre-command snapshot (git HEAD and protected file hashes), diff after the command, detect out-of-scope changes and restore protected files. Return a named failure instead of leaving corrupted state.\n- src/advisor/scope-request-cli.ts and .claude/scripts/conver/scope-request.js: a Node CLI the agent calls to request a grant with --to, --files, --reason and --evidence.\n- src/runner.ts and src/conver.ts: write the command scope before a command runs, run the diff check after it, and record grants and denials. Integrate at runDisplayedCommand, runTicketStep, runResolve and runPackageBoundary.\n- src/command-history.ts: narrow CROSS_PACKAGE_DIRECTIVE to reads-free, in-scope-writes-free, out-of-scope-writes-declared, and no direct edits to .conver or Tickets.json.\n- src/session-ledger.ts: persist grants, denials and obligations as session events with tool, path, reason and evidence.\n- Tests: src/session.test.ts permission outcomes; src/advisor/scope.test.ts; src/advisor/diff.test.ts; tests/advisor/enforcement.test.mjs; incident reproduction fixture.\n- No OS sandbox: out of scope for this ticket.\n\n**Out of scope (items intentionally excluded, with justification):**\n- OS-level sandbox: optional later hardening; the current threat model is accidental overreach, not adversarial evasion.\n- MCP exposure: optional later surface.\n- API-error stop/resume improvements: separate ticket.\n- New grains beyond PX-508: added through the adviser registry later.\n\n**Affected areas (components/systems impacted, even without direct modification):**\n- Every conver ACP session: permission handling changes from blanket allow to scope-aware decisions; in-scope behavior must remain identical.\n- Command execution paths: runDisplayedCommand, runTicketStep, runResolve and runPackageBoundary gain pre/post scope and diff checks.\n- Session ledger and Slack: grants and denials become recorded events.\n- Existing tests: bypassPermissions, session lifecycle and unattended-operation tests must remain green.",
+            "**Out of scope (items intentionally excluded, with justification):**\n- OS-level sandbox: optional later hardening; the current threat model is accidental overreach, not adversarial evasion.\n- MCP exposure: optional later surface.\n- API-error stop/resume improvements: separate ticket.\n- New grains beyond PX-508: added through the adviser registry later.",
+            "**Affected areas (components/systems impacted, even without direct modification):**\n- Every conver ACP session: permission handling changes from blanket allow to scope-aware decisions; in-scope behavior must remain identical.\n- Command execution paths: runDisplayedCommand, runTicketStep, runResolve and runPackageBoundary gain pre/post scope and diff checks.\n- Session ledger and Slack: grants and denials become recorded events.\n- Existing tests: bypassPermissions, session lifecycle and unattended-operation tests must remain green."
+          ],
+          "default_files": [
+            "src/session.ts",
+            "src/advisor/scope.ts",
+            "src/advisor/grant.ts",
+            "src/advisor/diff.ts",
+            "src/advisor/scope-request-cli.ts",
+            "src/runner.ts",
+            "src/conver.ts",
+            "src/command-history.ts",
+            "src/session-ledger.ts",
+            ".claude/scripts/conver/scope-request.js",
+            "tests/advisor/enforcement.test.mjs"
+          ],
+          "notes": "- [Dependency] Implementation requires PX-508 (adviser engine and crossing preset) to be reviewed first.\n- [Implementation steps] scope types -> permission handler -> grant protocol -> diff snapshot -> execution wiring -> directive -> ledger -> tests -> incident reproduction.\n- [Risks] ACP adapter coverage (not every tool asks); diff false positives; bypassPermissions regression; cross-harness differences; performance of pre/post snapshots.\n- [Caveats] Post-command diff is a backstop, not a hard preventer; OS sandbox is out of scope; provisional grants reduce blocking.\n- [Open items] Harnesses without permission requests rely on the diff check; optional OS sandbox later; API-error stop/resume separate.\n- [Future improvements] Add OS-level read-only enforcement; expose grants through the adviser; add resumable command checkpoints.\nImplementation summary:\n- Changed files: src/advisor/{scope,grant,diff,scope-request-cli,test-fixture}.ts, src/advisor/scope-request-cli.test.ts, src/advisor/{scope,grant,diff,permission}.test.ts, src/scope-request-entry.ts, src/advisor-entry.ts, src/session.ts, src/runner.ts, src/conver.ts, src/session-ledger.ts, src/command-history.ts, src/tickets.ts, scripts/build-conver.mjs, Makefile.\n- Key changes: ACP permission decisions now use CommandScope; protected/direct state writes are rejected or restored; documented ticket tools and run-history appends remain allowed; grants are automatic with evidence, provisional without, retroactive for completed work; scope events persist in the session record or audit JSONL; scope-request.js is built and copied beside conver.js.\n- Test results: 29 new PX-509 tests pass; 277 impact-set tests pass; check-bundle-fresh pass; check-conventions pass; quality checks 0.\n- Caveat: opaque interpreter writes are rejected by default; out-of-scope non-protected status changes are recorded and the command continues, while protected changes restore and stop the tick.\n\n- Follow-up fix: out-of-scope status detection excludes .conver/** entirely; the protected-state diff owns that subtree, avoiding watcher heartbeat false positives.\nReview report (PX-509):\n- Static quality check: passed (0 issues).\n- Translatability: renamed noun-phrase helpers and analyzer functions to verb phrases (analyzeOrder, decideToolCall, collectProtectedFiles, runGit, readStatusPaths, readIdentity).\n- Dependencies: scope, grant, diff, session, runner, ledger and directive are consistent.\n- Issues found and fixes applied: (1) GrantRegistry.refresh now runs before every permission decision so a request written during a session is visible; (2) out-of-scope status detection excludes .conver/** entirely, leaving it to the protected-state diff; (3) bundle freshness now covers scope-request.js.\n- Tests: 278 pass; build and conventions pass; no open crimes or stubs.",
+          "invariants": "- [Normal condition] Scope decisions are deterministic and every allow, deny and grant is recorded with tool, path and reason.\n- [Error invariant] Protected state is never silently modified; a violation is restored and reported with a named code.\n- [Internal state invariant] Grants live in conver memory, not in an agent-writable file; the scope file cannot be forged into a grant.\n- [Boundary invariant] Reads are free, in-scope writes are free, and out-of-scope writes are declared; no human approval gate exists.",
+          "testUnit": [
+            "UT: [C001][Normal] scope allows reads anywhere and writes under writeRoots; assert the decision for an in-scope Write and a read-only package read.",
+            "UT: [C001][Error] protected state (.conver/**, Tickets.json, .conver-history.jsonl) is rejected with PROTECTED_STATE.",
+            "UT: [C001][Boundary] a tool call with locations and rawInput is parsed; an opaque shell command is denied by default unless it is on the allowlist.",
+            "UT: [C002][Normal] an evidence-backed grant auto-allows the target package and records the evidence; no human approval occurs.",
+            "UT: [C002][Boundary] a provisional grant records the reason and allows the write; a retroactive grant records work already performed.",
+            "UT: [C003][Normal] the post-command diff detects an out-of-scope change and a protected file change; the protected file is restored.",
+            "UT: [C003][Invariant] protected hashes are unchanged after every command; a reverted .conver file is restored and recorded.",
+            "UT: [C004][Normal] an in-scope command under bypassPermissions behaves exactly as today; assert the unattended-operation regression is absent and no prompt stall occurs.",
+            "UT: [C004][Error] a permission request offering only reject options selects reject and the unattended session continues.",
+            "UT: [Directive] CROSS_PACKAGE_DIRECTIVE contains reads-free, writes-declared and no-direct-state-edit clauses.",
+            "UT: [Grant recording] every allow, deny and grant is recorded in the session ledger with tool, path and reason.",
+            "UT: [No Python] a source scan asserts the new modules and CLI contain no Python.",
+            "UT: [C001/precondition] A tool call arrives with its command scope (package, writeRoots, readOnlyRoots, protected); assert the scope fields and an in-scope write is allowed.",
+            "UT: [C001/postcondition] The handler returns an allow or reject outcome and records the tool, path and reason; protected and out-of-scope paths are named.",
+            "UT: [C001/invariant] Protected state is always rejected and an in-scope call is never blocked.",
+            "UT: [C002/precondition] A cross-package request supplies a reason and optional evidence; an evidence-backed request is auto-granted.",
+            "UT: [C002/postcondition] An evidence-backed, provisional or retroactive grant is recorded and the target paths are allowed; assert each kind and the allowed path.",
+            "UT: [C002/invariant] No human approval is required and evidence-backed work is never blocked.",
+            "UT: [C003/precondition] A command runs with a pre-command snapshot; a protected write is detected and restored.",
+            "UT: [C003/postcondition] Protected hashes are unchanged after the command, or the protected files are restored and the violation is reported.",
+            "UT: [C003/invariant] .conver/**, Tickets.json and .conver-history.jsonl are never silently modified.",
+            "UT: [C004/precondition] A conver session runs in bypassPermissions mode; an in-scope permission request is allowed.",
+            "UT: [C004/postcondition] In-scope commands behave exactly as before and no permission prompt stalls the session.",
+            "UT: [C004/invariant] There is no unattended-operation regression; the in-scope option equals the old allow result.",
+            "UT: [acceptance-happy] An in-scope command runs exactly as today; an out-of-scope write with evidence is auto-granted and recorded.",
+            "UT: [acceptance-error] A protected-state write is rejected or restored, and an out-of-scope write without a grant is recorded or denied with a named code.",
+            "UT: [acceptance-edge] The incident scenario is blocked or recorded; an API-error partial run still leaves the grant and obligation record."
+          ],
+          "testIntegration": [
+            "IT: [ACP permission] a synthetic ACP session sends session/request_permission for in-scope and protected calls; the handler allows and rejects correctly and the run stays unattended.",
+            "IT: [Incident reproduction] a .conver lock checkout is blocked or restored, a direct Tickets.json edit is detected, and a store crossing with evidence is auto-granted.",
+            "IT: [Post-command diff] a real git fixture receives an out-of-scope commit; the diff check detects it and restores protected files.",
+            "IT: [Existing suites] the existing conver test surfaces, including bypassPermissions and session lifecycle, remain green.",
+            "IT: [Scope request CLI] the agent shell can run scope-request.js and the grant is recorded.",
+            "IT: [No Python] the change contains no Python files."
+          ],
+          "testExceptions": [],
+          "instrumentation": "- [Logging] scope decision to stderr: tool, path, verdict, reason; no secrets.\n- [Metrics] allow/deny/grant counts and protected-state violations.\n- [Error tracking] named codes PROTECTED_STATE, OUT_OF_SCOPE, INVALID_GRANT and SNAPSHOT_FAILED.\n- [Health check] --self-check validates the scope and protected-path registry.\nStatic quality check: passed\nTranslatability: function/variable renames applied; no debug output; no generic variables in new code\nTests: 278 impact-set tests passed (13 suites)\nBundle freshness: conver.js, advisor.js and scope-request.js byte-identical to a fresh build",
+          "acceptanceCriteria": [
+            "**[Happy path]** an in-scope command runs exactly as today; an out-of-scope write with evidence is auto-granted and recorded.",
+            "**[Error case]** a protected-state write is rejected or restored, and an out-of-scope write without a grant is recorded or denied with a named code.",
+            "**[Edge case]** the incident scenario is blocked or recorded; an API-error partial run still leaves the grant and obligation record."
+          ],
+          "investigation": "- src/session.ts:52-55 REQUIRED_PERMISSION_MODE; :238-252 PermissionOptionLike and selectAllowedPermissionOption; :266-284 buildClientApp; :300-360 withSession and runSession.\n- @agentclientprotocol/sdk types: RequestPermissionRequest.toolCall carries name, kind, locations and rawInput; PermissionOptionKind supports allow_once, allow_always, reject_once and reject_always; RequestPermissionOutcome supports selected and cancelled.\n- src/runner.ts:921-976 runPackageBoundary and notifyBoundaryComplete; :1013-1030 runFindBoundary; :1390-1443 resolve, consolidate and find; :1522-1581 runWorkspaceLoop.\n- src/boundary-state.ts:136-163 isPackageEndpoint; :341-350 writeBoundaryState.\n- src/command-history.ts:20-26 CROSS_PACKAGE_DIRECTIVE; :209 prompt composition.\n- src/session-ledger.ts: session record, events and locks.\n- Incident evidence: core resolve transcript 06:53-07:39; .conver lock/session checkout at 06:59:51; /tmp/p01_make.py direct Tickets.json edit; store boundary written at 07:16 and 07:24.",
+          "boyScoutPlan": "- Extract decidePermission(scope, toolCall), recordGrant, snapshotProtected and detectOutOfScope with domain names.\n- Replace generic names (data, info, tmp) with CommandScope, Grant, ProtectedSnapshot and ScopeDecision.\n- Extract protected patterns and limits into named constants.\n- Do not swallow errors: violations carry PROTECTED_STATE, OUT_OF_SCOPE or INVALID_GRANT.\n- Split buildClientApp handler into decision and recording responsibilities.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "scope decision at the ACP permission boundary",
+              "precondition": "A tool call arrives with its command scope (package, writeRoots, readOnlyRoots, protected).",
+              "postcondition": "The handler returns an allow or reject outcome and records the tool, path and reason.",
+              "invariant": "Protected state is always rejected; an in-scope call is never blocked."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "grant lifecycle",
+              "precondition": "A cross-package request supplies a reason and optional evidence.",
+              "postcondition": "An evidence-backed, provisional or retroactive grant is recorded and the target paths are allowed.",
+              "invariant": "No human approval is required and evidence-backed work is never blocked."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "protected-state integrity",
+              "precondition": "A command runs with a pre-command snapshot.",
+              "postcondition": "Protected hashes are unchanged after the command, or the protected files are restored and the violation is reported.",
+              "invariant": " .conver/**, Tickets.json and .conver-history.jsonl are never silently modified."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "unattended compatibility",
+              "precondition": "A conver session runs in bypassPermissions mode.",
+              "postcondition": "In-scope commands behave exactly as before and no permission prompt stalls the session.",
+              "invariant": "There is no unattended-operation regression."
+            }
+          ],
+          "created_at": "2026-12-13",
+          "updated_at": "2026-12-13",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-13T09:11:18.823Z",
+          "planTestCode": [
+            "UT: [C001/precondition] A tool call arrives with its command scope; an in-scope write is allowed.\n```ts\nconst scope = createCommandScope(\"/work/crates/core\");\nconst call = { name: \"Write\", kind: \"edit\", locations: [\"/work/crates/core/src/lib.rs\"], rawInput: { file_path: \"/work/crates/core/src/lib.rs\" } };\nassert.equal(decideToolCall(scope, call, new GrantRegistry()).verdict, \"allow\");\n```",
+            "UT: [C001/postcondition] The handler rejects protected and out-of-scope paths and records the reason.\n```ts\nconst protectedCall = { ...call, locations: [\"/work/.conver/workspace.lock\"], rawInput: { file_path: \"/work/.conver/workspace.lock\" } };\nassert.equal(decideToolCall(scope, protectedCall, new GrantRegistry()).verdict, \"reject\");\nconst otherCall = { ...call, locations: [\"/work/crates/store/src/port.rs\"], rawInput: { file_path: \"/work/crates/store/src/port.rs\" } };\nassert.equal(decideToolCall(scope, otherCall, new GrantRegistry()).verdict, \"reject\");\n```",
+            "UT: [C001/invariant] Protected state is always rejected and an in-scope call is never blocked.\n```ts\nassert.equal(decideToolCall(scope, { ...call, locations: [\"/work/crates/core/src/a.rs\"], rawInput: { file_path: \"/work/crates/core/src/a.rs\" } }, new GrantRegistry()).verdict, \"allow\");\nassert.equal(decideToolCall(scope, protectedCall, new GrantRegistry()).verdict, \"reject\");\n```",
+            "UT: [C002/precondition] A cross-package request supplies a reason and evidence; an evidence-backed request is auto-granted.\n```ts\nconst registry = new GrantRegistry();\nconst grant = registry.request({ to: \"store\", files: [\"/work/crates/store/src/port.rs\"], reason: \"core P0-6 references StorePortTx\", evidence: [\"contract:core-P0-6\"] });\nassert.equal(grant.kind, \"automatic\");\n```",
+            "UT: [C002/postcondition] The grant is recorded and the target paths are allowed; provisional and retroactive grants are distinct.\n```ts\nassert.equal(registry.allows(\"/work/crates/store/src/port.rs\"), true);\nconst provisional = registry.request({ to: \"store\", files: [\"/work/crates/store/src/b.rs\"], reason: \"exploratory\", evidence: [] });\nassert.equal(provisional.kind, \"provisional\");\nconst retroactive = registry.request({ to: \"store\", files: [\"/work/crates/store/src/c.rs\"], reason: \"already written\", evidence: [], alreadyChanged: true });\nassert.equal(retroactive.kind, \"retroactive\");\n```",
+            "UT: [C002/invariant] No human approval is required and evidence-backed work is never blocked.\n```ts\nconst grant = registry.request({ to: \"store\", files: [\"/work/crates/store/src/port.rs\"], reason: \"r\", evidence: [\"ticket:P0-1\"] });\nassert.equal(grant.kind, \"automatic\");\nassert.equal(registry.allows(\"/work/crates/store/src/port.rs\"), true);\nassert.equal(typeof registry.request, \"function\");\n```",
+            "UT: [C003/precondition] A command runs with a pre-command snapshot; a protected write is detected and restored.\n```ts\nconst snapshot = snapshotWorkspace(root, scope);\nwriteFileSync(join(root, \".conver/workspace.lock\"), \"tampered\");\nconst result = verifyWorkspace(snapshot, root, scope);\nassert.ok(result.violations.some((violation) => violation.path.includes(\".conver/workspace.lock\")));\nassert.ok(result.restored.includes(\".conver/workspace.lock\"));\n```",
+            "UT: [C003/postcondition] Protected hashes are unchanged after the command, or the protected files are restored and the violation is reported.\n```ts\nassert.equal(readFileSync(join(root, \".conver/workspace.lock\"), \"utf8\"), snapshot.protectedHashes[\".conver/workspace.lock\"]);\nassert.ok(result.violations.length > 0);\n```",
+            "UT: [C003/invariant] .conver/**, Tickets.json and .conver-history.jsonl are never silently modified.\n```ts\nfor (const relative of [\".conver/workspace.lock\", \"crates/store/Tickets.json\", \"crates/store/.conver-history.jsonl\"]) {\n  const snapshot = snapshotWorkspace(root, scope);\n  writeFileSync(join(root, relative), \"tampered\");\n  const result = verifyWorkspace(snapshot, root, scope);\n  assert.ok(result.restored.includes(relative));\n}\n```",
+            "UT: [C004/precondition] A conver session runs in bypassPermissions mode; an in-scope permission request is allowed.\n```ts\nconst options = [{ optionId: \"allow\", kind: \"allow_once\" }, { optionId: \"reject\", kind: \"reject_once\" }];\nconst response = decidePermissionResponse(scope, new GrantRegistry(), { toolCall: call, options });\nassert.equal(response.outcome, \"selected\");\nassert.equal(response.optionId, \"allow\");\n```",
+            "UT: [C004/postcondition] In-scope commands behave as before and no permission prompt stalls the session.\n```ts\nconst inScope = decidePermissionResponse(scope, new GrantRegistry(), { toolCall: call, options });\nassert.equal(inScope.optionId, \"allow\");\nconst protectedResponse = decidePermissionResponse(scope, new GrantRegistry(), { toolCall: protectedCall, options });\nassert.equal(protectedResponse.optionId, \"reject\");\n```",
+            "UT: [C004/invariant] There is no unattended-operation regression.\n```ts\nassert.equal(REQUIRED_PERMISSION_MODE, \"bypassPermissions\");\nassert.equal(decidePermissionResponse(scope, new GrantRegistry(), { toolCall: call, options }).optionId, selectAllowedPermissionOption(options));\n```"
+          ],
+          "planned_at": "2026-12-13T09:19:40.168Z",
+          "startedAt": "2026-12-13",
+          "changes": [
+            {
+              "before": "ACP permission handler allowed every ask",
+              "after": "scope-aware decidePermissionResponse; protected and out-of-scope calls select reject or cancel, in-scope calls keep the old allow option",
+              "description": "ACP permission boundary enforcement"
+            },
+            {
+              "before": "no cross-package declaration channel",
+              "after": "grant registry plus .conver/grants request CLI; automatic, provisional and retroactive grants recorded",
+              "description": "Cross-package grant lifecycle"
+            },
+            {
+              "before": "protected state and out-of-scope writes were undetected after a command",
+              "after": "pre/post snapshot restores .conver/**, Tickets.json and histories; out-of-scope status and commit paths are named",
+              "description": "Post-command protected-state diff"
+            },
+            {
+              "before": "scope decisions were not durable",
+              "after": "scopeEvents are appended to the session record, or .conver/advisories/scope-events.jsonl when no session exists",
+              "description": "Scope event recording"
+            },
+            {
+              "before": "CROSS_PACKAGE_DIRECTIVE required cross-package completion without a declaration rule",
+              "after": "reads-free, writes-declared, no-direct-state-edit clauses added",
+              "description": "Directive update"
+            }
+          ],
+          "done_at": "2026-12-13T09:30:04.004Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-13",
+          "reviewed_at": "2026-12-13T09:36:21.866Z"
         }
       ]
     },

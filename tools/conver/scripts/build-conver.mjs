@@ -60,7 +60,7 @@ function parseArguments(argv) {
   return options;
 }
 
-// [::TICKET::] PX-460, PX-497, PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-460|PX-497|PX-498)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-460, PX-497, PX-498, PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-460|PX-497|PX-498|PX-508|PX-509)' --for-spec --no-implementation-order`.
 async function main() {
   const options = parseArguments(process.argv.slice(2));
   const currentVersion = readVersionFile(options.versionFile);
@@ -122,6 +122,39 @@ async function main() {
     // source comments, and provenance checks read the shipped bundle.
     banner: {
       js: '// [::TICKET::] PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-497 --for-spec --no-implementation-order`.\n// [::TICKET::] PX-498 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-498 --for-spec --no-implementation-order`.',
+    },
+  });
+
+  // The project adviser ships as a standalone read-only bundle beside conver.js.
+  // The skill invokes this file through any harness; it must not depend on the
+  // conver CLI or on Claude Code hooks.
+  await build({
+    entryPoints: [path.join(PROJECT_ROOT, "src", "advisor-entry.ts")],
+    bundle: true,
+    platform: "node",
+    external: ["node:*"],
+    outfile: path.join(path.dirname(options.outfile), "advisor.js"),
+    format: "esm",
+    minify: true,
+    logLevel: "silent",
+    banner: {
+      js: "import { createRequire as __converCreateRequire } from 'node:module'; const require = __converCreateRequire(import.meta.url);",
+    },
+  });
+
+  // The grant request CLI is the agent-facing declaration channel. It ships
+  // beside conver.js so any harness can call the same file.
+  await build({
+    entryPoints: [path.join(PROJECT_ROOT, "src", "scope-request-entry.ts")],
+    bundle: true,
+    platform: "node",
+    external: ["node:*"],
+    outfile: path.join(path.dirname(options.outfile), "scope-request.js"),
+    format: "esm",
+    minify: true,
+    logLevel: "silent",
+    banner: {
+      js: '// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.\nimport { createRequire as __converCreateRequire } from \'node:module\'; const require = __converCreateRequire(import.meta.url);',
     },
   });
 

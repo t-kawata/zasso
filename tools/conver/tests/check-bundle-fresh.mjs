@@ -24,7 +24,11 @@ const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 try {
   const comparison = readBundleComparison({ projectRoot: PROJECT_ROOT });
   process.stdout.write(`${renderFreshnessReport(comparison)}\n`);
-  process.exitCode = comparison.identical ? 0 : 1;
+  const allIdentical =
+    comparison.identical
+    && comparison.advisorIdentical !== false
+    && comparison.scopeRequestIdentical !== false;
+  process.exitCode = allIdentical ? 0 : 1;
 } catch (error) {
   process.stdout.write(`${renderFreshnessReport({ unavailable: error.message }, COMMITTED_BUNDLE_PATH)}\n`);
   process.exitCode = 1;

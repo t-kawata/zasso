@@ -35,7 +35,7 @@ export type SessionEventStatus = "pending" | "sent" | "pushed" | "failed";
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
 export type SessionEventKind = "slack" | "push";
 
-// [::TICKET::] PX-474, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-493)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-493, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-493|PX-509)' --for-spec --no-implementation-order`.
 export type SessionLedgerErrorCode =
   | "INVALID_SESSION_ID"
   | "SESSION_CORRUPT"
@@ -80,6 +80,19 @@ export interface SessionEvent {
   skipped?: number;
 }
 
+/** One scope decision recorded for a command. Additive; absent on older records. */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+export interface ScopeEvent {
+  readonly at: string;
+  readonly packageId: string;
+  readonly command: string;
+  readonly tool: string | null;
+  readonly path: string | null;
+  readonly verdict: "allow" | "reject" | "grant";
+  readonly reason: string;
+  readonly grantKind?: "automatic" | "provisional" | "retroactive";
+}
+
 /** The complete durable session document. */
 // [::TICKET::] PX-474, PX-478, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-478|PX-493)' --for-spec --no-implementation-order`.
 /** Tick-failure pacing persisted across watcher restarts (PX-493 C006). */
@@ -89,7 +102,7 @@ export interface PersistedWatcherBackoff {
   degradedNotified: boolean;
 }
 
-// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-493, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-493|PX-509)' --for-spec --no-implementation-order`.
 export interface SessionRecord {
   version: 1;
   sessionId: string;
@@ -110,6 +123,8 @@ export interface SessionRecord {
   lastExitDetail?: StopDetail;
   /** Tick backoff state resumed by the next watcher run; absent means zero state. */
   watcherBackoff?: PersistedWatcherBackoff;
+  /** Scope decisions and grants; absent on records written before PX-509. */
+  scopeEvents?: readonly ScopeEvent[];
   createdAt: string;
   updatedAt: string;
 }
@@ -505,7 +520,7 @@ function isStopDetail(value: unknown): boolean {
     && (value.round === null || typeof value.round === "number");
 }
 
-// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-478|PX-509)' --for-spec --no-implementation-order`.
 function isSessionRecord(value: unknown): value is SessionRecord {
   if (!isRecord(value)) return false;
   return (
@@ -524,7 +539,28 @@ function isSessionRecord(value: unknown): value is SessionRecord {
     && (value.lastAction === null || isRecord(value.lastAction))
     && (value.lastExitReason === null || typeof value.lastExitReason === "string")
     && (value.lastExitDetail === undefined || isStopDetail(value.lastExitDetail))
+    && (value.scopeEvents === undefined
+      || (Array.isArray(value.scopeEvents) && value.scopeEvents.every(isScopeEvent)))
     && typeof value.createdAt === "string"
     && typeof value.updatedAt === "string"
+  );
+}
+
+/** One scope decision in the additive scopeEvents field. */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+function isScopeEvent(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.at === "string"
+    && typeof value.packageId === "string"
+    && typeof value.command === "string"
+    && (value.tool === null || typeof value.tool === "string")
+    && (value.path === null || typeof value.path === "string")
+    && (value.verdict === "allow" || value.verdict === "reject" || value.verdict === "grant")
+    && typeof value.reason === "string"
+    && (value.grantKind === undefined
+      || value.grantKind === "automatic"
+      || value.grantKind === "provisional"
+      || value.grantKind === "retroactive")
   );
 }

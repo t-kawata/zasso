@@ -30,7 +30,7 @@ list-active-tickets:
 build-conver:
 		node scripts/build-conver.mjs --increment --outfile=dist/conver.js && \
 		mkdir -p .claude/scripts/conver && \
-		cp dist/conver.js dist/meta-proxy.js .claude/scripts/conver/
+		cp dist/conver.js dist/meta-proxy.js dist/advisor.js dist/scope-request.js .claude/scripts/conver/
 
 # typecheck: TypeScript の型チェックのみ
 typecheck:

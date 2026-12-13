@@ -26,6 +26,10 @@ import { waitForWindow } from "./step-timer.js";
 import type { WatcherConfig } from "./watcher.js";
 import { sanitizeTerminalText } from "./display/terminal-text.js";
 import { composePrompt } from "./command-history.js";
+import { GrantRegistry, loadGrants } from "./advisor/grant.js";
+import type { Grant } from "./advisor/grant.js";
+import { createCommandScope, decideToolCall } from "./advisor/scope.js";
+import type { CommandScope, ScopeDecision, ToolCallView } from "./advisor/scope.js";
 import {
   MissingRuntimeDependencyError,
   buildAcpInstallCommands,
@@ -236,10 +240,35 @@ export function spawnAgent(
 }
 
 /** One permission option offered by the agent on a permission ask. */
-// [::TICKET::] PX-496 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-496 --for-spec --no-implementation-order`.
-interface PermissionOptionLike {
+// [::TICKET::] PX-496, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-496|PX-509)' --for-spec --no-implementation-order`.
+export interface PermissionOptionLike {
   optionId: string;
   kind: string;
+}
+
+/** One decision from the ACP permission handler, recorded for the command. */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+export interface ScopeDecisionEvent {
+  readonly at: string;
+  readonly tool: string | null;
+  readonly path: string | null;
+  readonly verdict: "allow" | "reject";
+  readonly reason: string;
+  readonly grantKind?: Grant["kind"];
+}
+
+const scopeJournal: ScopeDecisionEvent[] = [];
+
+/** Clear the decision journal before one command opens its session. */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+export function clearScopeJournal(): void {
+  scopeJournal.length = 0;
+}
+
+/** Drain the decision journal after one command ends. */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+export function drainScopeJournal(): ScopeDecisionEvent[] {
+  return scopeJournal.splice(0);
 }
 
 /** Select the option conver auto-approves: allow_always, then allow_once, then the first offered. */
@@ -263,17 +292,99 @@ async function requestBypassPermissionMode(ctx: acp.ClientContext, sessionId: st
   });
 }
 
-// ClientApp を構築し、permission 自動承認ハンドラを設定する
+/** Select a reject option, or null when the agent offered none. */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+export function selectRejectOption(options: readonly PermissionOptionLike[]): string | null {
+  const preferred =
+    options.find((option) => option.kind === "reject_once") ??
+    options.find((option) => option.kind === "reject_always") ??
+    options.find((option) => option.kind.startsWith("reject_"));
+  return preferred?.optionId ?? null;
+}
+
+/** Map the ACP tool-call update to the adviser's small view. */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+export function toToolCallView(toolCall: {
+  name?: string | null;
+  kind?: string | null;
+  locations?: Array<{ path: string }> | null;
+  rawInput?: unknown;
+}): ToolCallView {
+  return {
+    name: toolCall.name ?? null,
+    kind: toolCall.kind ?? null,
+    locations: (toolCall.locations ?? []).map((location) => location.path),
+    rawInput: toolCall.rawInput,
+  };
+}
+
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+export type PermissionOutcome =
+  | { readonly outcome: "selected"; readonly optionId: string }
+  | { readonly outcome: "cancelled" };
+
+/**
+ * Decide one permission request.
+ *
+ * A missing scope keeps the historical allow behavior for tests and callers
+ * that have not adopted the scope. A protected or out-of-scope call selects a
+ * reject option; when the agent offers none, the request is cancelled rather
+ * than silently allowed.
+ */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+export function decidePermissionResponse(
+  scope: CommandScope | undefined,
+  grants: GrantRegistry,
+  params: { toolCall: ToolCallView; options: readonly PermissionOptionLike[] },
+): PermissionOutcome {
+  if (scope === undefined) {
+    return { outcome: "selected", optionId: selectAllowedPermissionOption(params.options) };
+  }
+  const decision = decideToolCall(scope, params.toolCall, grants);
+  if (decision.verdict === "reject") {
+    const reject = selectRejectOption(params.options);
+    return reject === null ? { outcome: "cancelled" } : { outcome: "selected", optionId: reject };
+  }
+  return { outcome: "selected", optionId: selectAllowedPermissionOption(params.options) };
+}
+
+// ClientApp を構築し、permission ハンドラを設定する。
 //
-// ACP の session/request_permission に対して allow_always を自動選択する。
-// これは PX-496 の層2であり、bypassPermissions の下でもクライアントまで
-// 届くバイパス免除の安全確認に対して機能する。層1は runSession が
-// 初回プロンプト前に session/set_mode で bypassPermissions を要求することであり、
-// これにより auto モードの分類器を経路から完全に外す。
-export function buildClientApp(): acp.ClientApp {
+// ACP の session/request_permission を scope 判定に通す。scope が無い場合は
+// 従来どおり allow_always を選び、PX-496 の bypassPermissions と後方互換を保つ。
+// bypassPermissions の下でもクライアントまで届く安全確認がこの層の対象である。
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+export function buildClientApp(
+  scope?: CommandScope,
+  grants: GrantRegistry = new GrantRegistry(),
+): acp.ClientApp {
   return acp
     .client({ name: "conver" })
     .onRequest(acp.methods.client.session.requestPermission, ({ params }) => {
+      const toolCall = toToolCallView(params.toolCall);
+      let decision: ScopeDecision;
+      if (scope === undefined) {
+        decision = { verdict: "allow", reason: "no scope" };
+      } else {
+        // The agent writes a request file during the session; refresh before
+        // every decision so a grant declared moments ago is visible.
+        grants.refresh(scope.workspaceRoot ?? scope.packageDirectory);
+        decision = decideToolCall(scope, toolCall, grants);
+      }
+      scopeJournal.push({
+        at: new Date().toISOString(),
+        tool: toolCall.name,
+        path: decision.path ?? null,
+        verdict: decision.verdict,
+        reason: decision.reason,
+        ...(decision.grantKind === undefined ? {} : { grantKind: decision.grantKind }),
+      });
+      if (decision.verdict === "reject") {
+        const reject = selectRejectOption(params.options);
+        return reject === null
+          ? { outcome: { outcome: "cancelled" as const } }
+          : { outcome: { outcome: "selected" as const, optionId: reject } };
+      }
       return {
         outcome: {
           outcome: "selected" as const,
@@ -298,8 +409,11 @@ export async function withSession<T>(
   config: SessionConfig,
   fn: (session: AcpSession) => Promise<T>,
 ): Promise<T> {
+  const scope = createCommandScope(cwd);
+  const grants = loadGrants(scope.workspaceRoot ?? cwd);
+  clearScopeJournal();
   const { proc, stream } = spawnAgent(config, cwd);
-  const app = buildClientApp();
+  const app = buildClientApp(scope, grants);
   return runSession(app, stream, proc, cwd, fn);
 }
 

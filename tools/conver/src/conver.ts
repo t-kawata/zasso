@@ -50,7 +50,7 @@ import {
   SessionLedgerError,
   nodeSessionLedgerIo,
 } from "./session-ledger.js";
-import type { SessionRecord } from "./session-ledger.js";
+import type { ScopeEvent, SessionRecord } from "./session-ledger.js";
 import {
   acquireSessionLock,
   acquireWorkspaceLock,
@@ -118,7 +118,8 @@ import {
 import type { PackageScope, PackageScopeRequest } from "./package-scope.js";
 import { LoopStoppedError } from "./runner.js";
 import { pendingTicketsOf } from "./tickets.js";
-import { readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import readline from "node:readline";
 import { DisplayRenderer } from "./display/renderer.js";
 import { DisplayLifecycle } from "./display/lifecycle.js";
@@ -236,15 +237,55 @@ function buildLoopOptions(
   };
 }
 
-// [::TICKET::] PX-403, PX-404, PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-475) --for-spec --no-implementation-order`.
+/**
+ * Record scope decisions in the durable session record, or in a JSONL audit
+ * file when the run has no session. The sink must never fail a command.
+ */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+function attachScopeEventSink(
+  options: WorkspaceLoopOptions,
+  root: string,
+  sessionRuntime?: SessionRuntime,
+): void {
+  if (sessionRuntime !== undefined) {
+    options.scopeEventSink = (event: ScopeEvent) => {
+      const record = sessionRuntime.record;
+      sessionRuntime.persist({
+        ...record,
+        scopeEvents: [...(record.scopeEvents ?? []), event],
+        updatedAt: new Date().toISOString(),
+      });
+    };
+    return;
+  }
+  options.scopeEventSink = (event: ScopeEvent) => {
+    const directory = path.join(root, ".conver", "advisories");
+    try {
+      mkdirSync(directory, { recursive: true });
+      appendFileSync(
+        path.join(directory, "scope-events.jsonl"),
+        JSON.stringify(event) + "\n",
+        "utf8",
+      );
+    } catch (error) {
+      process.stderr.write(
+        `[scope] cannot record event: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+    }
+  };
+}
+
+// [::TICKET::] PX-403, PX-404, PX-475, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-475|PX-509)' --for-spec --no-implementation-order`.
 async function runNormalMode(
 // [::TICKET::] PX-475 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-475 --for-spec --no-implementation-order`.
   cli: CliOptions,
   model: WorkspaceModel,
   display?: DisplayHooks,
   scope?: PackageScope,
+  sessionRuntime?: SessionRuntime,
 ): Promise<void> {
   const options = buildLoopOptions(cli, model, display);
+  attachScopeEventSink(options, model.root, sessionRuntime);
   if (scope !== undefined && scope.kind === "selected") {
     options.packages = [...scope.names];
   }
@@ -988,7 +1029,7 @@ interface WatcherModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493|PX-506)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493, PX-506, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493|PX-506|PX-509)' --for-spec --no-implementation-order`.
 async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutcome> {
   const { cli, plan, model, display, config, packageScopeRequest, resolvedPackageScope, sessionRuntime } = input;
   const requested = packageScopeRequest.names;
@@ -1037,6 +1078,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
     loopOptions.packages = [...resolvedPackageScope.names];
   }
   loopOptions.watcherConfig = config;
+  attachScopeEventSink(loopOptions, model.root, sessionRuntime);
 
   let scope = resolvedPackageScope;
   const recordResolvedScope = (next: PackageScope): void => {
@@ -1746,7 +1788,7 @@ export async function main(): Promise<void> {
       if (result?.outcome === "terminated" || result?.outcome === "endpoint") lifecycle.shutdown(0);
       else if (result?.outcome === "stopped") lifecycle.shutdown(1);
     } else if (usesImplementationGroupPlan) {
-      await runNormalMode(options, model, display, resolvedPackageScope);
+      await runNormalMode(options, model, display, resolvedPackageScope, volatileSession);
     } else {
       await runStageMode({
         cli: options,

@@ -1,3 +1,4 @@
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 // command-history.test.ts — FIFO history, repetition detection and escalation.
 import { describe, it } from "node:test";
@@ -322,5 +323,14 @@ describe("DRILL_OVERRIDE", () => {
   it("keeps the default composition byte-identical when no override is passed", () => {
     const prompt = composePrompt("/make-ticket P0-1", 0);
     assert.strictEqual(prompt, "/make-ticket P0-1\n\n" + CROSS_PACKAGE_DIRECTIVE + "\n" + SILENCE_UNTIL_COMPLETION_DIRECTIVE + "\n" + COMPLETION_REPORT_DIRECTIVE);
+  });
+});
+
+/** @verifies C004 — the directive carries the scope clauses the enforcement assumes. */
+describe("cross-package directive scope clauses", () => {
+  it("states reads-free, writes-declared and no-direct-state-edit", () => {
+    assert.match(CROSS_PACKAGE_DIRECTIVE, /Reads anywhere are free/);
+    assert.match(CROSS_PACKAGE_DIRECTIVE, /must be declared with the scope-request CLI/);
+    assert.match(CROSS_PACKAGE_DIRECTIVE, /Never edit \.conver/);
   });
 });

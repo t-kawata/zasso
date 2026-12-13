@@ -1,0 +1,124 @@
+// scope.test.ts — C001: the command scope allows in-scope work and rejects
+// protected state or another package's files.
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { GrantRegistry } from "./grant.js";
+import { createCommandScope, decideToolCall, extractPaths } from "./scope.js";
+import { createScopeWorkspace } from "./test-fixture.js";
+import type { ToolCallView } from "./scope.js";
+
+/** One write tool call with a list of absolute locations. */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+function createWriteCall(...locations: string[]): ToolCallView {
+  return {
+    name: "Write",
+    kind: "edit",
+    locations,
+    rawInput: { file_path: locations[0] ?? "" },
+  };
+}
+
+/** One Bash tool call with a command string. */
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+function createBashCall(command: string): ToolCallView {
+  return { name: "Bash", kind: "execute", locations: [], rawInput: { command } };
+}
+
+/** @verifies C001 — the scope resolves the workspace and protected paths. */
+describe("command scope (C001)", () => {
+  it("resolves the workspace root, write root and protected paths", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core);
+    assert.equal(scope.workspaceRoot, root);
+    assert.ok(scope.writeRoots.includes(core));
+    assert.ok(scope.protectedPaths.some((entry) => entry.endsWith("Tickets.json")));
+    assert.ok(scope.protectedPaths.some((entry) => entry.endsWith(".conver")));
+  });
+
+  it("allows an in-scope write", () => {
+    const { core } = createScopeWorkspace();
+    const scope = createCommandScope(core);
+    const decision = decideToolCall(scope, createWriteCall(`${core}/src/lib.rs`), new GrantRegistry());
+    assert.equal(decision.verdict, "allow");
+  });
+
+  it("rejects a protected write with PROTECTED_STATE", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core);
+    const decision = decideToolCall(
+      scope,
+      createWriteCall(`${root}/.conver/workspace.lock`),
+      new GrantRegistry(),
+    );
+    assert.equal(decision.verdict, "reject");
+    assert.equal(decision.reason, "PROTECTED_STATE");
+  });
+
+  it("rejects another package with OUT_OF_SCOPE", () => {
+    const { core, store } = createScopeWorkspace();
+    const scope = createCommandScope(core);
+    const decision = decideToolCall(scope, createWriteCall(`${store}/src/port.rs`), new GrantRegistry());
+    assert.equal(decision.verdict, "reject");
+    assert.equal(decision.reason, "OUT_OF_SCOPE");
+  });
+
+  it("allows a documented ticket tool to write Tickets.json", () => {
+    const { core } = createScopeWorkspace();
+    const scope = createCommandScope(core);
+    const decision = decideToolCall(
+      scope,
+      createBashCall("node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1"),
+      new GrantRegistry(),
+    );
+    assert.equal(decision.verdict, "allow");
+  });
+
+  it("rejects git checkout of a protected path", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core);
+    const decision = decideToolCall(
+      scope,
+      createBashCall(`git checkout HEAD -- ${root}/.conver/workspace.lock`),
+      new GrantRegistry(),
+    );
+    assert.equal(decision.verdict, "reject");
+    assert.equal(decision.reason, "PROTECTED_STATE");
+  });
+
+  it("rejects an opaque Python write", () => {
+    const { core } = createScopeWorkspace();
+    const scope = createCommandScope(core);
+    const decision = decideToolCall(scope, createBashCall("python3 /tmp/p01_make.py"), new GrantRegistry());
+    assert.equal(decision.verdict, "reject");
+    assert.equal(decision.reason, "OPAQUE_WRITE");
+  });
+
+  it("allows a read-only command", () => {
+    const { core } = createScopeWorkspace();
+    const scope = createCommandScope(core);
+    const decision = decideToolCall(scope, createBashCall("git status --porcelain"), new GrantRegistry());
+    assert.equal(decision.verdict, "allow");
+  });
+
+  it("allows an out-of-scope write after an automatic grant", () => {
+    const { core, store } = createScopeWorkspace();
+    const scope = createCommandScope(core);
+    const grants = new GrantRegistry();
+    grants.request({
+      to: "store",
+      files: [`${store}/src/port.rs`],
+      reason: "core P0-6 references StorePortTx",
+      evidence: ["contract:core-P0-6"],
+    });
+    const decision = decideToolCall(scope, createWriteCall(`${store}/src/port.rs`), grants);
+    assert.equal(decision.verdict, "allow");
+  });
+
+  it("extracts paths from locations and rawInput", () => {
+    const { core } = createScopeWorkspace();
+    const scope = createCommandScope(core);
+    const paths = extractPaths(createWriteCall(`${core}/src/a.rs`), scope);
+    assert.ok(paths.includes(`${core}/src/a.rs`));
+  });
+});

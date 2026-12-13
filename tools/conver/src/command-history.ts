@@ -1,3 +1,4 @@
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 // command-history.ts — the last ten command executions and the fail-stop rule.
 //
@@ -18,6 +19,9 @@ export const MAX_ESCALATIONS = 3;
  * obligation and forbids delegating the decision to a human.
  */
 export const CROSS_PACKAGE_DIRECTIVE =
+  "Reads anywhere are free. Writes inside the current package are free. " +
+  "A write outside the current package must be declared with the scope-request CLI before the write. " +
+  "Never edit .conver/**, any Tickets.json, or any .conver-history.jsonl directly; use the documented commands. " +
   "Complete the work across other packages whenever doing so is required to prevent " +
   "omissions, contradictions, deficiencies, or hazards involving other packages or " +
   "other tickets, or any possibility of them. The design and information required " +

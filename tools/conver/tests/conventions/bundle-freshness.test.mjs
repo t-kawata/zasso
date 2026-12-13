@@ -76,6 +76,8 @@ test('C004 the committed bundle is byte-identical to a fresh build', () => {
   assert.match(comparison.committedDigest, /^[0-9a-f]{64}$/);
   assert.equal(comparison.committedDigest, comparison.builtDigest);
   assert.equal(comparison.byteSizeDelta, 0);
+  assert.equal(comparison.advisorIdentical, true, 'advisor.js must be fresh');
+  assert.equal(comparison.scopeRequestIdentical, true, 'scope-request.js must be fresh');
 });
 
 test('C004 a one-byte difference is reported with both digests and the size delta', () => {

@@ -13,7 +13,7 @@ import os from "node:os";
 import { isTerminalStatus, ticketKeyOf } from "./ticket-status.js";
 
 /** 単一チケットの情報 */
-// [::TICKET::] PX-145, PX-146, PX-211 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-145|PX-146|PX-211) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-145, PX-146, PX-211, PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-145|PX-146|PX-211|PX-508|PX-509)' --for-spec --no-implementation-order`.
 export interface Ticket {
   id: number;
   phaseId: number;
@@ -27,7 +27,16 @@ export interface Ticket {
   /** 合格条件。supervisor が「情報は既に存在する」根拠として読む（PX-211） */
   acceptanceCriteria?: string[];
   testUnit?: string[];
+  testIntegration?: string[];
   testExceptions?: string[];
+  /** Contracts carried by the ticket; gate M and the adviser read them. */
+  contracts?: Array<{
+    id: string;
+    sourceEdge?: string;
+    precondition: string;
+    postcondition: string;
+    invariant: string;
+  }>;
   instrumentation?: string;
   notes?: string;
   relatedTicketIds?: string;

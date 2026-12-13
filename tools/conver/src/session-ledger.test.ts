@@ -1,3 +1,4 @@
+// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 // session-ledger.test.ts — the durable session record and its resume state machine.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -379,6 +380,27 @@ describe("watcherBackoff persistence (PX-493)", () => {
     writeSession(ROOT, baseRecord(), io);
     const loaded = readSession(ROOT, "s-0001", io);
     assert.equal(loaded?.watcherBackoff, undefined);
+  });
+});
+
+/** @verifies C001 — scope events are additive and survive a round trip. */
+describe("scopeEvents", () => {
+  it("round-trips scope events without a version bump", () => {
+    const io = memoryIo();
+    const event = {
+      at: "2026-12-13T00:00:00.000Z",
+      packageId: "pkg-0001",
+      command: "/resolve-ticket",
+      tool: "Write",
+      path: ".conver/workspace.lock",
+      verdict: "reject" as const,
+      reason: "PROTECTED_STATE",
+    };
+    const record: SessionRecord = { ...baseRecord(), scopeEvents: [event] };
+    writeSession(ROOT, record, io);
+    const restored = readSession(ROOT, "s-0001", io);
+    assert.deepEqual(restored?.scopeEvents, [event]);
+    assert.equal(SESSION_VERSION, 1);
   });
 });
 

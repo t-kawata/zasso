@@ -29,6 +29,12 @@ export const BUNDLE_ENTRY = 'src/entry.ts';
 /** The committed artefact every conver project runs. */
 export const COMMITTED_BUNDLE_PATH = '.claude/scripts/conver/conver.js';
 
+/** The read-only adviser bundle beside conver.js. */
+export const ADVISOR_BUNDLE_PATH = '.claude/scripts/conver/advisor.js';
+
+/** The cross-package grant request bundle beside conver.js. */
+export const SCOPE_REQUEST_BUNDLE_PATH = '.claude/scripts/conver/scope-request.js';
+
 /** The bundler this check needs, resolved from the project rather than assumed. */
 export const BUNDLER_PACKAGE = 'esbuild';
 
@@ -168,6 +174,15 @@ export function readBundleComparison({ projectRoot, committedPath = COMMITTED_BU
     }
 
     const builtDigest = digestOf(outputPath);
+    const advisorCommittedDigest = digestOf(join(projectRoot, ADVISOR_BUNDLE_PATH));
+    const advisorBuiltDigest = digestOf(join(scratch, 'advisor.js'));
+    const scopeRequestCommittedDigest = digestOf(join(projectRoot, SCOPE_REQUEST_BUNDLE_PATH));
+    const scopeRequestBuiltDigest = digestOf(join(scratch, 'scope-request.js'));
+    const advisorIdentical =
+      advisorCommittedDigest !== null && advisorCommittedDigest === advisorBuiltDigest;
+    const scopeRequestIdentical =
+      scopeRequestCommittedDigest !== null
+      && scopeRequestCommittedDigest === scopeRequestBuiltDigest;
     const byteSizeDelta =
       committedDigest === null || builtDigest === null
         ? null
@@ -177,6 +192,12 @@ export function readBundleComparison({ projectRoot, committedPath = COMMITTED_BU
       identical: committedDigest !== null && committedDigest === builtDigest,
       committedDigest,
       builtDigest,
+      advisorCommittedDigest,
+      advisorBuiltDigest,
+      advisorIdentical,
+      scopeRequestCommittedDigest,
+      scopeRequestBuiltDigest,
+      scopeRequestIdentical,
       byteSizeDelta,
       bundleEntry: BUNDLE_ENTRY,
       unavailable: undefined,
@@ -203,7 +224,19 @@ export function renderFreshnessReport(comparison, committedPath = COMMITTED_BUND
     `- committed \`${committedPath}\`: ${comparison.committedDigest}`,
     `- freshly built from \`${comparison.bundleEntry}\`: ${comparison.builtDigest}`,
   );
+  if (comparison.advisorIdentical !== undefined) {
+    lines.push(
+      `- committed \`${ADVISOR_BUNDLE_PATH}\`: ${comparison.advisorCommittedDigest}`,
+      `- freshly built advisor.js: ${comparison.advisorBuiltDigest}`,
+      `- committed \`${SCOPE_REQUEST_BUNDLE_PATH}\`: ${comparison.scopeRequestCommittedDigest}`,
+      `- freshly built scope-request.js: ${comparison.scopeRequestBuiltDigest}`,
+    );
+  }
   if (!comparison.identical) lines.push(`- byte-size difference: ${comparison.byteSizeDelta}`);
-  lines.push('', comparison.identical ? '**pass**' : '**fail** — run make build-conver deliberately if the change is intended');
+  const allIdentical =
+    comparison.identical
+    && comparison.advisorIdentical !== false
+    && comparison.scopeRequestIdentical !== false;
+  lines.push('', allIdentical ? '**pass**' : '**fail** — run make build-conver deliberately if the change is intended');
   return lines.join('\n');
 }
