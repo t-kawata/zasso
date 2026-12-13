@@ -14,7 +14,7 @@ import { renderJson, renderMarkdown } from "./render.js";
 import type { AdvisorRequest, Angle, CrossingRequest, Purpose, Scope } from "./types.js";
 import { AdvisorError } from "./types.js";
 
-// [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
 export type ParsedArgs =
   | { readonly kind: "advice"; readonly request: AdvisorRequest }
   | { readonly kind: "crossing"; readonly crossing: CrossingRequest }
@@ -28,12 +28,30 @@ export interface CliOptions {
 }
 
 /** Parse one --scope value. */
-// [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
 function parseScope(value: string): Scope {
   if (value === "workspace" || value === "") return { kind: "workspace" };
-  if (value.startsWith("package:")) return { kind: "package", packageId: value.slice("package:".length) };
-  if (value.startsWith("file:")) return { kind: "file", path: value.slice("file:".length) };
-  if (value.startsWith("glob:")) return { kind: "glob", pattern: value.slice("glob:".length) };
+  if (value.startsWith("package:")) {
+    const packageId = value.slice("package:".length).trim();
+    if (packageId === "") {
+      throw new AdvisorError("INVALID_SCOPE", "package scope needs a package id or name");
+    }
+    return { kind: "package", packageId };
+  }
+  if (value.startsWith("file:")) {
+    const filePath = value.slice("file:".length).trim();
+    if (filePath === "") {
+      throw new AdvisorError("INVALID_SCOPE", "file scope needs a path");
+    }
+    return { kind: "file", path: filePath };
+  }
+  if (value.startsWith("glob:")) {
+    const pattern = value.slice("glob:".length).trim();
+    if (pattern === "") {
+      throw new AdvisorError("INVALID_SCOPE", "glob scope needs a pattern");
+    }
+    return { kind: "glob", pattern };
+  }
   throw new AdvisorError(
     "INVALID_SCOPE",
     `invalid scope "${value}"; use workspace, package:<id>, file:<path> or glob:<pattern>`,
@@ -72,6 +90,18 @@ function parseAngles(value: string): Angle[] {
 
 /** Parse the argv into one request, a crossing, or self-check. */
 export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
+  const knownFlags: ReadonlySet<string> = new Set([
+    "--angle",
+    "--purpose",
+    "--scope",
+    "--question",
+    "--preset",
+    "--from",
+    "--to",
+    "--reason",
+    "--evidence",
+    "--files",
+  ]);
   const flags = new Map<string, string>();
   const evidence: string[] = [];
   const files: string[] = [];
@@ -97,6 +127,9 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
     }
     const name = argument.slice(0, separator);
     const value = argument.slice(separator + 1);
+    if (!knownFlags.has(name)) {
+      throw new AdvisorError("INVALID_ARGUMENT", `unknown argument "${name}"`);
+    }
     if (name === "--evidence") {
       evidence.push(value);
       continue;
@@ -158,11 +191,18 @@ export function main(argv: readonly string[], options: CliOptions = {}): number 
     const parsed = parseAdvisorArgs(argv);
     if (parsed.kind === "self-check") {
       const index = buildAssetIndex(root);
+      const tickets = index.packages.reduce((sum, pkg) => sum + pkg.total, 0);
+      const terminal = index.packages.reduce((sum, pkg) => sum + pkg.reviewed, 0);
+      const packageStubs = index.stubs.filter((stub) => stub.area === "package").length;
       out(
-        `self-check: packages=${index.packages.length} analyzed=${index.analyzed.length} ` +
-          `not_analyzed=${index.notAnalyzed.length}\n`,
+        `self-check: packages=${index.packages.length} tickets=${tickets} terminal=${terminal} ` +
+          `pending=${tickets - terminal} contracts=${index.contracts.length} ` +
+          `boundary_units=${index.boundaryUnits.length} formulas=${index.formulas.length} ` +
+          `stubs=${index.stubs.length} package_stubs=${packageStubs} ` +
+          `analyzed=${index.analyzed.length} not_analyzed=${index.notAnalyzed.length} ` +
+          `truncated=${index.truncations.length}\n`,
       );
-      return index.notAnalyzed.length === 0 ? 0 : 2;
+      return index.notAnalyzed.length === 0 && index.truncations.length === 0 ? 0 : 2;
     }
     if (parsed.kind === "crossing") {
       const index = buildAssetIndex(root);

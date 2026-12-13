@@ -232,13 +232,13 @@ none found → next
 
 List all stubs: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/review/find-all-stubs.js" src`
 
-## conver-project-advisor — mandatory trigger
+## conver-project-advisor — MUST
 
-Before any write or command outside the current package, before implementation planning, when a ticket/contract/order relationship is unclear, when a package is stuck, or before reviewing a multi-package change, run the read-only project adviser:
+Before out-of-pkg write/command; pre-impl planning; unclear ticket/contract/order relation; stuck pkg; pre-multi-pkg review → read-only adviser:
 
 ```bash
 node .claude/scripts/conver/advisor.js --angle=<order,ticket,contract> --purpose=<plan|review|diagnose|report> --scope=<workspace|package:<id>|file:<path>>
 node .claude/scripts/conver/advisor.js --preset=crossing --from=<pkg> --to=<pkg> --reason="..." --evidence=<fact>
 ```
 
-It auto-discovers the workspace, cites evidence (`file:line` / JSON pointer), redacts secrets, and writes only under `.conver/advisories/` with `--write`. Full contract and supported angles/purposes: `.claude/skills/conver-project-advisor/SKILL.md`.
+Auto-discovers workspace; evidence `file:line`/JSON pointer; redacts secrets; `--write` → `.conver/advisories/` only. Contract/angles/purposes: `.claude/skills/conver-project-advisor/SKILL.md`.

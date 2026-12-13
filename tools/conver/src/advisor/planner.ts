@@ -3,8 +3,7 @@
 // "Necessary angle" is not inferred by an LLM. The purpose names a fixed set of
 // grains, each grain names the grains it depends on, and an unknown name fails
 // closed with the supported list.
-import path from "node:path";
-
+import { relativePackagePath, selectPackages } from "./scope-closure.js";
 import type { AssetIndex, AdvisorRequest, AnalyzerPlan, Angle, Purpose } from "./types.js";
 import { AdvisorError } from "./types.js";
 
@@ -42,7 +41,7 @@ export const SUPPORTED_PURPOSES: readonly Purpose[] = Object.freeze([
 const GRAINS_FOR_PURPOSE: Readonly<Record<Purpose, readonly Angle[]>> = Object.freeze({
   understand: ["explain", "contract", "status"],
   implement: ["next-action", "ticket", "contract", "planning"],
-  plan: ["order", "ticket", "contract", "planning"],
+  plan: ["order", "ticket", "planning"],
   review: ["review", "omission", "contract"],
   diagnose: ["diagnosis", "status", "next-action"],
   decide: ["order", "contract", "planning"],
@@ -57,12 +56,10 @@ const GRAINS_FOR_PURPOSE: Readonly<Record<Purpose, readonly Angle[]>> = Object.f
 const GRAIN_DEPENDENCIES: Readonly<Partial<Record<Angle, readonly Angle[]>>> = Object.freeze({
   ticket: ["order"],
   contract: ["ticket"],
-  planning: ["order", "ticket", "contract"],
+  planning: ["order", "ticket"],
   review: ["omission"],
   audit: ["omission", "status"],
-  resume: ["diagnosis", "status"],
   crossing: ["order", "contract", "ticket", "omission", "diagnosis"],
-  "justify-crossing": ["crossing", "order", "contract", "ticket", "omission", "diagnosis"],
 });
 
 /** A stable de-duplication that preserves the first occurrence. */
@@ -71,25 +68,22 @@ function deduplicate<T>(values: readonly T[]): T[] {
 }
 
 /** Expand the scope using the index when it is available. */
-// [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
 function expandScope(request: AdvisorRequest, index?: AssetIndex): string[] {
   const scope = request.scope;
   if (scope.kind === "workspace") return ["workspace"];
   if (scope.kind === "file") return [scope.path];
-  if (scope.kind === "glob") return [scope.pattern];
-  if (index === undefined) return [scope.packageId];
-  const exact = index.packages.filter(
-    (pkg) => pkg.id === scope.packageId || pkg.name === scope.packageId,
-  );
-  const selected =
-    exact.length > 0
-      ? exact
-      : index.packages.filter((pkg) => pkg.name.includes(scope.packageId));
+  if (index === undefined) {
+    return scope.kind === "glob" ? [scope.pattern] : [scope.packageId];
+  }
+  const selected = selectPackages(index, scope);
+  if (scope.kind === "glob") {
+    return selected.length > 0
+      ? selected.map((pkg) => relativePackagePath(index, pkg))
+      : [scope.pattern];
+  }
   return selected.length > 0
-    ? selected.map((pkg) => {
-        const relative = path.relative(index.root, pkg.directory);
-        return relative === "" ? "." : relative;
-      })
+    ? selected.map((pkg) => relativePackagePath(index, pkg))
     : [scope.packageId];
 }
 

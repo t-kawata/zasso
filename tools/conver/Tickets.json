@@ -82190,6 +82190,120 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-13",
           "reviewed_at": "2026-12-13T09:36:21.866Z"
+        },
+        {
+          "id": 510,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Harden conver-project-advisor for real workspacify projects: scoped facts, package-wide assets and compact verdicts",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-510.md",
+          "background": "Six real conver workspaces (gaia, crystal, doors, rtx, loom, p2pbx) were audited with the PX-508/PX-509 adviser. Self-check passes everywhere, but scoped contract/planning reports return the whole workspace (1.2–3.5 MB JSON, 3,159–10,346 findings); package-empty and glob scopes select every package; relative file scopes select none; explain/asset-query never search package source; omission scans only root tooling so package stubs are invisible; crossing denies on an evidence citation, ignores distribution/formula obligations and buries the verdict under thousands of info findings. The adviser must return the smallest evidence-backed fact set that lets Claude avoid its own search.",
+          "scope": [
+            "src/advisor/types.ts: add distribution units, formula obligations, lock/session provenance and truncation records to the index model",
+            "src/advisor/asset-index.ts: read package-relative Tickets/boundary and history, package-wide stubs, distribution/formula obligations, root design and graph assets, and record caps explicitly",
+            "src/advisor/work.ts: implement package/file/glob scope closure, boundary-aware order and pending work, compact ticket snapshots and endpoint reasons",
+            "src/advisor/quality.ts: scope-filter contracts, group them per ticket, scope-review changed files and provenance, replace the tautological audit check",
+            "src/advisor/insight.ts: search package source, docs, specs and JSON assets; report definitions before references; scope diagnosis; compact planning",
+            "src/advisor/crossing.ts: use distribution/formula relationships, deny protected state only for declared write files, reject unknown packages, deduplicate obligations",
+            "src/advisor/render.ts: add a summary and capped Markdown while keeping the scoped JSON complete",
+            "src/advisor/cli.ts: reject empty scope selectors and self-check reports real counts",
+            "src/advisor/*.test.ts: red tests for every behavior above"
+          ],
+          "testUnit": [
+            "UT: package scope returns only the selected package contracts and planning findings",
+            "UT: file scope accepts a workspace-relative path and selects its package",
+            "UT: glob scope selects only matching packages and reports an empty match",
+            "UT: empty package/file/glob selectors fail with INVALID_SCOPE",
+            "UT: omission finds package stubs and labels tool vs package areas",
+            "UT: explain finds a definition in package source before doc mentions",
+            "UT: asset-query returns JSON pointer hits from Tickets.json",
+            "UT: ticket angle reports title, contracts, test counts and distribution obligations for a focused key",
+            "UT: order warns when an earlier package has a pending resolve even with zero pending tickets",
+            "UT: diagnosis reports endpoint false reasons and session workspace-root mismatch",
+            "UT: crossing allows an evidence citation of Tickets.json without denying",
+            "UT: crossing denies only a declared protected write file",
+            "UT: crossing uses a distribution counterpart as crossing evidence",
+            "UT: crossing unknown package is not ALLOW_WITH_OBLIGATIONS",
+            "UT: Markdown caps long analyzed and finding lists while JSON stays complete",
+            "UT: self-check reports ticket, contract and stub counts",
+            "UT: @verifies C001 precondition workspace manifests loaded; postcondition selected packages scoped; invariant unknown selector empty.",
+            "UT: @verifies C002 precondition package directories scanned; postcondition stubs distribution formulas indexed; invariant caps recorded.",
+            "UT: @verifies C003 precondition crossing packages named; postcondition verdict obligations emitted; invariant protected files only.",
+            "UT: @verifies C004 precondition report requested; postcondition markdown capped; invariant json complete.",
+            "UT: A package-scoped contract report returns only that package and shrinks by at least an order of magnitude on p2pbx",
+            "UT: Crossing with --files=.conver/session.json is DENY_PROTECTED_STATE",
+            "UT: Markdown for a workspace report stays under 200 lines with explicit truncation",
+            "UT: All adviser tests pass and the bundle is rebuilt"
+          ],
+          "testIntegration": [
+            "IT: run the built advisor on the six real workspace roots and compare package/ticket/stub counts with ground truth"
+          ],
+          "default_files": [
+            "src/advisor/types.ts",
+            "src/advisor/asset-index.ts",
+            "src/advisor/work.ts",
+            "src/advisor/quality.ts",
+            "src/advisor/insight.ts",
+            "src/advisor/crossing.ts",
+            "src/advisor/render.ts",
+            "src/advisor/cli.ts",
+            "src/advisor/advisor.test.ts"
+          ],
+          "acceptanceCriteria": [
+            "A package-scoped contract report returns only that package and shrinks by at least an order of magnitude on p2pbx",
+            "A package-relative file scope selects exactly one package",
+            "glob scope never selects a non-matching package",
+            "Omission reports the real package stub count for each of the six projects",
+            "explain finds StorePortTx in p2pbx-store source",
+            "Crossing with evidence Tickets.json#P0-6 is not DENY_PROTECTED_STATE",
+            "Crossing with --files=.conver/session.json is DENY_PROTECTED_STATE",
+            "Crossing of an unknown package is not ALLOW_WITH_OBLIGATIONS",
+            "Markdown for a workspace report stays under 200 lines with explicit truncation",
+            "All adviser tests pass and the bundle is rebuilt"
+          ],
+          "notes": "PX-510 implementation record:\n- Scope closure is one module: package id/name, workspace-relative file, and glob; empty selectors fail with INVALID_SCOPE.\n- Contract, planning, omission, review, diagnosis and ticket facts are filtered by scope; roots are root-relative.\n- Asset index reads package-wide stubs, distribution units, formula obligations, root JSON assets, sessions and locks; caps are recorded as truncations.\n- Contract coverage is grouped per ticket and only warns for terminal tickets; pending tickets are planning work.\n- Order treats a non-endpoint earlier package as unfinished even with zero pending tickets (pending resolve case).\n- Diagnosis groups the latest unfinished run per command, session failures, foreign workspace roots and locks.\n- explain searches package source first, then docs, then JSON pointers; asset-query ranks exact matches first.\n- Crossing uses distribution counterparts and formula targets; protected deny reads only --files; unknown packages cannot be allowed; obligations are capped.\n- Markdown is capped with explicit counts; --json remains complete and scoped.\n- Six-project self-check package stubs match ground truth: gaia 467, crystal 25, doors 191, rtx 56, loom 378, p2pbx 527.\n- Remaining distribution gap: the six projects have no installed advisor.js/SKILL.md/CLAUDE trigger; they were tested with the fresh dist bundle. Deploying requires the installer step.\nPX-510 performance work:\n- Stub scan is lazy; status/next-action/order/ticket/contract/planning/diagnosis no longer read package-wide stub contents. omission/review/audit/crossing/self-check still scan and report truncation.\n- Crossing computes distribution units and formula relations once and filters formulas by the two packages before path ownership resolution.\n- Path containment uses normalized prefix comparison, not path.relative per package.\n- Worst measured call is gaia crossing at 1.7 s median (3.5 s before the optimization); all representative calls are under 2 s warm and under 2.6 s cold.\nReview report:\n- Step 0/1: status done; prerequisites skipped:no-prerequisites; ticket context read.\n- Step 2: no RFC graph node ids on PX-510; no graph drill required.\n- Step 3/4: open crimes 0; stubs 0; no-excuse gate 0 failures.\n- Step 5: changed source reviewed; annotation verify missing [] after adding PX-510 annotations at asset-index lazy stub getter and crossing buildObligations; ambiguous [].\n- Step 5.5: rust-interface-law not applicable (TypeScript adviser, no crates/** interface target).\n- Step 6: tsc pass; 63 adviser tests pass; bundle freshness pass; conventions bundle test 6 pass.\n- Step 7: all acceptance criteria met: package scope 7 findings on p2pbx (was 3159), relative file scope selects one package, glob scopes only matches, package stub counts match ground truth, StorePortTx found in source, evidence citation does not deny, --files protected path denies, unknown package is SPLIT, Markdown <=131 lines, tests green.\n- Step 8: quality report 0 issues.\n- Step 9: translatability scan no issues; numeric-literal hits are ticket annotation ids and fixtures.\n- Step 10b: contracts/targets verified below; no formula sidecar in this workspace.\n- Review fixes: added two missing provenance annotations; no behavior changes during review.\n- Residual limitation: six projects have no installed advisor bundle/skill/trigger; they were exercised with the fresh dist bundle. Deployment is a separate installer action.",
+          "startedAt": "2026-12-13",
+          "done_at": "2026-12-13",
+          "instrumentation": "Adviser hardening implementation.\n- 63 adviser tests pass (18 suites), including 13 new PX-510 Red tests.\n- Static quality checks: 0 issues across 13 changed source files.\n- Stub scan src/advisor: 0; crime scan: 0.\n- Bundle freshness: conver.js, advisor.js and scope-request.js match fresh builds.\n- Six-project matrix: 15 angles x 6 workspaces, 0 analyzer failures, 0 not_analyzed.\nPerformance (median, 3 runs, warm; node baseline 58 ms):\n- self-check: p2pbx 342 ms, doors 771 ms, loom 944 ms, rtx 926 ms, crystal 1171 ms, gaia 1669 ms; cold max 2512 ms.\n- status/contract/explain: 205/212/215 ms (p2pbx), 484/489/501 ms (doors), 458/454/464 ms (rtx), 454/455/459 ms (loom), 573/570/577 ms (crystal), 1033/1058/1045 ms (gaia).\n- omission (workspace, includes full stub scan): 347 ms (p2pbx), 767 ms (doors), 897 ms (loom), 930 ms (rtx), 1158 ms (crystal), 1699 ms (gaia).\n- crossing: 356 ms (p2pbx), 765 ms (doors), 899 ms (loom), 930 ms (rtx), 1176 ms (crystal), 1707 ms (gaia); worst single call 1.8 s.\n- scope-request.js: 69-80 ms.\n- Combined order,ticket,contract,planning is one index build (371-1789 ms), not four.\nReview validation:\n- tsc: pass\n- adviser tests: 63 pass / 18 suites / 0 fail\n- static quality: 0 issues\n- translatability: function names verb phrases; no generic vars; no debug output\n- annotation: 15 changed source files verified, missing [] ambiguous []\n- bundle freshness: conver.js/advisor.js/scope-request.js pass\n- six-project matrix: 15 angles x 6 workspaces, 0 analyzer failures, 0 not_analyzed\n- performance: status/contract/explain 205-1058 ms; omission/crossing 347-1707 ms; self-check 342-1669 ms; scope-request 69-80 ms",
+          "rfcDiscrepancies": [],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "advisor request → selected packages",
+              "precondition": "workspace manifests loaded",
+              "postcondition": "selected packages scoped",
+              "invariant": "unknown selector empty"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "asset index → package directories",
+              "precondition": "package directories scanned",
+              "postcondition": "stubs distribution formulas indexed",
+              "invariant": "caps recorded"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "crossing request → verdict",
+              "precondition": "crossing packages named",
+              "postcondition": "verdict obligations emitted",
+              "invariant": "protected files only"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "advisory report → rendered output",
+              "precondition": "report requested",
+              "postcondition": "markdown capped",
+              "invariant": "json complete"
+            }
+          ],
+          "planTestCode": [
+            "```ts\n// @verifies C001\nconst report = runAdvisor({ angles: [\"contract\"], purpose: \"review\", scope: { kind: \"package\", packageId: \"core\" } }, { root });\nassert.equal(report.minimalScope[0], \"crates/core\");\nassert.equal(report.findings.some((finding) => finding.id.includes(\"store\")), false);\n```",
+            "```ts\n// @verifies C002\nconst index = buildAssetIndex(root);\nassert.equal(index.stubs.some((stub) => stub.file === \"crates/core/src/stub.rs\"), true);\nassert.equal(index.truncations.length, 0);\n```",
+            "```ts\n// @verifies C003\nconst report = runCrossing({ from: \"core\", to: \"store\", reason: \"boundary\", evidence: [\"Tickets.json#P0-1\"] }, index);\nassert.equal(report.verdict, \"ALLOW_WITH_OBLIGATIONS\");\nassert.equal(runCrossing({ from: \"core\", to: \"store\", reason: \"session\", evidence: [], files: [\".conver/sessions/s1.json\"] }, index).verdict, \"DENY_PROTECTED_STATE\");\n```",
+            "```ts\n// @verifies C004\nconst markdown = renderMarkdown(report);\nassert.ok(markdown.split(\"\\n\").length < 200);\nassert.equal(JSON.parse(renderJson(report)).findings.length, report.findings.length);\n```"
+          ],
+          "completedAt": "2026-12-13",
+          "reviewed_at": "2026-12-13T11:16:01.150Z"
         }
       ]
     },

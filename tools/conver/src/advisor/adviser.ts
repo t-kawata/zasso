@@ -21,6 +21,7 @@ function formatScopeArgument(scope: Scope): string {
 
 /** Run one advice request against a fresh or supplied index. */
 export function runAdvisor(request: AdvisorRequest, options: RunAdvisorOptions = {}): AdvisoryReport {
+// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
   const index = options.index ?? buildAssetIndex(options.root ?? process.cwd());
   const plan = planQuery(request, index);
   const registry = createAnalyzerRegistry();
@@ -31,7 +32,10 @@ export function runAdvisor(request: AdvisorRequest, options: RunAdvisorOptions =
     question: request.question ?? "",
   });
   const obligations = [...new Set(findings.flatMap((finding) => finding.obligations))];
-  const unknowns = index.notAnalyzed.map((asset) => `${asset.path}: ${asset.reason}`);
+  const unknowns = [
+    ...index.notAnalyzed.map((asset) => `${asset.path}: ${asset.reason}`),
+    ...index.truncations,
+  ];
   const angleArgument = request.angles.length > 0 ? request.angles.join(",") : "purpose-default";
   return {
     request,
@@ -44,6 +48,6 @@ export function runAdvisor(request: AdvisorRequest, options: RunAdvisorOptions =
     reproductions: [
       `node dist/advisor.js --angle=${angleArgument} --purpose=${request.purpose} --scope=${formatScopeArgument(request.scope)}`,
     ],
-    confidence: index.notAnalyzed.length === 0 ? "deterministic" : "high",
+    confidence: index.notAnalyzed.length === 0 && index.truncations.length === 0 ? "deterministic" : "high",
   };
 }
