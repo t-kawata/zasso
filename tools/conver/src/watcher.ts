@@ -7,6 +7,7 @@
 // single-window shape is normalized to a one-element filter list so existing
 // workspace configs keep working without being edited.
 import { readFileSync } from "node:fs";
+import type { FailureRecord } from "./failure-policy.js";
 import { getLocalizedIsoDate, isInTimeWindow } from "./time-window.js";
 import { shouldStopBeforeBackoff } from "../.claude/scripts/conver/assist/lib/failure-classifier.mjs";
 
@@ -442,6 +443,24 @@ export function registerTickFailure(
     },
     shouldNotifyDegraded,
   };
+}
+
+/**
+ * Record one failed tick with its resolved failure policy.
+ *
+ * A transport failure keeps the exponential pace. An internal failure changed
+ * nothing the next tick could wait for, so it leaves the pacing state and the
+ * degraded counter untouched.
+ */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export function registerTickOutcome(
+  state: WatcherBackoffState,
+  nowMs: number,
+  config: WatcherConfig,
+  policy: FailureRecord,
+): { state: WatcherBackoffState; shouldNotifyDegraded: boolean } {
+  if (!policy.wait) return { state, shouldNotifyDegraded: false };
+  return registerTickFailure(state, nowMs, config);
 }
 
 /** Record a successful tick: reset pacing and report whether to notify recovery. */

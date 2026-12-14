@@ -242,21 +242,22 @@ describe("implementation phase", () => {
   });
 });
 
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 describe("ship barrier", () => {
-  it("refuses crystalize while one package is not endpoint", () => {
+  it("routes an unsettled package back to implement instead of refusing (PX-512)", () => {
     const snapshot = createSnapshot(
       [
         createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets() }),
-        createPackage("pkg-b", { endpoint: false }),
+        createPackage("pkg-b", { endpoint: false, endpointCondition: "DIGEST_MISMATCH" }),
       ],
       plan(["make"], ["crystalize"]),
     );
 
-    assert.throws(
-      () => deriveNextPipelineStep(snapshot, state({ phase: "ship" })),
-      (error: unknown) =>
-        error instanceof PipelineActionError && error.code === "IMPLEMENTATION_NOT_SETTLED",
-    );
+    const step = deriveNextPipelineStep(snapshot, state({ phase: "ship" }));
+    assert.equal(step.action.kind, "implement");
+    assert.equal(step.nextState.phase, "implement");
+    assert.equal(step.endpointIssues?.[0]?.packageId, "pkg-b");
+    assert.equal(step.endpointIssues?.[0]?.condition, "DIGEST_MISMATCH");
   });
 
   it("runs the requested number of shipping passes", () => {
@@ -399,7 +400,7 @@ describe("ship barrier", () => {
   });
 
   // @verifies C002
-  it("still refuses a COMPLETE package that is not endpoint", () => {
+  it("still routes a COMPLETE package that is not endpoint to implement (PX-512)", () => {
     const snapshot = createSnapshot(
       [
         createPackage("pkg-a", { endpoint: false, tickets: reviewedTickets(), crystalToken: CRYSTAL_TOKEN_COMPLETE }),
@@ -408,11 +409,34 @@ describe("ship barrier", () => {
       plan(["make"], ["crystalize"]),
     );
 
-    assert.throws(
-      () => deriveNextPipelineStep(snapshot, state({ phase: "ship" })),
-      (error: unknown) =>
-        error instanceof PipelineActionError && error.code === "IMPLEMENTATION_NOT_SETTLED",
+    const step = deriveNextPipelineStep(snapshot, state({ phase: "ship" }));
+    assert.equal(step.action.kind, "implement");
+    assert.equal(step.endpointIssues?.[0]?.packageId, "pkg-a");
+  });
+
+  it("completes repair-required when implementation settled and the package is still not READY (PX-512)", () => {
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", { endpoint: false, endpointCondition: "STALE_REVIEW" }),
+        createPackage("pkg-b", { endpoint: true, tickets: reviewedTickets() }),
+      ],
+      plan(["make"], ["crystalize"]),
     );
+
+    const step = deriveNextPipelineStep(
+      snapshot,
+      state({ phase: "implement", implementationRan: true, implementationSettled: true }),
+    );
+    assert.equal(step.action.kind, "complete");
+    assert.equal(step.action.kind === "complete" ? step.action.reason : null, "repair-required");
+    assert.equal(step.endpointIssues?.[0]?.condition, "STALE_REVIEW");
+  });
+
+  it("maps REVIEWED_SINCE_RESOLVE to the resolve route (PX-512)", async () => {
+    const { routeUnsettledPackage } = await import("./pipeline-action.js");
+    assert.equal(routeUnsettledPackage("REVIEWED_SINCE_RESOLVE"), "resolve");
+    assert.equal(routeUnsettledPackage("DIGEST_MISMATCH"), "implement");
+    assert.equal(routeUnsettledPackage("READY"), "implement");
   });
 
   // @verifies C004

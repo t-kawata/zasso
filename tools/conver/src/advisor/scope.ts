@@ -19,11 +19,19 @@ export interface ToolCallView {
 }
 
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+/** The conver command currently running inside this scope, if any. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export interface CommandContext {
+  currentCommand: string | null;
+}
+
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 export interface CommandScope {
   readonly packageDirectory: string;
   readonly workspaceRoot: string | null;
   readonly writeRoots: readonly string[];
   readonly protectedPaths: readonly string[];
+  readonly command?: CommandContext;
 }
 
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
@@ -38,6 +46,23 @@ export interface ScopeDecision {
 }
 
 const READ_ONLY_TOOLS = new Set(["Read", "Glob", "Grep", "WebFetch", "WebSearch", "TodoWrite"]);
+/** Commands whose own procedure may update the current package's Tickets.json. */
+const TICKET_WRITE_COMMANDS: ReadonlySet<string> = new Set([
+  "/make-ticket",
+  "/plan-ticket",
+  "/start-ticket",
+  "/review-ticket",
+  "/split-to-tickets",
+  "/find-omissions",
+]);
+
+/** The command name without arguments or a following prompt line. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+function firstLineOf(command: string): string {
+  const [first = ""] = command.split("\n");
+  return first.trim().split(/\s+/)[0] ?? "";
+}
+
 const TICKET_TOOLS = [
   "update-ticket.js",
   "add-ticket.js",
@@ -87,7 +112,7 @@ function readPackageDirectories(root: string): string[] {
 }
 
 /** Build the write scope for one command. */
-export function createCommandScope(cwd: string): CommandScope {
+export function createCommandScope(cwd: string, command?: string): CommandScope {
   const packageDirectory = path.resolve(cwd);
   const workspaceRoot = findWorkspaceRoot(packageDirectory);
   const writeRoots =
@@ -105,7 +130,20 @@ export function createCommandScope(cwd: string): CommandScope {
             path.join(directory, ".conver-history.jsonl"),
           ]),
         ];
-  return { packageDirectory, workspaceRoot, writeRoots, protectedPaths };
+  return {
+    packageDirectory,
+    workspaceRoot,
+    writeRoots,
+    protectedPaths,
+    command: { currentCommand: command ?? null },
+  };
+}
+
+/** Set the conver command the permission handler should attribute writes to. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export function setCurrentCommand(scope: CommandScope, command: string | null): void {
+  if (scope.command === undefined) return;
+  scope.command.currentCommand = command;
 }
 
 /** True when the path is orchestration state rather than implementation. */
@@ -114,7 +152,11 @@ export function isProtectedPath(scope: CommandScope, absolutePath: string): bool
   if (scope.workspaceRoot !== null) {
     const relative = path.relative(scope.workspaceRoot, normalized).split(path.sep).join("/");
     if (relative === ".conver" || relative.startsWith(".conver/")) {
-      if (relative.startsWith(".conver/grants/") || relative.startsWith(".conver/advisories/")) {
+      if (
+        relative.startsWith(".conver/grants/")
+        || relative.startsWith(".conver/advisories/")
+        || relative.startsWith(".conver/restore-backups/")
+      ) {
         return false;
       }
       return true;
@@ -184,11 +226,18 @@ export function extractPaths(call: ToolCallView, scope: CommandScope): string[] 
 }
 
 /** True when the command is a documented writer for this protected path. */
-// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
-function isDocumentedWriter(command: string | null, absolutePath: string): boolean {
+// [::TICKET::] PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512)' --for-spec --no-implementation-order`.
+function isDocumentedWriter(
+  command: string | null,
+  absolutePath: string,
+  scope: CommandScope,
+): boolean {
   if (command === null) return false;
   if (/\bgit\s+(?:checkout|reset|clean)\b/.test(command)) return false;
   if (absolutePath.endsWith(`${path.sep}Tickets.json`)) {
+    if (path.dirname(path.resolve(absolutePath)) !== scope.packageDirectory) return false;
+    const topLevel = scope.command?.currentCommand ?? null;
+    if (topLevel !== null && !TICKET_WRITE_COMMANDS.has(firstLineOf(topLevel))) return false;
     return TICKET_TOOLS.some((tool) => command.includes(tool));
   }
   if (absolutePath.endsWith(".conver-history.jsonl")) return command.includes("run-history.js");
@@ -242,7 +291,7 @@ export function decideToolCall(
 
   for (const target of paths) {
     if (!isProtectedPath(scope, target)) continue;
-    if (isDocumentedWriter(command, target)) continue;
+    if (isDocumentedWriter(command, target, scope)) continue;
     return { verdict: "reject", reason: "PROTECTED_STATE", path: target };
   }
 

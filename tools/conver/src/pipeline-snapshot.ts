@@ -12,10 +12,10 @@ import {
 
 import {
   computeTicketSetDigest,
-  isPackageEndpoint,
+  explainEndpoint,
   readBoundaryState,
 } from "./boundary-state.js";
-import type { BoundaryState } from "./boundary-state.js";
+import type { BoundaryState, EndpointCondition } from "./boundary-state.js";
 import { readStageCompletionCount } from "./stage-counters.js";
 import type { StageCounterTarget } from "./stage-counters.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
@@ -37,7 +37,7 @@ const PACKAGE_COUNTER_STAGES: readonly StageName[] = [
   "split",
 ];
 
-// [::TICKET::] PX-455, PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-483) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512)' --for-spec --no-implementation-order`.
 export interface PipelinePackageSnapshot {
   readonly id: string;
   readonly path: string;
@@ -46,6 +46,8 @@ export interface PipelinePackageSnapshot {
   readonly tickets: TicketsJson | null;
   readonly ticketSetDigest: string;
   readonly endpoint: boolean;
+  /** The first endpoint condition that failed; absent on older fixtures. */
+  readonly endpointCondition?: EndpointCondition;
   readonly seedRequired: boolean;
   /**
    * The shared crystal token for the package directory. Absent means completion
@@ -117,7 +119,7 @@ function readRootCounts(
   return counts;
 }
 
-// [::TICKET::] PX-455, PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-483) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512)' --for-spec --no-implementation-order`.
 function readPackage(
   root: string,
   pkg: WorkspaceModel["packages"][number],
@@ -134,13 +136,17 @@ function readPackage(
       directory: pkg.directory,
     }));
   }
+  const endpointCondition: EndpointCondition = tickets === null
+    ? "TERMINAL_MISSING"
+    : explainEndpoint(tickets, boundary).condition;
   return {
     id: pkg.id,
     path: pkg.path,
     directory: pkg.directory,
     tickets,
     ticketSetDigest,
-    endpoint: tickets !== null && isPackageEndpoint(tickets, boundary),
+    endpoint: endpointCondition === "READY",
+    endpointCondition,
     seedRequired: pkg.seedRequired !== false,
     crystalToken: io.readCrystalToken(pkg.directory),
     counts,

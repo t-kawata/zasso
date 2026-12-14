@@ -13,6 +13,7 @@ import {
   BOUNDARY_STATE_VERSION,
   computeTicketSetDigest,
   createBoundaryState,
+  explainEndpoint,
   isPackageEndpoint,
   isTicketSetTerminal,
   markBoundaryCompleted,
@@ -447,6 +448,84 @@ describe("boundary transitions", () => {
     const skipped = markFindSkipped(consolidated, REVIEW_AT, "sha256:empty");
     assert.equal(skipped.find?.status, "SKIPPED");
     assert.equal(skipped.ticketSetDigest, "sha256:empty");
+  });
+});
+
+// @verifies C003 — endpoint condition and routing evidence
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+describe("explainEndpoint (PX-512)", () => {
+  const data = tickets([{ id: 0, tickets: [{ id: 1, status: "reviewed" }] }]);
+
+  it("names READY exactly when isPackageEndpoint accepts the record", () => {
+    const state = endpointState(data);
+    assert.equal(explainEndpoint(data, state).condition, "READY");
+    assert.equal(isPackageEndpoint(data, state), true);
+  });
+
+  it("names TERMINAL_MISSING for a non-terminal ticket set", () => {
+    const pending = tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]);
+    assert.equal(explainEndpoint(pending, endpointState(pending)).condition, "TERMINAL_MISSING");
+  });
+
+  it("names DIGEST_MISMATCH for a stale ticket-set digest", () => {
+    const state = { ...endpointState(data), ticketSetDigest: "sha256:stale" };
+    assert.equal(explainEndpoint(data, state).condition, "DIGEST_MISMATCH");
+  });
+
+  it("names REVIEWED_SINCE_RESOLVE for a reviewed-but-unresolved ticket", () => {
+    const state = { ...endpointState(data), reviewedSinceResolve: 1 };
+    assert.equal(explainEndpoint(data, state).condition, "REVIEWED_SINCE_RESOLVE");
+  });
+
+  it("names BOUNDARY_MISSING for an absent or foreign record", () => {
+    assert.equal(explainEndpoint(data, null).condition, "BOUNDARY_MISSING");
+    const foreign = { ...endpointState(data), version: BOUNDARY_STATE_VERSION + 1 };
+    assert.equal(explainEndpoint(data, foreign).condition, "BOUNDARY_MISSING");
+  });
+
+  it("names BOUNDARY_IN_PROGRESS for a started consolidate", () => {
+    const state = endpointState(data);
+    const inProgress = {
+      ...state,
+      consolidate: { ...state.consolidate!, status: "IN_PROGRESS" as const, finishedAt: null },
+    };
+    assert.equal(explainEndpoint(data, inProgress).condition, "BOUNDARY_IN_PROGRESS");
+  });
+
+  it("names LEGACY_NOT_ADOPTED when the legacy marker is absent", () => {
+    const state = {
+      ...endpointState(data),
+      consolidate: null,
+      find: null,
+      completionSource: "legacy" as const,
+      adoptedAt: null,
+    };
+    assert.equal(explainEndpoint(data, state).condition, "LEGACY_NOT_ADOPTED");
+  });
+
+  it("names STALE_REVIEW when the review time is missing or older than the boundary", () => {
+    assert.equal(
+      explainEndpoint(data, { ...endpointState(data), lastReviewedAt: null }).condition,
+      "STALE_REVIEW",
+    );
+    assert.equal(
+      explainEndpoint(data, { ...endpointState(data), lastReviewedAt: "2026-11-13T01:00:00.000Z" }).condition,
+      "STALE_REVIEW",
+    );
+  });
+
+  it("agrees with isPackageEndpoint on every fixture", () => {
+    const fixtures: BoundaryState[] = [
+      endpointState(data),
+      { ...endpointState(data), ticketSetDigest: "sha256:stale" },
+      { ...endpointState(data), reviewedSinceResolve: 2 },
+      { ...endpointState(data), lastReviewedAt: null },
+    ];
+    for (const state of fixtures) {
+      const ready = explainEndpoint(data, state).condition === "READY";
+      assert.equal(isPackageEndpoint(data, state), ready);
+    }
+    assert.equal(isPackageEndpoint(data, null), false);
   });
 });
 

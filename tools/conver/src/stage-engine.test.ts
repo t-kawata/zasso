@@ -801,22 +801,30 @@ describe("runStagePlan — command activity", () => {
 });
 
 describe("runStagePlan — barriers and cycle", () => {
-  it("refuses crystalize while one package is not endpoint and sends no command", async () => {
+  it("routes a non-endpoint package away from crystalize and sends no shipping command (PX-512)", async () => {
     const state = createFakeState({ endpoints: new Set(["pkg-a"]) });
-    const fake = createFakeDeps(state);
+    // The loop reports completion without making the package endpoint: the
+    // snapshot changed under the run, so the ship barrier must stay closed.
+    const fake = createFakeDeps(state, {
+      runImplementationLoop: async () => ({
+        processed: 1,
+        allSelectedComplete: true,
+        blocked: [],
+      }),
+    });
 
-    await assert.rejects(
-      () =>
-        runStagePlan({
-          plan: parseStagePlan("crystalize"),
-          workspace: workspace(),
-          options: loopOptions(),
-          deps: fake.deps,
-        }),
-      (error: unknown) =>
-        error instanceof Error && error.name === "PipelineActionError",
+    const reason = await runStagePlan({
+      plan: parseStagePlan("crystalize"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+    assert.equal(reason, "repair-required");
+    assert.equal(
+      fake.records.filter((record) => record.stage === "crystalize").length,
+      0,
+      "ship must not enter while a package is not READY",
     );
-    assert.strictEqual(fake.records.length, 0);
   });
 
   it("runs crystalize for every package before any drill", async () => {
@@ -1053,6 +1061,7 @@ describe("runStagePlan — pickup at the implementation boundary", () => {
   });
 });
 
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 describe("default stage gates", () => {
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
   function checkInput(stage: StageName, cwd: string, pkg: WorkspacePackage | null): StageCheckInput {
@@ -1919,6 +1928,57 @@ describe("REPAIRABLE stage failures", () => {
     });
     assert.equal(reason, "repair-required");
     assert.equal(fake.records.length, MAX_STAGE_REPAIRS + 1);
+  });
+
+  /** One package fails its acceptance gate; the other must still run. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+  async function runIsolationFixture(): Promise<{
+    reason: string;
+    blocked: string[];
+    ranB: number;
+  }> {
+    const blocked: string[] = [];
+    const fake = createFakeDeps(createFakeState(), {
+      assertAcceptance: (input) => {
+        if (input.pkg?.id !== "pkg-a") return;
+        throw new StageEngineError(
+          "STAGE_NOT_ACCEPTED",
+          "pkg-a acceptance failed",
+          undefined,
+          repairableDiagnostic(),
+          "REPAIRABLE",
+        );
+      },
+    });
+    const reason = await runStagePlan({
+      plan: parseStagePlan("graphify"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onStageBlocked: (record) => blocked.push(record.packageId ?? "-"),
+    });
+    return {
+      reason,
+      blocked,
+      ranB: fake.records.filter((record) => record.packageId === "pkg-b").length,
+    };
+  }
+
+  // @verifies C005
+  it("C005 precondition: an action makes no progress or repeats a violation", async () => {
+    const fixture = await runIsolationFixture();
+    assert.deepEqual(fixture.blocked, ["pkg-a"]);
+  });
+
+  it("C005 postcondition: the action is recorded as blocked and other packages continue", async () => {
+    const fixture = await runIsolationFixture();
+    assert.ok(fixture.ranB >= 1, "pkg-b must still run after pkg-a is blocked");
+  });
+
+  it("C005 invariant: no internal failure waits; the workspace stops only when every selected action is blocked", async () => {
+    const fixture = await runIsolationFixture();
+    assert.equal(fixture.reason, "repair-required");
+    assert.deepEqual(fixture.blocked, ["pkg-a"]);
   });
 });
 

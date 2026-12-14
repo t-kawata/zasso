@@ -128,6 +128,93 @@ export function isTicketSetTerminal(ticketsData: TicketsJson): boolean {
   );
 }
 
+/** Why a package is not at its endpoint, in the predicate's evaluation order. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export type EndpointCondition =
+  | "TERMINAL_MISSING"
+  | "BOUNDARY_MISSING"
+  | "BOUNDARY_IN_PROGRESS"
+  | "DIGEST_MISMATCH"
+  | "REVIEWED_SINCE_RESOLVE"
+  | "STALE_REVIEW"
+  | "LEGACY_NOT_ADOPTED"
+  | "READY";
+
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export interface EndpointExplanation {
+  readonly condition: EndpointCondition;
+  readonly detail: string;
+}
+
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+function describeEndpoint(condition: EndpointCondition, detail: string): EndpointExplanation {
+  return { condition, detail };
+}
+
+/**
+ * Name the first condition that keeps a package from its endpoint.
+ *
+ * The order is the predicate's own order, so the condition and the boolean can
+ * never disagree. The reason is what the repair router reads: a digest mismatch
+ * and a missing boundary both route back into the implementation loop, while a
+ * pending resolve routes to resolve.
+ */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export function explainEndpoint(
+  ticketsData: TicketsJson,
+  state: BoundaryState | null,
+): EndpointExplanation {
+  if (state === null) return describeEndpoint("BOUNDARY_MISSING", "no boundary record");
+  if (state.version !== BOUNDARY_STATE_VERSION) {
+    return describeEndpoint("BOUNDARY_MISSING", `boundary record version ${state.version}`);
+  }
+  if (!isTicketSetTerminal(ticketsData)) {
+    return describeEndpoint("TERMINAL_MISSING", "a ticket is not terminal");
+  }
+  if (state.reviewedSinceResolve !== 0) {
+    return describeEndpoint(
+      "REVIEWED_SINCE_RESOLVE",
+      `${state.reviewedSinceResolve} reviewed ticket(s) waiting for resolve`,
+    );
+  }
+  if (state.ticketSetDigest === null) {
+    return describeEndpoint("BOUNDARY_MISSING", "no ticket-set digest in the record");
+  }
+  if (state.ticketSetDigest !== computeTicketSetDigest(ticketsData)) {
+    return describeEndpoint("DIGEST_MISMATCH", "the ticket set changed after the boundary");
+  }
+  if (totalTickets(ticketsData) > 0 && state.lastReviewedAt === null) {
+    return describeEndpoint("STALE_REVIEW", "the record carries no review time");
+  }
+  if (
+    state.completionSource === BOUNDARY_COMPLETION_LEGACY &&
+    state.consolidate === null &&
+    state.find === null
+  ) {
+    return typeof state.adoptedAt === "string"
+      ? describeEndpoint("READY", "legacy completion adopted")
+      : describeEndpoint("LEGACY_NOT_ADOPTED", "legacy completion was not adopted");
+  }
+  if (state.consolidate?.status !== BOUNDARY_STATUS_COMPLETE) {
+    return state.consolidate?.status === BOUNDARY_STATUS_IN_PROGRESS
+      ? describeEndpoint("BOUNDARY_IN_PROGRESS", "consolidate is in progress")
+      : describeEndpoint("BOUNDARY_MISSING", "consolidate did not complete");
+  }
+  if (state.find === null) return describeEndpoint("BOUNDARY_MISSING", "find did not run");
+  if (
+    state.find.status !== BOUNDARY_STATUS_COMPLETE &&
+    state.find.status !== BOUNDARY_STATUS_SKIPPED
+  ) {
+    return state.find.status === BOUNDARY_STATUS_IN_PROGRESS
+      ? describeEndpoint("BOUNDARY_IN_PROGRESS", "find is in progress")
+      : describeEndpoint("BOUNDARY_MISSING", "find did not complete");
+  }
+  if (!boundaryFinishedAfterLastReview(state)) {
+    return describeEndpoint("STALE_REVIEW", "the boundary finished before the last review");
+  }
+  return describeEndpoint("READY", "the record proves the boundary for this ticket set");
+}
+
 /**
  * True only when the record proves the current ticket set completed its boundary.
  * Every branch that cannot prove completion returns false; a false positive would
@@ -137,29 +224,7 @@ export function isPackageEndpoint(
   ticketsData: TicketsJson,
   state: BoundaryState | null,
 ): boolean {
-  if (state === null) return false;
-  if (state.version !== BOUNDARY_STATE_VERSION) return false;
-  if (!isTicketSetTerminal(ticketsData)) return false;
-  if (state.reviewedSinceResolve !== 0) return false;
-  if (state.ticketSetDigest === null) return false;
-  if (state.ticketSetDigest !== computeTicketSetDigest(ticketsData)) return false;
-  if (totalTickets(ticketsData) > 0 && state.lastReviewedAt === null) return false;
-  if (
-    state.completionSource === BOUNDARY_COMPLETION_LEGACY &&
-    state.consolidate === null &&
-    state.find === null
-  ) {
-    return typeof state.adoptedAt === "string";
-  }
-  if (state.consolidate?.status !== BOUNDARY_STATUS_COMPLETE) return false;
-  if (state.find === null) return false;
-  if (
-    state.find.status !== BOUNDARY_STATUS_COMPLETE &&
-    state.find.status !== BOUNDARY_STATUS_SKIPPED
-  ) {
-    return false;
-  }
-  return boundaryFinishedAfterLastReview(state);
+  return explainEndpoint(ticketsData, state).condition === "READY";
 }
 
 /** True when every selected package has a complete boundary record. */

@@ -4,6 +4,7 @@
 // action and the state after it. A phase transition happens only when the cursor
 // has passed the last package, so the next step re-reads the workspace before any
 // command of the next phase is sent.
+import type { EndpointCondition } from "./boundary-state.js";
 import { CRYSTAL_TOKEN_COMPLETE } from "./pipeline-snapshot.js";
 import type { PipelinePackageSnapshot, PipelineSnapshot } from "./pipeline-snapshot.js";
 import { decideStageRun } from "./stage-counters.js";
@@ -26,7 +27,7 @@ export type PipelineStopReason =
   | "implementation-stopped"
   | "selection-blocked";
 
-// [::TICKET::] PX-455, PX-469, PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-478|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-478, PX-484, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-478|PX-484|PX-512)' --for-spec --no-implementation-order`.
 export type PipelineCompletionReason =
   | "workspace-complete"
   | "no-selected-work"
@@ -86,13 +87,23 @@ export interface PipelineSkip {
   readonly round: number;
 }
 
-// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-512)' --for-spec --no-implementation-order`.
 export interface PipelineStep {
   readonly action: PipelineAction;
   readonly nextState: PipelineRunState;
   readonly skipped: readonly PipelineSkip[];
   /** Present only on the first action of a relative stage. */
   readonly relative?: { readonly targets: number; readonly attempts: number };
+  /** Endpoint conditions that keep the ship barrier closed, when any. */
+  readonly endpointIssues?: readonly EndpointIssue[];
+}
+
+/** One package that is not READY and the condition that blocks it. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export interface EndpointIssue {
+  readonly packageId: string;
+  readonly condition: EndpointCondition;
+  readonly route: "implement" | "resolve" | "consolidate" | "find" | "adopt";
 }
 
 // [::TICKET::] PX-455, PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-474) --for-spec --no-implementation-order`.
@@ -208,14 +219,76 @@ function digestChanged(snapshot: PipelineSnapshot, baseline: ReadonlyMap<string,
 }
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
-function assertImplementationSettled(snapshot: PipelineSnapshot): void {
-  const unfinished = snapshot.packages.find((pkg) => !pkg.endpoint);
-  if (unfinished !== undefined) {
-    throw new PipelineActionError(
-      "IMPLEMENTATION_NOT_SETTLED",
-      `package ${unfinished.id} is not at its implementation endpoint`,
-    );
+/**
+ * The stage that repairs one endpoint condition.
+ *
+ * A digest mismatch, a missing or in-progress boundary and a stale review are
+ * all repaired by the implementation loop, which derives consolidate and find
+ * from its own progress. A pending resolve is the one condition the ship phase
+ * cannot reach by itself.
+ */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export function routeUnsettledPackage(
+  condition: EndpointCondition,
+): EndpointIssue["route"] {
+  switch (condition) {
+    case "REVIEWED_SINCE_RESOLVE":
+      return "resolve";
+    case "TERMINAL_MISSING":
+    case "DIGEST_MISMATCH":
+    case "BOUNDARY_MISSING":
+    case "BOUNDARY_IN_PROGRESS":
+    case "STALE_REVIEW":
+    case "LEGACY_NOT_ADOPTED":
+    case "READY":
+      return "implement";
   }
+}
+
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+function collectEndpointIssues(snapshot: PipelineSnapshot): EndpointIssue[] {
+  return snapshot.packages
+    .filter((pkg) => !pkg.endpoint)
+    .map((pkg) => {
+      const condition = pkg.endpointCondition ?? "TERMINAL_MISSING";
+      return { packageId: pkg.id, condition, route: routeUnsettledPackage(condition) };
+    });
+}
+
+/**
+ * Route an unsettled package instead of failing the run.
+ *
+ * The first pass returns implement so the package loop can run resolve,
+ * consolidate or find. If implementation already ran and settled while a
+ * package is still not READY, the snapshot changed under the run; the step
+ * completes with repair-required and the named condition instead of looping.
+ */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+function settleOrRoute(
+  snapshot: PipelineSnapshot,
+  state: PipelineRunState,
+): PipelineStep | null {
+  const issues = collectEndpointIssues(snapshot);
+  if (issues.length === 0) return null;
+  if (state.implementationRan && state.implementationSettled) {
+    return { ...complete("repair-required", state), endpointIssues: issues };
+  }
+  return {
+    action: { kind: "implement" },
+    nextState: {
+      ...state,
+      phase: "implement",
+      shipIndex: 0,
+      shipRound: 1,
+      evolveIndex: 0,
+      baseline: new Map(),
+      implementationRan: false,
+      implementationSettled: false,
+      stopReason: undefined,
+    },
+    skipped: [],
+    endpointIssues: issues,
+  };
 }
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -394,7 +467,7 @@ function shipPassesOf(counts: ReadonlyMap<StageName, number>): number {
   return Math.max(1, counts.get("crystalize") ?? 1);
 }
 
-// [::TICKET::] PX-455, PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-483) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512)' --for-spec --no-implementation-order`.
 function stepThroughShip(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
@@ -402,7 +475,8 @@ function stepThroughShip(
   shipPasses: number,
   carriedSkips: readonly PipelineSkip[] = [],
 ): PipelineStep {
-  assertImplementationSettled(snapshot);
+  const route = settleOrRoute(snapshot, state);
+  if (route !== null) return { ...route, skipped: [...carriedSkips, ...route.skipped] };
   const target = advancePastCompletePackages(
     "crystalize",
     snapshot.packages,
@@ -499,7 +573,7 @@ interface ShippingPlan {
 }
 
 /** Enter shipping when crystalize is selected, otherwise finish the run. */
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-512)' --for-spec --no-implementation-order`.
 function enterShippingOrComplete(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
@@ -514,7 +588,8 @@ function enterShippingOrComplete(
     }
     return complete(shipping.completionReason, state);
   }
-  assertImplementationSettled(snapshot);
+  const route = settleOrRoute(snapshot, state);
+  if (route !== null) return route;
   const shipState: PipelineRunState = {
     ...state,
     phase: "ship",

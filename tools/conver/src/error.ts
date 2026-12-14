@@ -1,5 +1,9 @@
 // CommandTimeoutError: ACPコマンドがタイムアウトしたことを表すエラー型
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 export class CommandTimeoutError extends Error {
+  readonly code = "COMMAND_TIMEOUT" as const;
+
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
   constructor(message: string) {
     super(message);
     this.name = "CommandTimeoutError";

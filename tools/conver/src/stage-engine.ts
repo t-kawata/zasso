@@ -223,6 +223,17 @@ export interface StageCommandActivity {
 }
 
 // [::TICKET::] PX-455, PX-469, PX-474, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-474|PX-478) --for-spec --no-implementation-order`.
+/** One stage action that exhausted its repairs and cannot advance this run. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export interface StageBlockedRecord {
+  readonly stage: StageName;
+  readonly packageId: string | null;
+  readonly round: number;
+  readonly code: string;
+  readonly evidence: string;
+}
+
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 export interface RunStagePlanInput {
   plan: StagePlan;
   workspace: WorkspaceModel;
@@ -252,6 +263,8 @@ export interface RunStagePlanInput {
   /** Called once when the implementation loop reports selection-blocked packages. */
   // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
   onPipelineBlocked?: (blocked: readonly SelectionBlockInfo[]) => void;
+  /** Called once for every action isolated after its repair loop was spent. */
+  onStageBlocked?: (record: StageBlockedRecord) => void;
 }
 
 /** One upstream round that finished; emitted after its last target action. */
@@ -992,6 +1005,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
   let runs = 0;
   let skips = 0;
   let cycles = 0;
+  const blockedActions: StageBlockedRecord[] = [];
   let lastStageSignature: string | null = null;
   const ranPairs = new Set<string>();
   const skippedPairs = new Set<string>();
@@ -1033,18 +1047,24 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
           throw unresolvedSelectionError("the plan");
         }
         await commitAction(roundTracker.flushAll(snapshot), null);
+        // Blocked actions make the run incomplete even when the reducer has no
+        // further action to derive. The watcher stops with the named evidence;
+        // it does not wait for a condition that cannot change by itself.
+        const reason = blockedActions.length > 0
+          ? "repair-required"
+          : step.action.reason;
         input.onPipelineStep?.({
           phase: "complete",
           stage: null,
           packageId: null,
           command: null,
           decision: "complete",
-          reason: step.action.reason,
+          reason,
           runs,
           skips,
           cycles,
         });
-        return step.action.reason;
+        return reason;
       }
 
       if (phase === "evolve" && step.nextState.phase === "implement") cycles += 1;
@@ -1144,7 +1164,24 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         onRelativeProgress: input.onRelativeProgress,
       });
       if (actionOutcome.outcome === "repair-required") {
-        return "repair-required";
+        // The repair loop already spent its re-invocations. Record the action
+        // and let the next derivation reach another package; only a run with no
+        // unblocked action left completes as repair-required.
+        const record: StageBlockedRecord = {
+          stage: step.action.stage,
+          packageId: step.action.packageId,
+          round: step.action.round,
+          code: actionOutcome.diagnostic.code,
+          evidence: actionOutcome.diagnostic.problem,
+        };
+        blockedActions.push(record);
+        input.onStageBlocked?.(record);
+        // A workspace stage has no later package to isolate; re-deriving it
+        // without its counter advancing is the non-progress case.
+        if (stageDefinition(step.action.stage).scope === "workspace") {
+          return "repair-required";
+        }
+        continue;
       }
 
       committedProgress = state.relativeProgress;

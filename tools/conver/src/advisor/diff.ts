@@ -5,7 +5,16 @@
 // named, and the command's ticket-command context decides whether a Tickets.json
 // change was expected.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import type { CommandScope } from "./scope.js";
@@ -22,9 +31,16 @@ export interface WorkspaceSnapshot {
 export type DiffReason = "PROTECTED_STATE" | "OUT_OF_SCOPE";
 
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+export type Provenance = "agent-proven" | "unproven" | "none";
+
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 export interface DiffViolation {
   readonly path: string;
   readonly reason: DiffReason;
+  /** The recovery copy written before restore or deletion, when one exists. */
+  readonly backup?: string | null;
+  /** Whether a permission-journal entry attributed the write to the agent. */
+  readonly provenance?: Provenance;
 }
 
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
@@ -34,6 +50,19 @@ export interface DiffResult {
 }
 
 const MAX_PROTECTED_FILES = 2_000;
+
+/** Recovery copies live under this directory and are never protected state. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export const RESTORE_BACKUP_ROOT = ".conver/restore-backups";
+
+/** A filesystem-safe UTC stamp for one repair episode. */
+export function restoreStamp(nowMs: number): string {
+  return new Date(nowMs).toISOString().replace(/[:.]/g, "-");
+}
+
+export function restoreBackupRoot(root: string, nowMs: number): string {
+  return path.join(root, RESTORE_BACKUP_ROOT, restoreStamp(nowMs));
+}
 const TICKET_COMMANDS = new Set([
   "/make-ticket",
   "/plan-ticket",
@@ -44,26 +73,35 @@ const TICKET_COMMANDS = new Set([
 ]);
 
 /** Git output without leaking a non-repository warning to stderr. */
-// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
-function runGit(root: string, args: readonly string[]): string {
+// [::TICKET::] PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512)' --for-spec --no-implementation-order`.
+function runGitRaw(root: string, args: readonly string[]): string {
   try {
     return execFileSync("git", args, {
       cwd: root,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
+    });
   } catch {
     return "";
   }
 }
 
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+function runGit(root: string, args: readonly string[]): string {
+  return runGitRaw(root, args).trim();
+}
+
 /** Paths from porcelain output, relative to the workspace root. */
-// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512)' --for-spec --no-implementation-order`.
 function readStatusPaths(root: string): string[] {
-  const output = runGit(root, ["status", "--porcelain"]);
+  // Porcelain keeps a meaningful leading space in the XY prefix for a modified
+  // worktree entry, so the raw output is parsed here; trimming the whole output
+  // would shift the first path by one character.
+  const output = runGitRaw(root, ["status", "--porcelain"]);
   if (output === "") return [];
   return output
     .split("\n")
+    .filter((line) => line.length > 3)
     .map((line) => line.slice(3).trim())
     .filter((line) => line !== "")
     .map((line) => path.resolve(root, line));
@@ -98,7 +136,7 @@ function readIdentity(relative: string, content: string): string | null {
 }
 
 /** Enumerate every protected file under the scope. */
-// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512)' --for-spec --no-implementation-order`.
 function collectProtectedFiles(scope: CommandScope): string[] {
   const files: string[] = [];
   const walk = (directory: string): void => {
@@ -112,7 +150,7 @@ function collectProtectedFiles(scope: CommandScope): string[] {
     for (const entry of entries.sort()) {
       if (files.length >= MAX_PROTECTED_FILES) return;
       const full = path.join(directory, entry);
-      if (entry === "grants" || entry === "advisories") continue;
+      if (entry === "grants" || entry === "advisories" || entry === "restore-backups") continue;
       let isDirectory = false;
       try {
         isDirectory = statSync(full).isDirectory();
@@ -163,11 +201,39 @@ export function snapshotWorkspace(root: string, scope: CommandScope): WorkspaceS
   };
 }
 
-/** Restore one protected file from the snapshot. */
-// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+/** Write a recovery copy of the bytes a repair is about to replace. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export function writeRestoreBackup(
+  root: string,
+  relative: string,
+  content: string,
+  backupRoot: string,
+): string {
+  const target = path.join(backupRoot, relative);
+  mkdirSync(path.dirname(target), { recursive: true });
+  writeFileSync(target, content, "utf8");
+  return target;
+}
+
+/** True when a permission-journal entry attributes the path to the agent. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export function classifyProvenance(
+  journalPaths: readonly string[],
+  absolutePath: string,
+): Provenance {
+  const resolved = path.resolve(absolutePath);
+  return journalPaths.some((entry) => path.resolve(entry) === resolved)
+    ? "agent-proven"
+    : "unproven";
+}
+
+/** Atomically restore one protected file from the snapshot. */
+// [::TICKET::] PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512)' --for-spec --no-implementation-order`.
 function restore(root: string, relative: string, content: string): void {
   const file = path.join(root, relative);
-  writeFileSync(file, content, "utf8");
+  const temporary = `${file}.restore-${process.pid}`;
+  writeFileSync(temporary, content, "utf8");
+  renameSync(temporary, file);
 }
 
 /** True when a path is outside every allowed write root. */
@@ -181,23 +247,71 @@ function isOutOfScope(root: string, absolutePath: string, scope: CommandScope): 
   );
 }
 
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export interface VerifyOptions {
+  readonly command: string;
+  /** Where recovery copies are written before a restore or deletion. */
+  readonly backupRoot?: string;
+  /** Paths the permission journal attributed to the agent in this command. */
+  readonly journalPaths?: readonly string[];
+}
+
+/** Backup the current bytes and restore the tracked HEAD version of one path. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+function repairOutOfScope(
+  root: string,
+  absolutePath: string,
+  beforePaths: ReadonlySet<string>,
+  backupRoot: string | undefined,
+): { backup: string | null } {
+  // A path that was already dirty before the command is not this command's
+  // write; repair would destroy the earlier edit, so it is only reported.
+  if (beforePaths.has(absolutePath)) return { backup: null };
+  if (!existsSync(absolutePath)) return { backup: null };
+  try {
+    if (statSync(absolutePath).isDirectory()) return { backup: null };
+  } catch {
+    return { backup: null };
+  }
+  const relative = path.relative(root, absolutePath).split(path.sep).join("/");
+  const content = readFileSync(absolutePath, "utf8");
+  const backup = backupRoot === undefined
+    ? null
+    : writeRestoreBackup(root, relative, content, backupRoot);
+  const tracked = runGit(root, ["ls-files", "--error-unmatch", "--", relative]) !== "";
+  if (tracked) {
+    // The raw show output preserves the file's trailing newline.
+    restore(root, relative, runGitRaw(root, ["show", `HEAD:${relative}`]));
+  } else {
+    rmSync(absolutePath);
+  }
+  return { backup };
+}
+
 /** Compare the workspace after the command and restore protected state. */
 export function verifyWorkspace(
   snapshot: WorkspaceSnapshot,
   root: string,
   scope: CommandScope,
-  options: { readonly command: string },
+  options: VerifyOptions,
 ): DiffResult {
   const violations: DiffViolation[] = [];
   const restored: string[] = [];
   const ticketCommand = TICKET_COMMANDS.has(options.command);
+  const journalPaths = options.journalPaths ?? [];
+  const recordBackup = (relative: string, content: string): string | null =>
+    options.backupRoot === undefined
+      ? null
+      : writeRestoreBackup(root, relative, content, options.backupRoot);
 
   for (const [relative, before] of Object.entries(snapshot.protectedContents)) {
     const file = path.join(root, relative);
+    const provenance = classifyProvenance(journalPaths, file);
     if (!existsSync(file)) {
+      const backup = recordBackup(relative, before);
       restore(root, relative, before);
       restored.push(relative);
-      violations.push({ path: relative, reason: "PROTECTED_STATE" });
+      violations.push({ path: relative, reason: "PROTECTED_STATE", backup, provenance });
       continue;
     }
     const after = readFileSync(file, "utf8");
@@ -208,25 +322,44 @@ export function verifyWorkspace(
       const identity = readIdentity(relative, after);
       if (identity !== null && identity === snapshot.protectedIdentities[relative]) continue;
     }
+    const backup = recordBackup(relative, after);
     restore(root, relative, before);
     restored.push(relative);
-    violations.push({ path: relative, reason: "PROTECTED_STATE" });
+    violations.push({ path: relative, reason: "PROTECTED_STATE", backup, provenance });
   }
 
   const known = new Set(Object.keys(snapshot.protectedContents));
   for (const file of collectProtectedFiles(scope)) {
     const relative = path.relative(root, file).split(path.sep).join("/");
     if (known.has(relative)) continue;
+    let content = "";
+    try {
+      content = readFileSync(file, "utf8");
+    } catch {
+      content = "";
+    }
+    const backup = recordBackup(relative, content);
     if (existsSync(file)) rmSync(file);
     restored.push(relative);
-    violations.push({ path: relative, reason: "PROTECTED_STATE" });
+    violations.push({
+      path: relative,
+      reason: "PROTECTED_STATE",
+      backup,
+      provenance: classifyProvenance(journalPaths, file),
+    });
   }
 
   const beforePaths = new Set(snapshot.statusPaths);
   for (const absolutePath of readStatusPaths(root)) {
     if (beforePaths.has(absolutePath)) continue;
     if (!isOutOfScope(root, absolutePath, scope)) continue;
-    violations.push({ path: path.relative(root, absolutePath), reason: "OUT_OF_SCOPE" });
+    const repair = repairOutOfScope(root, absolutePath, beforePaths, options.backupRoot);
+    violations.push({
+      path: path.relative(root, absolutePath),
+      reason: "OUT_OF_SCOPE",
+      backup: repair.backup,
+      provenance: classifyProvenance(journalPaths, absolutePath),
+    });
   }
 
   const afterHead = runGit(root, ["rev-parse", "HEAD"]);
@@ -235,7 +368,12 @@ export function verifyWorkspace(
     for (const relative of committed.split("\n").filter((line) => line !== "")) {
       const absolutePath = path.resolve(root, relative);
       if (!isOutOfScope(root, absolutePath, scope)) continue;
-      violations.push({ path: relative, reason: "OUT_OF_SCOPE" });
+      violations.push({
+        path: relative,
+        reason: "OUT_OF_SCOPE",
+        backup: null,
+        provenance: classifyProvenance(journalPaths, absolutePath),
+      });
     }
   }
 

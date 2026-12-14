@@ -1,6 +1,7 @@
 // scope.test.ts — C001: the command scope allows in-scope work and rejects
 // protected state or another package's files.
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { GrantRegistry } from "./grant.js";
@@ -26,6 +27,7 @@ function createBashCall(command: string): ToolCallView {
 }
 
 /** @verifies C001 — the scope resolves the workspace and protected paths. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 describe("command scope (C001)", () => {
   it("resolves the workspace root, write root and protected paths", () => {
     const { root, core } = createScopeWorkspace();
@@ -113,6 +115,30 @@ describe("command scope (C001)", () => {
     });
     const decision = decideToolCall(scope, createWriteCall(`${store}/src/port.rs`), grants);
     assert.equal(decision.verdict, "allow");
+  });
+
+  // @verifies C001 — prevention is command-aware, not only path-aware
+  it("allows a ticket writer only inside a ticket command (PX-512)", () => {
+    const { core } = createScopeWorkspace();
+    const ticketWrite = createBashCall(
+      "node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1",
+    );
+    const ticketCommand = createCommandScope(core, "/start-ticket");
+    assert.equal(decideToolCall(ticketCommand, ticketWrite, new GrantRegistry()).verdict, "allow");
+    const otherCommand = createCommandScope(core, "/consolidate-stubs");
+    assert.equal(decideToolCall(otherCommand, ticketWrite, new GrantRegistry()).verdict, "reject");
+  });
+
+  it("rejects another package Tickets.json even inside a ticket command (PX-512)", () => {
+    const { core, store } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/find-omissions");
+    const decision = decideToolCall(
+      scope,
+      createWriteCall(join(store, "Tickets.json")),
+      new GrantRegistry(),
+    );
+    assert.equal(decision.verdict, "reject");
+    assert.equal(decision.reason, "PROTECTED_STATE");
   });
 
   it("extracts paths from locations and rawInput", () => {

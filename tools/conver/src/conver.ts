@@ -15,6 +15,7 @@ import type {
   WorkspaceLoopResult,
 } from "./runner.js";
 import { runCommand, withSession } from "./session.js";
+import { runGuardedStageCommand } from "./stage-guard.js";
 import {
   CANONICAL_STAGE_DEFINITIONS,
   isImplementationGroupPlan,
@@ -26,17 +27,19 @@ import type { StageName, StagePlan } from "./stage-plan.js";
 import { StageEngineError, classifyFailure, runStagePlan } from "./stage-engine.js";
 import { buildDiagnostic, formatDiagnostic, LoopRepairError } from "./error.js";
 import { detectHarnessDrift } from "./harness-drift.js";
-import {
-  classifyGateFailure,
-  shouldStopBeforeBackoff,
-} from "../.claude/scripts/conver/assist/lib/failure-classifier.mjs";
+import { failureInputOf, resolveFailurePolicy } from "./failure-policy.js";
 import type {
   ActionCommitRecord,
   PipelineStepRecord,
   RelativeProgressRecord,
   StageRoundCompletion,
 } from "./stage-engine.js";
-import type { StageCommandActivity, StageEngineDeps, StageRunRecord } from "./stage-engine.js";
+import type {
+  StageBlockedRecord,
+  StageCommandActivity,
+  StageEngineDeps,
+  StageRunRecord,
+} from "./stage-engine.js";
 import {
   applyActionCommit,
   canonicalizeSessionId,
@@ -341,7 +344,7 @@ interface StageModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475, P28-1, PX-478, PX-484, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475|P28-1|PX-478|PX-484|PX-493)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475, P28-1, PX-478, PX-484, PX-493, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475|P28-1|PX-478|PX-484|PX-493|PX-512)' --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   const {
     cli,
@@ -356,6 +359,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
     sessionRuntime,
   } = input;
   let blocked: readonly SelectionBlockInfo[] = [];
+  let stageBlocked: readonly StageBlockedRecord[] = [];
   let lastPipelineStep: PipelineStepRecord | null = null;
   const sessionConfig = { apiKey: cli.apiKey, model: cli.model, baseUrl: cli.baseUrl };
   const runOptions = {
@@ -375,39 +379,45 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
     packageReference?: string,
     isResume = false,
     repairDirective?: string,
-  ): Promise<string> => {
-    const effectiveOverride = [promptOverride, repairDirective]
-      .filter((part): part is string => part !== undefined && part !== "")
-      .join("\n\n");
-    let attempt = 0;
-    let responseText = "";
-    await retryWithBackoff(
-      async () => {
-        // Gate before the session exists: a long off-window wait must not hold
-        // an idle ACP child. The command-level gate in runCommand stays as the
-        // backstop for a window that closes between this check and the prompt.
-        // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
-        await waitForWindow(watcherConfig);
-        attempt += 1;
-        return withSession(cwd, sessionConfig, async (session) => {
-          responseText = await runCommand(session, command, {
-            ...runOptions,
-            ...(effectiveOverride === "" ? {} : { promptOverride: effectiveOverride }),
-            packageReference,
-            isResume: isResume || attempt > 1,
-          });
-        });
+  ): Promise<string> =>
+    runGuardedStageCommand({
+      cwd,
+      command,
+      ...(promptOverride === undefined ? {} : { promptOverride }),
+      ...(repairDirective === undefined ? {} : { repairDirective }),
+      nowMs: Date.now,
+      execute: async (effectiveOverride) => {
+        let responseText = "";
+        let attempt = 0;
+        await retryWithBackoff(
+          async () => {
+            // Gate before the session exists: a long off-window wait must not
+            // hold an idle ACP child. The command-level gate in runCommand
+            // stays as the backstop for a window that closes between this
+            // check and the prompt.
+            // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
+            await waitForWindow(watcherConfig);
+            attempt += 1;
+            return withSession(cwd, sessionConfig, async (session) => {
+              responseText = await runCommand(session, command, {
+                ...runOptions,
+                ...(effectiveOverride === "" ? {} : { promptOverride: effectiveOverride }),
+                packageReference,
+                isResume: isResume || attempt > 1,
+              });
+            }, { command });
+          },
+          {
+            maxAttempts: retryPolicy.maxAttempts,
+            baseDelayMs: retryPolicy.baseDelayMs,
+            maxDelayMs: retryPolicy.maxDelayMs,
+            jitterMs: retryPolicy.jitterMs,
+            isRetryable: isRecoverableError,
+          },
+        );
+        return responseText;
       },
-      {
-        maxAttempts: retryPolicy.maxAttempts,
-        baseDelayMs: retryPolicy.baseDelayMs,
-        maxDelayMs: retryPolicy.maxDelayMs,
-        jitterMs: retryPolicy.jitterMs,
-        isRetryable: isRecoverableError,
-      },
-    );
-    return responseText;
-  };
+    });
   const deps: StageEngineDeps = {
     runStageCommand: (input) =>
       runSessionCommand(
@@ -493,6 +503,13 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
     onPipelineBlocked: (entries) => {
       blocked = entries;
     },
+    onStageBlocked: (record) => {
+      stageBlocked = [...stageBlocked, record];
+      process.stdout.write(
+        `[stage-blocked] stage=${record.stage} package=${record.packageId ?? "-"} ` +
+          `round=${record.round} code=${record.code} (${record.evidence})\n`,
+      );
+    },
     ...stageHooks,
   });
   // A pre-existing local harness edit is the operator's work, not this run's.
@@ -522,7 +539,23 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   const lastStep = lastPipelineStep as PipelineStepRecord | null;
   const detail = blocked.length > 0
     ? selectionBlockedDetail(blocked)
-    : reason === "implementation-stopped"
+    : reason === "repair-required"
+      ? {
+          code: "WORKSPACE_BLOCKED",
+          stage: stageBlocked[0]?.stage ?? lastStep?.stage ?? null,
+          packageId: stageBlocked[0]?.packageId ?? lastStep?.packageId ?? null,
+          packageName: null,
+          ticketKey: null,
+          command: lastStep?.command ?? null,
+          round: stageBlocked[0]?.round ?? lastStep?.round ?? null,
+          reason: stageBlocked.length > 0
+            ? `workspace blocked: ${stageBlocked
+                .map((entry) => `${entry.packageId ?? "-"}:${entry.code}`)
+                .join(", ")}`
+            : "an endpoint is still not READY after implementation settled",
+          remedy: "inspect the named action; the repair restored state instead of inventing it",
+        }
+      : reason === "implementation-stopped"
       ? {
           code: "IMPLEMENTATION_STOPPED",
           stage: lastStep?.stage ?? null,
@@ -616,6 +649,25 @@ function stopDetailFromStageError(error: StageEngineError): StopDetail {
     reason: error.message,
     remedy: error.diagnostic?.remedy ?? null,
   };
+}
+
+/** The operator action for an internal failure that could not be repaired. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+function internalFailureRemedy(code: string): string {
+  switch (code) {
+    case "MISSING_RUNTIME_DEPENDENCY":
+      return "install the missing claude-agent-acp binary, then rerun with the same session id";
+    case "STALE_SCOPE":
+      return "re-read the workspace; the selected package disappeared during the run";
+    case "ESCALATION_EXHAUSTED":
+      return "inspect the repeated command and its input; the same command did not advance";
+    case "FIND_ROUND_LIMIT":
+      return "repair the find input or classify the remaining omissions, then rerun";
+    case "STAGE_NOT_ADVANCING":
+      return "inspect the stage counter and its artifact; the derived action did not advance";
+    default:
+      return "inspect the named failure; the repair restored state instead of inventing it";
+  }
 }
 
 /** Format a persisted detail as one console line. */
@@ -1029,7 +1081,7 @@ interface WatcherModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493, PX-506, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493|PX-506|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493, PX-506, PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493|PX-506|PX-509|PX-512)' --for-spec --no-implementation-order`.
 async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutcome> {
   const { cli, plan, model, display, config, packageScopeRequest, resolvedPackageScope, sessionRuntime } = input;
   const requested = packageScopeRequest.names;
@@ -1179,39 +1231,39 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
     });
   };
   const recordTickFailure = (err: unknown): void => {
-    const classification = classifyGateFailure(err);
-    if (shouldStopBeforeBackoff({
-      classification: classification.classification,
-      enabled: process.env.CONVER_DETERMINISTIC_NO_BACKOFF === "1",
-    })) {
-      const message = err instanceof Error ? err.message : String(err);
+    const failure = resolveFailurePolicy(failureInputOf(err));
+    if (!failure.wait) {
       process.stdout.write(
-        `[watcher] deterministic blocker: ${classification.code ?? classification.why} (${message})\n`,
+        `[watcher] internal failure: code=${failure.code} repair=${failure.repair} wait=false (${failure.evidence})\n`,
       );
-      exitReason = "stopped";
-      stopDetail = {
-        code: classification.code ?? "DETERMINISTIC_BLOCKER",
-        stage: null,
-        packageId: null,
-        packageName: null,
-        ticketKey: null,
-        command: null,
-        round: null,
-        reason: message,
-        remedy: classification.next,
-      };
-      terminationHandle.stop();
+      // An isolated failure means the repair layers could not advance this
+      // action. Waiting cannot change it; the run stops with the named cause.
+      if (failure.repair === "isolate") {
+        exitReason = "stopped";
+        stopDetail = {
+          code: failure.code,
+          stage: null,
+          packageId: null,
+          packageName: null,
+          ticketKey: null,
+          command: null,
+          round: null,
+          reason: failure.evidence,
+          remedy: internalFailureRemedy(failure.code),
+        };
+        scheduler.stop();
+        terminationHandle.stop();
+      }
       return;
     }
     const result = registerTickFailure(backoffState, Date.now(), config);
     backoffState = result.state;
     persistBackoffState();
-    const message = err instanceof Error ? err.message : String(err);
     process.stdout.write(
-      `[watcher] tick deferred until ${backoffState.nextTickNotBeforeMs === null ? "now" : new Date(backoffState.nextTickNotBeforeMs).toISOString()} after ${backoffState.consecutiveFailures} consecutive failures (last error: ${message})\n`,
+      `[watcher] tick deferred until ${backoffState.nextTickNotBeforeMs === null ? "now" : new Date(backoffState.nextTickNotBeforeMs).toISOString()} after ${backoffState.consecutiveFailures} consecutive failures (last error: ${failure.evidence})\n`,
     );
     if (result.shouldNotifyDegraded) {
-      sendDegradedNotice(message);
+      sendDegradedNotice(failure.evidence);
     }
   };
   const recordTickSuccess = (): void => {
@@ -1303,7 +1355,8 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
     }
     if (
       outcome.reason === "implementation-stopped" ||
-      outcome.reason === "selection-blocked"
+      outcome.reason === "selection-blocked" ||
+      outcome.reason === "repair-required"
     ) {
       if (outcome.detail !== undefined) {
         process.stderr.write(`${formatStopDetail(outcome.detail, model.name)}\n`);

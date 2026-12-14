@@ -268,6 +268,7 @@ mock.module("./workspace.js", {
     WorkspaceGateError: MockWorkspaceGateError,
   },
 });
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 mock.module("./runner.js", {
   exports: {
     runWorkspaceLoop: async (options: Record<string, unknown>) => {
@@ -293,6 +294,9 @@ mock.module("./runner.js", {
       throw lastError;
     },
     LoopStoppedError: MockLoopStoppedError,
+    MAX_DIRECTIVE_RETRIES: 1,
+    buildProtectedStateDirective: (paths: string[], command: string) =>
+      `# Protected state repair\n${command}: ${paths.join(", ")}`,
   },
 // [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
 });

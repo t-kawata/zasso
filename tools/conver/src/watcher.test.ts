@@ -402,3 +402,34 @@ describe("deterministic blocker (PX-506)", () => {
   });
 });
 
+// @verifies C002
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+describe("tick outcome policy (PX-512)", () => {
+  it("internal failure leaves the pacing state untouched", async () => {
+    const { createWatcherBackoffState, registerTickOutcome } = await import("./watcher.js");
+    const { resolveFailurePolicy } = await import("./failure-policy.js");
+    const outcome = registerTickOutcome(
+      createWatcherBackoffState(),
+      1000,
+      config(),
+      resolveFailurePolicy({ code: "IMPLEMENTATION_NOT_SETTLED", message: "not endpoint" }),
+    );
+    assert.equal(outcome.state.nextTickNotBeforeMs, null);
+    assert.equal(outcome.state.consecutiveFailures, 0);
+    assert.equal(outcome.shouldNotifyDegraded, false);
+  });
+
+  it("transport failure grows the deferral", async () => {
+    const { createWatcherBackoffState, registerTickOutcome } = await import("./watcher.js");
+    const { resolveFailurePolicy } = await import("./failure-policy.js");
+    const outcome = registerTickOutcome(
+      createWatcherBackoffState(),
+      1000,
+      config(),
+      resolveFailurePolicy({ code: "COMMAND_TIMEOUT", message: "timed out" }),
+    );
+    assert.ok((outcome.state.nextTickNotBeforeMs ?? 0) > 1000);
+    assert.equal(outcome.state.consecutiveFailures, 1);
+  });
+});
+

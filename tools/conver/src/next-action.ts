@@ -51,8 +51,10 @@ export interface PackageProgress {
 }
 
 /** A ticket status that the strict mapping does not know how to advance. */
-// [::TICKET::] PX-403, PX-404, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-484, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-484|PX-512)' --for-spec --no-implementation-order`.
 export class InvalidTicketStatusError extends Error {
+  readonly code = "INVALID_TICKET_STATUS" as const;
+
   constructor(
     readonly ticketKey: string,
     readonly status: string,
@@ -73,8 +75,10 @@ export class InvalidTicketStatusError extends Error {
 }
 
 /** The find loop exceeded its bounded number of rounds. */
-// [::TICKET::] PX-403, PX-404, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-484, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-484|PX-512)' --for-spec --no-implementation-order`.
 export class FindRoundLimitError extends Error {
+  readonly code = "FIND_ROUND_LIMIT" as const;
+
   constructor(
     readonly findRounds: number,
     readonly maxFindRounds: number,

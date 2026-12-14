@@ -82445,6 +82445,241 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-14",
           "reviewed_at": "2026-12-14T02:06:09.398Z"
+        },
+        {
+          "id": 512,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Deterministic internal-failure repair: typed routing, state reconciliation, endpoint routing, isolation-continue",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-512.md",
+          "background": "### Goal\nReplace the watcher uniform exponential backoff with a typed failure router. Every internal failure is identified by its structured code and repaired by state reconciliation: prevention at the ACP permission boundary, backup before restore, re-derivation before any retry, one directive-guided re-run, then isolate-and-continue. Only provider and transport failures wait. The artifact schemas (Tickets.json, .conver-boundary.json, .conver-history.jsonl, session ledger record, stage counters, certificates, specs) are frozen: no field is added, removed or reinterpreted, and the ticket-set digest semantics do not change.\n\n### Purpose\nKeep unattended runs progressing without waiting on conditions that waiting cannot change. Make every repair attributable, reversible, idempotent and fast, while preserving the machine-verified JSON and Markdown relationships that are the heart of conver.\n\n### Motivation\nMeasured evidence. In rtx the 4-failure degraded notice reported next retry 2026-12-13T12:54:04Z; with a 5-minute interval that places the failure at 12:14:04Z. The same package boundary finished consolidate at 12:55:42Z and find at 13:02:56Z, one minute after the retry fired. The repair was available at 12:14 and the backoff delayed it by 40 minutes. In p2pbx, doors and gaia, protected-state violations were restored and then retried only after backoff. The classifier ignores structured codes: failure-classifier.mjs joins code and message and tests one regex, so deterministic internal failures fall to transient low confidence, and registerTickFailure applies the same delay to provider and internal failures. rtx pkg-0030 also shows a real deterministic condition (ticket-set digest mismatch after a completed find) that the ship barrier reports only as not at its endpoint.\n\n### Constraints\n- Frozen artifact schemas and digest semantics; no new persistence and no new session-record field.\n- No state invention: a repair restores pre-command bytes, reruns a documented boundary command, or lets the agent act through a documented writer with a directive. The repair itself never writes a ticket status, boundary digest or finishedAt, or a certificate.\n- Idempotent: re-derive before any retry; never blindly re-run a one-step ticket command.\n- Backup before every restore under .conver/restore-backups/<UTC>/<path>; the record names the backup.\n- Internal failures never set nextTickNotBefore; only transport and provider failures wait.\n- Prevention is stronger than the backstop: documented writers are command-aware, and the find Tickets exemption is package-scoped.\n- The same guard covers every command path: implementation, resolve, epush, boundary, and stage (crystalize, drill).\n- Unattended; no human approval and no prompt.\n- No new dependency; Node and TypeScript; POSIX and Windows safe paths.\n- Performance: local repair; at most one directive re-run per action; no extra full-workspace scan.\n- TDD; D1-D6; no test weakening.",
+          "scope": [
+            "[change:src/failure-policy.ts] Add FailureKind, FailureRecord (code, kind, subject, wait, repair, evidence) and resolveFailurePolicy; classification switches on structured codes and types, with message text used only for untyped provider errors.",
+            "[change:src/error.ts] Add the missing stable codes to the existing error classes and export the code union; no artifact shape changes.",
+            "[change:src/conver.ts] recordTickFailure calls resolveFailurePolicy; wait=false routes to the repair ladder in the same or next tick and never calls registerTickFailure; degraded and stop output name code, subject, endpoint condition, repair and backup path.",
+            "[change:src/watcher.ts] Add a pure seam that accepts a policy verdict; keep WatcherBackoffState and its persisted JSON shape unchanged so an older session record still resumes.",
+            "[change:src/advisor/scope.ts] CommandScope carries the current command; isDocumentedWriter takes it and allows ticket writers only for ticket commands, the history writer only for history commands, and the grant writer only for scope-request.",
+            "[change:src/advisor/scope.ts] The Tickets exemption for find is limited to the package directory being worked; another package Tickets.json is rejected at the permission boundary.",
+            "[change:src/advisor/diff.ts] VerifyWorkspace copies a changed protected file to .conver/restore-backups/<UTC>/<path> before restore, records the backup path and provenance, restores tracked out-of-scope paths that were clean at command start, and deletes new untracked paths.",
+            "[change:src/advisor/diff.ts] Keep the history append exception and the heartbeat identity exception; the backup logic must not run for an accepted append.",
+            "[change:src/session.ts] Set the current command on the scope for every runCommand and attach it to each permission-journal entry; buildClientApp passes it to decideToolCall.",
+            "[change:src/runner.ts] Replace runDisplayedCommand with a guarded command wrapper: snapshot, execute, verify, backup, restore, record, then return a RepairOutcome; use it for ticket, resolve, epush and boundary commands.",
+            "[change:src/runner.ts] On a violation, re-read Tickets.json and the boundary, re-derive the next action, and re-run at most once with a directive when the action did not advance; a second violation becomes a BlockedAction.",
+            "[change:src/conver.ts] Route stage commands (crystalize, drill) through the same guarded wrapper, including a stage-scoped package name and ticket key.",
+            "[change:src/boundary-state.ts] Add explainEndpoint returning EndpointCondition (TERMINAL_MISSING, BOUNDARY_MISSING, BOUNDARY_IN_PROGRESS, DIGEST_MISMATCH, REVIEWED_SINCE_RESOLVE, STALE_REVIEW, LEGACY_NOT_ADOPTED, READY); isPackageEndpoint delegates to it and keeps the same result.",
+            "[change:src/pipeline-action.ts] Replace assertImplementationSettled with routeUnsettledPackage returning the condition and the repairing stage; stepThroughShip and enterShippingOrComplete accept only READY.",
+            "[change:src/stage-engine.ts] Route an unsettled package to implement, resolve, consolidate, find or legacy adoption; record BlockedAction evidence and continue other packages; never register a tick failure for non-progress.",
+            "[change:tests] Add src/failure-policy.test.ts and extend src/runner.test.ts, src/conver.test.ts, src/watcher.test.ts, src/pipeline-action.test.ts, src/boundary-state.test.ts and src/stage-engine.test.ts; add tests/advisor integration fixtures for the permission matrix and the guarded wrapper.",
+            "[non-change] Tickets.json, .conver-boundary.json (.conver-boundary.json version 1), .conver-history.jsonl, the session ledger record shape, stage counters, certificates and specs: no schema or digest change.",
+            "[non-change] .claude/scripts/conver/assist/lib/failure-classifier.mjs stays unchanged; the gate classifier keeps its current contract and the watcher gets a separate typed policy.",
+            "[non-change] Provider retry markers, retryPolicy, CommandTimeoutError behavior, the implementation-order algorithm and the package-scope contract stay unchanged.",
+            "[impact:watcher scheduling] Internal failures stop consuming backoff; transport failures keep the existing exponential delay and the degraded notice.",
+            "[impact:protected-state handling] Every restore becomes recoverable through a backup; disk usage grows only while a repair record exists.",
+            "[impact:installed copies] The change ships through dist/conver.js and the installer; no artifact or helper-script format changes, so installed workspaces need no data migration.",
+            "[impact:performance] Re-derivation is a local read of Tickets.json and one boundary file; the only agent re-run is the single directive retry.",
+            "[impact:observability] Degraded and stop payloads become more specific; no new external service or metric backend."
+          ],
+          "testUnit": [
+            "UT: [C001][Normal] runGuardedCommand on a clean package returns success, leaves every protected byte unchanged, and writes no directory under .conver/restore-backups.",
+            "UT: [C001][Error] a protected file modified during the guarded command is restored byte-for-byte; a backup with the same bytes exists at .conver/restore-backups/<UTC>/<path>; the repair record names the path and the backup.",
+            "UT: [C001][Boundary] a protected file deleted during the command is recreated from the snapshot; a protected file created during the command is removed; each case writes a backup.",
+            "UT: [C001][Invariant] the .conver-history.jsonl append exception and the heartbeat identity exception remain accepted; a reverted heartbeat lock is still repaired.",
+            "UT: [C002][Normal] a table-driven case for every internal code (IMPLEMENTATION_NOT_SETTLED, INVALID_TICKET_STATUS, FIND_ROUND_LIMIT, SCOPE_VIOLATION, OUT_OF_SCOPE, TICKETS_UNREADABLE, MISSING_TICKETS, STAGE_NOT_ADVANCING, MISSING_RUNTIME_DEPENDENCY, CHECKPOINT_REFUSED, STALE_SCOPE) resolves to wait=false and a named repair.",
+            "UT: [C002][Normal] transport codes (CommandTimeoutError, ACP connection closed, EPIPE, API Error, PUSH_FAILED) resolve to wait=true and keep the existing backoff.",
+            "UT: [C002][Error] each internal code with adversarial message text (for example the words timeout, network and lock) still resolves to wait=false; no message regex decides an internal code.",
+            "UT: [C002][Boundary] an untyped unknown error falls back to a named UNKNOWN code: wait=false for an internal origin and wait=true only for a transport marker.",
+            "UT: [C003][Normal] explainEndpoint returns TERMINAL_MISSING for a non-terminal ticket set and the router returns implement.",
+            "UT: [C003][Error] explainEndpoint returns DIGEST_MISMATCH when a completed find has a stale ticket-set digest and the router returns consolidate then find.",
+            "UT: [C003][Boundary] BOUNDARY_MISSING, BOUNDARY_IN_PROGRESS, REVIEWED_SINCE_RESOLVE, STALE_REVIEW, LEGACY_ADOPTION and READY each return their documented stage or adoption route.",
+            "UT: [C003][Invariant] for every fixture isPackageEndpoint and explainEndpoint agree on true and false; only READY permits ship and no other value does.",
+            "UT: [C004][Normal] a violation after a ticket advanced: the wrapper re-reads Tickets.json, re-derives the next action, and does not re-run the same command.",
+            "UT: [C004][Error] a violation with no advance: the wrapper re-runs exactly once with a directive that names the prohibited paths and the documented writer to use.",
+            "UT: [C004][Boundary] a second violation for the same action produces a blocked record with evidence and no third run.",
+            "UT: [C005][Normal] a blocked package leaves another package free to advance; the ORDER_CROSSING gate still rejects a selection that skips pending work.",
+            "UT: [C005][Error] when every selected action is blocked the watcher emits one workspace-blocked stop and nextTickNotBefore remains null.",
+            "UT: [Scope prevention] a ticket writer invoked inside a non-ticket command is rejected at the permission boundary; the same writer inside a ticket command is allowed.",
+            "UT: [Scope prevention] find may change only the current package Tickets.json; another package Tickets.json is rejected with PROTECTED_STATE.",
+            "UT: [Scope prevention] the history writer is allowed only in a command that records history; the grant writer only for scope-request.",
+            "UT: [Stage path] a crystalize or drill command that edits .conver-boundary.json is detected, restored with a backup, and routed through the same repair.",
+            "UT: [Transport] a CommandTimeoutError still sets nextTickNotBefore and performs no repair; the API Error session path is unchanged.",
+            "UT: [Evidence] the stop and degraded records include code, subject, endpoint condition, repair kind and backup path, and add no field to any artifact schema.",
+            "UT: [Attribution] a protected change with a permission-journal entry is marked agent-proven; a change with no entry is marked unproven, restored with a backup, and does not stop the run.",
+            "UT: [Endpoint adoption] a terminal set with no boundary record still adopts legacy completion exactly once and writes only the existing fields.",
+            "UT: [No invention] the repair engine never writes a ticket status, boundary digest, finishedAt or certificate; a spy on those writers records zero calls during every repair path.",
+            "UT: [Idempotency] running the same repair twice produces the same state and the same backup set as running it once.",
+            "UT: [Failure record] buildFailureRecord normalizes an Error with a code, an Error without a code, a string and a structured finding into the same shape.",
+            "UT: [C001][Invariant] No protected artifact is ever silently modified: the guarded command restores the pre-command bytes and writes a backup.",
+            "UT: [C002][Precondition] A typed failure reaches recordTickFailure and is classified by its code.",
+            "UT: [C002][Postcondition] The failure maps to wait, repair or isolate with evidence.",
+            "UT: [C003][Precondition] A pipeline snapshot contains a package that is not at its endpoint and deriveNextPipelineStep routes it.",
+            "UT: [C003][Postcondition] The failing condition and the stage that repairs it are returned; ship is not entered.",
+            "UT: [C003][Invariant] Ship is entered only when every selected package is READY.",
+            "UT: [C004][Postcondition] The wrapper re-derives the next action and retries at most once when the action did not advance.",
+            "UT: [C004][Invariant] A repair never advances the same ticket twice.",
+            "UT: [C005][Precondition] An action makes no progress or repeats a violation and is recorded as blocked.",
+            "UT: [C005][Postcondition] The action is recorded as blocked and other packages continue.",
+            "UT: [C005][Invariant] No internal failure waits; the workspace stops only when every selected action is blocked.",
+            "UT: [Acceptance][Error] Every internal failure receives a named repair with no nextTickNotBefore; a transport failure still receives the existing backoff. A protected-state violation is backed up and restored, and a repeated violation is isolated while other packages advance."
+          ],
+          "testIntegration": [
+            "IT: [Guard] a real git fixture edits a protected Tickets.json during a guarded command; the file is restored, a backup exists, the next action is derived, and nextTickNotBefore is not set.",
+            "IT: [Endpoint] a pkg-0030-like fixture with a stale digest runs consolidate and find, reaches endpoint, and proceeds to ship without waiting.",
+            "IT: [rtx sequence] an unendpoint package at ship entry routes to the boundary stage and nextTickNotBefore stays unchanged.",
+            "IT: [Stage] a crystalize command that edits .conver-boundary.json is repaired on the stage path.",
+            "IT: [Isolation] find round limit and escalation exhaustion isolate one package while another package completes.",
+            "IT: [Artifacts] schema and golden checks for Tickets.json, .conver-boundary.json, .conver-history.jsonl and session records are unchanged except timestamps.",
+            "IT: [Existing suites] watcher, runner, pipeline-action, boundary-state, stage-engine, session, package-scope and advisor suites remain green.",
+            "IT: [No new dependency] package.json dependencies and the lockfile are unchanged.",
+            "IT: [Watcher] a tick sequence of internal failures followed by a repair advances without any backoff and no degraded notice is sent.",
+            "IT: [Permission boundary] src/advisor/scope.test.ts and src/advisor/permission.test.ts prove the ACP permission boundary and the command-aware writer matrix; src/advisor/diff.test.ts proves the restore and backup behavior."
+          ],
+          "default_files": [
+            "src/failure-policy.ts",
+            "src/error.ts",
+            "src/conver.ts",
+            "src/watcher.ts",
+            "src/advisor/scope.ts",
+            "src/advisor/diff.ts",
+            "src/session.ts",
+            "src/runner.ts",
+            "src/boundary-state.ts",
+            "src/pipeline-action.ts",
+            "src/stage-engine.ts",
+            "src/failure-policy.test.ts",
+            "src/runner.test.ts",
+            "src/conver.test.ts",
+            "src/watcher.test.ts",
+            "src/pipeline-action.test.ts",
+            "src/boundary-state.test.ts",
+            "src/stage-engine.test.ts"
+          ],
+          "acceptanceCriteria": [
+            "[Happy path] A clean run produces the identical command order and artifacts, writes no backup and performs no agent re-run.",
+            "[Error case] Every internal failure receives a named repair with no nextTickNotBefore; a transport failure still receives the existing backoff. A protected-state violation is backed up and restored, and a repeated violation is isolated while other packages advance.",
+            "[Edge case] An unattributable protected change is restored with a backup and the run continues; a second violation becomes a blocked record; when every selected action is blocked the watcher emits one workspace-blocked stop with no backoff."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "guarded command boundary",
+              "precondition": "A command starts with a current command id, a command scope and a protected-state snapshot.",
+              "postcondition": "Protected state equals the snapshot, or the changed paths are restored with a backup and named in the repair record.",
+              "invariant": "No protected artifact is ever silently modified."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "tick failure routing",
+              "precondition": "A typed failure reaches recordTickFailure.",
+              "postcondition": "The failure maps to wait, repair or isolate with evidence.",
+              "invariant": "Every internal code maps to wait=false; only transport maps to wait=true."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "endpoint ship barrier",
+              "precondition": "A pipeline snapshot contains a package that is not at its endpoint.",
+              "postcondition": "The failing condition and the stage that repairs it are returned; ship is not entered.",
+              "invariant": "Ship is entered only when every selected package is READY."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "repair idempotency",
+              "precondition": "A violation is detected during a command that may have advanced state.",
+              "postcondition": "The wrapper re-derives the next action and retries at most once when the action did not advance.",
+              "invariant": "A repair never advances the same ticket twice."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "non-progress isolation",
+              "precondition": "An action makes no progress or repeats a violation.",
+              "postcondition": "The action is recorded as blocked and other packages continue.",
+              "invariant": "No internal failure waits; the workspace stops only when every selected action is blocked."
+            }
+          ],
+          "notes": "Implementation order: 1 failure-policy table (Red then Green), 2 guarded wrapper with backup and command-aware writers, 3 explainEndpoint and routing, 4 stage-path guard, 5 isolation, 6 refactor. Verification: run the impact set with node --test; do not run make test. Law: not applicable, rust-interface-law applies exit 3 (no crates/** interface unit matched). Risks: the repair path and the agent share the workspace; the backup is the recovery path. The endpoint router must preserve isPackageEndpoint exactly or a package could enter ship early. Caveats: the file set touches the watcher core, so every change needs the existing watcher and session suites. Open items: true concurrent human edits are simulated by an injected external writer, not reproduced as a real-time race. Future: a transport-code Retry-After reader if the ACP layer ever exposes one.\nImplementation summary:\n- Artifact schemas are unchanged: Tickets.json, .conver-boundary.json v1, .conver-history.jsonl, session ledger, stage counters, certificates and specs. The ticket-set digest semantics are untouched.\n- Internal failures never set nextTickNotBefore. Transport failures keep the existing exponential backoff.\n- Every restore writes a recovery copy under .conver/restore-backups and names it in the repair record; the backup root is excluded from protected state.\n- A violation re-derives before any retry; the retry is one directive-guided re-run; a second violation isolates the action.\n- Stage commands use the same guard; the stage repair loop owns escalation and isolation.\n- Tests: 1107 TypeScript unit tests pass, including new C001-C005 contract tests. Bundle freshness passes. tests/conver/build-conver and cli pass.\n- Law: not applicable (rust-interface-law applies exit 3; target paths are src/**).\n- Scan note: scan-incomplete-implementations reports src/conver.ts prose comment (ticks that never settle) as commented-out implementation; it is a false positive, no marker added.\n- Risk: the repair path and the agent share the workspace; the recovery copy is the safety net. True concurrent human edits are simulated, not reproduced.\nReview report:\n- Gates: crimes 0, stubs 0, ambiguous annotations 0, annotation verify 0 missing, no-excuse 0, contracts/targets pass.\n- Issue found and fixed: the stage command path had no direct guard test. Extracted runGuardedStageCommand into src/stage-guard.ts and added two tests (restore + directive retry; second violation REPAIRABLE StageEngineError).\n- Issue found and fixed: new definitions lacked provenance annotations; re-ran the annotator and resolved none (0 ambiguous).\n- Translatability: renamed internal helpers to verb phrases; no generic variables, magic numbers or debug output in changed code.\n- Dependencies: no new dependency; package.json unchanged; bundle regenerated and byte-identical to a fresh build.\n- Formula merge: RFC-FORMULAS.json / RFC-Dirs-Tree.json absent in this package -> skipped:absent (no formula obligations).",
+          "invariants": "- [Normal condition] A clean run produces the same command sequence and artifacts as before; no extra agent invocation and no new artifact field.\n- [Error invariant] After a repaired command every protected artifact equals its pre-command bytes, except the paths named in the repair record, and each named path has a backup under .conver/restore-backups; no protected artifact is silently modified.\n- [Internal state invariant] The repair engine never writes a ticket status, boundary digest, finishedAt or certificate; re-derivation precedes any retry; every repair action is idempotent and a second run of the same repair leaves the same state and backup set.\n- [Boundary invariant] Internal failures never set nextTickNotBefore; only transport and provider failures wait; isolation keeps pending work and ORDER_CROSSING intact and stops the workspace only when every selected action is blocked.",
+          "testExceptions": [
+            "True concurrent human editing during the restore window cannot test deterministically as a real-time race; it is not a design defect because the backup preserves any external edit and an injected external-writer fixture verifies restore and attribution behavior."
+          ],
+          "instrumentation": "- [Logging] One stdout line per repair: [repair] code=<code> subject=<package or ticket or path> condition=<endpoint condition or violation reason> action=<restore|rederive|rerun|isolate> backup=<path or none>. English only.\n- [Metrics] No new backend. The existing per-tick counters (runs, skips, cycles) stay; blocked actions are counted once per action and printed in the stop detail.\n- [Error tracking] Degraded and stop records carry code, subject, condition, repair and backup path; the Slack builders include the same fields without changing the artifact schemas.\n- [Health check] nextTickNotBefore is set only by transport codes; a test asserts it stays null for every internal code, and the watcher prints reason=internal-repair instead of tick deferred.\nReview: static quality check passed (0 issues); translatability scan clean after renaming record->buildFailureRecord, explanation->describeEndpoint and endpointIssues->collectEndpointIssues; 1109 TypeScript unit tests pass; bundle freshness passes.",
+          "investigation": "### Failure routing today\n- classifyGateFailure builds code plus message into one string and tests DETERMINISTIC_TERMS / TRANSIENT_TERMS (failure-classifier.mjs:14-57). shouldStopBeforeBackoff fires only when CONVER_DETERMINISTIC_NO_BACKOFF=1 (failure-classifier.mjs:65-67), and the watcher passes that env flag (src/conver.ts:1183-1185); the default is off, so every internal failure reaches registerTickFailure.\n- registerTickFailure grows consecutiveFailures and sets nextTickNotBefore to now plus interval times two to the power failures minus one, capped at 60 minutes (src/watcher.ts:413-445; defaults at 358-360). recordTickFailure writes the uniform deferral and sends the degraded notice after the default 4 failures (src/conver.ts:1206-1215).\n- The Slack degraded message carries workspace, failures, last error, next retry and a fixed provider remedy (src/notifier.ts:403-410); the remedy is not derived from the error class (src/conver.ts:1174).\n\n### Protected-state governance today\n- ScopeViolationError is thrown after verifyWorkspace when PROTECTED_STATE violations exist (src/runner.ts:1081-1093, 1142-1147).\n- The snapshot and verify guard exists only in runDisplayedCommand (src/runner.ts:1099-1141); stage commands run through runSessionCommand to withSession (src/conver.ts:370-420) and have no post-command verification.\n- Restore writes the snapshot content with writeFileSync, without a backup (src/advisor/diff.ts:168-171); the verify loop restores modified and deleted files and removes new protected files (src/advisor/diff.ts:195-223).\n- Tickets.json changes are exempt for six commands only (src/advisor/diff.ts:37-44, 206), so find exempts every package Tickets.json; the permission gate allows any documented writer in any command (src/advisor/scope.ts:186-202), so prevention and the backstop disagree.\n- OUT_OF_SCOPE changes are recorded in the sink but never restored or thrown (src/runner.ts:1126-1136, 1142-1145).\n- The workspace lock is touched every half stale interval (src/conver.ts:861-869; locks.ts:12, 120-132), so a second watcher on the same root is excluded, but a human editor or another tool is not. The ACP child is a process-group leader and teardown signals the group (src/session.ts:194-199, 668-690).\n\n### Endpoint and ship barrier today\n- isPackageEndpoint returns true only when the record version matches, every ticket is terminal, reviewedSinceResolve is zero, the stored digest equals computeTicketSetDigest, a reviewed time exists, and consolidate complete plus find complete or skipped finished after the last review (src/boundary-state.ts:136-163; digest at 110-115; terminal at src/ticket-status.ts:18-22).\n- assertImplementationSettled names only the first package with endpoint false (src/pipeline-action.ts:211-219) and is called at ship entry (405, 517). The implementation completion flag comes from allPackagesAreEndpoint over the selected packages (src/runner.ts:1649), so the assertion can observe a different snapshot than the completion check.\n- Real deterministic states exist that the predicate can name but the error cannot: rtx pkg-0030 has consolidate and find COMPLETE with a stale digest (stored sha256:519495b6..., computed sha256:d730654d...). rtx pkg-0028 finished its boundary at 12:55:42Z and 13:02:56Z after the failed tick; doors and gaia adopted legacy completion at 2026-12-13T23:24:01Z and 23:17:16Z.\n\n### Artifact invariants to preserve\n- BOUNDARY_STATE_VERSION is 1 and the record fields are fixed (src/boundary-state.ts:24-88); the watcher backoff record is consecutiveFailures, nextTickNotBefore and degradedNotified (src/session-ledger.ts:99-103); session events and stage counters are read by other tools. No repair may add a field or write a digest.\n- The repo README describes the read-only assist layer and the prose verifier; neither owns repair state, so the repair record stays in stdout and the existing sinks.",
+          "boyScoutPlan": "- Extract the guarded command into three named steps: captureProtectedSnapshot, executeGuardedCommand, repairProtectedState, so runDisplayedCommand reads as snapshot, execute, verify, repair, record.\n- New nouns: FailurePolicy, FailureRecord, EndpointExplanation, EndpointCondition, RepairOutcome, BlockedAction, CommandContext. New verb phrases: resolveFailurePolicy, buildFailureRecord, explainEndpoint, routeUnsettledPackage, rederiveAfterRepair, isolateBlockedAction.\n- Replace the message-regex decision for internal codes with the structured table; keep message matching only for untyped provider text.\n- Name constants: MAX_DIRECTIVE_RETRIES = 1, RESTORE_BACKUP_ROOT = .conver/restore-backups, and the code sets INTERNAL_FAILURE_CODES and TRANSPORT_FAILURE_CODES.\n- Rewrite the now-false comment at src/runner.ts:1081 (it says the tick must stop after restore; the repair now continues) and the fixed remedy text in src/conver.ts:1174 so it names the class.\n- Split the endpoint predicate into ordered condition checks that each return a named condition, with isPackageEndpoint as the boolean projection; no duplicate predicate remains.\n- Remove generic names and swallowed errors in touched code; every caught error carries a code or is rethrown.",
+          "created_at": "2026-12-14",
+          "updated_at": "2026-12-14",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-14T02:15:18.717Z",
+          "planTestCode": [
+            "C001 guarded command boundary — pristine run and tamper restore\n```ts\nconst root = writeScopedWorkspace();\nconst ticketsPath = join(root, 'crates', 'pkg-a', 'Tickets.json');\nconst before = readFileSync(ticketsPath, 'utf8');\nconst scope = createCommandScope(join(root, 'crates', 'pkg-a'), '/start-ticket');\nconst snapshot = snapshotWorkspace(root, scope);\nwriteFileSync(ticketsPath, JSON.stringify({ phases: [], tampered: true }) + '\\n');\nconst backupRoot = join(root, '.conver', 'restore-backups', '2026-12-14T00:00:00.000Z');\nconst diff = verifyWorkspace(snapshot, root, scope, { command: '/start-ticket', backupRoot });\nassert.equal(readFileSync(ticketsPath, 'utf8'), before);\nassert.equal(diff.violations[0].reason, 'PROTECTED_STATE');\nconst backup = join(backupRoot, 'crates', 'pkg-a', 'Tickets.json');\nassert.ok(existsSync(backup));\nassert.equal(readFileSync(backup, 'utf8'), JSON.stringify({ phases: [], tampered: true }) + '\\n');\n```",
+            "C001 protected boundary — deletion, new file, and accepted append\n```ts\nconst root = writeScopedWorkspace();\nconst scope = createCommandScope(join(root, 'crates', 'pkg-a'), '/start-ticket');\nconst snapshot = snapshotWorkspace(root, scope);\nconst boundaryPath = join(root, 'crates', 'pkg-a', '.conver-boundary.json');\nrmSync(boundaryPath);\nconst deleted = verifyWorkspace(snapshot, root, scope, { command: '/start-ticket', backupRoot });\nassert.ok(existsSync(boundaryPath));\nassert.equal(deleted.violations[0].reason, 'PROTECTED_STATE');\nconst created = join(root, 'crates', 'pkg-a', '.conver-history.jsonl');\nwriteFileSync(created, 'append-only\\n');\nconst appended = verifyWorkspace(snapshot, root, scope, { command: '/start-ticket', backupRoot });\nassert.equal(appended.violations.length, 0);\nassert.ok(existsSync(created));\n```",
+            "C002 tick failure routing — structured codes win over message text\n```ts\nconst internalCodes = ['IMPLEMENTATION_NOT_SETTLED', 'SCOPE_VIOLATION', 'TICKETS_UNREADABLE', 'MISSING_TICKETS', 'FIND_ROUND_LIMIT', 'STAGE_NOT_ADVANCING', 'STALE_SCOPE', 'CHECKPOINT_REFUSED', 'MISSING_RUNTIME_DEPENDENCY', 'INVALID_TICKET_STATUS'];\nfor (const code of internalCodes) {\n  const policy = resolveFailurePolicy({ code, message: 'timeout network lock contract' });\n  assert.equal(policy.wait, false, code);\n  assert.notEqual(policy.repair, 'backoff', code);\n}\nassert.equal(resolveFailurePolicy({ code: null, message: 'API Error: Server error mid-response' }).wait, true);\nassert.equal(resolveFailurePolicy({ code: 'CommandTimeoutError', message: 'command timed out' }).wait, true);\nassert.equal(resolveFailurePolicy({ code: null, message: 'unexpected internal state' }).wait, false);\n```",
+            "C002 watcher seam — internal failure leaves nextTickNotBefore null\n```ts\nconst config = { timezone: 'Asia/Tokyo', intervalMinutes: 5, filters: [{ startTime: '00:00', endTime: '23:59' }] };\nconst state = createWatcherBackoffState();\nconst internal = registerTickOutcome(state, 1000, config, resolveFailurePolicy({ code: 'IMPLEMENTATION_NOT_SETTLED', message: 'not endpoint' }));\nassert.equal(internal.state.nextTickNotBeforeMs, null);\nassert.equal(internal.state.consecutiveFailures, 0);\nconst transport = registerTickOutcome(state, 1000, config, resolveFailurePolicy({ code: null, message: 'API Error' }));\nassert.equal(transport.state.nextTickNotBeforeMs > 1000, true);\n```",
+            "C003 endpoint explanation — every condition returns its route\n```ts\nconst tickets = { phases: [{ id: -1, tickets: [{ id: 1, status: 'reviewed' }] }] };\nconst ready = makeBoundaryRecord(computeTicketSetDigest(tickets));\nassert.equal(explainEndpoint(tickets, ready).condition, 'READY');\nassert.equal(explainEndpoint(tickets, { ...ready, ticketSetDigest: 'sha256:stale' }).condition, 'DIGEST_MISMATCH');\nassert.equal(explainEndpoint({ phases: [{ id: -1, tickets: [{ id: 1, status: 'todo' }] }] }, ready).condition, 'TERMINAL_MISSING');\nassert.equal(explainEndpoint(tickets, { ...ready, reviewedSinceResolve: 1 }).condition, 'REVIEWED_SINCE_RESOLVE');\nassert.equal(explainEndpoint(tickets, null).condition, 'BOUNDARY_MISSING');\nassert.equal(routeUnsettledPackage('DIGEST_MISMATCH'), 'implement');\nassert.equal(routeUnsettledPackage('REVIEWED_SINCE_RESOLVE'), 'resolve');\n```",
+            "C003 predicate equivalence — isPackageEndpoint is the READY projection\n```ts\nfor (const fixture of endpointFixtures()) {\n  const explanation = explainEndpoint(fixture.tickets, fixture.boundary);\n  assert.equal(isPackageEndpoint(fixture.tickets, fixture.boundary), explanation.condition === 'READY');\n}\nconst readyCount = endpointFixtures().filter((fixture) => explainEndpoint(fixture.tickets, fixture.boundary).condition === 'READY').length;\nassert.equal(readyCount, endpointFixtures().filter((fixture) => isPackageEndpoint(fixture.tickets, fixture.boundary)).length);\n```",
+            "C004 repair idempotency — rederive before retry, one retry only\n```ts\nconst observed = [];\nconst advanced = await runGuardedCommand({\n  command: '/start-ticket',\n  execute: async () => { observed.push('execute'); },\n  rederive: async () => ({ advanced: true, nextAction: 'review' }),\n  verify: () => [{ path: 'Tickets.json', reason: 'PROTECTED_STATE' }],\n});\nassert.equal(observed.length, 1);\nassert.equal(advanced.repair, 'rederive');\nconst directives = [];\nconst retried = await runGuardedCommand({\n  command: '/start-ticket',\n  execute: async (directive) => { directives.push(directive === undefined ? 'none' : directive); },\n  rederive: async () => ({ advanced: false, nextAction: null }),\n  verify: () => (directives.length === 1 ? [{ path: 'Tickets.json', reason: 'PROTECTED_STATE' }] : []),\n});\nassert.deepEqual(directives.map((item) => item === 'none'), [true, false]);\nassert.equal(retried.repair, 'directive-retry');\nassert.equal(retried.attempts, 2);\n```",
+            "C004 second violation — blocked record, no third run\n```ts\nlet runs = 0;\nconst blocked = await runGuardedCommand({\n  command: '/start-ticket',\n  execute: async () => { runs += 1; },\n  rederive: async () => ({ advanced: false, nextAction: null }),\n  verify: () => [{ path: 'Tickets.json', reason: 'PROTECTED_STATE' }],\n});\nassert.equal(runs, 2);\nassert.equal(blocked.repair, 'isolate');\nassert.equal(blocked.blocked.code, 'SCOPE_VIOLATION');\nassert.deepEqual(blocked.blocked.paths, ['Tickets.json']);\nassert.ok(blocked.blocked.backups.length > 0);\n```",
+            "C005 isolation — blocked package does not stop another package\n```ts\nconst commands = [];\nconst outcome = await runStagePlan({\n  ...baseStageInput(),\n  deps: {\n    ...baseStageDeps(),\n    runStageCommand: async ({ packageId }) => {\n      if (packageId === 'pkg-blocked') throw new ActionBlockedError({ packageId, code: 'SCOPE_VIOLATION', paths: ['Tickets.json'], backups: ['backup/Tickets.json'] });\n      commands.push(packageId);\n      return '';\n    },\n  },\n});\nassert.ok(commands.includes('pkg-healthy'));\nassert.equal(outcome.reason, 'repair-required');\nassert.equal(outcome.blockedActions.length, 1);\nassert.equal(outcome.blockedActions[0].packageId, 'pkg-blocked');\n```",
+            "Scope prevention — command-aware documented writer\n```ts\nconst root = writeScopedWorkspace();\nconst packageA = join(root, 'crates', 'pkg-a');\nconst packageB = join(root, 'crates', 'pkg-b');\nconst scope = createCommandScope(packageA);\nsetCurrentCommand(scope, '/start-ticket');\nconst grants = new GrantRegistry();\nconst ticketWrite = (target) => ({ name: 'Bash', kind: 'execute', locations: [], rawInput: { command: 'node .claude/scripts/tickets/update-ticket.js ' + target + ' P0-1' } });\nassert.equal(decideToolCall(scope, ticketWrite(join(packageA, 'Tickets.json')), grants).verdict, 'allow');\nassert.equal(decideToolCall(scope, ticketWrite(join(packageB, 'Tickets.json')), grants).verdict, 'reject');\nsetCurrentCommand(scope, '/consolidate-stubs');\nassert.equal(decideToolCall(scope, ticketWrite(join(packageA, 'Tickets.json')), grants).verdict, 'reject');\n```",
+            "Stage path guard — crystalize violation is restored and retried once\n```ts\ntamperProtectedFile(root, '.conver-boundary.json');\nlet attempts = 0;\nconst outcome = await runStageCommandWithGuard({\n  cwd: join(root, 'crates', 'pkg-a'),\n  command: '/crystalize-readme',\n  execute: async () => { attempts += 1; if (attempts === 1) tamperProtectedFile(root, '.conver-boundary.json'); },\n});\nassert.equal(attempts, 2);\nassert.equal(outcome.repair, 'directive-retry');\nassert.equal(readFileSync(join(root, 'crates', 'pkg-a', '.conver-boundary.json'), 'utf8'), boundaryBefore);\nassert.ok(existsSync(join(root, '.conver', 'restore-backups')));\n```",
+            "Artifacts frozen — boundary and session record keys are unchanged\n```ts\nconst boundary = JSON.parse(readFileSync('crates/pkg-a/.conver-boundary.json', 'utf8'));\nassert.deepEqual(Object.keys(boundary).sort(), ['adoptedAt', 'completionSource', 'consolidate', 'find', 'lastReviewedAt', 'lastReviewedTicketKey', 'packageId', 'reviewedSinceResolve', 'ticketSetDigest', 'version']);\nconst record = JSON.parse(readFileSync('.conver/sessions/since-x.json', 'utf8'));\nassert.equal(Object.keys(record.watcherBackoff).sort().join(','), 'consecutiveFailures,degradedNotified,nextTickNotBefore');\nassert.equal(record.watcherBackoff.nextTickNotBefore, null);\n```",
+            "Provenance — journal entry marks agent-proven, absence marks unproven\n```ts\nconst root = writeScopedWorkspace();\nconst target = join(root, 'crates', 'pkg-a', 'Tickets.json');\nconst journal = [{ at: '2026-12-14T00:00:00.000Z', tool: 'Bash', path: target, verdict: 'allow', reason: 'documented writer' }];\nassert.equal(classifyProvenance(journal, target), 'agent-proven');\nassert.equal(classifyProvenance([], target), 'unproven');\n```"
+          ],
+          "planned_at": "2026-12-14T02:18:22.080Z",
+          "startedAt": "2026-12-14",
+          "changes": [
+            {
+              "before": "Every tick failure grew one exponential backoff",
+              "after": "Typed failure policy: internal codes never wait; transport keeps the backoff",
+              "description": "src/failure-policy.ts plus recordTickFailure and registerTickOutcome"
+            },
+            {
+              "before": "Documented writers were allowed in any command; find exempted every Tickets.json",
+              "after": "Writers are command-aware; the find exemption is package-scoped",
+              "description": "src/advisor/scope.ts CommandContext and isDocumentedWriter"
+            },
+            {
+              "before": "Restore overwrote protected state with no recovery copy and ignored out-of-scope writes",
+              "after": "Backup before restore, provenance from the permission journal, tracked out-of-scope files restored from HEAD, new untracked files removed",
+              "description": "src/advisor/diff.ts verifyWorkspace and repairOutOfScope"
+            },
+            {
+              "before": "A protected-state violation always aborted the tick",
+              "after": "Restore, re-derive, one directive retry, then isolate the action",
+              "description": "src/runner.ts runDisplayedCommand guard; src/advisor/scope.ts current command"
+            },
+            {
+              "before": "Stage commands had no post-command protected-state verification",
+              "after": "runSessionCommand snapshots, verifies, retries once, then raises a REPAIRABLE StageEngineError",
+              "description": "src/conver.ts stage-path guard"
+            },
+            {
+              "before": "Ship asserted and threw when a package was not endpoint",
+              "after": "explainEndpoint names the condition and the pipeline routes back to the repairing stage",
+              "description": "src/boundary-state.ts, src/pipeline-snapshot.ts, src/pipeline-action.ts"
+            },
+            {
+              "before": "One blocked stage ended the run",
+              "after": "Blocked package actions are recorded and other packages continue; repair-required only when nothing else is runnable",
+              "description": "src/stage-engine.ts StageBlockedRecord and blockedActions"
+            },
+            {
+              "before": "Porcelain status lost the first path character after trimming",
+              "after": "Raw porcelain parsing and raw git show preserve paths and trailing newlines",
+              "description": "src/advisor/diff.ts runGitRaw"
+            },
+            {
+              "before": "No tests for the routing, backups or isolation",
+              "after": "New failure-policy and contract tests; extended scope, diff, watcher, pipeline, stage and conver tests",
+              "description": "src/failure-policy.test.ts, src/failure-repair-contracts.test.ts and suite updates"
+            },
+            {
+              "before": "The shipped bundle carried the old behavior",
+              "after": "dist/conver.js rebuilt and copied to .claude/scripts/conver",
+              "description": "bundle freshness check passes"
+            }
+          ],
+          "done_at": "2026-12-14T02:32:24.722Z",
+          "completedAt": "2026-12-14",
+          "reviewed_at": "2026-12-14T02:37:24.570Z"
         }
       ]
     },

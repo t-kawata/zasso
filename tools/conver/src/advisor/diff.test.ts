@@ -1,7 +1,8 @@
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 // diff.test.ts — C003: protected-state integrity and out-of-scope detection.
 import assert from "node:assert/strict";
-import { appendFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
@@ -72,5 +73,89 @@ describe("post-command diff (C003)", () => {
     writeFileSync(join(core, "src.rs"), "pub fn ok() {}\n");
     const result = verifyWorkspace(snapshot, root, scope, { command: "/resolve-ticket" });
     assert.equal(result.violations.length, 0);
+  });
+});
+
+// @verifies C001 — every repair is recoverable
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+describe("repair backups and out-of-scope repair (PX-512)", () => {
+  it("backs up the replaced bytes before restoring a protected file", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/resolve-ticket");
+    const snapshot = snapshotWorkspace(root, scope);
+    const backupRoot = join(root, ".conver", "restore-backups", "2026-12-14T00-00-00-000Z");
+    writeFileSync(join(core, "Tickets.json"), "tampered");
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/resolve-ticket", backupRoot });
+    const violation = result.violations.find((entry) =>
+      entry.reason === "PROTECTED_STATE" && entry.path.endsWith("Tickets.json"));
+    assert.ok(violation?.backup);
+    assert.equal(readFileSync(violation.backup, "utf8"), "tampered");
+    assert.equal(
+      readFileSync(join(core, "Tickets.json"), "utf8"),
+      snapshot.protectedContents["crates/core/Tickets.json"],
+    );
+  });
+
+  it("removes a new protected file and keeps its bytes", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/resolve-ticket");
+    const snapshot = snapshotWorkspace(root, scope);
+    const backupRoot = join(root, ".conver", "restore-backups", "2026-12-14T00-00-00-000Z");
+    const created = join(root, ".conver", "sessions", "intruder.json");
+    writeFileSync(created, "intruder");
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/resolve-ticket", backupRoot });
+    assert.equal(existsSync(created), false);
+    const violation = result.violations.find((entry) => entry.path.includes("intruder.json"));
+    assert.ok(violation?.backup);
+    assert.equal(readFileSync(violation.backup, "utf8"), "intruder");
+  });
+
+  it("restores a tracked out-of-scope file modified by the command", () => {
+    const { root, core, store } = createScopeWorkspace();
+    const port = join(store, "src", "port.rs");
+    writeFileSync(port, "pub trait Port {}\n");
+    execFileSync("git", ["add", "."], { cwd: root });
+    execFileSync(
+      "git",
+      ["-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture", "commit", "-q", "-m", "port"],
+      { cwd: root },
+    );
+    const scope = createCommandScope(core, "/resolve-ticket");
+    const snapshot = snapshotWorkspace(root, scope);
+    const backupRoot = join(root, ".conver", "restore-backups", "2026-12-14T00-00-00-000Z");
+    writeFileSync(port, "tampered\n");
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/resolve-ticket", backupRoot });
+    assert.equal(readFileSync(port, "utf8"), "pub trait Port {}\n");
+    const violation = result.violations.find((entry) => entry.reason === "OUT_OF_SCOPE");
+    assert.ok(violation?.backup);
+    assert.equal(readFileSync(violation.backup, "utf8"), "tampered\n");
+  });
+
+  it("does not touch an out-of-scope file that was already dirty before the command", () => {
+    const { root, core, store } = createScopeWorkspace();
+    const port = join(store, "src", "port.rs");
+    writeFileSync(port, "dirty before\n");
+    const scope = createCommandScope(core, "/resolve-ticket");
+    const snapshot = snapshotWorkspace(root, scope);
+    writeFileSync(port, "dirty during\n");
+    verifyWorkspace(snapshot, root, scope, { command: "/resolve-ticket" });
+    assert.equal(readFileSync(port, "utf8"), "dirty during\n");
+  });
+
+  it("does not treat its own backup directory as a protected change", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/resolve-ticket");
+    const backupRoot = join(root, ".conver", "restore-backups", "2026-12-14T00-00-00-000Z");
+    const snapshot = snapshotWorkspace(root, scope);
+    writeFileSync(join(core, "Tickets.json"), "tampered");
+    verifyWorkspace(snapshot, root, scope, { command: "/resolve-ticket", backupRoot });
+    const next = snapshotWorkspace(root, scope);
+    assert.equal(
+      Object.keys(next.protectedContents).some((entry) => entry.includes("restore-backups")),
+      false,
+    );
+    const second = verifyWorkspace(next, root, scope, { command: "/resolve-ticket" });
+    assert.equal(second.violations.length, 0);
+    assert.ok(existsSync(backupRoot));
   });
 });

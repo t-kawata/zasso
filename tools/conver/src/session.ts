@@ -28,7 +28,7 @@ import { sanitizeTerminalText } from "./display/terminal-text.js";
 import { composePrompt } from "./command-history.js";
 import { GrantRegistry, loadGrants } from "./advisor/grant.js";
 import type { Grant } from "./advisor/grant.js";
-import { createCommandScope, decideToolCall } from "./advisor/scope.js";
+import { createCommandScope, decideToolCall, setCurrentCommand } from "./advisor/scope.js";
 import type { CommandScope, ScopeDecision, ToolCallView } from "./advisor/scope.js";
 import {
   MissingRuntimeDependencyError,
@@ -247,7 +247,7 @@ export interface PermissionOptionLike {
 }
 
 /** One decision from the ACP permission handler, recorded for the command. */
-// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512)' --for-spec --no-implementation-order`.
 export interface ScopeDecisionEvent {
   readonly at: string;
   readonly tool: string | null;
@@ -255,6 +255,8 @@ export interface ScopeDecisionEvent {
   readonly verdict: "allow" | "reject";
   readonly reason: string;
   readonly grantKind?: Grant["kind"];
+  /** The conver command the decision belongs to, when the scope carries one. */
+  readonly command?: string | null;
 }
 
 const scopeJournal: ScopeDecisionEvent[] = [];
@@ -377,6 +379,7 @@ export function buildClientApp(
         path: decision.path ?? null,
         verdict: decision.verdict,
         reason: decision.reason,
+        command: scope?.command?.currentCommand ?? null,
         ...(decision.grantKind === undefined ? {} : { grantKind: decision.grantKind }),
       });
       if (decision.verdict === "reject") {
@@ -404,12 +407,22 @@ export function buildClientApp(
 //
 // 注意: connectWith の runUntil はコールバック完了後に接続を閉じるため、
 // コールバックは必ず接続コールバックの内部で実行しなければならない。
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export interface SessionGuardOptions {
+  /** The conver command this session runs; attributed to every permission decision. */
+  readonly command?: string;
+  /** The scope the caller already snapshotted, so both layers share one object. */
+  readonly scope?: CommandScope;
+}
+
 export async function withSession<T>(
   cwd: string,
   config: SessionConfig,
   fn: (session: AcpSession) => Promise<T>,
+  options: SessionGuardOptions = {},
 ): Promise<T> {
-  const scope = createCommandScope(cwd);
+  const scope = options.scope ?? createCommandScope(cwd, options.command);
+  setCurrentCommand(scope, options.command ?? null);
   const grants = loadGrants(scope.workspaceRoot ?? cwd);
   clearScopeJournal();
   const { proc, stream } = spawnAgent(config, cwd);

@@ -18,8 +18,9 @@ import { buildDiagnostic, CommandTimeoutError, LoopRepairError } from "./error.j
 import { withSession, runCommand, drainScopeJournal } from "./session.js";
 import type { RunCommandOptions, AcpSession, SessionConfig } from "./session.js";
 import { createCommandScope } from "./advisor/scope.js";
-import { snapshotWorkspace, verifyWorkspace } from "./advisor/diff.js";
+import { restoreBackupRoot, snapshotWorkspace, verifyWorkspace } from "./advisor/diff.js";
 import type { DiffResult } from "./advisor/diff.js";
+import { failureInputOf, resolveFailurePolicy } from "./failure-policy.js";
 import type { ScopeEvent } from "./session-ledger.js";
 import {
   PICKUP_COMMAND,
@@ -229,13 +230,15 @@ export class SelectionBlockedError extends Error {
 }
 
 /** What one workspace tick did, and whether every selected package is at its endpoint. */
-// [::TICKET::] PX-413, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, PX-478, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|PX-478|PX-512)' --for-spec --no-implementation-order`.
 export interface WorkspaceLoopResult {
   processed: number;
   allSelectedComplete: boolean;
   /** Packages whose next ticket action was outside the selected stages. */
   // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
   blocked: readonly SelectionBlockInfo[];
+  /** Actions isolated because an internal failure could not be repaired. */
+  blockedActions?: readonly BlockedActionInfo[];
 }
 
 /** The real seams. Kept outside the signatures so the parameter list stays readable. */
@@ -267,8 +270,10 @@ export class LoopStoppedError extends Error {
 }
 
 /** Tickets.json could not be read or parsed; the loop must not guess. */
-// [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-512)' --for-spec --no-implementation-order`.
 export class TicketReadError extends Error {
+  readonly code = "TICKET_READ_ERROR" as const;
+
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
   constructor(readonly ticketsPath: string, cause: unknown) {
     super(`cannot read ${ticketsPath}: ${cause instanceof Error ? cause.message : String(cause)}`);
@@ -777,7 +782,7 @@ async function runPickupBeforePush(
   });
 }
 
-// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509|PX-512)' --for-spec --no-implementation-order`.
 async function runResolve(
   pkg: WorkspacePackage,
   options: WorkspaceLoopOptions,
@@ -797,9 +802,11 @@ async function runResolve(
     command: "/resolve-ticket",
     ticketKey: null,
     deps,
-    execute: () =>
+    execute: (directive) =>
       runWithDeps(pkg, config, deps, async (session) => {
-        await deps.runCommand(session, "/resolve-ticket", resolveOptions);
+        await deps.runCommand(session, "/resolve-ticket", directive === undefined
+          ? resolveOptions
+          : { ...resolveOptions, promptOverride: directive });
       }, options.watcherConfig),
   });
   process.stdout.write("\n>>> ✅ resolve 完了\n");
@@ -815,9 +822,11 @@ async function runResolve(
       command: "/epush-branch",
       ticketKey: null,
       deps,
-      execute: () =>
+      execute: (directive) =>
         runWithDeps(pkg, config, deps, async (session) => {
-          await deps.runCommand(session, "/epush-branch", pushOptions);
+          await deps.runCommand(session, "/epush-branch", directive === undefined
+            ? pushOptions
+            : { ...pushOptions, promptOverride: directive });
         }, options.watcherConfig),
     });
     process.stdout.write("\n>>> ✅ epush-branch 完了\n");
@@ -858,7 +867,7 @@ interface BoundaryCommandInput {
   isResume: boolean;
 }
 
-// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509|PX-512)' --for-spec --no-implementation-order`.
 async function runBoundary(input: BoundaryCommandInput): Promise<void> {
   const { pkg, command, options, deps, ticketKey, isResume } = input;
   const runOptions = {
@@ -875,9 +884,11 @@ async function runBoundary(input: BoundaryCommandInput): Promise<void> {
     command: label,
     ticketKey,
     deps,
-    execute: () =>
+    execute: (directive) =>
       runWithDeps(pkg, toSessionConfig(options), deps, async (session) => {
-        await deps.runCommand(session, command, runOptions);
+        await deps.runCommand(session, command, directive === undefined
+          ? runOptions
+          : { ...runOptions, promptOverride: directive });
       }, options.watcherConfig),
   });
   process.stdout.write(`\n>>> ✅ ${label.replace("/", "")} 完了\n`);
@@ -1054,7 +1065,7 @@ function recordExecution(
   commandHistory.record(execution);
 }
 
-// [::TICKET::] PX-403, PX-404, PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-413, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-413|PX-512)' --for-spec --no-implementation-order`.
 interface CommandExecutionInput {
   session: AcpSession;
   options: WorkspaceLoopOptions;
@@ -1062,6 +1073,8 @@ interface CommandExecutionInput {
   action: Extract<NextAction, { kind: "command" }>;
   escalationLevel: number;
   deps: PackageLoopDeps;
+  /** Re-read the ticket after a violation; undefined keeps the command-level default. */
+  rederive?: () => Promise<RedriveResult>;
 }
 
 /**
@@ -1069,16 +1082,76 @@ interface CommandExecutionInput {
  * finally block: a failed command must not leave its name on the NOW row.
  */
 // [::TICKET::] PX-449, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-449|PX-509)' --for-spec --no-implementation-order`.
-interface DisplayedCommandInput {
+/** Whether a repair changed the state the command was meant to advance. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export interface RedriveResult {
+  readonly advanced: boolean;
+  readonly nextAction: string | null;
+}
+
+/** One action that cannot advance without a different input. */
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export interface BlockedActionInfo {
+  readonly packageId: string;
+  readonly packageName: string;
+  readonly ticketKey: string | null;
+  readonly command: string;
+  readonly code: string;
+  readonly paths: readonly string[];
+  readonly backups: readonly string[];
+  readonly evidence: string;
+}
+
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export class ActionBlockedError extends Error {
+  readonly code = "ACTION_BLOCKED";
+
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+  constructor(readonly block: BlockedActionInfo) {
+    super(
+      `action blocked: ${block.code} during ${block.command} (${block.packageName})`,
+    );
+    this.name = "ActionBlockedError";
+  }
+}
+
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export interface GuardedCommandOutcome {
+  readonly repair: "none" | "rederive" | "directive-retry" | "isolate";
+  readonly attempts: number;
+  readonly backups: readonly string[];
+  readonly blocked?: BlockedActionInfo;
+}
+
+export const MAX_DIRECTIVE_RETRIES = 1;
+
+/** The fixed instruction appended to one repair re-run. */
+export function buildProtectedStateDirective(
+  paths: readonly string[],
+  command: string,
+): string {
+  return [
+    "# Protected state repair",
+    `Command ${command} modified protected orchestration state: ${paths.join(", ")}.`,
+    "Every listed path was restored to its pre-command bytes.",
+    "Do not edit .conver/**, any Tickets.json or any .conver-history.jsonl directly.",
+    "Use the documented writer for this command and continue from the restored state.",
+  ].join("\n");
+}
+
+// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+export interface DisplayedCommandInput {
   pkg: WorkspacePackage;
   options: WorkspaceLoopOptions;
   command: string;
   ticketKey: string | null;
   deps: PackageLoopDeps;
-  execute: () => Promise<void>;
+  execute: (directive: string | undefined) => Promise<void>;
+  /** Read the state after a violation; the default treats a completed command as advanced. */
+  rederive?: () => Promise<RedriveResult>;
 }
 
-/** Protected state changed during a command; the tick must stop after restore. */
+/** Protected state changed during a command; the command layer repairs it. */
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 export class ScopeViolationError extends Error {
   readonly code = "SCOPE_VIOLATION";
@@ -1092,65 +1165,127 @@ export class ScopeViolationError extends Error {
   }
 }
 
-// [::TICKET::] PX-449, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-449|PX-509) --for-spec --no-implementation-order`.
-async function runDisplayedCommand(input: DisplayedCommandInput): Promise<void> {
-  input.options.display?.onCommandStart?.(input.pkg.name, input.command, input.ticketKey);
-  const scope = createCommandScope(input.pkg.directory);
-  const snapshot = snapshotWorkspace(input.options.workspace.root, scope);
+/**
+ * Run one guarded command: snapshot, execute, verify, repair, rederive.
+ *
+ * A violation is never a sleep. The command layer restores the protected bytes
+ * with a recovery copy, asks the caller whether the action advanced, and only
+ * re-runs once when it did not. A second violation isolates the action so other
+ * packages can progress.
+ */
+// [::TICKET::] PX-449, PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-449|PX-509|PX-512) --for-spec --no-implementation-order`.
+export async function runDisplayedCommand(input: DisplayedCommandInput): Promise<GuardedCommandOutcome> {
+  const root = input.options.workspace.root;
+  const scope = createCommandScope(input.pkg.directory, input.command);
+  const backupRoot = restoreBackupRoot(root, input.deps.now());
+  const snapshot = snapshotWorkspace(root, scope);
+  const collected: ReturnType<typeof drainScopeJournal> = [];
+  let repair: GuardedCommandOutcome["repair"] = "none";
+  let attempts = 0;
+  let directive: string | undefined;
+  let backups: string[] = [];
+  let blocked: BlockedActionInfo | undefined;
   let failure: unknown;
   let diff: DiffResult = { violations: [], restored: [] };
+
+  input.options.display?.onCommandStart?.(input.pkg.name, input.command, input.ticketKey);
   try {
-    await input.execute();
-  } catch (error) {
-    failure = error;
-  } finally {
-    try {
-      diff = verifyWorkspace(snapshot, input.options.workspace.root, scope, {
-        command: input.command,
-      });
-      const decisions = drainScopeJournal();
-      const sink = input.options.scopeEventSink;
-      if (sink !== undefined) {
-        for (const decision of decisions) {
-          sink({
-            at: decision.at,
-            packageId: input.pkg.id,
-            command: input.command,
-            tool: decision.tool,
-            path: decision.path,
-            verdict: decision.verdict,
-            reason: decision.reason,
-            ...(decision.grantKind === undefined ? {} : { grantKind: decision.grantKind }),
-          });
-        }
-        for (const violation of diff.violations) {
-          sink({
-            at: new Date().toISOString(),
-            packageId: input.pkg.id,
-            command: input.command,
-            tool: null,
-            path: violation.path,
-            verdict: violation.reason === "PROTECTED_STATE" ? "reject" : "allow",
-            reason: violation.reason,
-          });
-        }
+    for (;;) {
+      attempts += 1;
+      failure = undefined;
+      try {
+        await input.execute(directive);
+      } catch (error) {
+        failure = error;
       }
-    } finally {
-      input.options.display?.onCommandEnd?.();
+      collected.push(...drainScopeJournal());
+      const journalPaths = collected
+        .filter((event) => event.verdict === "allow" && event.path !== null)
+        .map((event) => event.path as string);
+      diff = verifyWorkspace(snapshot, root, scope, {
+        command: input.command,
+        backupRoot,
+        journalPaths,
+      });
+      const protectedViolations = diff.violations.filter(
+        (violation) => violation.reason === "PROTECTED_STATE",
+      );
+      if (protectedViolations.length === 0) break;
+      backups = diff.violations
+        .map((violation) => violation.backup)
+        .filter((entry): entry is string => typeof entry === "string");
+      const redrive = input.rederive === undefined
+        ? { advanced: failure === undefined, nextAction: null }
+        : await input.rederive();
+      if (redrive.advanced) {
+        repair = "rederive";
+        break;
+      }
+      if (attempts <= MAX_DIRECTIVE_RETRIES) {
+        directive = buildProtectedStateDirective(
+          protectedViolations.map((violation) => violation.path),
+          input.command,
+        );
+        repair = "directive-retry";
+        continue;
+      }
+      repair = "isolate";
+      blocked = {
+        packageId: input.pkg.id,
+        packageName: input.pkg.name,
+        ticketKey: input.ticketKey,
+        command: input.command,
+        code: "SCOPE_VIOLATION",
+        paths: protectedViolations.map((violation) => violation.path),
+        backups,
+        evidence: protectedViolations
+          .map((violation) => `${violation.path}:${violation.provenance ?? "unproven"}`)
+          .join(", "),
+      };
+      break;
+    }
+  } finally {
+    input.options.display?.onCommandEnd?.();
+  }
+
+  const sink = input.options.scopeEventSink;
+  if (sink !== undefined) {
+    for (const decision of collected) {
+      sink({
+        at: decision.at,
+        packageId: input.pkg.id,
+        command: input.command,
+        tool: decision.tool,
+        path: decision.path,
+        verdict: decision.verdict,
+        reason: decision.reason,
+        ...(decision.grantKind === undefined ? {} : { grantKind: decision.grantKind }),
+      });
+    }
+    for (const violation of diff.violations) {
+      sink({
+        at: new Date(input.deps.now()).toISOString(),
+        packageId: input.pkg.id,
+        command: input.command,
+        tool: null,
+        path: violation.path,
+        verdict: violation.reason === "PROTECTED_STATE" ? "reject" : "allow",
+        reason: violation.reason,
+      });
     }
   }
-  const protectedPaths = diff.violations
-    .filter((violation) => violation.reason === "PROTECTED_STATE")
-    .map((violation) => violation.path);
-  if (protectedPaths.length > 0) {
-    throw new ScopeViolationError(input.pkg.name, protectedPaths);
-  }
-  if (failure !== undefined) throw failure;
+
+  if (blocked !== undefined) throw new ActionBlockedError(blocked);
+  const lastProtected = diff.violations.some(
+    (violation) => violation.reason === "PROTECTED_STATE",
+  );
+  if (failure !== undefined && !lastProtected) throw failure;
+  return { repair, attempts, backups };
 }
 
-// [::TICKET::] PX-413, PX-449, PX-466, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|PX-449|PX-466|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, PX-449, PX-466, PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|PX-449|PX-466|PX-509|PX-512)' --for-spec --no-implementation-order`.
 async function executeCommand(input: CommandExecutionInput): Promise<void> {
-  const { session, options, pkg, action, escalationLevel, deps } = input;
+  const { session, options, pkg, action, escalationLevel, deps, rederive } = input;
   printCommandHeader(action.command, action.ticketKey);
   await runDisplayedCommand({
     pkg,
@@ -1158,11 +1293,13 @@ async function executeCommand(input: CommandExecutionInput): Promise<void> {
     command: action.command,
     ticketKey: action.ticketKey,
     deps,
-    execute: async () => {
+    ...(rederive === undefined ? {} : { rederive }),
+    execute: async (directive) => {
       await deps.runCommand(session, `${action.command} ${action.ticketKey}`, {
         ...toRunCommandOptions(options, pkg, `${action.command} ${action.ticketKey}`),
         escalationLevel,
         isResume: escalationLevel > 0,
+        ...(directive === undefined ? {} : { promptOverride: directive }),
       });
     },
   });
@@ -1186,12 +1323,29 @@ interface TicketStepInput {
 }
 
 // [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-413, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|P28-1) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, P28-1, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|P28-1|PX-512)' --for-spec --no-implementation-order`.
 async function runTicketStep(input: TicketStepInput): Promise<void> {
   const { pkg, options, action, state, deps } = input;
   await waitForWindowOf(deps)(options.watcherConfig);
   const config = toSessionConfig(options);
   const firstLevel = escalationLevelFor(action);
+
+  /** Compare the ticket after a violation with the action this command ran. */
+  const rederiveFor = (
+    target: Extract<NextAction, { kind: "command" }>,
+  ): (() => Promise<RedriveResult>) => async () => {
+    const data = readTicketsOrThrow(pkg.ticketsPath);
+    const next = deriveNextAction(data, state.progress);
+    const advanced = next.kind !== "command"
+      || next.ticketKey !== target.ticketKey
+      || next.status !== target.status;
+    return {
+      advanced,
+      nextAction: next.kind === "command"
+        ? `${next.command} ${next.ticketKey}`
+        : next.kind,
+    };
+  };
 
   if (!options.bindReviewInOneSession) {
     await runWithDeps(pkg, config, deps, async (session) => {
@@ -1202,6 +1356,7 @@ async function runTicketStep(input: TicketStepInput): Promise<void> {
         action,
         escalationLevel: firstLevel,
         deps,
+        rederive: rederiveFor(action),
       });
     }, options.watcherConfig);
     return;
@@ -1223,6 +1378,7 @@ async function runTicketStep(input: TicketStepInput): Promise<void> {
         action: currentAction,
         escalationLevel: currentLevel,
         deps,
+        rederive: rederiveFor(currentAction),
       });
       const ticketsData = readTicketsOrThrow(pkg.ticketsPath);
       const next = deriveNextAction(ticketsData, state.progress);
@@ -1609,7 +1765,7 @@ export async function runWorkspaceLoop(
     process.stdout.write(
       `\n✅ ワークスペース ${options.workspace.name} の処理が完了しました。\n`,
     );
-    return { processed: 0, allSelectedComplete: true, blocked: [] };
+    return { processed: 0, allSelectedComplete: true, blocked: [], blockedActions: [] };
   }
 
   const selected = resolvePackageSelection({
@@ -1621,6 +1777,7 @@ export async function runWorkspaceLoop(
   let budget = options.maxCount;
   let processed = 0;
   const blocked: SelectionBlockInfo[] = [];
+  const blockedActions: BlockedActionInfo[] = [];
   for (const pkg of selected) {
     if (budget <= 0) break;
     try {
@@ -1628,10 +1785,31 @@ export async function runWorkspaceLoop(
       processed += packageProcessed;
       budget -= packageProcessed;
     } catch (error) {
-      if (!(error instanceof SelectionBlockedError)) throw error;
-      processed += error.processed;
-      budget -= error.processed;
-      blocked.push(error.block);
+      if (error instanceof SelectionBlockedError) {
+        processed += error.processed;
+        budget -= error.processed;
+        blocked.push(error.block);
+        continue;
+      }
+      if (error instanceof ActionBlockedError) {
+        blockedActions.push(error.block);
+        continue;
+      }
+      const policy = resolveFailurePolicy(failureInputOf(error));
+      if (!policy.wait) {
+        blockedActions.push({
+          packageId: pkg.id,
+          packageName: pkg.name,
+          ticketKey: null,
+          command: "-",
+          code: policy.code,
+          paths: [],
+          backups: [],
+          evidence: policy.evidence,
+        });
+        continue;
+      }
+      throw error;
     }
   }
 
@@ -1639,7 +1817,25 @@ export async function runWorkspaceLoop(
     const context = selectionBlockedContext(options.workspace.name, blocked);
     await deps.sendSlackStop(options.slackWebhookUrl, context);
     if (processed === 0) throw new LoopStoppedError(context);
-  } else {
+  } else if (blockedActions.length > 0 && processed === 0) {
+    const first = blockedActions[0];
+    const context: StopContext = {
+      workspace: options.workspace.name,
+      packageName: first.packageName,
+      phaseId: null,
+      ticketKey: first.ticketKey,
+      command: first.command,
+      stage: null,
+      round: null,
+      code: "WORKSPACE_BLOCKED",
+      reason: `workspace blocked: ${blockedActions
+        .map((action) => `${action.packageName}:${action.code}`)
+        .join(", ")}`,
+      remedy: "inspect the named actions; the repair restored state instead of inventing it",
+    };
+    await deps.sendSlackStop(options.slackWebhookUrl, context);
+    throw new LoopStoppedError(context);
+  } else if (blockedActions.length === 0) {
     process.stdout.write(
       `\n✅ ワークスペース ${options.workspace.name} の処理が完了しました。\n`,
     );
@@ -1648,5 +1844,6 @@ export async function runWorkspaceLoop(
     processed,
     allSelectedComplete: allPackagesAreEndpoint(selected, boundaryIo),
     blocked,
+    blockedActions,
   };
 }

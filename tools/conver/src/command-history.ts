@@ -135,8 +135,10 @@ export interface CommandExecution {
 }
 
 /** Raised when a repeated command exhausts its escalations. */
-// [::TICKET::] PX-403, PX-404, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-484, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-484|PX-512)' --for-spec --no-implementation-order`.
 export class StopRequestedError extends Error {
+  readonly code = "ESCALATION_EXHAUSTED" as const;
+
   constructor(
     readonly reason: "escalation-exhausted" | "find-round-limit",
     readonly ticketKey: string,
