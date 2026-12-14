@@ -22,6 +22,7 @@ import {
 } from '../../.claude/scripts/conver/progress-gif/icod.js';
 import {
   DEFAULT_PRICES,
+  MODEL_PRICES_BY_NAME,
   aggregateUsage,
   dailySeries,
 } from '../../.claude/scripts/conver/progress-gif/usage.js';
@@ -32,11 +33,15 @@ import {
 } from '../../.claude/scripts/conver/progress-gif/loop.js';
 import { WorkspaceError } from '../../.claude/scripts/conver/progress-gif/parse.js';
 import {
+  buildMonthlyRowsForModel,
+  collectModelNames,
   formatWarningLine,
   parseArgs,
+  renderMonthlyReport,
   resolveUsageCachePath,
 } from '../../.claude/scripts/conver/calc-monthly-icods.js';
 
+const CONVER_SCRIPT_DIR = fileURLToPath(new URL('../../.claude/scripts/conver/', import.meta.url));
 const CLI = fileURLToPath(new URL('../../.claude/scripts/conver/calc-monthly-icods.js', import.meta.url));
 const TOKYO_TZ = 'Asia/Tokyo';
 
@@ -118,8 +123,38 @@ function usageGroup(date, { miss = 0, hit = 0, out = 0, model = 'deepseek-flash'
   };
 }
 
-// [::TICKET::] PX-453 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-453 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-513, PX-514 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-513|PX-514)' --for-spec --no-implementation-order`.
+function parseMonthlySections(stdout) {
+  const sections = new Map();
+  let label = null;
+  for (const line of stdout.split('\n')) {
+    const labelMatch = /^⚫︎ (.+)$/.exec(line);
+    if (labelMatch) {
+      label = labelMatch[1];
+      sections.set(label, new Map());
+      continue;
+    }
+    if (!line.startsWith('│')) continue;
+    const cells = line.split('│').slice(1, -1).map((cell) => cell.trim());
+    if (cells.length !== 6) continue;
+    if (!/^\d{4}-\d{2}$/.test(cells[0])) continue;
+    if (label === null) continue;
+    sections.get(label).set(cells[0], {
+      rate: cells[1],
+      miss: Number(cells[2]),
+      hit: Number(cells[3]),
+      output: Number(cells[4]),
+      usd: Number(cells[5].replace('$', '')),
+    });
+  }
+  return sections;
+}
+
+// [::TICKET::] PX-453, PX-513, PX-514 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-453|PX-513|PX-514)' --for-spec --no-implementation-order`.
 function parseMonthlyRows(stdout) {
+  const sections = parseMonthlySections(stdout);
+  if (sections.has('TOTAL')) return sections.get('TOTAL');
+  // The no-records fallback keeps the legacy single table with no model label.
   const rows = new Map();
   for (const line of stdout.split('\n')) {
     if (!line.startsWith('│')) continue;
@@ -161,7 +196,7 @@ function shiftMonth(monthKey, delta) {
   return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, '0')}`;
 }
 
-// [::TICKET::] PX-453 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-453 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-453, PX-513, PX-514 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-453|PX-513|PX-514)' --for-spec --no-implementation-order`.
 async function expectedMonthlySums(workspace, configDir, months) {
   const aggregation = await aggregateUsage({
     directory: workspace,
@@ -169,7 +204,30 @@ async function expectedMonthlySums(workspace, configDir, months) {
     dateKey: tokyoDateKey,
     cachePath: null,
   });
-  const series = dailySeries(aggregation.groups, DEFAULT_PRICES);
+  // No explicit price table: each model is priced by its own rates before merging.
+  const series = dailySeries(aggregation.groups);
+  const sums = new Map(months.map((month) => [month, { miss: 0, hit: 0, out: 0, cost: 0 }]));
+  for (const entry of series) {
+    const month = entry.date.slice(0, 7);
+    const sum = sums.get(month);
+    if (sum === undefined) continue;
+    sum.miss += entry.cacheMissInputTokens;
+    sum.hit += entry.cacheHitInputTokens;
+    sum.out += entry.outputTokens;
+    sum.cost += entry.dailyCostUsd;
+  }
+  return sums;
+}
+
+// [::TICKET::] PX-513, PX-514 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-513|PX-514)' --for-spec --no-implementation-order`.
+async function expectedMonthlySumsForModel(workspace, configDir, months, model) {
+  const aggregation = await aggregateUsage({
+    directory: workspace,
+    configDir,
+    dateKey: tokyoDateKey,
+    cachePath: null,
+  });
+  const series = dailySeries(aggregation.groups.filter((group) => group.model === model));
   const sums = new Map(months.map((month) => [month, { miss: 0, hit: 0, out: 0, cost: 0 }]));
   for (const entry of series) {
     const month = entry.date.slice(0, 7);
@@ -525,8 +583,23 @@ test('IT C004/C002: CLI rows equal independent aggregate sums', async () => {
       assert.equal(row.output, formatMillions(sum.out), month);
       assert.equal(row.usd, formatDollars(sum.cost), month);
     }
-    const framed = result.stdout.split('\n').filter((line) => /^[│┌├└]/.test(line));
-    assert.equal(new Set(framed.map((line) => [...line].length)).size, 1);
+    // Each section is its own table, so alignment is asserted per section
+    // rather than across the whole report.
+    const sectionWidths = new Map();
+    let section = '(table)';
+    for (const line of result.stdout.split('\n')) {
+      const labelMatch = /^⚫︎ (.+)$/.exec(line);
+      if (labelMatch) {
+        section = labelMatch[1];
+        sectionWidths.set(section, new Set());
+        continue;
+      }
+      if (!/^[│┌├└]/.test(line)) continue;
+      if (!sectionWidths.has(section)) sectionWidths.set(section, new Set());
+      sectionWidths.get(section).add([...line].length);
+    }
+    assert.ok(sectionWidths.size >= 3);
+    for (const widths of sectionWidths.values()) assert.equal(widths.size, 1);
     assert.doesNotMatch(result.stdout, /\u001b\[/);
   } finally {
     removeTree(workspace);
@@ -717,9 +790,390 @@ test('IT C002/C001: dailySeries month boundaries match the displayed monthly tot
   }
 });
 
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C001
+test('C001: per-model monthly rows partition the combined rows', () => {
+  const groups = [
+    usageGroup('2026-09-01', { miss: 10, hit: 1, out: 2, model: 'deepseek-flash' }),
+    usageGroup('2026-09-02', { miss: 20, hit: 2, out: 4, model: 'muse-ember-1.1' }),
+    usageGroup('2026-10-01', { miss: 5, hit: 0, out: 1, model: 'deepseek-flash' }),
+  ];
+  const range = { from: '2026-09', to: '2026-10' };
+  const combined = buildMonthlyUsageRows(dailySeries(groups), range);
+  const deepseek = buildMonthlyRowsForModel(groups, 'deepseek-flash', range);
+  const muse = buildMonthlyRowsForModel(groups, 'muse-ember-1.1', range);
+  assert.equal(combined.length, 2);
+  for (let index = 0; index < combined.length; index += 1) {
+    assert.equal(
+      deepseek[index].cacheMissInputTokens + muse[index].cacheMissInputTokens,
+      combined[index].cacheMissInputTokens,
+    );
+    assert.equal(
+      deepseek[index].cacheHitInputTokens + muse[index].cacheHitInputTokens,
+      combined[index].cacheHitInputTokens,
+    );
+    assert.equal(
+      deepseek[index].outputTokens + muse[index].outputTokens,
+      combined[index].outputTokens,
+    );
+    assert.ok(Math.abs(deepseek[index].costUsd + muse[index].costUsd - combined[index].costUsd) < 1e-9);
+  }
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C002
+test('C002: TOTAL section body equals the merged-series table body', () => {
+  const groups = [
+    usageGroup('2026-10-01', { miss: 5, out: 1, model: 'muse-ember-1.1' }),
+    usageGroup('2026-10-02', { miss: 7, out: 2, model: 'deepseek-flash' }),
+  ];
+  const range = { from: '2026-10', to: '2026-10' };
+  const combinedRows = buildMonthlyUsageRows(dailySeries(groups), range);
+  const context = { target: 'demo', range, currentMonth: '2026-11' };
+  const report = renderMonthlyReport({ groups, combinedRows, context });
+  const expectedBody = formatMonthlyIcodTable(combinedRows, context).split('\n').slice(4).join('\n');
+  assert.equal(report.split('\n⚫︎ TOTAL\n')[1], expectedBody);
+  assert.equal((report.match(/ICOD — monthly totals \(ceil\)/g) || []).length, 1);
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C003
+test('C003: each model uses its own price table', () => {
+  const groups = [
+    usageGroup('2026-10-05', { hit: 1_000_000, out: 1_000_000, model: 'muse-ember-1.1' }),
+    usageGroup('2026-10-05', { miss: 1_000_000, hit: 1_000_000, out: 1_000_000, model: 'deepseek-flash' }),
+  ];
+  const range = { from: '2026-10', to: '2026-10' };
+  const muse = buildMonthlyRowsForModel(groups, 'muse-ember-1.1', range)[0];
+  const deepseek = buildMonthlyRowsForModel(groups, 'deepseek-flash', range)[0];
+  assert.ok(Math.abs(muse.costUsd - 0.352) < 1e-9);
+  assert.ok(Math.abs(deepseek.costUsd - 0.753) < 1e-9);
+  assert.notEqual(MODEL_PRICES_BY_NAME['muse-ember-1.1'].offpeak.output, DEFAULT_PRICES.offpeak.output);
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C004
+test('C004: empty groups render one combined zero table', () => {
+  const range = { from: '2026-10', to: '2026-11' };
+  const report = renderMonthlyReport({
+    groups: [],
+    combinedRows: buildMonthlyUsageRows([], range),
+    context: { target: 'demo', range, currentMonth: '2026-10' },
+  });
+  assert.equal((report.match(/ICOD/g) || []).length, 1);
+  assert.doesNotMatch(report, /⚫︎/);
+  assert.match(report, /│ TOTAL/);
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C005
+test('C005: collectModelNames is sorted and order-independent', () => {
+  const groups = [
+    usageGroup('2026-10-01', { model: 'muse-ember-1.1' }),
+    usageGroup('2026-10-01', { model: 'deepseek-flash' }),
+    usageGroup('2026-10-01', { model: 'unknown' }),
+  ];
+  assert.deepEqual(collectModelNames(groups), ['deepseek-flash', 'muse-ember-1.1', 'unknown']);
+  assert.deepEqual(collectModelNames([...groups].reverse()), ['deepseek-flash', 'muse-ember-1.1', 'unknown']);
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C006
+test('C006: report renders one header and sorted sections', () => {
+  const groups = [
+    usageGroup('2026-10-01', { miss: 1, model: 'muse-ember-1.1' }),
+    usageGroup('2026-10-01', { miss: 2, model: 'deepseek-flash' }),
+  ];
+  const range = { from: '2026-10', to: '2026-10' };
+  const report = renderMonthlyReport({
+    groups,
+    combinedRows: buildMonthlyUsageRows(dailySeries(groups), range),
+    context: { target: 'demo', range, currentMonth: '2026-11' },
+  });
+  assert.equal((report.match(/ICOD — monthly totals \(ceil\)/g) || []).length, 1);
+  assert.deepEqual(
+    [...report.matchAll(/^⚫︎ (.+)$/gm)].map((match) => match[1]),
+    ['deepseek-flash', 'muse-ember-1.1', 'TOTAL'],
+  );
+  // One separator blank line between sections; the shared table header's own
+  // trailing blank must not stack with it.
+  assert.doesNotMatch(report, /\n\n\n/);
+  for (const line of report.split('\n').filter((entry) => entry.startsWith('│'))) {
+    assert.equal(line.split('│').length - 2, 6);
+  }
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C007
+test('C007: zero-token month renders a dash', () => {
+  const range = { from: '2026-10', to: '2026-10' };
+  const rows = buildMonthlyRowsForModel([], 'deepseek-flash', range);
+  const table = formatMonthlyIcodTable(rows, { target: 'demo', range, currentMonth: '2026-11' });
+  const monthLine = table.split('\n').find((line) => line.startsWith('│') && line.includes('2026-10'));
+  assert.match(monthLine, /│\s+-\s+│/);
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C008
+test('C008: out-of-range model renders zero rows in range', () => {
+  const groups = [usageGroup('2026-08-01', { miss: 9, model: 'muse-ember-1.1' })];
+  const range = { from: '2026-10', to: '2026-10' };
+  const rows = buildMonthlyRowsForModel(groups, 'muse-ember-1.1', range);
+  assert.equal(rows[0].cacheMissInputTokens, 0);
+  const report = renderMonthlyReport({
+    groups,
+    combinedRows: buildMonthlyUsageRows([], range),
+    context: { target: 'demo', range, currentMonth: '2026-11' },
+  });
+  assert.match(report, /^⚫︎ muse-ember-1\.1$/m);
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C009
+test('C009: unknown model renders the unknown label', () => {
+  const groups = [usageGroup('2026-10-01', { miss: 1, model: 'unknown' })];
+  assert.deepEqual(collectModelNames(groups), ['unknown']);
+  const range = { from: '2026-10', to: '2026-10' };
+  const report = renderMonthlyReport({
+    groups,
+    combinedRows: buildMonthlyUsageRows(dailySeries(groups), range),
+    context: { target: 'demo', range, currentMonth: '2026-11' },
+  });
+  assert.match(report, /^⚫︎ unknown$/m);
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C010
+test('C010: shared modules match HEAD and do not import the calc script', () => {
+  const shared = [
+    'progress-gif/usage.js',
+    'progress-gif/icod.js',
+    'progress-gif/loop.js',
+    'progress-gif/html.js',
+    'draw-progress-gif.js',
+  ];
+  for (const relative of shared) {
+    const repoPath = `tools/conver/.claude/scripts/conver/${relative}`;
+    const head = spawnSync('git', ['show', `HEAD:${repoPath}`], { encoding: 'utf8' });
+    assert.equal(head.status, 0, head.stderr);
+    assert.equal(fs.readFileSync(path.join(CONVER_SCRIPT_DIR, relative), 'utf8'), head.stdout);
+    assert.doesNotMatch(head.stdout, /calc-monthly-icods/);
+  }
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C011
+test('C011: help describes per-model and TOTAL tables', () => {
+  const result = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /model/i);
+  assert.match(result.stdout, /TOTAL/);
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C001 @verifies C002 @verifies C003
+test('IT C001/C002/C003: CLI renders per-model tables and a TOTAL table', async () => {
+  const workspace = createWorkspace();
+  const months = ['2026-09', '2026-10'];
+  const { configDir } = writeUsageFixture({
+    target: workspace,
+    records: [
+      assistantRecord({
+        id: 'px513-deepseek-sep',
+        at: '2026-09-01T12:00:00+09:00',
+        cwd: workspace,
+        model: 'deepseek-flash',
+        input: 1_200_000,
+        cacheRead: 300_000,
+        output: 400_000,
+      }),
+      assistantRecord({
+        id: 'px513-muse-sep',
+        at: '2026-09-20T12:00:00+09:00',
+        cwd: workspace,
+        model: 'muse-ember-1.1',
+        input: 900_000,
+        cacheRead: 100_000,
+        output: 200_000,
+      }),
+      assistantRecord({
+        id: 'px513-deepseek-oct',
+        at: '2026-10-05T12:00:00+09:00',
+        cwd: workspace,
+        model: 'deepseek-flash',
+        input: 500_000,
+        output: 100_000,
+      }),
+    ],
+  });
+  try {
+    const result = runCli(['-t', workspace, '--from', months[0], '--to', months[1]], configDir);
+    assert.equal(result.status, 0, result.stderr);
+    const sections = parseMonthlySections(result.stdout);
+    assert.deepEqual([...sections.keys()], ['deepseek-flash', 'muse-ember-1.1', 'TOTAL']);
+    for (const model of ['deepseek-flash', 'muse-ember-1.1']) {
+      const expected = await expectedMonthlySumsForModel(workspace, configDir, months, model);
+      for (const month of months) {
+        const row = sections.get(model).get(month);
+        const sum = expected.get(month);
+        assert.equal(row.miss, formatMillions(sum.miss), `${model} ${month} miss`);
+        assert.equal(row.hit, formatMillions(sum.hit), `${model} ${month} hit`);
+        assert.equal(row.output, formatMillions(sum.out), `${model} ${month} output`);
+        assert.equal(row.usd, formatDollars(sum.cost), `${model} ${month} usd`);
+      }
+    }
+    const totalExpected = await expectedMonthlySums(workspace, configDir, months);
+    for (const month of months) {
+      const row = sections.get('TOTAL').get(month);
+      const sum = totalExpected.get(month);
+      assert.equal(row.miss, formatMillions(sum.miss), `TOTAL ${month} miss`);
+      assert.equal(row.hit, formatMillions(sum.hit), `TOTAL ${month} hit`);
+      assert.equal(row.output, formatMillions(sum.out), `TOTAL ${month} output`);
+      assert.equal(row.usd, formatDollars(sum.cost), `TOTAL ${month} usd`);
+    }
+  } finally {
+    removeTree(workspace);
+    removeTree(configDir);
+  }
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C008
+test('IT C008: a model with records only outside the range still gets a zero table', () => {
+  const workspace = createWorkspace();
+  const { configDir } = writeUsageFixture({
+    target: workspace,
+    records: [
+      assistantRecord({
+        id: 'px513-out-of-range',
+        at: '2026-08-01T12:00:00+09:00',
+        cwd: workspace,
+        model: 'muse-ember-1.1',
+        input: 1_000_000,
+      }),
+    ],
+  });
+  try {
+    const result = runCli(['-t', workspace, '--from', '2026-10', '--to', '2026-10'], configDir);
+    assert.equal(result.status, 0, result.stderr);
+    const sections = parseMonthlySections(result.stdout);
+    assert.deepEqual([...sections.keys()], ['muse-ember-1.1', 'TOTAL']);
+    assert.equal(sections.get('muse-ember-1.1').get('2026-10').miss, 0);
+    assert.equal(sections.get('TOTAL').get('2026-10').miss, 0);
+    assert.match(result.stderr, /no usage records in 2026-10\.\.2026-10/);
+  } finally {
+    removeTree(workspace);
+    removeTree(configDir);
+  }
+});
+
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+// @verifies C009
+test('IT C009: a record without message.model renders the unknown section', () => {
+  const workspace = createWorkspace();
+  const { configDir } = writeUsageFixture({
+    target: workspace,
+    records: [
+      assistantRecord({
+        id: 'px513-unknown',
+        at: '2026-10-05T12:00:00+09:00',
+        cwd: workspace,
+        model: null,
+        input: 1_000_000,
+      }),
+    ],
+  });
+  try {
+    const result = runCli(['-t', workspace, '--from', '2026-10', '--to', '2026-10'], configDir);
+    assert.equal(result.status, 0, result.stderr);
+    const sections = parseMonthlySections(result.stdout);
+    assert.deepEqual([...sections.keys()], ['unknown', 'TOTAL']);
+    assert.equal(sections.get('unknown').get('2026-10').miss, 1);
+  } finally {
+    removeTree(workspace);
+    removeTree(configDir);
+  }
+});
+
+// [::TICKET::] PX-514 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-514 --for-spec --no-implementation-order`.
+// @verifies C001
+test('C001: collectModelNames excludes the synthetic marker', () => {
+  const groups = [
+    usageGroup('2026-12-01', { model: '<synthetic>' }),
+    usageGroup('2026-12-01', { model: 'deepseek-flash' }),
+  ];
+  assert.deepEqual(collectModelNames(groups), ['deepseek-flash']);
+  const range = { from: '2026-12', to: '2026-12' };
+  const report = renderMonthlyReport({
+    groups,
+    combinedRows: buildMonthlyUsageRows(dailySeries(groups), range),
+    context: { target: 'demo', range, currentMonth: '2026-12' },
+  });
+  assert.doesNotMatch(report, /⚫︎ <synthetic>/);
+  // The synthetic group is still part of the aggregation; it is only hidden
+  // from the section list, so it cannot perturb any real model's rows.
+  assert.equal(groups.filter((group) => group.model === '<synthetic>').length, 1);
+});
+
+// [::TICKET::] PX-514 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-514 --for-spec --no-implementation-order`.
+// @verifies C002
+test('C002: a real zero-usage model is not filtered', () => {
+  const groups = [usageGroup('2026-08-01', { miss: 9, model: 'muse-ember-1.1' })];
+  assert.deepEqual(collectModelNames(groups), ['muse-ember-1.1']);
+  const rows = buildMonthlyRowsForModel(groups, 'muse-ember-1.1', { from: '2026-10', to: '2026-10' });
+  assert.equal(rows[0].cacheMissInputTokens, 0);
+});
+
+// [::TICKET::] PX-514 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-514 --for-spec --no-implementation-order`.
+// @verifies C003
+test('C003: shared progress-gif modules match HEAD', () => {
+  const relative = 'progress-gif/usage.js';
+  const repoPath = `tools/conver/.claude/scripts/conver/${relative}`;
+  const head = spawnSync('git', ['show', `HEAD:${repoPath}`], { encoding: 'utf8' });
+  assert.equal(head.status, 0, head.stderr);
+  assert.equal(fs.readFileSync(path.join(CONVER_SCRIPT_DIR, relative), 'utf8'), head.stdout);
+  assert.doesNotMatch(head.stdout, /calc-monthly-icods/);
+});
+
+// [::TICKET::] PX-514 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-514 --for-spec --no-implementation-order`.
+// @verifies C001
+test('IT C001: synthetic records do not get a model section', () => {
+  const workspace = createWorkspace();
+  const { configDir } = writeUsageFixture({
+    target: workspace,
+    records: [
+      assistantRecord({
+        id: 'px514-synthetic',
+        at: '2026-12-01T12:00:00+09:00',
+        cwd: workspace,
+        model: '<synthetic>',
+        input: 0,
+        output: 0,
+      }),
+      assistantRecord({
+        id: 'px514-real',
+        at: '2026-12-01T12:00:00+09:00',
+        cwd: workspace,
+        model: 'deepseek-flash',
+        input: 1_000_000,
+      }),
+    ],
+  });
+  try {
+    const result = runCli(['-t', workspace, '--from', '2026-12', '--to', '2026-12'], configDir);
+    assert.equal(result.status, 0, result.stderr);
+    const sections = parseMonthlySections(result.stdout);
+    assert.deepEqual([...sections.keys()], ['deepseek-flash', 'TOTAL']);
+    assert.doesNotMatch(result.stdout, /<synthetic>/);
+  } finally {
+    removeTree(workspace);
+    removeTree(configDir);
+  }
+});
+
 // [::TICKET::] PX-495 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-495 --for-spec --no-implementation-order`.
 // PX-495 @verifies C003
-test('PX-495 C003 IT: monthly USD sums per-model priced muse and deepseek records into one combined row', () => {
+test('PX-495 C003 IT: per-model priced rows are visible and the TOTAL row stays the combined sum', () => {
   const workspace = createWorkspace();
   const { configDir } = writeUsageFixture({
     target: workspace,
@@ -747,18 +1201,29 @@ test('PX-495 C003 IT: monthly USD sums per-model priced muse and deepseek record
   try {
     const result = runCli(['-t', workspace, '--from', '2026-10', '--to', '2026-10'], configDir);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /^ICOD — monthly totals \(ceil\)$/m);
+    const sections = parseMonthlySections(result.stdout);
+    assert.deepEqual([...sections.keys()], ['deepseek-flash', 'muse-ember-1.1', 'TOTAL']);
     // The muse record is relay-shaped, so its 1M input is inclusive and the
-    // uncached part is zero. The deepseek record is native, so its 1M input
-    // stays uncached. USD is muse (1M hit + 1M output = 0.352) plus deepseek
-    // in its peak bucket (10:00 UTC is 19:00 JST; 1M miss + 1M hit + 1M
-    // output = 1.506), totalling 1.858, which ceils to $2.
+    // uncached part is zero. Muse bills the flat table: 1M hit + 1M output
+    // = 0.352, which ceils to $1.
     assert.deepEqual(
-      parseMonthlyRows(result.stdout).get('2026-10'),
+      sections.get('muse-ember-1.1').get('2026-10'),
+      { rate: '100.0%', miss: 0, hit: 1, output: 1, usd: 1 },
+    );
+    // The deepseek record is native, so its 1M input stays uncached. 03:00 UTC
+    // is inside the peak window: 1M miss + 1M hit + 1M output = 1.506, which
+    // ceils to $2.
+    assert.deepEqual(
+      sections.get('deepseek-flash').get('2026-10'),
+      { rate: '50.0%', miss: 1, hit: 1, output: 1, usd: 2 },
+    );
+    // The combined row uses the merged series: 1M miss + 2M hit + 2M output
+    // and 1.858 USD, which ceils to $2. The displayed per-model USD values
+    // ceil independently, so $1 + $2 is not expected to equal the $2 TOTAL.
+    assert.deepEqual(
+      sections.get('TOTAL').get('2026-10'),
       { rate: '66.7%', miss: 1, hit: 2, output: 2, usd: 2 },
     );
-    const totalLine = result.stdout.split('\n').find((line) => line.includes('TOTAL'));
-    assert.ok(totalLine.includes('$2'), totalLine);
   } finally {
     removeTree(workspace);
     removeTree(configDir);

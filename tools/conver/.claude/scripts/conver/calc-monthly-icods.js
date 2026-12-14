@@ -29,9 +29,10 @@ Options:
       --to <YYYY-MM>    Last month to display (default: the current month)
   -h, --help            Show this help
 
-The table reports monthly ICOD totals: cache-miss input, cache-hit input and
-output tokens in millions, plus USD. All values use the same ceiling rounding as
-the draw-progress-gif title bar. The usage cache is
+The report prints one table per model, then a TOTAL table. Each table reports
+monthly ICOD totals: cache-miss input, cache-hit input and output tokens in
+millions, plus USD. All values use the same ceiling rounding as the
+draw-progress-gif title bar. The usage cache is
 <target>/progress-gif/snapshots/usage-cache.json, read and written like a normal
 GIF run.
 Exit codes: 0 success, 2 invalid input or missing logs, 3 unexpected failure.
@@ -43,6 +44,17 @@ const EXIT_INVALID_INPUT = 2;
 const EXIT_UNEXPECTED_FAILURE = 3;
 const WARNING_COLOR = '\u001b[33m';
 const RESET_COLOR = '\u001b[0m';
+// formatMonthlyIcodTable always emits the title, target, range and one blank
+// line before the box. The section renderer reuses that table body, so this
+// count pins the boundary instead of duplicating the table drawing code.
+const TABLE_HEADER_LINE_COUNT = 4;
+const MODEL_SECTION_PREFIX = '⚫︎ ';
+const TOTAL_SECTION_LABEL = 'TOTAL';
+const UNKNOWN_MODEL_LABEL = 'unknown';
+// Claude Code writes this model value for system-generated messages, not model
+// calls. It can never carry usage, so a per-model table for it is permanent
+// noise; the group still stays in the aggregation and contributes zero to TOTAL.
+const SYNTHETIC_MODEL_NAME = '<synthetic>';
 
 // [::TICKET::] PX-453 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-453 --for-spec --no-implementation-order`.
 function requireMonth(value, flag) {
@@ -178,6 +190,86 @@ function supportsColor(stdout) {
   return Boolean(stdout && stdout.isTTY) && process.env.NO_COLOR === undefined;
 }
 
+/**
+ * Unique model names in the aggregation, in code-unit order.
+ *
+ * The aggregation keeps one group per date and model, so the model dimension is
+ * already present before the daily merge. Sorting with the default comparator
+ * keeps the section order locale-independent and therefore byte-stable.
+ *
+ * @param {Array<{ model?: string }>} groups
+ * @returns {string[]}
+ */
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+export function collectModelNames(groups = []) {
+  const names = new Set();
+  for (const group of groups) {
+    const model = group?.model ?? UNKNOWN_MODEL_LABEL;
+    if (model === SYNTHETIC_MODEL_NAME) continue;
+    names.add(model);
+  }
+  return [...names].sort();
+}
+
+/**
+ * Monthly rows for one model.
+ *
+ * dailySeries prices each group with its own model's table when no explicit
+ * prices are passed, so filtering before the merge preserves per-model rates.
+ *
+ * @param {Array<object>} groups
+ * @param {string} model
+ * @param {{ from: string, to: string }} range
+ * @returns {Array<object>}
+ */
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+export function buildMonthlyRowsForModel(groups = [], model, range = {}) {
+  const modelGroups = groups.filter((group) => (group?.model ?? UNKNOWN_MODEL_LABEL) === model);
+  return buildMonthlyUsageRows(dailySeries(modelGroups), range);
+}
+
+// [::TICKET::] PX-513, PX-514 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-513|PX-514)' --for-spec --no-implementation-order`.
+function splitMonthlyTable(table) {
+  const lines = String(table).split('\n');
+  return {
+    header: lines.slice(0, TABLE_HEADER_LINE_COUNT),
+    body: lines.slice(TABLE_HEADER_LINE_COUNT),
+  };
+}
+
+/**
+ * Render the report: one shared header, one table per model, then a TOTAL table.
+ *
+ * The TOTAL body is the merged-series table body. Displayed per-model values
+ * are each rounded up independently, so their sum can exceed the displayed
+ * TOTAL; the raw monthly rows still partition exactly.
+ *
+ * @param {{ groups?: Array<object>, combinedRows?: Array<object>, context?: object }} input
+ * @returns {string}
+ */
+// [::TICKET::] PX-513 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-513 --for-spec --no-implementation-order`.
+export function renderMonthlyReport({ groups = [], combinedRows = [], context = {} } = {}) {
+  const modelNames = collectModelNames(groups);
+  const combinedTable = formatMonthlyIcodTable(combinedRows, context);
+  if (modelNames.length === 0) {
+    // No model is known when the workspace has no records; keep the legacy
+    // single zero table instead of inventing a model label.
+    return combinedTable;
+  }
+  const combined = splitMonthlyTable(combinedTable);
+  const lines = [...combined.header];
+  // The table header owns one trailing blank line; dropping it here lets every
+  // section add exactly one separator blank line instead of two before the first.
+  while (lines.at(-1) === '') lines.pop();
+  for (const model of modelNames) {
+    const modelRows = buildMonthlyRowsForModel(groups, model, context.range);
+    const modelTable = splitMonthlyTable(formatMonthlyIcodTable(modelRows, context));
+    lines.push('', `${MODEL_SECTION_PREFIX}${model}`, ...modelTable.body);
+  }
+  lines.push('', `${MODEL_SECTION_PREFIX}${TOTAL_SECTION_LABEL}`, ...combined.body);
+  return lines.join('\n');
+}
+
 /** Run the report and write the table to stdout. */
 // [::TICKET::] PX-453 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-453 --for-spec --no-implementation-order`.
 export async function run(options, io = {}) {
@@ -205,13 +297,13 @@ export async function run(options, io = {}) {
   }
   const rows = buildMonthlyUsageRows(series, options.range);
   const currentMonth = resolveDefaultMonthRange(now).to;
-  const table = formatMonthlyIcodTable(rows, {
-    target,
-    range: options.range,
-    currentMonth,
+  const report = renderMonthlyReport({
+    groups: aggregation.groups,
+    combinedRows: rows,
+    context: { target, range: options.range, currentMonth },
   });
-  // Keep one blank line between the table and the next shell prompt.
-  stdout.write(`${table}\n\n`);
+  // Keep one blank line between the report and the next shell prompt.
+  stdout.write(`${report}\n\n`);
   return { rows, aggregation };
 }
 
