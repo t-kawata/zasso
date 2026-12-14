@@ -541,10 +541,11 @@ function writeHtmlFile(file, html) {
   fs.renameSync(temporary, file);
 }
 
-// [::TICKET::] PX-349 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-349 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-349, PX-511 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-349|PX-511)' --for-spec --no-implementation-order`.
 function sources() {
   const read = (name) => fs.readFileSync(path.join(MODULE_DIR, 'progress-gif', name), 'utf8');
   return {
+    icodSource: read('icod.js'),
     loopSource: read('loop.js'),
     layoutSource: read('layout.js'),
     engineSource: read('engine.js'),

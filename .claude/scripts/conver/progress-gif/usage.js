@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 
+import { MILLION } from './icod.js';
 import {
   fingerprintFile,
   isSameFingerprint,
@@ -13,12 +14,13 @@ import {
   writeUsageCache,
 } from './usage-cache.js';
 
+// [::TICKET::] PX-511 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-511 --for-spec --no-implementation-order`.
+export { MILLION };
+
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const COST_ROUNDING_SCALE = 1e8;
 const MODEL_FALLBACK = 'unknown';
 const PROVISIONAL_ID_PREFIX = 'msg_proxy_';
-
-export const MILLION = 1e6;
 
 export const DEFAULT_PRICES = Object.freeze({
   offpeak: Object.freeze({ cache_miss_input: 0.15, cache_hit_input: 0.003, output: 0.6 }),

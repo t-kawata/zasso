@@ -17,6 +17,19 @@ function stripExports(source) {
     .replace(/^export\s+\{[^}]*\};?\s*$/gm, '');
 }
 
+/**
+ * Browser modules in dependency order. Every entry must be self-contained after
+ * stripExports, because the bundler deletes imports instead of resolving them.
+ */
+const BROWSER_MODULE_SOURCES = Object.freeze([
+  'icodSource', 'loopSource', 'layoutSource', 'engineSource', 'viewerSource',
+]);
+
+// [::TICKET::] PX-511 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-511 --for-spec --no-implementation-order`.
+function concatBrowserSources(renderInput) {
+  return BROWSER_MODULE_SOURCES.map((key) => stripExports(renderInput[key])).join('\n');
+}
+
 /** Serialize a value for an inline script without allowing a closing script tag. */
 export function serializeForScript(value) {
   return JSON.stringify(value)
@@ -31,15 +44,15 @@ export function extractInlineScript(html) {
 }
 
 /**
- * Render one self-contained HTML viewer. The model, the loop/layout/engine/viewer
- * sources and the font are all inline; the document makes no network request and
- * needs no server.
+ * Render one self-contained HTML viewer. The model, the ICOD formatter and the
+ * loop/layout/engine/viewer sources are all inline; the document makes no network
+ * request and needs no server.
  */
 // [::TICKET::] PX-380 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-380 --for-spec --no-implementation-order`.
 export function renderHtml(input) {
 // [::TICKET::] PX-351 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-351 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-350 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-350 --for-spec --no-implementation-order`.
-  const { model, options, engineSource, layoutSource, loopSource, viewerSource, fontCss = '', crystalImageDataUrl = '' } = input;
+  const { model, options, fontCss = '', crystalImageDataUrl = '' } = input;
   const title = options.title || 'PROGRESS';
   const frames = clampFrames(options.frames);
   const stamp = options.stamp || 'progress';
@@ -52,10 +65,7 @@ const OPTIONS = ${serializeForScript({ frames, title, stamp, scale, columns, spe
 // [::TICKET::] PX-480 changes. Details: \`node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order\`.
 const CRYSTAL_IMAGE_SRC = ${serializeForScript(crystalImageDataUrl)};
 OPTIONS.crystalImageSrc = CRYSTAL_IMAGE_SRC;
-${stripExports(loopSource)}
-${stripExports(layoutSource)}
-${stripExports(engineSource)}
-${stripExports(viewerSource)}
+${concatBrowserSources(input)}
 startViewer({ model: MODEL, options: OPTIONS, buildFrames, computeLayout, makeEngine });
 `;
   return `<!doctype html>

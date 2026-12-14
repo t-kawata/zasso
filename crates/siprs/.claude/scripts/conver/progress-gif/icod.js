@@ -1,10 +1,11 @@
 // Monthly ICOD rows and display rules shared by draw-progress-gif and the
 // monthly ICOD CLI. Display rounding must stay identical to the GIF title bar,
 // so the ceiling helpers live here instead of being duplicated per caller.
+// This module imports nothing, so html.js can inline it into the browser bundle.
 
-import { MILLION } from './usage.js';
-
-export { MILLION };
+// The display helpers own their only unit constant; usage.js re-exports it.
+// [::TICKET::] PX-511 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-511 --for-spec --no-implementation-order`.
+export const MILLION = 1e6;
 export const DEFAULT_MONTH_SPAN = 6;
 
 const MONTH_KEY_LENGTH = 7;
