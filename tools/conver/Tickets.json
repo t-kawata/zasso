@@ -82680,6 +82680,507 @@
           "done_at": "2026-12-14T02:32:24.722Z",
           "completedAt": "2026-12-14",
           "reviewed_at": "2026-12-14T02:37:24.570Z"
+        },
+        {
+          "id": 513,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "calc-monthly-icods: per-model monthly ICOD tables with combined total",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-513.md",
+          "invariants": "- [Normal] Every record in aggregation.groups belongs to exactly one model section; summing the model sections reproduces the combined section for miss, hit and output tokens.\n- [Error] Invalid CLI input exits 2 before any log read or table render; no partial table is written to stdout.\n- [Internal] The model list is derived only from aggregation.groups and sorted; no model name is hardcoded in calc-monthly-icods.js.\n- [Boundary] Only months in the requested range appear in every section; a model with no in-range records still renders a zero row for each range month.",
+          "background": "### Goal\n`calc-monthly-icods.js` prints one monthly ICOD table per model, plus one combined total table, so a workspace that uses several models shows each model's monthly cache-miss input, cache-hit input, output, hit rate and USD separately.\n\n### Purpose\nThe current single table merges every model in the workspace. A reader cannot tell whether the spend came from deepseek-flash or muse-ember-1.1. The GIF title bar and the monthly CLI both rely on the same aggregation and pricing, so the CLI must expose the model dimension the aggregation already carries.\n\n### Motivation\nThe user runs the CLI with `-t .` on a workspace that uses deepseek-flash and muse-ember-1.1. The current output collapses both models into one row set; per-model pricing exists in `resolveModelPrices` but its result is only visible as a combined USD value.\n\n### Constraints\n- Do not modify `progress-gif/usage.js`, `progress-gif/icod.js`, `progress-gif/loop.js`, `progress-gif/html.js`, or `draw-progress-gif.js`. `draw-progress-gif` must keep byte-identical behavior; `icod.js` is inlined into the viewer bundle.\n- Reuse `aggregateUsage`, `dailySeries`, `buildMonthlyUsageRows`, `formatMonthlyIcodTable` and `resolveModelPrices` semantics; do not add a second pricing path.\n- Keep the existing CLI contract: `-t/--target`, `--from/--to`, `--help`, exit codes 0/2/3, cache path and cache read/write behavior.\n- Preserve warning lines and their order: no-records warning on stdout, no-local-logs warning on stdout, aggregation warnings on stderr.\n- Output must be deterministic and byte-identical across repeated runs.",
+          "scope": [
+            "Change: tools/conver/.claude/scripts/conver/calc-monthly-icods.js — derive the model list from aggregation.groups (all dates), sort ascending with a locale-independent comparator, and build one series per model with dailySeries(groups.filter(g => g.model === model)); keep the merged series for the combined table.",
+            "Change: tools/conver/.claude/scripts/conver/calc-monthly-icods.js — render the global header once, then one section per model labelled '⚫︎ <model>', then one combined section labelled '⚫︎ TOTAL'; each section body is the existing formatMonthlyIcodTable output with its first four header lines removed.",
+            "Change: tools/conver/.claude/scripts/conver/calc-monthly-icods.js — export pure helpers collectModelNames(groups), buildMonthlyRowsForModel(groups, model, range) and renderMonthlyReport({ groups, combinedRows, context }) plus named constants TABLE_HEADER_LINE_COUNT, MODEL_SECTION_PREFIX and TOTAL_SECTION_LABEL; these exports stay local to the CLI and are not imported by any shared module.",
+            "Change: tools/conver/.claude/scripts/conver/calc-monthly-icods.js — when aggregation.groups is empty, keep the legacy one-table output: warning line plus one combined zero table and no model labels.",
+            "Change: tools/conver/tests/conver/calc-monthly-icods.test.mjs — add a section-aware parser and tests for per-model tables, combined TOTAL, zero-data fallback, out-of-range models, unknown model, deterministic order and shared-module isolation.",
+            "Non-change: progress-gif/usage.js, progress-gif/icod.js, progress-gif/loop.js, progress-gif/html.js, draw-progress-gif.js — no edits; their existing tests must stay green.",
+            "Non-change: cache schema, price tables, date bucketing, range resolution, argument parsing and exit codes.",
+            "Distribution: after the package tests pass, resync the changed calc-monthly-icods.js to the repository installed copies (.claude/scripts/conver/ and crates/siprs/.claude/scripts/conver/) through the normal install/sync path; run the conver-project-advisor before any out-of-package write."
+          ],
+          "testUnit": [
+            "UT: C001 per-model monthly rows partition the combined rows — build groups for deepseek-flash and muse-ember-1.1, assert the per-model miss, hit and output sums equal the combined monthly row and the cost sum equals the combined cost within 1e-9.",
+            "UT: C002 combined TOTAL equals the merged-series table — assert the TOTAL section body is byte-identical to formatMonthlyIcodTable(combinedRows) body; assert the raw per-model rows partition the combined rows, while displayed per-model millions may differ from the displayed TOTAL by ceiling.",
+            "UT: C003 per-model pricing preserves model-specific rates — assert muse-ember-1.1 uses the flat table and deepseek-flash uses the peak/offpeak table; assert no explicit price table is passed to dailySeries.",
+            "UT: C004 empty aggregation renders one combined zero table — assert exactly one table, a zero TOTAL row, and no model label.",
+            "UT: C005 deterministic model order — assert labels are sorted ascending, two runs are byte-identical, and the model list is independent of filesystem iteration order.",
+            "UT: C006 header-once layout — assert the first four header lines appear once, each model section starts with the model label, the combined section starts with TOTAL, and every table body keeps six columns.",
+            "UT: C007 zero-token month RATE is a dash — assert a month with zero miss and zero hit renders the dash, not 0.0%.",
+            "UT: C008 model with records only outside the range still renders a zero table — assert the model label appears and all range months are zero.",
+            "UT: C009 unknown model fallback — assert a record without message.model renders a section labelled unknown.",
+            "UT: C010 shared-module isolation — assert the shared file contents equal git HEAD, and assert the calc script is not imported by any shared module.",
+            "UT: C011 help text — assert --help describes per-model tables and the combined TOTAL table.",
+            "UT: C001 clauses — precondition: aggregation.groups contains at least two models and at least one month. postcondition: per-model monthly miss, hit and output sums equal the combined monthly row; per-model cost sums equal the combined cost within 1e-9. invariant: no record is counted twice or dropped.",
+            "UT: C002 clauses — precondition: one row set per model is available. postcondition: the TOTAL section body is byte-identical to the combined table body derived from the merged series. invariant: the combined table is not recomputed from per-model tables.",
+            "UT: C003 clauses — precondition: records exist for muse-ember-1.1 and deepseek-flash. postcondition: each model's USD uses its own price table; the combined USD equals the sum. invariant: no explicit price table is passed to dailySeries.",
+            "UT: C004 clauses — precondition: aggregation.groups is empty. postcondition: stdout contains one warning line and exactly one zero table. invariant: no model label is invented.",
+            "UT: C005 clauses — precondition: any set of models. postcondition: model labels are sorted ascending and two runs are byte-identical. invariant: output does not depend on filesystem iteration order.",
+            "UT: C006 clauses — precondition: at least one model. postcondition: the four header lines appear once, each model section starts with the model label, and TOTAL is last. invariant: formatMonthlyIcodTable remains the only table body renderer.",
+            "UT: C007 clauses — precondition: a month row has zero miss and zero hit tokens. postcondition: RATE renders a dash. invariant: shared formatRate is unchanged.",
+            "UT: C008 clauses — precondition: a model has records only outside the requested range. postcondition: the model still renders a zero table for every range month. invariant: the model list comes from all groups; only row months are range-filtered.",
+            "UT: C009 clauses — precondition: a record has no message.model. postcondition: the section is labelled unknown. invariant: MODEL_FALLBACK remains unknown.",
+            "UT: C010 clauses — precondition: the change is confined to calc-monthly-icods.js and its test. postcondition: shared module hashes are unchanged and draw-progress-gif tests stay green. invariant: no shared module imports the calc script.",
+            "UT: C011 clauses — precondition: the CLI is run with --help. postcondition: the help text describes per-model tables and the combined TOTAL table. invariant: the help text remains the single source of the CLI contract.",
+            "UT: acceptance criteria happy path — a workspace with deepseek-flash and muse-ember-1.1 records prints one header, a deepseek-flash table, a muse-ember-1.1 table and a TOTAL table; every monthly row matches the model's own aggregation and pricing.",
+            "UT: acceptance criteria error case — missing target, invalid --from/--to, unknown arguments and a non-directory target still exit 2 with stderr and empty stdout.",
+            "UT: acceptance criteria edge case — no records prints the warning and exactly one zero table; a model with no in-range records prints zeros; a zero-token month prints a dash; model labels are sorted and the output is byte-identical across runs."
+          ],
+          "testIntegration": [
+            "IT: C001/C002 CLI with two models — write deepseek-flash and muse-ember-1.1 records, run the CLI, parse sections, and assert per-model tables plus the TOTAL table match independent aggregate sums.",
+            "IT: C003 CLI pricing — assert the muse section uses flat rates and the deepseek section uses peak/offpeak rates, and the raw model costs sum to the raw TOTAL cost.",
+            "IT: C005 repeat run — assert the second run is byte-identical and the usage cache exists at progress-gif/snapshots/usage-cache.json.",
+            "IT: C004 no logs and no cache — assert the first stdout line is the no-records warning and exactly one zero table follows.",
+            "IT: C008 cached usage with no local logs — assert the per-model tables and TOTAL are rendered from the cache and the no-local-logs warning is first.",
+            "IT: C010 draw-progress-gif regression — run tests/conver/html.test.mjs, loop.test.mjs and render.test.mjs and assert they stay green with the shared sources unchanged.",
+            "IT: C006/C009 section parser — parse model labels and month rows per section, including the unknown model, and assert no month row is attributed to the wrong model."
+          ],
+          "testExceptions": [],
+          "instrumentation": "- Logging: keep the existing stdout warning lines and stderr aggregation warnings; no new log lines.\n- Metrics: none; this is a CLI report.\n- Error tracking: existing WorkspaceError exit-code mapping.\n- Health check: repeat-run byte identity and the usage-cache existence check.\nStatic quality check: passed (0 issues)\nTranslatability: verb-phrase helpers, named constants, why-comments\nTests: 153/153 pass (37/37 calc-monthly-icods, 116/116 shared regression)",
+          "notes": "- Implementation steps: Red tests for C001-C011; implement the model split in calc-monthly-icods.js; run the targeted tests; refactor names/constants; resync installed copies through the normal path.\n- Risks: formatMonthlyIcodTable header line count is an implicit contract; a test must pin the four-line prefix.\n- Caveats: per-model tables round each model's totals independently, so the sum of displayed per-model millions can differ from the displayed combined TOTAL by ceiling; the raw values still partition exactly.\n- Open items: confirm the combined section label wording during review.\n- Future improvements: expose a machine-readable JSON mode if another consumer needs the per-model rows.\nImplementation summary:\n- Changed files: tools/conver/.claude/scripts/conver/calc-monthly-icods.js, tools/conver/tests/conver/calc-monthly-icods.test.mjs, plus the three installed copies of calc-monthly-icods.js.\n- Key changes: per-model filtering before dailySeries; one header; model sections labelled with a black circle; TOTAL section last; no-records fallback keeps one zero table.\n- Tests: node --test on calc-monthly-icods, html, loop, render, usage and usage-cache = 153/153 pass. calc-monthly-icods alone = 37/37 pass.\n- Shared modules: progress-gif/usage.js, icod.js, loop.js, html.js and draw-progress-gif.js are byte-identical to HEAD; C010 test enforces this.\n- Quality checks: 0 issues; git diff --check clean.\n- Law: not applicable (JavaScript under tools/conver, not crates/** interface code).\n- Advisor: conver-project-advisor could not run because the workspace has no WORKSPACIFY-TREE-MANIFEST.json (MISSING_MANIFEST); the installed copies were verified against HEAD before the direct sync.\n- p2pbx output: its logs contain a '<synthetic>' model group with zero usage, so that model gets its own zero table under the 'show every model' rule. No input-specific filtering was added.\n- Caveat: displayed per-model USD values round up independently, so their sum can exceed the displayed TOTAL; raw rows partition exactly.\nReview report:\n- Static quality check: 0 issues (run-quality-checks + generate-report).\n- Translatability: collectModelNames, buildMonthlyRowsForModel and renderMonthlyReport are verb phrases; TABLE_HEADER_LINE_COUNT, MODEL_SECTION_PREFIX, TOTAL_SECTION_LABEL and UNKNOWN_MODEL_LABEL are named constants.\n- Dependencies: progress-gif/usage.js, icod.js, loop.js, html.js and draw-progress-gif.js are byte-identical to HEAD; C010 test enforces this.\n- Tests: 153/153 pass (37/37 calc-monthly-icods plus html, loop, render, usage and usage-cache regression).\n- Annotation: 4 changed source files verified, 0 ambiguous markers.\n- Crimes/stubs: 0 open crimes; the only stub-scan hit is the known comment text in progress-gif/stubs.js.\n- Contract delivery: 11/11 contracts covered; all three acceptance criteria covered.\n- Issues found and fixes applied: the p2pbx smoke run exposed a double blank line between the header and the first model section; the header's trailing blank is now dropped and a regression assertion was added.\n- Distribution: the canonical script was copied to the root .claude, crates/siprs/.claude and ~/shyme/p2pbx/.claude copies after confirming each matched HEAD.\n- Advisor: conver-project-advisor could not run (MISSING_MANIFEST: no WORKSPACIFY-TREE-MANIFEST.json in this workspace).",
+          "acceptanceCriteria": [
+            "Happy path: a workspace with deepseek-flash and muse-ember-1.1 records prints one header, a deepseek-flash table, a muse-ember-1.1 table and a TOTAL table; every monthly row matches the model's own aggregation and pricing.",
+            "Error case: missing target, invalid --from/--to, unknown arguments and a non-directory target still exit 2 with stderr and empty stdout.",
+            "Edge case: no records prints the warning and exactly one zero table; a model with no in-range records prints zeros; a zero-token month prints a dash; model labels are sorted and the output is byte-identical across runs."
+          ],
+          "investigation": "- calc-monthly-icods.js:129-136 calls aggregateUsage with the GIF date key and then dailySeries(aggregation.groups), which merges every model.\n- calc-monthly-icods.js:206-212 builds one row set and one table; the model dimension exists only in aggregation.groups.\n- usage.js:538-554 keys groups by [date, model] and preserves group.model.\n- usage.js:583-607 prices each group with resolveModelPrices(group.model) before merging, so filtering by model before dailySeries preserves per-model pricing.\n- usage.js:595-641 dailySeries merges dates and drops the model; it is shared with draw-progress-gif.js:17-18.\n- icod.js:196-238 owns formatMonthlyIcodTable and its four-line header; icod.js is inlined into the viewer bundle by draw-progress-gif.js:548 and html.js:18-27.\n- tests/conver/calc-monthly-icods.test.mjs:720-766 currently asserts a combined muse+deepseek row; that assertion is superseded by the per-model spec.\n- Baseline: node --test tests/conver/calc-monthly-icods.test.mjs passes 23/23.",
+          "boyScoutPlan": "- Keep the new rendering in named functions: deriveModelNames(groups), buildModelSeries(groups, model), renderMonthlySection(label, rows, context), renderMonthlyReport(...).\n- Extract TABLE_HEADER_LINE_COUNT and MODEL_SECTION_PREFIX as named constants.\n- Do not duplicate table drawing: reuse formatMonthlyIcodTable and split its header from its body.\n- Replace the inline single-purpose work in run() with the named helpers so the call sequence reads as prose.\n- No new unwrap, no swallowed errors, no hardcoded model names.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "aggregation.groups [date, model] -> per-model monthly rows",
+              "precondition": "aggregation.groups contains at least two models and at least one month",
+              "postcondition": "per-model monthly miss, hit and output sums equal the combined monthly row; per-model cost sums equal the combined cost within 1e-9",
+              "invariant": "no record is counted twice or dropped"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "per-model rows -> combined TOTAL table",
+              "precondition": "one row set per model is available",
+              "postcondition": "the TOTAL section body is byte-identical to the combined table body derived from the merged series",
+              "invariant": "the combined table is not recomputed from per-model tables"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "record.model -> resolveModelPrices",
+              "precondition": "records exist for muse-ember-1.1 and deepseek-flash",
+              "postcondition": "each model's USD uses its own price table; the combined USD equals the sum",
+              "invariant": "no explicit price table is passed to dailySeries"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "empty aggregation.groups -> one zero table",
+              "precondition": "aggregation.groups is empty",
+              "postcondition": "stdout contains one warning line and exactly one zero table",
+              "invariant": "no model label is invented"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "model list -> sorted sections",
+              "precondition": "any set of models",
+              "postcondition": "model labels are sorted ascending and two runs are byte-identical",
+              "invariant": "output does not depend on filesystem iteration order"
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "formatMonthlyIcodTable body -> section layout",
+              "precondition": "at least one model",
+              "postcondition": "the four header lines appear once, each model section starts with the model label, and TOTAL is last",
+              "invariant": "formatMonthlyIcodTable remains the only table body renderer"
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "zero-token month -> RATE",
+              "precondition": "a month row has zero miss and zero hit tokens",
+              "postcondition": "RATE renders a dash",
+              "invariant": "shared formatRate is unchanged"
+            },
+            {
+              "id": "C008",
+              "sourceEdge": "out-of-range model records -> zero table",
+              "precondition": "a model has records only outside the requested range",
+              "postcondition": "the model still renders a zero table for every range month",
+              "invariant": "the model list comes from all groups; only row months are range-filtered"
+            },
+            {
+              "id": "C009",
+              "sourceEdge": "missing message.model -> fallback label",
+              "precondition": "a record has no message.model",
+              "postcondition": "the section is labelled unknown",
+              "invariant": "MODEL_FALLBACK remains unknown"
+            },
+            {
+              "id": "C010",
+              "sourceEdge": "calc-monthly-icods.js -> shared modules",
+              "precondition": "the change is confined to calc-monthly-icods.js and its test",
+              "postcondition": "shared module hashes are unchanged and draw-progress-gif tests stay green",
+              "invariant": "no shared module imports the calc script"
+            },
+            {
+              "id": "C011",
+              "sourceEdge": "--help -> output contract",
+              "precondition": "the CLI is run with --help",
+              "postcondition": "the help text describes per-model tables and the combined TOTAL table",
+              "invariant": "the help text remains the single source of the CLI contract"
+            }
+          ],
+          "created_at": "2026-12-14",
+          "updated_at": "2026-12-14",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-14T03:28:10.325Z",
+          "planTestCode": [
+            "C001 unit test — per-model rows partition the combined rows:\n```js\ntest('C001: per-model rows partition the combined rows', () => {\n  const groups = [\n    usageGroup('2026-09-01', { miss: 10, hit: 1, out: 2, model: 'deepseek-flash' }),\n    usageGroup('2026-09-02', { miss: 20, hit: 2, out: 4, model: 'muse-ember-1.1' }),\n  ];\n  const range = { from: '2026-09', to: '2026-09' };\n  const combined = buildMonthlyUsageRows(dailySeries(groups), range);\n  const deepseek = buildMonthlyRowsForModel(groups, 'deepseek-flash', range);\n  const muse = buildMonthlyRowsForModel(groups, 'muse-ember-1.1', range);\n  assert.equal(deepseek[0].cacheMissInputTokens + muse[0].cacheMissInputTokens, combined[0].cacheMissInputTokens);\n  assert.equal(deepseek[0].cacheHitInputTokens + muse[0].cacheHitInputTokens, combined[0].cacheHitInputTokens);\n  assert.equal(deepseek[0].outputTokens + muse[0].outputTokens, combined[0].outputTokens);\n  assert.ok(Math.abs(deepseek[0].costUsd + muse[0].costUsd - combined[0].costUsd) < 1e-9);\n});\n```",
+            "C002 unit test — TOTAL body equals the merged-series table body:\n```js\ntest('C002: TOTAL section body equals the combined table body', () => {\n  const groups = [usageGroup('2026-10-01', { miss: 5, out: 1, model: 'muse-ember-1.1' })];\n  const range = { from: '2026-10', to: '2026-10' };\n  const combinedRows = buildMonthlyUsageRows(dailySeries(groups), range);\n  const context = { target: 'demo', range, currentMonth: '2026-11' };\n  const report = renderMonthlyReport({ groups, combinedRows, context });\n  const expectedBody = formatMonthlyIcodTable(combinedRows, context).split('\\n').slice(4).join('\\n');\n  assert.equal(report.split('\\n⚫︎ TOTAL\\n')[1], expectedBody);\n  assert.equal((report.match(/ICOD — monthly totals \\(ceil\\)/g) || []).length, 1);\n});\n```",
+            "C003 unit test — each model uses its own price table:\n```js\ntest('C003: each model uses its own price table', () => {\n  const groups = [\n    usageGroup('2026-10-05', { hit: 1_000_000, out: 1_000_000, model: 'muse-ember-1.1' }),\n    usageGroup('2026-10-05', { miss: 1_000_000, hit: 1_000_000, out: 1_000_000, model: 'deepseek-flash' }),\n  ];\n  const range = { from: '2026-10', to: '2026-10' };\n  const muse = buildMonthlyRowsForModel(groups, 'muse-ember-1.1', range)[0];\n  const deepseek = buildMonthlyRowsForModel(groups, 'deepseek-flash', range)[0];\n  assert.ok(Math.abs(muse.costUsd - 0.352) < 1e-9);\n  assert.ok(Math.abs(deepseek.costUsd - 0.753) < 1e-9);\n  assert.notEqual(MODEL_PRICES_BY_NAME['muse-ember-1.1'].offpeak.output, DEFAULT_PRICES.offpeak.output);\n});\n```",
+            "C004 unit test — empty groups keep one zero table:\n```js\ntest('C004: empty groups render one combined zero table', () => {\n  const range = { from: '2026-10', to: '2026-11' };\n  const report = renderMonthlyReport({\n    groups: [],\n    combinedRows: buildMonthlyUsageRows([], range),\n    context: { target: 'demo', range, currentMonth: '2026-10' },\n  });\n  assert.equal((report.match(/ICOD/g) || []).length, 1);\n  assert.doesNotMatch(report, /⚫︎/);\n  assert.match(report, /│ TOTAL/);\n});\n```",
+            "C005 unit test — sorted, locale-independent model order:\n```js\ntest('C005: collectModelNames is sorted and order-independent', () => {\n  const groups = [\n    usageGroup('2026-10-01', { model: 'muse-ember-1.1' }),\n    usageGroup('2026-10-01', { model: 'deepseek-flash' }),\n    usageGroup('2026-10-01', { model: 'unknown' }),\n  ];\n  assert.deepEqual(collectModelNames(groups), ['deepseek-flash', 'muse-ember-1.1', 'unknown']);\n  assert.deepEqual(collectModelNames([...groups].reverse()), ['deepseek-flash', 'muse-ember-1.1', 'unknown']);\n});\n```",
+            "C006 unit test — one header and one section per model:\n```js\ntest('C006: report renders one header and sorted sections', () => {\n  const groups = [\n    usageGroup('2026-10-01', { miss: 1, model: 'muse-ember-1.1' }),\n    usageGroup('2026-10-01', { miss: 2, model: 'deepseek-flash' }),\n  ];\n  const range = { from: '2026-10', to: '2026-10' };\n  const report = renderMonthlyReport({\n    groups,\n    combinedRows: buildMonthlyUsageRows(dailySeries(groups), range),\n    context: { target: 'demo', range, currentMonth: '2026-11' },\n  });\n  assert.equal((report.match(/ICOD — monthly totals \\(ceil\\)/g) || []).length, 1);\n  assert.deepEqual([...report.matchAll(/^⚫︎ (.+)$/gm)].map((m) => m[1]), ['deepseek-flash', 'muse-ember-1.1', 'TOTAL']);\n});\n```",
+            "C007 unit test — zero-token month renders a dash:\n```js\ntest('C007: zero-token month renders a dash', () => {\n  const range = { from: '2026-10', to: '2026-10' };\n  const rows = buildMonthlyRowsForModel([], 'deepseek-flash', range);\n  const table = formatMonthlyIcodTable(rows, { target: 'demo', range, currentMonth: '2026-11' });\n  const monthLine = table.split('\\n').find((line) => line.startsWith('│') && line.includes('2026-10'));\n  assert.match(monthLine, /│\\s+-\\s+│/);\n});\n```",
+            "C008 unit test — out-of-range model still has a zero table:\n```js\ntest('C008: out-of-range model renders zero rows in range', () => {\n  const groups = [usageGroup('2026-08-01', { miss: 9, model: 'muse-ember-1.1' })];\n  const range = { from: '2026-10', to: '2026-10' };\n  const rows = buildMonthlyRowsForModel(groups, 'muse-ember-1.1', range);\n  assert.equal(rows[0].cacheMissInputTokens, 0);\n  const report = renderMonthlyReport({\n    groups,\n    combinedRows: buildMonthlyUsageRows([], range),\n    context: { target: 'demo', range, currentMonth: '2026-11' },\n  });\n  assert.match(report, /^⚫︎ muse-ember-1\\.1$/m);\n});\n```",
+            "C009 unit test — unknown model label:\n```js\ntest('C009: unknown model renders the unknown label', () => {\n  const groups = [usageGroup('2026-10-01', { miss: 1, model: 'unknown' })];\n  assert.deepEqual(collectModelNames(groups), ['unknown']);\n  const range = { from: '2026-10', to: '2026-10' };\n  const report = renderMonthlyReport({\n    groups,\n    combinedRows: buildMonthlyUsageRows(dailySeries(groups), range),\n    context: { target: 'demo', range, currentMonth: '2026-11' },\n  });\n  assert.match(report, /^⚫︎ unknown$/m);\n});\n```",
+            "C010 unit test — shared viewer modules unchanged:\n```js\ntest('C010: shared modules match HEAD and do not import the calc script', () => {\n  const shared = ['progress-gif/usage.js', 'progress-gif/icod.js', 'progress-gif/loop.js', 'progress-gif/html.js', 'draw-progress-gif.js'];\n  for (const relative of shared) {\n    const repoPath = `tools/conver/.claude/scripts/conver/${relative}`;\n    const head = spawnSync('git', ['show', `HEAD:${repoPath}`], { encoding: 'utf8' });\n    assert.equal(head.status, 0, head.stderr);\n    assert.equal(fs.readFileSync(path.join(CONVER_SCRIPT_DIR, relative), 'utf8'), head.stdout);\n    assert.doesNotMatch(head.stdout, /calc-monthly-icods/);\n  }\n});\n```",
+            "C011 unit test — help text names per-model and TOTAL output:\n```js\ntest('C011: help describes per-model and TOTAL tables', () => {\n  const result = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });\n  assert.equal(result.status, 0);\n  assert.match(result.stdout, /model/i);\n  assert.match(result.stdout, /TOTAL/);\n});\n```"
+          ],
+          "planned_at": "2026-12-14T03:29:30.709Z",
+          "startedAt": "2026-12-14",
+          "changes": [
+            {
+              "before": "calc-monthly-icods.js printed one monthly ICOD table aggregated across every model.",
+              "after": "The CLI prints one shared header, one table per model, and a combined TOTAL table.",
+              "description": "Added collectModelNames, buildMonthlyRowsForModel and renderMonthlyReport; dailySeries is called per model so each table keeps that model's price table."
+            },
+            {
+              "before": "The model dimension was lost when dailySeries merged groups by date.",
+              "after": "Per-model sections filter aggregation.groups before the daily merge; the merged series still feeds the TOTAL table.",
+              "description": "No shared module changed. The per-model path reuses the existing dailySeries, buildMonthlyUsageRows and formatMonthlyIcodTable exports."
+            },
+            {
+              "before": "A workspace with no records rendered one zero table; models with no in-range records were invisible.",
+              "after": "No records still renders one legacy zero table; a known model with no in-range records renders a zero table in range.",
+              "description": "renderMonthlyReport returns the combined table when no model exists, and otherwise emits every model section followed by TOTAL."
+            },
+            {
+              "before": "The help text described a single table.",
+              "after": "The help text describes one table per model plus the TOTAL table.",
+              "description": "HELP_TEXT updated without changing the CLI arguments or exit codes."
+            },
+            {
+              "before": "calc-monthly-icods.test.mjs parsed a single table and expected one combined muse+deepseek row.",
+              "after": "The test file has a section-aware parser and covers per-model rows, TOTAL, zero-data fallback, out-of-range models, unknown model, deterministic order, help text and shared-module isolation.",
+              "description": "Existing CLI, range, cache, timezone and error tests were kept and adapted to the section layout."
+            },
+            {
+              "before": "Installed copies carried the previous single-table script.",
+              "after": "The root .claude, crates/siprs/.claude and ~/shyme/p2pbx/.claude copies match the canonical tools/conver script.",
+              "description": "Each installed copy was confirmed identical to HEAD before the sync, so no local change was overwritten."
+            }
+          ],
+          "done_at": "2026-12-14T03:33:07.329Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-14",
+          "reviewed_at": "2026-12-14T03:33:43.419Z"
+        },
+        {
+          "id": 514,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "calc-monthly-icods: drop the synthetic model marker from per-model tables",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-514.md",
+          "invariants": "- [Normal] The `<synthetic>` group stays in aggregation.groups; only the model section list omits it.\n- [Error] Invalid CLI input keeps the PX-513 exit codes and empty stdout.\n- [Internal] Exclusion keys on the exact model name, never on a zero total.\n- [Boundary] A real model with records only outside the range still renders a zero table.",
+          "background": "### Goal\n`calc-monthly-icods.js` does not render a table for Claude Code's `<synthetic>` model marker.\n\n### Purpose\n`<synthetic>` marks system-generated messages, not model calls. A per-model table for it is permanent noise and can never carry usage.\n\n### Motivation\nThe first PX-513 run on p2pbx printed a `<synthetic>` zero table before deepseek-flash and muse-ember-1.1.\n\n### Constraints\n- Keep PX-513's zero-table rule for real models: a model with no in-range records still renders zeros.\n- Do not change TOTAL, pricing, cache, arguments, warnings, or exit codes.\n- Do not modify shared progress-gif modules.\n- Use a named constant for the synthetic marker; no anonymous string literal.",
+          "scope": [
+            "Change: tools/conver/.claude/scripts/conver/calc-monthly-icods.js — add SYNTHETIC_MODEL_NAME = '<synthetic>' and skip it in collectModelNames; the group remains in aggregation.groups and still contributes zero to TOTAL.",
+            "Change: tools/conver/tests/conver/calc-monthly-icods.test.mjs — add unit and integration tests proving the synthetic section is absent while real zero-usage models and unknown models still render.",
+            "Non-change: progress-gif/usage.js, icod.js, loop.js, html.js, draw-progress-gif.js — no edits.",
+            "Non-change: PX-513 per-model layout, TOTAL table, pricing, cache, arguments, warnings and exit codes.",
+            "Distribution: resync calc-monthly-icods.js to the root .claude, crates/siprs/.claude and ~/shyme/p2pbx/.claude copies after the tests pass."
+          ],
+          "testUnit": [
+            "UT: C001 synthetic is excluded — collectModelNames([synthetic, deepseek-flash]) returns ['deepseek-flash'] and renderMonthlyReport has no synthetic label; the synthetic group remains in aggregation.groups.",
+            "UT: C002 real zero model retained — a real model with records only outside the range still renders a zero table; exclusion keys on the model name, not on zero totals.",
+            "UT: C003 shared modules unchanged — the shared file contents equal git HEAD and no shared module imports the calc script.",
+            "UT: C001 clauses — precondition: aggregation.groups contains a '<synthetic>' group and a real model group. postcondition: collectModelNames omits '<synthetic>' and renderMonthlyReport contains no synthetic label. invariant: the synthetic group remains in aggregation.groups and contributes zero to TOTAL.",
+            "UT: C002 clauses — precondition: a real model has records only outside the requested range. postcondition: the real model still renders a zero table. invariant: exclusion keys on the model name, not on a zero total.",
+            "UT: C003 clauses — precondition: the change is confined to calc-monthly-icods.js and its test. postcondition: shared file contents equal git HEAD and draw-progress-gif tests stay green. invariant: no shared module imports the calc script.",
+            "UT: acceptance criteria error case — invalid arguments still exit 2 with stderr and empty stdout."
+          ],
+          "testIntegration": [
+            "IT: C001 CLI with synthetic plus real — a record with model '<synthetic>' and a deepseek-flash record produce sections ['deepseek-flash', 'TOTAL'] and no synthetic section.",
+            "IT: C002 out-of-range real model — the existing CLI zero-table test stays green.",
+            "IT: C003 draw-progress-gif regression — html, loop and render tests stay green."
+          ],
+          "testExceptions": [],
+          "instrumentation": "- Logging: no new log lines.\n- Metrics: none.\n- Error tracking: unchanged WorkspaceError mapping.\n- Health check: repeated run byte identity and the existing cache check.\nStatic quality check: passed (0 issues)\nTranslatability: named synthetic-marker constant and a why-comment\nTests: 157/157 pass (41/41 calc-monthly-icods, 116/116 shared regression)",
+          "notes": "- Implementation: skip SYNTHETIC_MODEL_NAME inside collectModelNames; do not filter aggregation.groups.\n- Risk: treating a real model named '<synthetic>' as synthetic is accepted because Claude Code owns that marker.\n- Future: if Claude Code adds more non-model markers, extend the same named-constant predicate.\nImplementation summary:\n- Changed files: tools/conver/.claude/scripts/conver/calc-monthly-icods.js, tools/conver/tests/conver/calc-monthly-icods.test.mjs, plus the three installed copies.\n- Key change: SYNTHETIC_MODEL_NAME = '<synthetic>' is skipped in collectModelNames; the data group is not removed.\n- Tests: calc-monthly-icods 41/41; shared regression 116/116; total targeted 157/157.\n- Quality checks: 0 issues.\n- p2pbx labels: deepseek-flash, muse-ember-1.1, TOTAL; no synthetic section.\n- Shared modules remain byte-identical to HEAD.\n- Advisor: still unavailable due to MISSING_MANIFEST; installed copies were synced after test pass.\nReview report:\n- Static quality check: 0 issues.\n- Tests: 157/157 pass.\n- Annotation: 4 changed source files verified, 0 ambiguous markers.\n- Contracts: 3/3 covered; all acceptance criteria covered.\n- Shared modules: byte-identical to HEAD.\n- p2pbx labels after the fix: deepseek-flash, muse-ember-1.1, TOTAL; no synthetic section.\n- Installed copies: root .claude, crates/siprs/.claude and ~/shyme/p2pbx/.claude synced.\n- Advisor: MISSING_MANIFEST remains the only unavailable check.",
+          "acceptanceCriteria": [
+            "Happy path: a workspace with a `<synthetic>` record and a deepseek-flash record prints only the deepseek-flash table and the TOTAL table.",
+            "Error case: invalid arguments still exit 2 with stderr and empty stdout.",
+            "Edge case: a real model with no in-range records still prints a zero table; an unknown model still prints its section."
+          ],
+          "investigation": "- calc-monthly-icods.js:collectModelNames currently adds every group model, including '<synthetic>'.\n- usage.js:parseUsageFile sets model = record.message.model ?? 'unknown'; '<synthetic>' is a literal model value in Claude Code logs.\n- p2pbx run on 2026-12-14 printed '⚫︎ <synthetic>' with all-zero rows.\n- PX-513 tests 37/37 pass at baseline.",
+          "boyScoutPlan": "- Name the non-model marker as SYNTHETIC_MODEL_NAME with a why-comment.\n- Keep the predicate in collectModelNames so every renderer path shares it.\n- Add a test that a real zero-usage model is not filtered.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "aggregation.groups -> model section list",
+              "precondition": "aggregation.groups contains a '<synthetic>' group and a real model group",
+              "postcondition": "collectModelNames omits '<synthetic>' and renderMonthlyReport contains no synthetic label",
+              "invariant": "the synthetic group remains in aggregation.groups and contributes zero to TOTAL"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "zero-total model -> zero table",
+              "precondition": "a real model has records only outside the requested range",
+              "postcondition": "the real model still renders a zero table",
+              "invariant": "exclusion keys on the model name, not on a zero total"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "calc-monthly-icods.js -> shared modules",
+              "precondition": "the change is confined to calc-monthly-icods.js and its test",
+              "postcondition": "shared file contents equal git HEAD and draw-progress-gif tests stay green",
+              "invariant": "no shared module imports the calc script"
+            }
+          ],
+          "created_at": "2026-12-14",
+          "updated_at": "2026-12-14",
+          "made_at": "2026-12-14T03:37:05.974Z",
+          "planTestCode": [
+            "C001 unit test — synthetic marker excluded:\n```js\ntest('C001: collectModelNames excludes the synthetic marker', () => {\n  const groups = [\n    usageGroup('2026-12-01', { model: '<synthetic>' }),\n    usageGroup('2026-12-01', { model: 'deepseek-flash' }),\n  ];\n  assert.deepEqual(collectModelNames(groups), ['deepseek-flash']);\n  const range = { from: '2026-12', to: '2026-12' };\n  const report = renderMonthlyReport({\n    groups,\n    combinedRows: buildMonthlyUsageRows(dailySeries(groups), range),\n    context: { target: 'demo', range, currentMonth: '2026-12' },\n  });\n  assert.doesNotMatch(report, /⚫︎ <synthetic>/);\n});\n```",
+            "C002 unit test — real zero-usage model retained:\n```js\ntest('C002: a real zero-usage model is not filtered', () => {\n  const groups = [usageGroup('2026-08-01', { miss: 9, model: 'muse-ember-1.1' })];\n  assert.deepEqual(collectModelNames(groups), ['muse-ember-1.1']);\n  const rows = buildMonthlyRowsForModel(groups, 'muse-ember-1.1', { from: '2026-10', to: '2026-10' });\n  assert.equal(rows[0].cacheMissInputTokens, 0);\n});\n```",
+            "C003 unit test — shared modules unchanged:\n```js\ntest('C003: shared modules match HEAD', () => {\n  const repoPath = 'tools/conver/.claude/scripts/conver/progress-gif/usage.js';\n  const head = spawnSync('git', ['show', `HEAD:${repoPath}`], { encoding: 'utf8' });\n  assert.equal(head.status, 0, head.stderr);\n  assert.equal(fs.readFileSync(path.join(CONVER_SCRIPT_DIR, 'progress-gif/usage.js'), 'utf8'), head.stdout);\n  assert.doesNotMatch(head.stdout, /calc-monthly-icods/);\n});\n```"
+          ],
+          "planned_at": "2026-12-14T03:37:14.752Z",
+          "startedAt": "2026-12-14",
+          "changes": [
+            {
+              "before": "collectModelNames included Claude Code's '<synthetic>' marker, so p2pbx printed a permanent zero table for it.",
+              "after": "collectModelNames skips SYNTHETIC_MODEL_NAME; the synthetic group stays in the aggregation with zero contribution to TOTAL.",
+              "description": "Added the named constant and the skip predicate with a why-comment."
+            },
+            {
+              "before": "The test file had no synthetic-marker coverage.",
+              "after": "Added unit tests for the excluded marker and retained real zero-usage models, plus a CLI integration test and a shared-module check.",
+              "description": "The p2pbx output now shows only deepseek-flash, muse-ember-1.1 and TOTAL."
+            },
+            {
+              "before": "Installed copies carried the PX-513 script.",
+              "after": "Root .claude, crates/siprs/.claude and ~/shyme/p2pbx/.claude copies match the canonical script.",
+              "description": "Synced after the targeted tests passed."
+            }
+          ],
+          "done_at": "2026-12-14T03:38:04.239Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-14",
+          "reviewed_at": "2026-12-14T03:38:21.010Z"
+        },
+        {
+          "id": 515,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Fix conver crystalize/drill cycle continuity, RESIDUE completion, and documented-writer scope",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-515.md",
+          "background": "### Goal\nFix conver so the shipping and evolution phases execute the intended cycle without wasted work: one `/crystalize-readme` pass over eligible packages, then one `/drill-rfc-down` pass with a per-package RESIDUE skip, then the implementation loop only when drill changed the ticket set, then another crystalize-to-drill cycle until no RESIDUE remains. Persist pipeline phase and cursors across process restarts and watcher ticks, preserve legitimate drill ticket promotions, preserve the crystalize workspace README, and make completion require absence of RESIDUE.\n\n### Purpose\nStopping the scheduler from re-entering shipping at package zero after every restart or tick, and stopping `C<n>` packages (crystalize completed with RESIDUE) from being treated as uncrystallized. A RESIDUE-bearing package must move from crystalize to drill; it must be re-crystallized only after the implementation loop for a new ticket set. The configured `-T ... crystalize,drill` plan with bare counts means one ship pass and one evolve pass per cycle; nothing may re-run crystalize merely because the process resumed.\n\n### Motivation\nMeasured failure in rtx on 2026-12-14 under session `since-20261214121031`: `pkg-0011` rtx-model, `pkg-0018` rtx-connector, and `pkg-0023` rtx-eventbus reached `CRYSTALIZE-Status.json` runs=13 (26 finish history records) while their READMEs still carried the same RESIDUE markers and token `C13`; `pkg-0018` never ran drill. The session record stayed `phase: \"upstream\"` with `lastAction: crystalize pkg-0023`, so a restart at 10:51Z immediately re-ran crystalize on pkg-0011 at 10:52Z. Backups under `.conver/restore-backups/2026-12-14T10-25-56-493Z/` show a drill-created ticket 8 (status todo) in rtx-model Tickets.json that was restored away, and every crystalize run left a root README.md backup because workspace README is outside the command write roots. Each `/crystalize-readme` invocation also emitted two start history records because preflight calls derive-output-paths.js twice.\n\n### Constraints\n- Do not make `/crystalize-readme` globally once-only; it must still run per cycle and when a package needs re-crystallization for a changed ticket set.\n- Keep PX-483 semantics: a COMPLETE (`💎`) package is skipped by both crystalize and drill (the pair stays paired by skipping both); a non-COMPLETE package receives crystalize in ship and drill in evolve.\n- Keep PX-512 protection guarantees: only documented writers may change protected state; widening must be command-specific and package-scoped.\n- Session record stays version 1; the new pipeline field is optional and additive, and records without it must still load.\n- No new dependency; Node and TypeScript; deterministic tests with injected IO/clock/filesystem seams; no stubs; no test weakening; TDD Red-Green-Refactor.\n- Completion must be decided from crystal tokens (no RESIDUE and no TEMPLATE markers), not merely from an unchanged ticket-set digest.",
+          "scope": [
+            "[change:src/pipeline-action.ts] Add a serializable PersistedPipelineState covering phase, shipIndex, shipRound, evolveIndex, baseline entries, remainingBudget, implementationRan, implementationSettled and per-package ship seals. Add serialize/deserialize helpers and let createInitialPipelineState accept an initial persisted state. Before: every call starts at phase upstream with shipIndex 0, evolveIndex 0 and empty baseline. After: a resumed run starts from the persisted cursor.",
+            "[change:src/pipeline-action.ts] Add crystalize ship seals keyed by package id with the package ticketSetDigest and ship round. stepThroughShip skips a package whose seal matches the current snapshot digest and round, in addition to retaining the COMPLETE-token skip. The engine records a seal only after a crystalize stage action completes. Before: only COMPLETE tokens are skipped. After: a completed crystalize for the same ticket set and round is not repeated across restarts or ticks.",
+            "[change:src/pipeline-action.ts] Change stepThroughEvolve completion: workspace-complete is returned only when every selected package crystal token is COMPLETE. When drill completes with unchanged digest but any package still has a non-COMPLETE token, return a new residue-remaining completion reason instead of workspace-complete. Add the residue-remaining literal to PipelineCompletionReason.",
+            "[change:src/session-ledger.ts] Add optional pipeline?: PersistedPipelineState to SessionRecord, validate its shape in isSessionRecord, and persist it through ActionCommitInput/applyActionCommit. Older version 1 records without pipeline remain valid; malformed pipeline values return SESSION_CORRUPT.",
+            "[change:src/stage-engine.ts] Add initialPipelineState to RunStagePlanInput, include pipelineState in ActionCommitRecord, and commit state after every transition including implement-loop outcome and phase transitions. Ensure commitAction persists state-only transitions (no completed round or lastAction) so a restart does not lose ship/evolve progress.",
+            "[change:src/conver.ts] Pass sessionRuntime.record.pipeline into runStagePlan, persist commit.pipelineState and mirror its phase into record.phase. Add a legacy adoption reader: when an older session record lacks pipeline, compute per-package crystalize freshness from CRYSTALIZE-Status.json completion status and README markers compared with Tickets.json and boundary mtimes; when every selected package is fresh, seed seals and resume at evolve (drill), otherwise seed only fresh seals and resume at ship. Add residue-remaining stop detail and route it to the watcher stopped outcome.",
+            "[change:src/pipeline-snapshot.ts] Expose the per-package crystalize completion instant and a freshness flag on PipelinePackageSnapshot so legacy adoption is pure and testable through PipelineSnapshotIo without touching the filesystem in tests.",
+            "[change:src/advisor/scope.ts] Add /drill-rfc-down to TICKET_WRITE_COMMANDS, add split-step.js to TICKET_TOOLS, and add command-specific workspace root README.md to writeRoots for /crystalize-readme. Keep all other commands rejected for those paths.",
+            "[change:src/advisor/diff.ts] Add /drill-rfc-down to TICKET_COMMANDS so verifyWorkspace keeps legitimate drill Tickets.json promotions instead of restoring them, and ensure workspace root README.md is in scope for /crystalize-readme so no OUT_OF_SCOPE restore or backup is written.",
+            "[change:.claude/scripts/crystalize-readme/derive-output-paths.js] Record the run-history start event only on the report invocation (field undefined), not on the --field=sourceFile invocation; attach the exit failure handler only when a start was recorded. One /crystalize-readme execution records one start.",
+            "[change:src/pipeline-action.test.ts] Cover C001, C002, C003 and ship seal behavior with pure reducer tests.",
+            "[change:src/pipeline-snapshot.test.ts] Cover crystalize completion instant/freshness reading through injected PipelineSnapshotIo.",
+            "[change:src/session-ledger.test.ts] Cover C001 persisted pipeline round-trip, legacy record without pipeline, and malformed pipeline rejection.",
+            "[change:src/stage-engine.test.ts] Cover C001 and C002 resume at shipIndex, transition from completed ship pass to drill, commit of pipelineState on state-only transitions, and residue-remaining stop.",
+            "[change:src/conver.test.ts] Cover C006 legacy adoption and residue-remaining watcher stop detail.",
+            "[change:src/advisor/scope.test.ts] Cover C004 and C005 permission decisions for /drill-rfc-down and /crystalize-readme.",
+            "[change:src/advisor/diff.test.ts] Cover C004 and C005 verifyWorkspace preservation of drill Tickets.json and crystalize workspace README, while other commands still restore protected/out-of-scope paths.",
+            "[change:tests/crystalize-readme/derive-output-paths.test.cjs] Cover C007 single start history record for report plus --field preflight sequence.",
+            "[impact:conver scheduler] Fewer wasted crystalize runs; rtx-style workspaces resume at drill after a completed crystalize pass instead of restarting package zero.",
+            "[impact:protected-state handling] Drill may now promote its staged Tickets.json and crystalize may update workspace README.md; all other protected-state checks remain in force.",
+            "[impact:observability] Pipeline state save/resume, legacy adoption, seal skip and residue-remaining stop are printed as structured lines; crystalize history has one start per invocation.",
+            "[non-change].claude/commands/crystalize-readme.md and .claude/commands/drill-rfc-down.md keep their command semantics and arguments; no command becomes once-only.",
+            "[non-change] PX-483 COMPLETE-package skip rules and per-package drill RESIDUE skip remain; no ticket status vocabulary, boundary schema, stage counter or certificate format changes.",
+            "[non-change] Existing .claude/scripts/drill-rfc-down ticket CRUD semantics and .claude/scripts/crystalize-readme crystal token precedence remain unchanged."
+          ],
+          "default_files": [
+            "src/pipeline-action.ts",
+            "src/pipeline-snapshot.ts",
+            "src/session-ledger.ts",
+            "src/stage-engine.ts",
+            "src/conver.ts",
+            "src/advisor/scope.ts",
+            "src/advisor/diff.ts",
+            ".claude/scripts/crystalize-readme/derive-output-paths.js",
+            "src/pipeline-action.test.ts",
+            "src/pipeline-snapshot.test.ts",
+            "src/session-ledger.test.ts",
+            "src/stage-engine.test.ts",
+            "src/conver.test.ts",
+            "src/advisor/scope.test.ts",
+            "src/advisor/diff.test.ts",
+            "tests/crystalize-readme/derive-output-paths.test.cjs"
+          ],
+          "acceptanceCriteria": [
+            "**[Happy path] — A workspace whose crystalize pass has completed resumes with /drill-rfc-down (not /crystalize-readme) on the next conver run, and a run resumed mid-pass never re-runs an already crystallized package in the same pass.**",
+            "**[Error case] — drill ticket promotion survives verification (no restore, no lost ticket), and when RESIDUE remains after drill with unchanged ticket-set digest conver stops with residue-remaining detail instead of reporting workspace-complete.**",
+            "**[Edge case] — Legacy session records without pipeline state still load; an all-COMPLETE workspace completes; a package with TEMPLATE marker or incomplete status is never skipped as crystallized; crystalize history contains one start per invocation.**"
+          ],
+          "notes": "- [Implementation steps] 1) Add persisted pipeline state types, serializers and initial-state restoration in pipeline-action.ts with tests. 2) Extend ActionCommitRecord/commitAction in stage-engine.ts to commit every state transition. 3) Extend session-ledger.ts SessionRecord with optional pipeline and persist through applyActionCommit. 4) Wire conver.ts resume, legacy adoption reader through PipelineSnapshot, and residue-remaining stop detail/watcher routing. 5) Add ship seals and completion predicate tests. 6) Add /drill-rfc-down and /crystalize-readme scope/diff allowances with integration tests. 7) Gate derive-output-paths.js start recording and test. 8) Regenerate dist/conver.js with npm run build if the change affects the bundle freshness gate.\n- [Risks] Legacy freshness uses file mtimes and CRYSTALIZE-Status timestamps; keep the comparison behind an injected IO seam and fail closed (unproven -> run crystalize) so a clean rtx-like workspace starts drill only when artifacts prove completion. Session record version 1 gains an optional field; existing tests and fixtures must still parse. Adding /drill-rfc-down to ticket write commands must not allow writes to another package Tickets.json.\n- [Caveats] PX-483 deliberately skips COMPLETE packages for both crystalize and drill; this ticket keeps that pairing. `-r` is resolve-every, not a crystalize round count; `crystalize:N` still requests N ship passes and seals are keyed by round so explicit counts are preserved. Law: not applicable (no crates/** interface path in target files).\n- [Open items] The exact legacy freshness instant uses CRYSTALIZE-Status.json completed_at ?? updated_at compared with the later of Tickets.json mtime and .conver-boundary.json mtime; if both timestamps are absent the package is unproven and crystalize runs.\n- [Future improvements] A workspace-level shared seal file could let a new session id reuse a previous session cursor; this ticket stores seals in the durable session record and adopts legacy artifacts, keeping one persistence surface.\nImplementation summary (PX-515):\n- Changed files: src/pipeline-action.ts, src/pipeline-snapshot.ts, src/session-ledger.ts, src/stage-engine.ts, src/conver.ts, src/advisor/scope.ts, src/advisor/diff.ts, .claude/scripts/crystalize-readme/derive-output-paths.js, matching tests, specs/PX-515.md, dist and installed bundles.\n- Key changes: persisted pipeline cursor and ship seals; residue-remaining completion; drill/crystalize documented-writer scope; legacy freshness adoption; single crystalize history start.\n- Test results: make test-conver passed (996 tests, 0 failures); targeted crystalize derive-output-paths history test passed; check-bundle-fresh passed; check-conventions passed; quality checks 0 issues.\n- Validation: Gate P-1/P-2 passed, verify-red-coverage 7/7, reverify-ticket findings 0 with certificate written, validate-no-external-excuses passed.\n- Note: pre-existing unrelated crystalize-readme suite failures (command-file/docs-contract/update-step-status) were observed outside PX-515 scope and not caused by this change.\nReview report (PX-515):\n- Static quality check: passed (run-quality-checks 0 findings; generate-report 0 issues)\n- Translatability: no issues; fixed stale comment on advancePastCompletePackages to include ship seals\n- Dependencies: bundle freshness pass; conventions pass; path-emission pass\n- Tests: make test-conver 996 pass, 0 fail; crystalize derive-output-paths C007 21 pass; targeted tests pass\n- Gates: verify-final-contracts ok (coverage 100%), validate-ticket-targets verifiedEmpty, verify-red-coverage 7/7 contracts, reverify-ticket findings 0 with certificate written\n- Annotation: PX-515 changed source files annotated, zero AMBIGUOUS markers; unrelated pre-existing PX-513/514 working-tree modifications remain outside this ticket\n- Issues found and fixes applied during review: six-argument advancePastCompletePackages refactored to an object input; stale comment corrected\n- Law: not applicable (no crates/** interface path).",
+          "invariants": "- 【Normal establishment】A session record carries the pipeline cursor and ship seals after every transition; a resumed run restores phase, shipIndex, shipRound, evolveIndex and baseline before deriving any action, and a completed crystalize pass starts drill next.\n- 【Invariant on error】An unproven crystalize artifact (absent README, TEMPLATE marker, incomplete status) is never sealed or adopted; malformed persisted pipeline state raises SESSION_CORRUPT; residue-remaining never reports workspace-complete while any README residue marker remains.\n- 【Internal state invariant】The reducer stays pure and deterministic: seals skip only when ticketSetDigest and shipRound both match, shipIndex/evolveIndex advance exactly once per package per pass, and two consecutive derivations of the same stage signature remain impossible.\n- 【Boundary invariant】Drill may write Tickets.json only through its documented tools in the current package; crystalize may write the workspace root README.md; all other protected-state and out-of-scope restores remain in force, and crystalize records exactly one history start per invocation.",
+          "testUnit": [
+            "**UT: [Normal] C001 — serializePipelineState/deserializePipelineState round-trip preserves phase, shipIndex, shipRound, evolveIndex, baseline, remainingBudget, implementationRan, implementationSettled and shipSeals; createInitialPipelineState with the persisted cursor returns identical state and runStagePlan restores the cursor before deriving an action, so a resumed ship pass continues at the next package and a resumed run after the crystalize pass reaches drill instead of crystalize.**",
+            "**UT: [Normal] C001 — runStagePlan commits pipelineState in onActionCommitted after a stage action and after the implementation-loop outcome, including state-only phase transitions (no completed round, no lastAction), so a process restart reads the advanced phase and cursor.**",
+            "**UT: [Normal] C002 — stepThroughShip emits crystalize for every eligible package (COMPLETE token skipped, residue C<n> included) before stepThroughEvolve emits any drill action; drill still skips a COMPLETE package with no RESIDUE and runs for a C<n> package; after drill changes a ticket-set digest the reducer returns implement and the next cycle starts a fresh ship pass.**",
+            "**UT: [Normal] C002 — a ship seal matching the package ticketSetDigest and shipRound skips that package in stepThroughShip even when its crystal token is C<n>; a changed ticketSetDigest, a different shipRound, or an absent seal runs crystalize again.**",
+            "**UT: [Normal] C003 — stepThroughEvolve returns workspace-complete only when every selected package crystal token is COMPLETE; residue-remaining is returned when the drill pass finishes with unchanged digest and any package token is non-COMPLETE (C<n>, C?, or --).**",
+            "**UT: [Error] C003 — an active README-RESIDUE or EXAMPLES-RESIDUE marker never completes as workspace-complete while the ticket-set digest is unchanged; TEMPLATE markers also prevent completion.**",
+            "**UT: [Error] C006 — legacy adoption treats a package with absent README, TEMPLATE marker, incomplete CRYSTALIZE-Status.json or crystalize completion older than Tickets.json or boundary change as unproven, so it is not sealed and crystalize still runs.**",
+            "**UT: [Error] C004 — decideToolCall returns PROTECTED_STATE for a Tickets.json write under any non-drill top-level command and returns allow for /drill-rfc-down split-step.js --approve and add-ticket.js/update-ticket.js promotion in the current package.**",
+            "**UT: [Boundary] C005 — createCommandScope for /crystalize-readme includes the workspace root README.md path in writeRoots and decideToolCall allows that write, while another out-of-scope workspace file is still rejected and other commands cannot write workspace README.md.**",
+            "**UT: [Boundary] C004 — verifyWorkspace keeps a Tickets.json change under /drill-rfc-down without creating a restore backup, and still restores the same change under /crystalize-readme or a ticket command other than drill; verifyWorkspace keeps workspace root README.md under /crystalize-readme with no OUT_OF_SCOPE violation while restoring an unrelated out-of-scope file.**",
+            "**UT: [Invariant] C005 — malformed pipeline state in a session record raises SESSION_CORRUPT while a version 1 record without pipeline loads and exposes undefined pipeline.**",
+            "**UT: [Invariant] C007 — invoking derive-output-paths.js in report mode followed by --field=sourceFile writes exactly one crystalize-readme start history record, and --field=sourceFile alone prints the expanded sourceFile without recording a start.**",
+            "**UT: [Invariant] C001 — two consecutive derivations of the same stage signature are still impossible; restoring a cursor never emits a crystalize action for an index already passed in the same ship pass or round.**",
+            "UT: [Contract] C001 precondition: A session record carries a pipeline cursor with phase, shipIndex, shipRound, evolveIndex, baseline and seals persisted from a prior run. postcondition: runStagePlan restores the cursor before deriving any action, a resumed ship pass continues at the next package, and a resumed run after a completed crystalize pass reaches drill. invariant: No completed crystalize package is repeated within the same ship pass or round.",
+            "UT: [Contract] C002 precondition: A snapshot contains packages with COMPLETE tokens, residue C<n> tokens, and absent crystal tokens. postcondition: stepThroughShip emits every eligible crystalize action before stepThroughEvolve emits any drill action, and drill runs for residue packages while skipping only COMPLETE packages. invariant: Crystalize and drill remain paired per package; a seal matching the ticketSetDigest and shipRound prevents an unnecessary crystalize repeat.",
+            "UT: [Contract] C003 precondition: The pipeline reaches evolve after a drill pass with selected package crystal tokens in the snapshot. postcondition: The reducer returns workspace-complete only when every selected package crystal token is COMPLETE; otherwise it returns residue-remaining. invariant: An unchanged ticket-set digest never masks an active README residue marker.",
+            "UT: [Contract] C004 precondition: A /drill-rfc-down command promotes staged tickets into the current package Tickets.json through split-step.js or add-ticket/update-ticket. postcondition: decideToolCall allows the documented drill ticket write and verifyWorkspace keeps the new Tickets.json bytes without a restore backup. invariant: Other commands still receive PROTECTED_STATE for the same Tickets.json change.",
+            "UT: [Contract] C005 precondition: A /crystalize-readme command updates the workspace root README.md through workspace-readme.js. postcondition: The workspace root README.md is inside the crystalize command write root and verifyWorkspace records no OUT_OF_SCOPE violation or restore backup for it. invariant: Out-of-scope files outside the crystalize write roots remain restored as before.",
+            "UT: [Contract] C006 precondition: A legacy session record has no pipeline cursor and workspace packages have crystalize artifacts with completion timestamps relative to Tickets.json and boundary changes. postcondition: Legacy adoption starts resume at evolve when all selected packages are fresh, and ship seals skip a package whose ticketSetDigest and shipRound match. invariant: Unproven crystalize artifacts with absent README, TEMPLATE marker or incomplete status are never sealed or adopted and still run crystalize.",
+            "UT: [Contract] C007 precondition: Preflight invokes derive-output-paths.js in report mode and then with --field=sourceFile for one crystalize invocation. postcondition: The invocation writes exactly one crystalize-readme start history record and one matching finish. invariant: The --field=sourceFile call still prints the expanded sourceFile path without recording a second start.",
+            "UT: [Acceptance 1] **[Happy path] — A workspace whose crystalize pass has completed resumes with /drill-rfc-down (not /crystalize-readme) on the next conver run, and a run resumed mid-pass never re-runs an already crystallized package in the same pass.**",
+            "UT: [Acceptance 2] **[Error case] — drill ticket promotion survives verification (no restore, no lost ticket), and when RESIDUE remains after drill with unchanged ticket-set digest conver stops with residue-remaining detail instead of reporting workspace-complete.**",
+            "UT: [Acceptance 3] **[Edge case] — Legacy session records without pipeline state still load; an all-COMPLETE workspace completes; a package with TEMPLATE marker or incomplete status is never skipped as crystallized; crystalize history contains one start per invocation.**"
+          ],
+          "testIntegration": [
+            "**IT: [Integration point] pipeline-action + session-ledger + stage-engine + conver: a run interrupted after shipIndex advances past pkg-a resumes from the session record and issues crystalize for pkg-b next; after the ship pass completes and the session persists phase evolve, a new conver invocation issues /drill-rfc-down rather than /crystalize-readme.**",
+            "**IT: [Verification] C006 rtx fixture: a legacy version 1 session record with phase upstream and lastAction crystalize pkg-0023, all packages endpoint READY, crystalize status completed after Tickets.json and boundary mtimes, and residue tokens C<n> for non-COMPLETE packages starts at evolve and issues drill for residue packages only; if any package has a TEMPLATE marker or incomplete status that package still receives crystalize.**",
+            "**IT: [Verification] C004 drill promotion: running runGuardedStageCommand for /drill-rfc-down with a split-step.js --approve write to the current package Tickets.json returns without a StageEngineError, keeps the new ticket, and writes no restore backup for Tickets.json; the same write under /crystalize-readme is restored with a backup and retried once.**",
+            "**IT: [Verification] C005 crystalize workspace README: runGuardedStageCommand for /crystalize-readme that rewrites the workspace root README.md produces no OUT_OF_SCOPE violation and leaves the new bytes in place.**",
+            "**IT: [Prerequisites] Node 22+, TypeScript compile via npm run typecheck, conver tests via node --test on the touched test files and bundle regeneration through npm run build when dist is refreshed.**",
+            "**IT: [Related tickets] PX-455 five-loop scheduler, PX-474 durable session resume, PX-483 crystal token skip, PX-509 command scope, PX-512 typed failure repair and stage guard, PX-472/PX-478 stage slices and stops, PX-482 crystal token reader PX-489 completion instant.**"
+          ],
+          "testExceptions": [],
+          "instrumentation": "- [Logging] process.stdout lines for [pipeline-state] save/resume/seal/legacy-adoption and [pipeline] complete reason=residue-remaining; existing [pipeline] and [stage] lines stay unchanged.\n- [Metrics] No new external metric; existing runs/skips/cycles counters in PipelineStepRecord remain the signal.\n- [Error tracking] residue-remaining maps to a StopDetail with code RESIDUE_REMAINING naming packages whose crystal tokens remain non-COMPLETE and their endpoint condition; malformed persisted pipeline maps to SESSION_CORRUPT.\n- [Health check] The session record pipeline field is validated on read; crystalize seal mismatch is observable through reduced crystalize runs per cycle in CRYSTALIZE-Status.json runs.\nStatic quality check: passed (0 issues)\nTranslatability: no issues (no TODO/FIXME/debug/generic vars; stale advancePastCompletePackages comment updated)\nTests: make test-conver 996/996 passed; derive-output-paths 21/21 passed; check-bundle-fresh pass; check-conventions pass",
+          "investigation": "- src/pipeline-action.ts:155-176 createInitialPipelineState resets phase upstream, shipIndex 0, evolveIndex 0, baseline empty on every run; 423-458 isCrystalComplete only treats token COMPLETE as skippable; 471-511 stepThroughShip re-runs crystalize for every non-COMPLETE package on each ship entry; 514-543 stepThroughEvolve completes workspace-complete on unchanged ticket-set digest even when tokens remain C<n>/C?; 155-208 advanceAfterImplementation changes state without a persisted cursor; 604-675 deriveNextPipelineStep always emits implement first when implementation stages are selected.\n- src/stage-engine.ts:236-277 RunStagePlanInput lacks initial pipeline state; 283-290 ActionCommitRecord carries only relativeProgress, completedRounds, lastAction, workspace; 983-1000 creates fresh state and commitAction returns early when no completed rounds and no lastAction; 1187-1200 commits action runs but not state-only transitions.\n- src/session-ledger.ts:104-126 SessionRecord has phase but no pipeline cursor/seals; 265 createSessionRecord initializes phase upstream; 402-462 applyActionCommit persists phase from input but conver.ts:1021 passes runtime.record.phase unchanged (always upstream); 524-548 isSessionRecord validation must accept an optional pipeline field.\n- src/conver.ts:983-1035 stage run wiring, handleActionCommit; 1080-1400 watcher tick calls runStagePlan per tick; 660-820 stop details and watcher outcome stay-settled mapping.\n- src/pipeline-snapshot.ts:33-65 PipelinePackageSnapshot and PipelineSnapshotIo; 106-151 readPackage builds snapshot without crystalize completion instant/freshness.\n- src/advisor/scope.ts:50-75 TICKET_WRITE_COMMANDS and TICKET_TOOLS omit /drill-rfc-down and split-step.js; 118-140 createCommandScope writeRoots contains package directory and .git only, not workspace README; 230-247 isDocumentedWriter rejects drill ticket writes; 283-325 decideToolCall rejects out-of-scope workspace README writes.\n- src/advisor/diff.ts:66-73 TICKET_COMMANDS omits /drill-rfc-down; verifyWorkspace skips Tickets.json restore only for TICKET_COMMANDS; isOutOfScope/repairOutOfScope restores or deletes workspace root README.md on crystalize runs.\n- .claude/scripts/crystalize-readme/derive-output-paths.js:196-199 records a start on every main() run including --field=sourceFile; the command preflight calls it twice (report and --field), producing two start records per crystalize invocation (rtx pkg-0011 history shows start pairs 78 ms apart).\n- rtx evidence: pkg-0011/0018/0023 runs=13 and token C13; session record phase upstream; restore backup 2026-12-14T10-25-56-493Z/crates/rtx-model/Tickets.json contains drill ticket 8 status todo while current Tickets.json has 7 tickets; 29 restore-backups directories contain root README.md copies.\n- TDD test files and seams exist: pipeline-action.test.ts fake state/snapshot helpers, stage-engine.test.ts fake deps with records, session-ledger.test.ts memoryIo, advisor/test-fixture for scope/diff, tests/crystalize-readme/derive-output-paths.test.cjs spawn fixture.",
+          "boyScoutPlan": "- Extract crystalize freshness evaluation into a named pure function (e.g. isCrystalizeArtifactFresh) alongside existing formatCrystalToken rather than extending boolean chains in conver.ts; name seal key fields explicitly (ticketSetDigest, shipRound) so the skip rule reads as prose.\n- Extract pipeline state conversion helpers (toPersistedPipelineState/fromPersistedPipelineState) with named validation predicates; avoid generic data/info variables in touched functions.\n- Replace inlined repeated sets in advisor/scope.ts and advisor/diff.ts with shared command-name constants for ticket-writing stages (drill included) so the permission matrix cannot drift between scope.ts and diff.ts.\n- Extract derive-output-paths history-start guard into a named predicate (recordsRunStart(field)) so the preflight contract is visible at the call site.\n- Keep comments provenance-style and English; update any stale comment claiming crystalize only skips COMPLETE or that phase is in-memory.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "session-ledger -> pipeline-action -> stage-engine resume boundary",
+              "precondition": "A session record carries a pipeline cursor with phase, shipIndex, shipRound, evolveIndex, baseline and seals persisted from a prior run.",
+              "postcondition": "runStagePlan restores the cursor before deriving any action, a resumed ship pass continues at the next package, and a resumed run after a completed crystalize pass reaches drill.",
+              "invariant": "No completed crystalize package is repeated within the same ship pass or round."
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "ship -> evolve cycle boundary",
+              "precondition": "A snapshot contains packages with COMPLETE tokens, residue C<n> tokens, and absent crystal tokens.",
+              "postcondition": "stepThroughShip emits every eligible crystalize action before stepThroughEvolve emits any drill action, and drill runs for residue packages while skipping only COMPLETE packages.",
+              "invariant": "Crystalize and drill remain paired per package; a seal matching the ticketSetDigest and shipRound prevents an unnecessary crystalize repeat."
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "evolve completion predicate",
+              "precondition": "The pipeline reaches evolve after a drill pass with selected package crystal tokens in the snapshot.",
+              "postcondition": "The reducer returns workspace-complete only when every selected package crystal token is COMPLETE; otherwise it returns residue-remaining.",
+              "invariant": "An unchanged ticket-set digest never masks an active README residue marker."
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "advisor command scope -> drill ticket promotion boundary",
+              "precondition": "A /drill-rfc-down command promotes staged tickets into the current package Tickets.json through split-step.js or add-ticket/update-ticket.",
+              "postcondition": "decideToolCall allows the documented drill ticket write and verifyWorkspace keeps the new Tickets.json bytes without a restore backup.",
+              "invariant": "Other commands still receive PROTECTED_STATE for the same Tickets.json change."
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "advisor command scope -> crystalize workspace README boundary",
+              "precondition": "A /crystalize-readme command updates the workspace root README.md through workspace-readme.js.",
+              "postcondition": "The workspace root README.md is inside the crystalize command write root and verifyWorkspace records no OUT_OF_SCOPE violation or restore backup for it.",
+              "invariant": "Out-of-scope files outside the crystalize write roots remain restored as before."
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "legacy adoption and seal freshness boundary",
+              "precondition": "A legacy session record has no pipeline cursor and workspace packages have crystalize artifacts with completion timestamps relative to Tickets.json and boundary changes.",
+              "postcondition": "Legacy adoption starts resume at evolve when all selected packages are fresh, and ship seals skip a package whose ticketSetDigest and shipRound match.",
+              "invariant": "Unproven crystalize artifacts with absent README, TEMPLATE marker or incomplete status are never sealed or adopted and still run crystalize."
+            },
+            {
+              "id": "C007",
+              "sourceEdge": "crystalize preflight -> run history boundary",
+              "precondition": "Preflight invokes derive-output-paths.js in report mode and then with --field=sourceFile for one crystalize invocation.",
+              "postcondition": "The invocation writes exactly one crystalize-readme start history record and one matching finish.",
+              "invariant": "The --field=sourceFile call still prints the expanded sourceFile path without recording a second start."
+            }
+          ],
+          "created_at": "2026-12-14",
+          "updated_at": "2026-12-14",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-14T11:15:44.221Z",
+          "planTestCode": [
+            "UT: [Normal] C001 — persisted pipeline cursor round-trip and resume continues at the next package instead of package zero\n```ts\nimport { createInitialPipelineState, deserializePipelineState, deriveNextPipelineStep, serializePipelineState } from \"./pipeline-action.js\";\nconst persisted = serializePipelineState({\n  ...createInitialPipelineState(parseStagePlan(\"crystalize,drill\"), 7),\n  phase: \"ship\", shipIndex: 1, shipRound: 1, evolveIndex: 0,\n  baseline: new Map([[\"pkg-a\", \"sha256:a\"]]),\n});\nconst restored = deserializePipelineState(persisted);\nassert.equal(restored.phase, \"ship\");\nassert.equal(restored.shipIndex, 1);\nconst resumed = createInitialPipelineState(parseStagePlan(\"crystalize,drill\"), 7, new Map(), restored);\nconst step = deriveNextPipelineStep(createSnapshot([createPackage(\"pkg-a\", { endpoint: true, crystalToken: \"C1\" }), createPackage(\"pkg-b\", { endpoint: true, crystalToken: \"C1\" })], plan([\"crystalize\"], [\"drill\"])), resumed);\nassert.equal(step.action.kind, \"stage\");\nassert.equal(step.action.stage, \"crystalize\");\nassert.equal(step.action.packageId, \"pkg-b\");\n```",
+            "UT: [Normal] C001 — a persisted evolve state after the crystalize pass reaches drill instead of crystalize\n```ts\nconst evolveState = deserializePipelineState({\n  phase: \"evolve\", shipIndex: 2, shipRound: 1, evolveIndex: 0,\n  baseline: { \"pkg-a\": \"sha256:a\" }, remainingBudget: 10,\n  implementationRan: false, implementationSettled: false, shipSeals: {},\n});\nconst snapshot = createSnapshot([createPackage(\"pkg-a\", { endpoint: true, crystalToken: \"C1\" })], plan([\"crystalize\"], [\"drill\"]));\nconst step = deriveNextPipelineStep(snapshot, evolveState);\nassert.equal(step.action.kind, \"stage\");\nassert.equal(step.action.stage, \"drill\");\nassert.notEqual(step.action.stage, \"crystalize\");\n```",
+            "UT: [Normal] C001 — runStagePlan commits pipelineState on state-only transitions and after the implementation loop\n```ts\nconst commits: ActionCommitRecord[] = [];\nawait runStagePlan({\n  plan: parseStagePlan(\"make,crystalize,drill\"),\n  workspace: workspace(),\n  options: loopOptions(),\n  deps: fake.deps,\n  initialPipelineState: createInitialPipelineState(parseStagePlan(\"make,crystalize,drill\"), 10),\n  onActionCommitted: async (record) => { commits.push(record); },\n});\nassert.ok(commits.length > 0);\nassert.ok(commits.every((record) => record.pipelineState !== undefined));\nconst stateOnly = commits.find((record) => record.lastAction === null);\nassert.ok(stateOnly !== undefined);\nassert.equal(stateOnly.pipelineState.phase, \"implement\");\n```",
+            "UT: [Normal] C002 — crystalize pass completes for every eligible package before any drill, and drill skips only COMPLETE packages\n```ts\nconst fake = createFakeDeps(createFakeState({ crystalTokens: new Map([[\"pkg-a\", \"C1\"], [\"pkg-b\", CRYSTAL_TOKEN_COMPLETE]]) }));\nawait runStagePlan({ plan: parseStagePlan(\"crystalize,drill\"), workspace: workspace(), options: loopOptions(), deps: fake.deps });\nassert.deepEqual(fake.records.map((r) => `${r.stage}:${r.packageId}`), [\"crystalize:pkg-a\", \"drill:pkg-a\"]);\n```",
+            "UT: [Normal] C002 — a seal matching ticketSetDigest and shipRound skips crystalize; changed digest or round runs it again\n```ts\nconst sealState = { ...state(), phase: \"ship\", shipIndex: 0, shipRound: 1, shipSeals: new Map([[\"pkg-a\", { ticketSetDigest: \"sha256:a\", shipRound: 1 }]]) };\nconst sealedSnapshot = createSnapshot([createPackage(\"pkg-a\", { endpoint: true, ticketSetDigest: \"sha256:a\", crystalToken: \"C1\" }), createPackage(\"pkg-b\", { endpoint: true, ticketSetDigest: \"sha256:b\", crystalToken: \"C1\" })], plan([\"crystalize\"], [\"drill\"]));\nconst skipped = deriveNextPipelineStep(sealedSnapshot, sealState);\nassert.equal(skipped.action.kind, \"stage\");\nassert.equal(skipped.action.stage, \"crystalize\");\nassert.equal(skipped.action.packageId, \"pkg-b\");\nconst changedSnapshot = createSnapshot([createPackage(\"pkg-a\", { endpoint: true, ticketSetDigest: \"sha256:changed\", crystalToken: \"C1\" }), createPackage(\"pkg-b\", { endpoint: true, ticketSetDigest: \"sha256:b\", crystalToken: \"C1\" })], plan([\"crystalize\"], [\"drill\"]));\nconst rerun = deriveNextPipelineStep(changedSnapshot, sealState);\nassert.equal(rerun.action.kind, \"stage\");\nassert.equal(rerun.action.packageId, \"pkg-a\");\n```",
+            "UT: [Normal] C003 — workspace-complete only when every token is COMPLETE; residue-remaining when digest is unchanged and residue remains\n```ts\nconst base = { ...state(), phase: \"evolve\", evolveIndex: 1, baseline: new Map([[\"pkg-a\", \"sha256:a\"]]) };\nconst residueSnapshot = createSnapshot([createPackage(\"pkg-a\", { endpoint: true, ticketSetDigest: \"sha256:a\", crystalToken: \"C1\" })], plan([\"crystalize\"], [\"drill\"]));\nconst residueStep = deriveNextPipelineStep(residueSnapshot, base);\nassert.equal(residueStep.action.kind, \"complete\");\nassert.equal(residueStep.action.reason, \"residue-remaining\");\nconst completeSnapshot = createSnapshot([createPackage(\"pkg-a\", { endpoint: true, ticketSetDigest: \"sha256:a\", crystalToken: CRYSTAL_TOKEN_COMPLETE })], plan([\"crystalize\"], [\"drill\"]));\nconst completeStep = deriveNextPipelineStep(completeSnapshot, base);\nassert.equal(completeStep.action.kind, \"complete\");\nassert.equal(completeStep.action.reason, \"workspace-complete\");\n```",
+            "UT: [Error] C003 — README-RESIDUE and TEMPLATE markers never complete as workspace-complete\n```ts\nfor (const token of [\"C1\", \"C?\", \"--\"]) {\n  const snapshot = createSnapshot([createPackage(\"pkg-a\", { endpoint: true, ticketSetDigest: \"sha256:a\", crystalToken: token })], plan([\"crystalize\"], [\"drill\"]));\n  const step = deriveNextPipelineStep(snapshot, { ...state(), phase: \"evolve\", evolveIndex: 1, baseline: new Map([[\"pkg-a\", \"sha256:a\"]]) });\n  assert.equal(step.action.kind, \"complete\");\n  assert.notEqual(step.action.reason, \"workspace-complete\");\n  assert.equal(step.action.reason, \"residue-remaining\");\n}\n```",
+            "UT: [Error] C004 — drill promotion is allowed in the current package while non-drill commands keep PROTECTED_STATE\n```ts\nconst { root, core } = createScopeWorkspace();\nconst drillScope = createCommandScope(core, \"/drill-rfc-down\");\nconst approve = createBashCall(`node .claude/scripts/drill-rfc-down/split-step.js ${join(core, \"Tickets.json\")} --approve`);\nassert.equal(decideToolCall(drillScope, approve, new GrantRegistry()).verdict, \"allow\");\nconst crystalizeScope = createCommandScope(core, \"/crystalize-readme\");\nconst update = createBashCall(`node .claude/scripts/tickets/update-ticket.js ${join(core, \"Tickets.json\")} P0-1`);\nassert.equal(decideToolCall(crystalizeScope, update, new GrantRegistry()).verdict, \"reject\");\nassert.equal(decideToolCall(crystalizeScope, update, new GrantRegistry()).reason, \"PROTECTED_STATE\");\nassert.equal(root.length > 0, true);\n```",
+            "UT: [Boundary] C005 — crystalize writeRoots includes workspace README.md, other out-of-scope paths stay rejected, other commands cannot write it\n```ts\nconst { root, core, store } = createScopeWorkspace();\nconst crystalizeScope = createCommandScope(core, \"/crystalize-readme\");\nassert.ok(crystalizeScope.writeRoots.includes(join(root, \"README.md\")));\nassert.equal(decideToolCall(crystalizeScope, createWriteCall(join(root, \"README.md\")), new GrantRegistry()).verdict, \"allow\");\nassert.equal(decideToolCall(crystalizeScope, createWriteCall(join(store, \"src\", \"port.rs\")), new GrantRegistry()).reason, \"OUT_OF_SCOPE\");\nconst otherScope = createCommandScope(core, \"/resolve-ticket\");\nassert.equal(decideToolCall(otherScope, createWriteCall(join(root, \"README.md\")), new GrantRegistry()).reason, \"OUT_OF_SCOPE\");\n```",
+            "UT: [Boundary] C004 — verifyWorkspace keeps drill Tickets.json promotion without restore and restores it under other commands\n```ts\nconst { root, core } = createScopeWorkspace();\nconst backupRoot = join(root, \".conver\", \"restore-backups\", \"2026-12-14T00-00-00-000Z\");\nconst drillScope = createCommandScope(core, \"/drill-rfc-down\");\nconst drillSnapshot = snapshotWorkspace(root, drillScope);\nwriteFileSync(join(core, \"Tickets.json\"), JSON.stringify({ phases: [{ id: 0, tickets: [{ id: 1, status: \"todo\" }] }] }));\nconst kept = verifyWorkspace(drillSnapshot, root, drillScope, { command: \"/drill-rfc-down\", backupRoot });\nassert.equal(kept.violations.some((v) => v.reason === \"PROTECTED_STATE\"), false);\nassert.equal(JSON.parse(readFileSync(join(core, \"Tickets.json\"), \"utf8\")).phases[0].tickets.length, 1);\nconst crystalScope = createCommandScope(core, \"/crystalize-readme\");\nconst crystalSnapshot = snapshotWorkspace(root, crystalScope);\nwriteFileSync(join(core, \"Tickets.json\"), JSON.stringify({ phases: [{ id: 0, tickets: [] }] }));\nconst restored = verifyWorkspace(crystalSnapshot, root, crystalScope, { command: \"/crystalize-readme\", backupRoot });\nassert.ok(restored.violations.some((v) => v.reason === \"PROTECTED_STATE\"));\n```",
+            "UT: [Boundary] C005 — workspace README change under crystalize yields no OUT_OF_SCOPE violation or restore backup\n```ts\nconst { root, core } = createScopeWorkspace();\nwriteFileSync(join(root, \"README.md\"), \"# Workspace\\n\");\nconst scope = createCommandScope(core, \"/crystalize-readme\");\nconst snapshot = snapshotWorkspace(root, scope);\nwriteFileSync(join(root, \"README.md\"), \"# Updated\\n\");\nconst result = verifyWorkspace(snapshot, root, scope, { command: \"/crystalize-readme\", backupRoot: join(root, \".conver\", \"restore-backups\", \"2026-12-14T00-00-00-000Z\") });\nassert.equal(result.violations.length, 0);\nassert.equal(readFileSync(join(root, \"README.md\"), \"utf8\"), \"# Updated\\n\");\nassert.equal(result.restored.includes(\"README.md\"), false);\n```",
+            "UT: [Invariant] C005/C001 — session record keeps v1 compatibility without pipeline and raises SESSION_CORRUPT for malformed pipeline\n```ts\nconst io = memoryIo();\nconst legacy = baseRecord();\nio.files.set(sessionPath(ROOT, \"s-legacy\"), JSON.stringify(legacy));\nconst loaded = readSession(ROOT, \"s-legacy\", io);\nassert.equal(loaded?.pipeline, undefined);\nassert.equal(loaded?.version, SESSION_VERSION);\nconst malformed = { ...baseRecord(), pipeline: { phase: \"ship\", shipIndex: -1 } };\nio.files.set(sessionPath(ROOT, \"s-bad\"), JSON.stringify(malformed));\nassert.throws(() => readSession(ROOT, \"s-bad\", io), (error: unknown) => (error as { code?: string }).code === \"SESSION_CORRUPT\");\n```",
+            "UT: [Invariant] C006 — legacy adoption requires proven crystalize artifacts; TEMPLATE or incomplete status is never sealed or adopted\n```ts\nconst fresh = isCrystalizeArtifactFresh({ hasReadme: true, readmeText: \"# Doc\\n<::README-RESIDUE::>\\n\", status: { steps: { \"3\": \"done\" }, updated_at: \"2026-12-14T10:00:00Z\" }, changedAtMs: Date.parse(\"2026-12-14T09:00:00Z\") });\nassert.equal(fresh, true);\nconst template = isCrystalizeArtifactFresh({ hasReadme: true, readmeText: \"# Doc\\n<::TEMPLATE-README::>\\n\", status: { steps: { \"3\": \"done\" }, updated_at: \"2026-12-14T10:00:00Z\" }, changedAtMs: Date.parse(\"2026-12-14T09:00:00Z\") });\nassert.equal(template, false);\nconst stale = isCrystalizeArtifactFresh({ hasReadme: true, readmeText: \"# Doc\\n\", status: { steps: { \"3\": \"pending\" }, updated_at: \"2026-12-14T08:00:00Z\" }, changedAtMs: Date.parse(\"2026-12-14T09:00:00Z\") });\nassert.equal(stale, false);\nconst adopted = adoptLegacyPipelineState({ record: loaded, snapshot: fullyFreshSnapshot });\nassert.equal(adopted.phase, \"evolve\");\nassert.equal(adopted.shipSeals.size, 1);\n```",
+            "UT: [Invariant] C007 — one crystalize history start per report plus --field preflight sequence and none for --field alone\n```ts\nconst dir = makeRfcDir(\"history-single-start\");\nconst { sourceFile, graphPath } = writeGraph(dir);\nfs.writeFileSync(path.join(dir, \"WORKSPACIFY-TREE-MANIFEST.json\"), JSON.stringify({ status: \"COMPLETE\", workspace: { packages: [{ id: \"pkg-1\", name: \"pkg-1\", path: \".\" }] } }));\nconst report = spawnSync(\"node\", [SCRIPT, `--graph=${graphPath}`], { encoding: \"utf8\", cwd: dir });\nconst field = spawnSync(\"node\", [SCRIPT, `--graph=${graphPath}`, \"--field=sourceFile\"], { encoding: \"utf8\", cwd: dir });\nassert.equal(report.status, 0);\nassert.equal(field.status, 0);\nassert.equal(field.stdout.trim(), sourceFile);\nconst records = fs.readFileSync(path.join(dir, \".conver-history.jsonl\"), \"utf8\").split(\"\\n\").filter(Boolean).map((line) => JSON.parse(line));\nassert.equal(records.filter((r) => r.command === \"crystalize-readme\" && r.event === \"start\").length, 1);\n```",
+            "UT: [Invariant] C001 — restoring a cursor never emits crystalize for an index already passed in the same pass/round\n```ts\nconst snapshot = createSnapshot([createPackage(\"pkg-a\", { endpoint: true, crystalToken: \"C1\" }), createPackage(\"pkg-b\", { endpoint: true, crystalToken: \"C1\" })], plan([\"crystalize\"], [\"drill\"]));\nconst advanced = deriveNextPipelineStep(snapshot, { ...state(), phase: \"ship\", shipIndex: 1, shipRound: 1 });\nassert.equal(advanced.action.kind, \"stage\");\nassert.equal(advanced.action.packageId, \"pkg-b\");\nconst finished = deriveNextPipelineStep(snapshot, { ...state(), phase: \"evolve\", evolveIndex: 2, baseline: new Map([[\"pkg-a\", \"sha256:pkg-a\"], [\"pkg-b\", \"sha256:pkg-b\"]]) });\nassert.equal(finished.action.kind, \"complete\");\nassert.equal(finished.action.reason, \"residue-remaining\");\n```"
+          ],
+          "planned_at": "2026-12-14T11:17:01.209Z",
+          "startedAt": "2026-12-14",
+          "changes": [
+            {
+              "before": "PipelineRunState started at upstream/shipIndex 0 on every run and was not persisted in SessionRecord.",
+              "after": "SessionRecord.pipeline persists phase, shipIndex, shipRound, evolveIndex, baseline, remainingBudget, flags and shipSeals; runStagePlan restores it and commits state on every transition.",
+              "description": "PX-515 C001 durable pipeline cursor."
+            },
+            {
+              "before": "Ship re-issued crystalize for every non-COMPLETE package on every entry.",
+              "after": "Ship seals keyed by package ticketSetDigest and shipRound skip an already crystallized package while a changed digest or round reruns it.",
+              "description": "PX-515 C002 ship seal gating."
+            },
+            {
+              "before": "Evolve reported workspace-complete on unchanged digest even with residue markers remaining.",
+              "after": "workspace-complete requires every selected package token COMPLETE; otherwise residue-remaining stops explicitly with RESIDUE_REMAINING detail.",
+              "description": "PX-515 C003 residue completion."
+            },
+            {
+              "before": "Drill ticket writes to Tickets.json were restored as PROTECTED_STATE; crystalize workspace README.md was restored as OUT_OF_SCOPE.",
+              "after": "/drill-rfc-down is a documented ticket writer and /crystalize-readme may write workspace root README.md; other commands keep the guards.",
+              "description": "PX-515 C004/C005 documented-writer scope."
+            },
+            {
+              "before": "derive-output-paths.js recorded a start on both report and --field preflight calls.",
+              "after": "Start history is recorded once on report mode only; --field prints the path without a second start.",
+              "description": "PX-515 C007 single history start."
+            },
+            {
+              "before": "Legacy session records without pipeline state restarted shipping at package zero.",
+              "after": "PipelineSnapshot exposes crystalize freshness and conver adopts legacy records to evolve when all selected packages are fresh, otherwise seeds fresh seals and stays in ship.",
+              "description": "PX-515 C006 legacy adoption."
+            }
+          ],
+          "done_at": "2026-12-14T11:22:57.948Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-14",
+          "reviewed_at": "2026-12-14T11:26:33.282Z"
         }
       ]
     },

@@ -46,7 +46,7 @@ describe("guarded stage command (C001)", () => {
     await assert.rejects(
       () => runGuardedStageCommand({
         cwd: core,
-        command: "/drill-rfc-down",
+        command: "/crystalize-readme",
         nowMs: () => NOW_MS,
         execute: async () => {
           calls += 1;
@@ -63,5 +63,47 @@ describe("guarded stage command (C001)", () => {
     );
     assert.equal(calls, 2);
     assert.equal(readFileSync(ticketsPath, "utf8"), before);
+  });
+});
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+describe("PX-515 drill documented writer", () => {
+  it("C004: allows a drill Tickets.json promotion without restore or retry", async () => {
+    const { root, core } = createScopeWorkspace();
+    const ticketsPath = join(core, "Tickets.json");
+    let calls = 0;
+    const response = await runGuardedStageCommand({
+      cwd: core,
+      command: "/drill-rfc-down",
+      nowMs: () => NOW_MS,
+      execute: async () => {
+        calls += 1;
+        writeFileSync(ticketsPath, JSON.stringify({ phases: [{ id: 0, tickets: [{ id: 1, status: "todo" }] }] }));
+        return "promoted";
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(response, "promoted");
+    assert.equal(JSON.parse(readFileSync(ticketsPath, "utf8")).phases[0].tickets.length, 1);
+  });
+
+  it("C005: allows a crystalize workspace README write without retry", async () => {
+    const { root, core } = createScopeWorkspace();
+    const readmePath = join(root, "README.md");
+    writeFileSync(readmePath, "# Workspace\n");
+    let calls = 0;
+    const response = await runGuardedStageCommand({
+      cwd: core,
+      command: "/crystalize-readme",
+      nowMs: () => NOW_MS,
+      execute: async () => {
+        calls += 1;
+        writeFileSync(readmePath, "# Updated\n");
+        return "updated";
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(response, "updated");
+    assert.equal(readFileSync(readmePath, "utf8"), "# Updated\n");
   });
 });

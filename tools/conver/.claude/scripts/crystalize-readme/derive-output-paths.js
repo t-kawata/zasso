@@ -190,16 +190,21 @@ function formatPreflightMarkdown(paths, mode, flags) {
 /**
  * main — CLI entry point (Preflight).
  */
-// [::TICKET::] PX-152, PX-153, PX-155, PX-366 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-152|PX-153|PX-155|PX-366) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-152, PX-153, PX-155, PX-366, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-152|PX-153|PX-155|PX-366|PX-515)' --for-spec --no-implementation-order`.
+function recordsRunStart(field) {
+  return field === undefined;
+}
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
 function main() {
-  if (require.main === module) {
-    recordRunHistory('start', RUN_HISTORY);
-    process.once('exit', (code) => {
-      if (code !== 0) recordRunHistory('finish', { ...RUN_HISTORY, status: 'BLOCKED_PREREQUISITE' });
-    });
-  }
   try {
     const { graphPath, field } = parseArguments();
+    if (require.main === module && recordsRunStart(field)) {
+      recordRunHistory('start', RUN_HISTORY);
+      process.once('exit', (code) => {
+        if (code !== 0) recordRunHistory('finish', { ...RUN_HISTORY, status: 'BLOCKED_PREREQUISITE' });
+      });
+    }
     const graph = readGraphFile(graphPath);
     const expandedSourceFile = assertSourceFileExists(graph);
 
@@ -228,6 +233,7 @@ if (require.main === module) {
 
 module.exports = {
   parseArguments,
+  recordsRunStart,
   deriveOutputPaths,
   assertSourceFileExists,
   detectMode,

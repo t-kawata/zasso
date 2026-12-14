@@ -35,11 +35,14 @@ import {
   captureStageTargets,
   createInitialPipelineState,
   deriveNextPipelineStep,
+  recordCrystalizeSeal,
 } from "./pipeline-action.js";
 import type {
+  InitialPipelineState,
   PipelineAction,
   PipelineCompletionReason,
   PipelinePhase,
+  PipelineRunState,
   PipelineSkip,
   RelativeStageProgress,
 } from "./pipeline-action.js";
@@ -233,7 +236,7 @@ export interface StageBlockedRecord {
   readonly evidence: string;
 }
 
-// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-515)' --for-spec --no-implementation-order`.
 export interface RunStagePlanInput {
   plan: StagePlan;
   workspace: WorkspaceModel;
@@ -258,6 +261,8 @@ export interface RunStagePlanInput {
   onPackageScopeResolved?: (scope: PackageScope) => void;
   /** Persisted relative cursors from an earlier tick or process. */
   initialRelativeProgress?: ReadonlyMap<StageName, RelativeStageProgress>;
+  /** Persisted pipeline cursor and seals from an earlier tick or process. */
+  initialPipelineState?: InitialPipelineState;
   /** Called after every successful action with the cursor and any closed rounds. */
   onActionCommitted?: (record: ActionCommitRecord) => Promise<void>;
   /** Called once when the implementation loop reports selection-blocked packages. */
@@ -279,13 +284,15 @@ export interface StageRoundCompletion {
 }
 
 /** The durable facts one successful action adds to the session. */
-// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-515)' --for-spec --no-implementation-order`.
 export interface ActionCommitRecord {
   readonly relativeProgress: ReadonlyMap<StageName, RelativeStageProgress>;
   readonly completedRounds: readonly StageRoundCompletion[];
   readonly lastAction: { stage: StageName; packageId: string | null; round: number } | null;
   /** The workspace as the action saw it, including packages created upstream. */
   readonly workspace: WorkspaceModel;
+  /** The scheduler state after the committed step. */
+  readonly pipelineState: PipelineRunState;
 }
 
 /** The in-run round cursor: one active round plus skips attributed to a round. */
@@ -984,6 +991,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
     input.plan,
     input.options.maxCount,
     input.initialRelativeProgress,
+    input.initialPipelineState,
   );
   const roundTracker = createRoundTracker(input.plan);
   let committedProgress: ReadonlyMap<StageName, RelativeStageProgress> = new Map(
@@ -992,14 +1000,17 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
   const commitAction = async (
     completedRounds: readonly StageRoundCompletion[],
     lastAction: ActionCommitRecord["lastAction"],
+    pipelineState: PipelineRunState,
+    forceStateOnly = false,
   ): Promise<void> => {
     if (input.onActionCommitted === undefined) return;
-    if (completedRounds.length === 0 && lastAction === null) return;
+    if (!forceStateOnly && completedRounds.length === 0 && lastAction === null) return;
     await input.onActionCommitted({
       relativeProgress: committedProgress,
       completedRounds,
       lastAction,
       workspace: model,
+      pipelineState,
     });
   };
   let runs = 0;
@@ -1046,7 +1057,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         if (scope === null && scopeRequest.given) {
           throw unresolvedSelectionError("the plan");
         }
-        await commitAction(roundTracker.flushAll(snapshot), null);
+        await commitAction(roundTracker.flushAll(snapshot), null, state);
         // Blocked actions make the run incomplete even when the reducer has no
         // further action to derive. The watcher stops with the named evidence;
         // it does not wait for a condition that cannot change by itself.
@@ -1070,9 +1081,12 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
       if (phase === "evolve" && step.nextState.phase === "implement") cycles += 1;
       state = step.nextState;
 
-      await commitAction(roundTracker.flushBefore(step.action, snapshot), null);
+      await commitAction(roundTracker.flushBefore(step.action, snapshot), null, state);
 
       if (step.action.kind === "implement") {
+        if (input.onActionCommitted !== undefined) {
+          await commitAction([], null, state, true);
+        }
         // The implementation loop must see the published implementation order.
         // Re-reading here covers a skipped split, whose own re-read never runs.
         // [::TICKET::] PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-456 --for-spec --no-implementation-order`.
@@ -1109,6 +1123,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
           input.onPipelineBlocked?.(outcome.blocked);
         }
         state = advanceAfterImplementation(state, outcome);
+        await commitAction([], null, state, true);
         continue;
       }
 
@@ -1184,6 +1199,15 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         continue;
       }
 
+      if (stageAction.stage === "crystalize" && stageAction.packageId !== null) {
+        const crystalized = snapshot.packages.find((pkg) => pkg.id === stageAction.packageId);
+        state = recordCrystalizeSeal(
+          state,
+          stageAction.packageId,
+          crystalized?.ticketSetDigest ?? "",
+          stageAction.round,
+        );
+      }
       committedProgress = state.relativeProgress;
       await commitAction(
         roundTracker.recordRun(step.action, state.relativeProgress, snapshot),
@@ -1192,6 +1216,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
           packageId: step.action.packageId,
           round: step.action.round,
         },
+        state,
       );
 
       if (createsWorkspaceInputs(step.action.stage)) {

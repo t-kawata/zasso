@@ -634,7 +634,7 @@ describe("runStagePlan — command contract", () => {
       deps: fake.deps,
     });
 
-    assert.strictEqual(outcome, "workspace-complete", "the plan returns its completion reason");
+    assert.strictEqual(outcome, "residue-remaining", "the plan returns its completion reason");
     const upstreamStages = new Set([
       "workspacify",
       "educe",
@@ -863,7 +863,7 @@ describe("runStagePlan — barriers and cycle", () => {
       fake.records.map((record) => `${record.stage}:${record.packageId}`),
       ["crystalize:pkg-b", "drill:pkg-b"],
     );
-    assert.strictEqual(result, "workspace-complete");
+    assert.strictEqual(result, "residue-remaining");
   });
 
   // @verifies C004
@@ -938,7 +938,6 @@ describe("runStagePlan — barriers and cycle", () => {
       "crystalize:pkg-b",
       "drill:pkg-a",
       "drill:pkg-b",
-      "crystalize:pkg-a",
       "crystalize:pkg-b",
       "drill:pkg-a",
       "drill:pkg-b",
@@ -2109,5 +2108,103 @@ describe("stage command refusal and evidence freshness", () => {
         return true;
       },
     );
+  });
+});
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+describe("PX-515 pipeline persistence and completion", () => {
+  it("C001: commits pipelineState on state-only transitions and crystalize seals", async () => {
+    const fake = createFakeDeps(createFakeState());
+    const commits: ActionCommitRecord[] = [];
+    const reason = await runStagePlan({
+      plan: parseStagePlan("crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onActionCommitted: async (record) => { commits.push(record); },
+    });
+    assert.equal(reason, "residue-remaining");
+    assert.ok(commits.length > 0);
+    assert.ok(commits.every((record) => record.pipelineState !== undefined));
+    const finalState = commits.at(-1)?.pipelineState;
+    assert.equal(finalState?.shipSeals.get("pkg-a")?.shipRound, 1);
+    assert.equal(finalState?.shipSeals.get("pkg-b")?.ticketSetDigest, "sha256:pkg-b");
+  });
+
+  it("C001: resumes a ship pass at the persisted shipIndex", async () => {
+    const fake = createFakeDeps(createFakeState());
+    const initial = {
+      phase: "ship" as const,
+      shipIndex: 1,
+      shipRound: 1,
+      evolveIndex: 0,
+      baseline: { "pkg-a": "sha256:pkg-a", "pkg-b": "sha256:pkg-b" },
+      remainingBudget: 999,
+      implementationRan: false,
+      implementationSettled: false,
+      shipSeals: {},
+    };
+    await runStagePlan({
+      plan: parseStagePlan("crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      initialPipelineState: initial,
+    });
+    assert.equal(fake.records[0]?.stage, "crystalize");
+    assert.equal(fake.records[0]?.packageId, "pkg-b");
+    assert.equal(fake.records.some((record) => record.stage === "crystalize" && record.packageId === "pkg-a"), false);
+  });
+
+  it("C001: resumes directly at drill from a persisted evolve state", async () => {
+    const fake = createFakeDeps(createFakeState());
+    const initial = {
+      phase: "evolve" as const,
+      shipIndex: 2,
+      shipRound: 1,
+      evolveIndex: 0,
+      baseline: { "pkg-a": "sha256:pkg-a", "pkg-b": "sha256:pkg-b" },
+      remainingBudget: 999,
+      implementationRan: false,
+      implementationSettled: false,
+      shipSeals: { "pkg-a": { ticketSetDigest: "sha256:pkg-a", shipRound: 1 }, "pkg-b": { ticketSetDigest: "sha256:pkg-b", shipRound: 1 } },
+    };
+    await runStagePlan({
+      plan: parseStagePlan("crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      initialPipelineState: initial,
+    });
+    assert.equal(fake.records.some((record) => record.stage === "crystalize"), false);
+    assert.deepEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}`),
+      ["drill:pkg-a", "drill:pkg-b"],
+    );
+  });
+
+  it("C001: commits a state-only phase transition when implementation is delegated", async () => {
+    const fake = createFakeDeps(createFakeState({ crystalComplete: new Set(["pkg-a", "pkg-b"]) }));
+    const commits: ActionCommitRecord[] = [];
+    await runStagePlan({
+      plan: parseStagePlan("make,plan,start,review,resolve,consolidate,find,crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onActionCommitted: async (record) => { commits.push(record); },
+    });
+    const phaseCommit = commits.find((record) => record.lastAction === null && record.pipelineState.phase === "implement");
+    assert.ok(phaseCommit !== undefined);
+  });
+
+  it("C003: completes residue-remaining when a package token is not COMPLETE", async () => {
+    const fake = createFakeDeps(createFakeState());
+    const reason = await runStagePlan({
+      plan: parseStagePlan("crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+    assert.equal(reason, "residue-remaining");
   });
 });

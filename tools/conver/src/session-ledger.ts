@@ -8,7 +8,8 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import type { PipelinePhase, RelativeStageProgress } from "./pipeline-action.js";
+import { isPersistedPipelineState } from "./pipeline-action.js";
+import type { PersistedPipelineState, PipelinePhase, RelativeStageProgress } from "./pipeline-action.js";
 import type { StopDetail } from "./notifier.js";
 import type { PackageScopeRequest } from "./package-scope.js";
 import { stageHookEnabled } from "./stage-plan.js";
@@ -102,7 +103,7 @@ export interface PersistedWatcherBackoff {
   degradedNotified: boolean;
 }
 
-// [::TICKET::] PX-493, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-493|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-493, PX-509, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-493|PX-509|PX-515)' --for-spec --no-implementation-order`.
 export interface SessionRecord {
   version: 1;
   sessionId: string;
@@ -114,6 +115,8 @@ export interface SessionRecord {
   packageScope: { given: boolean; names: string[] };
   allowWorkspaceScope: boolean;
   phase: PipelinePhase;
+  /** Durable scheduler cursor and crystalize seals; absent on older records. */
+  pipeline?: PersistedPipelineState;
   relative: Record<string, RelativeCursor>;
   events: Record<string, SessionEvent>;
   lastAction: { stage: StageName; packageId: string | null; round: number } | null;
@@ -141,13 +144,15 @@ export interface CompletedRound {
 }
 
 /** One action's durable commit: cursor after the action plus completed rounds. */
-// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-515)' --for-spec --no-implementation-order`.
 export interface ActionCommitInput {
   readonly at: string;
   readonly phase: PipelinePhase;
   readonly relativeProgress: ReadonlyMap<StageName, RelativeStageProgress>;
   readonly completedRounds: readonly CompletedRound[];
   readonly lastAction: { stage: StageName; packageId: string | null; round: number } | null;
+  /** Durable pipeline cursor to persist with the action, when supplied. */
+  readonly pipeline?: PersistedPipelineState;
   /** Repository roots per `stage:round` key; empty when push is disabled. */
   readonly repoRootsByRound: ReadonlyMap<string, readonly string[]>;
   readonly notifyStages: StageHookSelection;
@@ -450,7 +455,8 @@ export function applyActionCommit(
 
   return {
     ...record,
-    phase: input.phase,
+    phase: input.pipeline?.phase ?? input.phase,
+    ...(input.pipeline === undefined ? {} : { pipeline: input.pipeline }),
     relative,
     events,
     lastAction: input.lastAction,
@@ -520,7 +526,7 @@ function isStopDetail(value: unknown): boolean {
     && (value.round === null || typeof value.round === "number");
 }
 
-// [::TICKET::] PX-478, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-478|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478, PX-509, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-478|PX-509|PX-515)' --for-spec --no-implementation-order`.
 function isSessionRecord(value: unknown): value is SessionRecord {
   if (!isRecord(value)) return false;
   return (
@@ -534,6 +540,7 @@ function isSessionRecord(value: unknown): value is SessionRecord {
     && isRecord(value.packageScope)
     && typeof value.allowWorkspaceScope === "boolean"
     && typeof value.phase === "string"
+    && (value.pipeline === undefined || isPersistedPipelineState(value.pipeline))
     && isRelativeMap(value.relative)
     && isEventMap(value.events)
     && (value.lastAction === null || isRecord(value.lastAction))

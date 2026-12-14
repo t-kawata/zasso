@@ -148,3 +148,33 @@ describe("command scope (C001)", () => {
     assert.ok(paths.includes(`${core}/src/a.rs`));
   });
 });
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+describe("PX-515 documented writers", () => {
+  it("C004: /drill-rfc-down may promote staging into the current package Tickets.json", () => {
+    const { core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/drill-rfc-down");
+    const approve = createBashCall(`node .claude/scripts/drill-rfc-down/split-step.js ${join(core, "Tickets.json")} --approve`);
+    const decision = decideToolCall(scope, approve, new GrantRegistry());
+    assert.equal(decision.verdict, "allow");
+  });
+
+  it("C004: non-drill commands still receive PROTECTED_STATE for Tickets.json", () => {
+    const { core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/crystalize-readme");
+    const update = createBashCall(`node .claude/scripts/tickets/update-ticket.js ${join(core, "Tickets.json")} P0-1`);
+    const decision = decideToolCall(scope, update, new GrantRegistry());
+    assert.equal(decision.verdict, "reject");
+    assert.equal(decision.reason, "PROTECTED_STATE");
+  });
+
+  it("C005: /crystalize-readme may write workspace README.md but not other out-of-scope paths", () => {
+    const { root, core, store } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/crystalize-readme");
+    assert.ok(scope.writeRoots.includes(join(root, "README.md")));
+    assert.equal(decideToolCall(scope, createWriteCall(join(root, "README.md")), new GrantRegistry()).verdict, "allow");
+    assert.equal(decideToolCall(scope, createWriteCall(join(store, "src", "port.rs")), new GrantRegistry()).reason, "OUT_OF_SCOPE");
+    const other = createCommandScope(core, "/resolve-ticket");
+    assert.equal(decideToolCall(other, createWriteCall(join(root, "README.md")), new GrantRegistry()).reason, "OUT_OF_SCOPE");
+  });
+});

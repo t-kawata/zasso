@@ -22,6 +22,7 @@ import type {
   SessionLedgerIo,
   SessionRecord,
 } from "./session-ledger.js";
+import { createInitialPipelineState, serializePipelineState } from "./pipeline-action.js";
 import { parseStagePlan } from "./stage-plan.js";
 import type { StageSelection } from "./stage-plan.js";
 import type { StopDetail } from "./notifier.js";
@@ -404,3 +405,56 @@ describe("scopeEvents", () => {
   });
 });
 
+
+describe("PX-515 persisted pipeline state", () => {
+  it("C001: persists optional pipeline state through applyActionCommit and reads it back", () => {
+    const pipeline = serializePipelineState({
+      ...createInitialPipelineState(planWithShipping(), 10),
+      phase: "evolve",
+      evolveIndex: 1,
+      baseline: new Map([["pkg-a", "sha256:a"]]),
+      shipSeals: new Map([["pkg-a", { ticketSetDigest: "sha256:a", shipRound: 1 }]]),
+    });
+    const record = baseRecord();
+    const next = applyActionCommit(record, {
+      at: "2026-12-02T03:00:00.000Z",
+      phase: "upstream",
+      pipeline,
+      relativeProgress: new Map(),
+      completedRounds: [],
+      lastAction: null,
+      repoRootsByRound: new Map(),
+      notifyStages: "off",
+      pushStages: "off",
+    });
+    assert.equal(next.phase, "evolve");
+    assert.deepEqual(next.pipeline, pipeline);
+    const io = memoryIo();
+    writeSession(ROOT, next, io);
+    const restored = readSession(ROOT, "s-0001", io);
+    assert.equal(restored?.pipeline?.phase, "evolve");
+    assert.equal(restored?.pipeline?.shipSeals["pkg-a"]?.shipRound, 1);
+  });
+
+  it("C006: a version 1 record without pipeline still loads", () => {
+    const record = baseRecord();
+    const io = memoryIo({ [sessionPath(ROOT, "s-0001")]: JSON.stringify(record) });
+    const loaded = readSession(ROOT, "s-0001", io);
+    assert.equal(loaded?.pipeline, undefined);
+    assert.equal(loaded?.version, SESSION_VERSION);
+  });
+
+  it("C001: malformed pipeline state raises SESSION_CORRUPT", () => {
+    const record = { ...baseRecord(), pipeline: { phase: "ship", shipIndex: -1 } };
+    const io = memoryIo({ [sessionPath(ROOT, "s-0001")]: JSON.stringify(record) });
+    assert.throws(
+      () => readSession(ROOT, "s-0001", io),
+      (error: unknown) => (error as { code?: string }).code === "SESSION_CORRUPT",
+    );
+  });
+});
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function planWithShipping(): ReturnType<typeof parseStagePlan> {
+  return parseStagePlan("crystalize,drill");
+}

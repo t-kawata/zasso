@@ -63,6 +63,7 @@ export function restoreStamp(nowMs: number): string {
 export function restoreBackupRoot(root: string, nowMs: number): string {
   return path.join(root, RESTORE_BACKUP_ROOT, restoreStamp(nowMs));
 }
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
 const TICKET_COMMANDS = new Set([
   "/make-ticket",
   "/plan-ticket",
@@ -70,6 +71,7 @@ const TICKET_COMMANDS = new Set([
   "/review-ticket",
   "/split-to-tickets",
   "/find-omissions",
+  "/drill-rfc-down",
 ]);
 
 /** Git output without leaking a non-repository warning to stderr. */

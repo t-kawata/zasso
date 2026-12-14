@@ -54,6 +54,7 @@ const TICKET_WRITE_COMMANDS: ReadonlySet<string> = new Set([
   "/review-ticket",
   "/split-to-tickets",
   "/find-omissions",
+  "/drill-rfc-down",
 ]);
 
 /** The command name without arguments or a following prompt line. */
@@ -72,6 +73,7 @@ const TICKET_TOOLS = [
   "add-tickets-for-phase.js",
   "bulk-add-tickets.js",
   "split-evolve.js",
+  "split-step.js",
   "update-phase.js",
 ];
 const READ_ONLY_COMMANDS = [
@@ -115,10 +117,13 @@ function readPackageDirectories(root: string): string[] {
 export function createCommandScope(cwd: string, command?: string): CommandScope {
   const packageDirectory = path.resolve(cwd);
   const workspaceRoot = findWorkspaceRoot(packageDirectory);
-  const writeRoots =
+  const writeRoots: string[] =
     workspaceRoot === null
       ? [packageDirectory]
       : [packageDirectory, path.join(workspaceRoot, ".git")];
+  if (workspaceRoot !== null && command !== undefined && firstLineOf(command) === "/crystalize-readme") {
+    writeRoots.push(path.join(workspaceRoot, "README.md"));
+  }
   const protectedPaths =
     workspaceRoot === null
       ? []
@@ -184,7 +189,7 @@ function resolvePath(scope: CommandScope, value: string): string {
 }
 
 /** Write targets a shell command names; reads are not included. */
-// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-509, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-515)' --for-spec --no-implementation-order`.
 function extractCommandWriteTargets(command: string): string[] {
   const targets = new Set<string>();
   const add = (value: string | undefined): void => {
@@ -198,6 +203,9 @@ function extractCommandWriteTargets(command: string): string[] {
   for (const match of command.matchAll(
     /(?:update-ticket|add-ticket|ensure-ticket|insert-field-template)\.js\s+([^\s;&|]+\.json)/g,
   )) {
+    add(match[1]);
+  }
+  for (const match of command.matchAll(/\bsplit-step\.js\s+([^\s;&|]+)/g)) {
     add(match[1]);
   }
   for (const match of command.matchAll(/git\s+(?:checkout|reset|clean)\b[^--]*--\s+([^\s;&|]+)/g)) {

@@ -13,6 +13,7 @@ import type { BoundaryState } from "./boundary-state.js";
 import {
   CRYSTAL_TOKEN_COMPLETE,
   PipelineSnapshotError,
+  isCrystalizeArtifactFresh,
   readPipelineSnapshot,
 } from "./pipeline-snapshot.js";
 import type { PipelineSnapshotIo } from "./pipeline-snapshot.js";
@@ -350,5 +351,64 @@ describe("crystal token", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+describe("PX-515 crystalize freshness", () => {
+  it("accepts a completed status with residue markers when newer than changes", () => {
+    const status = { steps: { "3": "done" }, updated_at: "2026-12-14T10:00:00Z" };
+    assert.equal(isCrystalizeArtifactFresh({
+      hasReadme: true,
+      readmeText: "# Doc\n<::README-RESIDUE::>\n",
+      status,
+      changedAtMs: Date.parse("2026-12-14T09:00:00Z"),
+    }), true);
+  });
+
+  it("rejects TEMPLATE markers, absent README, incomplete status and stale completion", () => {
+    const status = { steps: { "3": "done" }, updated_at: "2026-12-14T10:00:00Z" };
+    assert.equal(isCrystalizeArtifactFresh({
+      hasReadme: true,
+      readmeText: "# Doc\n<::TEMPLATE-README::>\n",
+      status,
+      changedAtMs: Date.parse("2026-12-14T09:00:00Z"),
+    }), false);
+    assert.equal(isCrystalizeArtifactFresh({
+      hasReadme: false,
+      readmeText: "",
+      status,
+      changedAtMs: 0,
+    }), false);
+    assert.equal(isCrystalizeArtifactFresh({
+      hasReadme: true,
+      readmeText: "# Doc\n",
+      status: { steps: { "3": "pending" }, updated_at: "2026-12-14T10:00:00Z" },
+      changedAtMs: 0,
+    }), false);
+    assert.equal(isCrystalizeArtifactFresh({
+      hasReadme: true,
+      readmeText: "# Doc\n",
+      status,
+      changedAtMs: Date.parse("2026-12-14T11:00:00Z"),
+    }), false);
+  });
+
+  it("exposes completionInstant and fresh through PipelineSnapshotIo", () => {
+    const io: Partial<PipelineSnapshotIo> = {
+      readTickets: () => reviewedTickets(),
+      readBoundary: () => null,
+      readCount: () => null,
+      readCrystalToken: () => "C1",
+      readCrystalFreshness: () => ({ completionInstant: 1234, fresh: true }),
+    };
+    const snapshot = readPipelineSnapshot({
+      root: "/ws",
+      plan: plan(["crystalize"], ["drill"]),
+      workspace: workspace([packageEntry("pkg-a")]),
+      io,
+    });
+    assert.equal(snapshot.packages[0]?.crystalCompletionInstant, 1234);
+    assert.equal(snapshot.packages[0]?.crystalFresh, true);
   });
 });

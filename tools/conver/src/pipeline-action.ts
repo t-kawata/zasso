@@ -21,18 +21,19 @@ import type { SelectionBlockInfo } from "./runner.js";
 // [::TICKET::] PX-455, PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-483) --for-spec --no-implementation-order`.
 export type PipelinePhase = "upstream" | "implement" | "ship" | "evolve" | "complete";
 
-// [::TICKET::] PX-455, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-478, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-478|PX-515)' --for-spec --no-implementation-order`.
 export type PipelineStopReason =
   | "budget-exhausted"
   | "implementation-stopped"
   | "selection-blocked";
 
-// [::TICKET::] PX-455, PX-469, PX-478, PX-484, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-478|PX-484|PX-512)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-478, PX-484, PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-478|PX-484|PX-512|PX-515)' --for-spec --no-implementation-order`.
 export type PipelineCompletionReason =
   | "workspace-complete"
   | "no-selected-work"
   | "implementation-not-selected"
   | "repair-required"
+  | "residue-remaining"
   | PipelineStopReason;
 
 /**
@@ -49,7 +50,27 @@ export interface RelativeStageProgress {
 }
 
 /** The minimal in-run state; every other fact is re-read from the snapshot. */
-// [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-515)' --for-spec --no-implementation-order`.
+export interface ShipSeal {
+  readonly ticketSetDigest: string;
+  readonly shipRound: number;
+}
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+export interface PersistedPipelineState {
+  readonly phase: PipelinePhase;
+  readonly shipIndex: number;
+  readonly shipRound: number;
+  readonly evolveIndex: number;
+  readonly baseline: Readonly<Record<string, string>>;
+  readonly remainingBudget: number;
+  readonly implementationRan: boolean;
+  readonly implementationSettled: boolean;
+  readonly shipSeals: Readonly<Record<string, ShipSeal>>;
+  readonly stopReason?: PipelineStopReason;
+}
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
 export interface PipelineRunState {
   readonly phase: PipelinePhase;
   readonly shipIndex: number;
@@ -59,6 +80,7 @@ export interface PipelineRunState {
   readonly remainingBudget: number;
   readonly implementationRan: boolean;
   readonly implementationSettled: boolean;
+  readonly shipSeals: ReadonlyMap<string, ShipSeal>;
   readonly relativeProgress: ReadonlyMap<StageName, RelativeStageProgress>;
   readonly stopReason?: PipelineStopReason;
 }
@@ -152,11 +174,106 @@ export function captureStageTargets(
     .map((pkg) => pkg.id);
 }
 
+const PIPELINE_PHASES: readonly PipelinePhase[] = [
+  "upstream",
+  "implement",
+  "ship",
+  "evolve",
+  "complete",
+];
+const PIPELINE_STOP_REASONS: readonly PipelineStopReason[] = [
+  "budget-exhausted",
+  "implementation-stopped",
+  "selection-blocked",
+];
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function isRecordValue(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+/** Validate the optional persisted pipeline state read from a session record. */
+export function isPersistedPipelineState(value: unknown): value is PersistedPipelineState {
+  if (!isRecordValue(value)) return false;
+  if (typeof value.phase !== "string" || !PIPELINE_PHASES.includes(value.phase as PipelinePhase)) return false;
+  if (!isNonNegativeInteger(value.shipIndex)) return false;
+  if (!isNonNegativeInteger(value.shipRound) || value.shipRound < 1) return false;
+  if (!isNonNegativeInteger(value.evolveIndex)) return false;
+  if (!isNonNegativeInteger(value.remainingBudget)) return false;
+  if (typeof value.implementationRan !== "boolean" || typeof value.implementationSettled !== "boolean") return false;
+  if (!isRecordValue(value.baseline)) return false;
+  if (!Object.values(value.baseline).every((entry) => typeof entry === "string")) return false;
+  if (!isRecordValue(value.shipSeals)) return false;
+  for (const [packageId, seal] of Object.entries(value.shipSeals)) {
+    if (packageId.length === 0 || !isRecordValue(seal)) return false;
+    if (typeof seal.ticketSetDigest !== "string") return false;
+    if (!isNonNegativeInteger(seal.shipRound) || seal.shipRound < 1) return false;
+  }
+  if (value.stopReason !== undefined) {
+    if (typeof value.stopReason !== "string" || !PIPELINE_STOP_REASONS.includes(value.stopReason as PipelineStopReason)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function serializePipelineState(state: PipelineRunState): PersistedPipelineState {
+  return {
+    phase: state.phase,
+    shipIndex: state.shipIndex,
+    shipRound: state.shipRound,
+    evolveIndex: state.evolveIndex,
+    baseline: Object.fromEntries(state.baseline),
+    remainingBudget: state.remainingBudget,
+    implementationRan: state.implementationRan,
+    implementationSettled: state.implementationSettled,
+    shipSeals: Object.fromEntries(state.shipSeals),
+    ...(state.stopReason === undefined ? {} : { stopReason: state.stopReason }),
+  };
+}
+
+export function deserializePipelineState(persisted: PersistedPipelineState): PipelineRunState {
+  return {
+    phase: persisted.phase,
+    shipIndex: persisted.shipIndex,
+    shipRound: persisted.shipRound,
+    evolveIndex: persisted.evolveIndex,
+    baseline: new Map(Object.entries(persisted.baseline)),
+    remainingBudget: persisted.remainingBudget,
+    implementationRan: persisted.implementationRan,
+    implementationSettled: persisted.implementationSettled,
+    shipSeals: new Map(Object.entries(persisted.shipSeals)),
+    relativeProgress: new Map(),
+    ...(persisted.stopReason === undefined ? {} : { stopReason: persisted.stopReason }),
+  };
+}
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+export type InitialPipelineState = PersistedPipelineState | PipelineRunState;
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function isPipelineRunState(value: InitialPipelineState): value is PipelineRunState {
+  return value.baseline instanceof Map;
+}
+
 export function createInitialPipelineState(
   plan: StagePlan,
   budget: number,
   initialRelativeProgress: ReadonlyMap<StageName, RelativeStageProgress> = new Map(),
+  initialPipeline?: InitialPipelineState,
 ): PipelineRunState {
+  void plan;
+  if (initialPipeline !== undefined) {
+    const restored = isPipelineRunState(initialPipeline)
+      ? { ...initialPipeline }
+      : deserializePipelineState(initialPipeline);
+    return { ...restored, relativeProgress: new Map(initialRelativeProgress) };
+  }
   return {
     phase: "upstream",
     shipIndex: 0,
@@ -166,8 +283,41 @@ export function createInitialPipelineState(
     remainingBudget: budget,
     implementationRan: false,
     implementationSettled: false,
+    shipSeals: new Map(),
     relativeProgress: new Map(initialRelativeProgress),
   };
+}
+
+export function recordCrystalizeSeal(
+  state: PipelineRunState,
+  packageId: string,
+  ticketSetDigest: string,
+  shipRound: number,
+): PipelineRunState {
+  const shipSeals = new Map(state.shipSeals);
+  shipSeals.set(packageId, { ticketSetDigest, shipRound });
+  return { ...state, shipSeals };
+}
+
+export function adoptLegacyPipelineState(input: {
+  readonly snapshot: PipelineSnapshot;
+  readonly budget: number;
+}): PipelineRunState {
+  const { snapshot, budget } = input;
+  const baseline = new Map(snapshot.packages.map((pkg) => [pkg.id, pkg.ticketSetDigest]));
+  const shipSeals = new Map<string, ShipSeal>();
+  for (const pkg of snapshot.packages) {
+    if (pkg.crystalFresh === true) {
+      shipSeals.set(pkg.id, { ticketSetDigest: pkg.ticketSetDigest, shipRound: 1 });
+    }
+  }
+  const allFresh = snapshot.packages.length > 0
+    && snapshot.packages.every((pkg) => pkg.crystalToken === CRYSTAL_TOKEN_COMPLETE || pkg.crystalFresh === true);
+  const base = createInitialPipelineState(snapshot.plan, budget);
+  if (allFresh) {
+    return { ...base, phase: "evolve", evolveIndex: 0, baseline, shipSeals };
+  }
+  return { ...base, phase: "ship", shipIndex: 0, shipRound: 1, evolveIndex: 0, baseline, shipSeals };
 }
 
 /**
@@ -424,6 +574,21 @@ function isCrystalComplete(pkg: PipelinePackageSnapshot): boolean {
   return pkg.crystalToken === CRYSTAL_TOKEN_COMPLETE;
 }
 
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function hasMatchingShipSeal(
+  pkg: PipelinePackageSnapshot,
+  seals: ReadonlyMap<string, ShipSeal> | undefined,
+  round: number,
+): boolean {
+  const seal = seals?.get(pkg.id);
+  return seal !== undefined && seal.shipRound === round && seal.ticketSetDigest === pkg.ticketSetDigest;
+}
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function allPackagesCrystalComplete(snapshot: PipelineSnapshot): boolean {
+  return snapshot.packages.every(isCrystalComplete);
+}
+
 /** The next package that still needs the stage, plus the packages passed over. */
 // [::TICKET::] PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-483 --for-spec --no-implementation-order`.
 interface NextStageTarget {
@@ -432,24 +597,28 @@ interface NextStageTarget {
 }
 
 /**
- * Advance past packages whose crystal token is COMPLETE.
+ * Advance past packages already completed for this stage or ship round.
  *
- * A complete package already received this stage in an earlier cycle. Issuing the
- * command again would rewrite the finished README, so the scan returns the next
- * package that still needs the stage in implementation order.
+ * A complete package already received this stage in an earlier cycle, and a
+ * crystalize seal matching the current ticket-set digest and ship round proves
+ * this cycle already crystalized it. Issuing the command again would rewrite the
+ * README, so the scan returns the next package that still needs the stage.
  */
-// [::TICKET::] PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-483 --for-spec --no-implementation-order`.
-function advancePastCompletePackages(
-  stage: StageName,
-  packages: readonly PipelinePackageSnapshot[],
-  startIndex: number,
-  round: number,
-): NextStageTarget {
+// [::TICKET::] PX-483, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-483|PX-515)' --for-spec --no-implementation-order`.
+function advancePastCompletePackages(input: {
+  readonly stage: StageName;
+  readonly packages: readonly PipelinePackageSnapshot[];
+  readonly startIndex: number;
+  readonly round: number;
+  readonly shipSeals?: ReadonlyMap<string, ShipSeal>;
+}): NextStageTarget {
+  const { stage, packages, startIndex, round, shipSeals } = input;
   const skipped: PipelineSkip[] = [];
   let index = startIndex;
   for (; index < packages.length; index += 1) {
     const pkg = packages[index]!;
-    if (!isCrystalComplete(pkg)) break;
+    const sealed = stage === "crystalize" && hasMatchingShipSeal(pkg, shipSeals, round);
+    if (!isCrystalComplete(pkg) && !sealed) break;
     skipped.push({ stage, packageId: pkg.id, round });
   }
   return { index, skipped };
@@ -467,7 +636,7 @@ function shipPassesOf(counts: ReadonlyMap<StageName, number>): number {
   return Math.max(1, counts.get("crystalize") ?? 1);
 }
 
-// [::TICKET::] PX-455, PX-483, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512|PX-515)' --for-spec --no-implementation-order`.
 function stepThroughShip(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
@@ -477,12 +646,13 @@ function stepThroughShip(
 ): PipelineStep {
   const route = settleOrRoute(snapshot, state);
   if (route !== null) return { ...route, skipped: [...carriedSkips, ...route.skipped] };
-  const target = advancePastCompletePackages(
-    "crystalize",
-    snapshot.packages,
-    state.shipIndex,
-    state.shipRound,
-  );
+  const target = advancePastCompletePackages({
+    stage: "crystalize",
+    packages: snapshot.packages,
+    startIndex: state.shipIndex,
+    round: state.shipRound,
+    shipSeals: state.shipSeals,
+  });
   const skipped = [...carriedSkips, ...target.skipped];
   if (target.index >= snapshot.packages.length) {
     if (state.shipRound < shipPasses) {
@@ -510,19 +680,19 @@ function stepThroughShip(
   };
 }
 
-// [::TICKET::] PX-455, PX-478, PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-478|PX-483) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-478, PX-483, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-478|PX-483|PX-515)' --for-spec --no-implementation-order`.
 function stepThroughEvolve(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
   hasImplementation: boolean,
   carriedSkips: readonly PipelineSkip[] = [],
 ): PipelineStep {
-  const target = advancePastCompletePackages(
-    "drill",
-    snapshot.packages,
-    state.evolveIndex,
-    1,
-  );
+  const target = advancePastCompletePackages({
+    stage: "drill",
+    packages: snapshot.packages,
+    startIndex: state.evolveIndex,
+    round: 1,
+  });
   const skipped = [...carriedSkips, ...target.skipped];
   if (target.index < snapshot.packages.length) {
     const pkg = snapshot.packages[target.index]!;
@@ -534,6 +704,9 @@ function stepThroughEvolve(
   }
 
   if (!digestChanged(snapshot, state.baseline)) {
+    if (!allPackagesCrystalComplete(snapshot)) {
+      return complete("residue-remaining", state, skipped);
+    }
     return complete("workspace-complete", state, skipped);
   }
   // A slice that starts after make can still run the boundary stages when every

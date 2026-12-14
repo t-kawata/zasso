@@ -9,9 +9,13 @@ import assert from "node:assert/strict";
 import {
   PipelineActionError,
   advanceAfterImplementation,
+  adoptLegacyPipelineState,
   captureStageTargets,
   createInitialPipelineState,
   deriveNextPipelineStep,
+  deserializePipelineState,
+  recordCrystalizeSeal,
+  serializePipelineState,
 } from "./pipeline-action.js";
 import type { PipelineRunState } from "./pipeline-action.js";
 import type { SelectionBlockInfo } from "./runner.js";
@@ -54,7 +58,7 @@ function createSnapshot(
 }
 
 // [::TICKET::] PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-478|PX-515)' --for-spec --no-implementation-order`.
 function state(overrides: Partial<PipelineRunState> = {}): PipelineRunState {
   return {
     phase: "upstream",
@@ -65,6 +69,7 @@ function state(overrides: Partial<PipelineRunState> = {}): PipelineRunState {
     remainingBudget: 100,
     implementationRan: false,
     implementationSettled: false,
+    shipSeals: new Map(),
     relativeProgress: new Map(),
     ...overrides,
   };
@@ -534,9 +539,9 @@ describe("evolve phase", () => {
     assert.equal(step.nextState.evolveIndex, 0);
   });
 
-  it("completes when every digest is unchanged", () => {
+  it("completes when every digest is unchanged and every package is COMPLETE", () => {
     const snapshot = createSnapshot(
-      [createPackage("pkg-a", { ticketSetDigest: "sha256:same" })],
+      [createPackage("pkg-a", { ticketSetDigest: "sha256:same", crystalToken: CRYSTAL_TOKEN_COMPLETE })],
       plan(["crystalize"], ["drill"]),
     );
     const baseline = new Map([["pkg-a", "sha256:same"]]);
@@ -606,6 +611,146 @@ describe("evolve phase", () => {
   });
 });
 
+describe("PX-515 persisted pipeline cursor and seals", () => {
+  it("C001: serializes and restores the pipeline cursor and resumes at the next package", () => {
+    const initial = {
+      ...createInitialPipelineState(plan(["crystalize"], ["drill"]), 7),
+      phase: "ship" as const,
+      shipIndex: 1,
+      baseline: new Map([["pkg-a", "sha256:a"]]),
+      shipSeals: new Map([["pkg-a", { ticketSetDigest: "sha256:a", shipRound: 1 }]]),
+    };
+    const restored = deserializePipelineState(serializePipelineState(initial));
+    assert.equal(restored.phase, "ship");
+    assert.equal(restored.shipIndex, 1);
+    assert.equal(restored.baseline.get("pkg-a"), "sha256:a");
+    assert.deepEqual(restored.shipSeals.get("pkg-a"), { ticketSetDigest: "sha256:a", shipRound: 1 });
+
+    const resumed = createInitialPipelineState(plan(["crystalize"], ["drill"]), 7, new Map(), serializePipelineState(initial));
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), crystalToken: "C1" }),
+        createPackage("pkg-b", { endpoint: true, tickets: reviewedTickets(), crystalToken: "C1" }),
+      ],
+      plan(["crystalize"], ["drill"]),
+    );
+    const step = deriveNextPipelineStep(snapshot, resumed);
+    assert.equal(step.action.kind, "stage");
+    if (step.action.kind !== "stage") return;
+    assert.equal(step.action.stage, "crystalize");
+    assert.equal(step.action.packageId, "pkg-b");
+  });
+
+  it("C001: a persisted evolve cursor reaches drill instead of crystalize", () => {
+    const persisted = serializePipelineState({
+      ...state(),
+      phase: "evolve",
+      evolveIndex: 0,
+      baseline: new Map([["pkg-a", "sha256:pkg-a"]]),
+    });
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), crystalToken: "C1" })],
+      plan(["crystalize"], ["drill"]),
+    );
+    const step = deriveNextPipelineStep(snapshot, deserializePipelineState(persisted));
+    assert.equal(step.action.kind, "stage");
+    if (step.action.kind !== "stage") return;
+    assert.equal(step.action.stage, "drill");
+  });
+
+  it("C002: a matching seal skips crystalize while a changed digest or round reruns it", () => {
+    const sealedState = state({
+      phase: "ship",
+      shipSeals: new Map([["pkg-a", { ticketSetDigest: "sha256:a", shipRound: 1 }]]),
+    });
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), ticketSetDigest: "sha256:a", crystalToken: "C1" }),
+        createPackage("pkg-b", { endpoint: true, tickets: reviewedTickets(), ticketSetDigest: "sha256:b", crystalToken: "C1" }),
+      ],
+      plan(["crystalize"], ["drill"]),
+    );
+    const skipped = deriveNextPipelineStep(snapshot, sealedState);
+    assert.equal(skipped.action.kind, "stage");
+    if (skipped.action.kind !== "stage") return;
+    assert.equal(skipped.action.packageId, "pkg-b");
+    assert.deepEqual(skipped.skipped, [{ stage: "crystalize", packageId: "pkg-a", round: 1 }]);
+
+    const changedSnapshot = createSnapshot(
+      [
+        createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), ticketSetDigest: "sha256:changed", crystalToken: "C1" }),
+        createPackage("pkg-b", { endpoint: true, tickets: reviewedTickets(), ticketSetDigest: "sha256:b", crystalToken: "C1" }),
+      ],
+      plan(["crystalize"], ["drill"]),
+    );
+    const rerun = deriveNextPipelineStep(changedSnapshot, sealedState);
+    assert.equal(rerun.action.kind, "stage");
+    if (rerun.action.kind !== "stage") return;
+    assert.equal(rerun.action.packageId, "pkg-a");
+
+    const nextRound = deriveNextPipelineStep(snapshot, { ...sealedState, shipRound: 2 });
+    assert.equal(nextRound.action.kind, "stage");
+    if (nextRound.action.kind !== "stage") return;
+    assert.equal(nextRound.action.packageId, "pkg-a");
+  });
+
+  it("C002: recordCrystalizeSeal records the digest and round for the package", () => {
+    const sealed = recordCrystalizeSeal(state(), "pkg-a", "sha256:a", 1);
+    assert.deepEqual(sealed.shipSeals.get("pkg-a"), { ticketSetDigest: "sha256:a", shipRound: 1 });
+  });
+
+  it("C003: residue-remaining when digest is unchanged and a package token is not COMPLETE", () => {
+    for (const token of ["C1", "C?", "--"]) {
+      const snapshot = createSnapshot(
+        [createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), ticketSetDigest: "sha256:same", crystalToken: token })],
+        plan(["crystalize"], ["drill"]),
+      );
+      const step = deriveNextPipelineStep(snapshot, state({ phase: "evolve", evolveIndex: 1, baseline: new Map([["pkg-a", "sha256:same"]]) }));
+      assert.equal(step.action.kind, "complete");
+      if (step.action.kind !== "complete") return;
+      assert.equal(step.action.reason, "residue-remaining");
+    }
+  });
+
+  it("C003: workspace-complete only when every token is COMPLETE", () => {
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), ticketSetDigest: "sha256:same", crystalToken: CRYSTAL_TOKEN_COMPLETE })],
+      plan(["crystalize"], ["drill"]),
+    );
+    const step = deriveNextPipelineStep(snapshot, state({ phase: "evolve", evolveIndex: 1, baseline: new Map([["pkg-a", "sha256:same"]]) }));
+    assert.equal(step.action.kind, "complete");
+    if (step.action.kind !== "complete") return;
+    assert.equal(step.action.reason, "workspace-complete");
+  });
+
+  it("C006: legacy adoption starts at evolve when every package artifact is fresh", () => {
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), crystalToken: "C1", crystalFresh: true, ticketSetDigest: "sha256:a" }),
+        createPackage("pkg-b", { endpoint: true, tickets: reviewedTickets(), crystalToken: CRYSTAL_TOKEN_COMPLETE, crystalFresh: false, ticketSetDigest: "sha256:b" }),
+      ],
+      plan(["crystalize"], ["drill"]),
+    );
+    const adopted = adoptLegacyPipelineState({ snapshot, budget: 10 });
+    assert.equal(adopted.phase, "evolve");
+    assert.equal(adopted.shipSeals.size, 1);
+    assert.deepEqual(adopted.shipSeals.get("pkg-a"), { ticketSetDigest: "sha256:a", shipRound: 1 });
+  });
+
+  it("C006: legacy adoption stays in ship when any package artifact is unproven", () => {
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), crystalToken: "C1", crystalFresh: true, ticketSetDigest: "sha256:a" }),
+        createPackage("pkg-b", { endpoint: true, tickets: reviewedTickets(), crystalToken: "C?", crystalFresh: false, ticketSetDigest: "sha256:b" }),
+      ],
+      plan(["crystalize"], ["drill"]),
+    );
+    const adopted = adoptLegacyPipelineState({ snapshot, budget: 10 });
+    assert.equal(adopted.phase, "ship");
+    assert.equal(adopted.shipSeals.size, 1);
+  });
+});
+
 describe("total and deterministic derivation", () => {
   it("returns the same step for the same snapshot and state", () => {
     const snapshot = createSnapshot(
@@ -657,6 +802,7 @@ describe("initial state", () => {
       remainingBudget: 7,
       implementationRan: false,
       implementationSettled: false,
+      shipSeals: new Map(),
       relativeProgress: new Map(),
     });
   });

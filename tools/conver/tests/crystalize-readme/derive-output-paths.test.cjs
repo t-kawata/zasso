@@ -194,3 +194,46 @@ describe('main — CLI', () => {
     assert.match(result.stderr, /sourceFile not found/);
   });
 });
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+describe('PX-515 single history start', () => {
+  it('C007: report plus --field records exactly one start and --field alone records none', () => {
+    const dir = makeRfcDir('history-single-start');
+    const { sourceFile, graphPath } = writeGraph(dir);
+    fs.writeFileSync(
+      path.join(dir, 'WORKSPACIFY-TREE-MANIFEST.json'),
+      JSON.stringify({ status: 'COMPLETE', workspace: { packages: [{ id: 'pkg-1', name: 'pkg-1', path: '.' }] } }),
+      'utf8',
+    );
+    const report = spawnSync('node', [SCRIPT, `--graph=${graphPath}`], { encoding: 'utf8', cwd: dir });
+    const field = spawnSync('node', [SCRIPT, `--graph=${graphPath}`, '--field=sourceFile'], { encoding: 'utf8', cwd: dir });
+    assert.equal(report.status, 0);
+    assert.equal(field.status, 0);
+    assert.equal(field.stdout.trim(), sourceFile);
+    const historyPath = path.join(dir, '.conver-history.jsonl');
+    const starts = fs.readFileSync(historyPath, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+      .filter((record) => record.command === 'crystalize-readme' && record.event === 'start');
+    assert.equal(starts.length, 1);
+
+    const fieldOnlyDir = makeRfcDir('history-field-only');
+    const fieldOnly = writeGraph(fieldOnlyDir);
+    fs.writeFileSync(
+      path.join(fieldOnlyDir, 'WORKSPACIFY-TREE-MANIFEST.json'),
+      JSON.stringify({ status: 'COMPLETE', workspace: { packages: [{ id: 'pkg-1', name: 'pkg-1', path: '.' }] } }),
+      'utf8',
+    );
+    const only = spawnSync('node', [SCRIPT, `--graph=${fieldOnly.graphPath}`, '--field=sourceFile'], { encoding: 'utf8', cwd: fieldOnlyDir });
+    assert.equal(only.status, 0);
+    assert.equal(only.stdout.trim(), fieldOnly.sourceFile);
+    const onlyHistory = path.join(fieldOnlyDir, '.conver-history.jsonl');
+    if (fs.existsSync(onlyHistory)) {
+      const startsOnly = fs.readFileSync(onlyHistory, 'utf8').split('\n').filter(Boolean)
+        .map((line) => JSON.parse(line))
+        .filter((record) => record.command === 'crystalize-readme' && record.event === 'start');
+      assert.equal(startsOnly.length, 0);
+    }
+  });
+});

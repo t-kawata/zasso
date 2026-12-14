@@ -1993,6 +1993,7 @@ describe("watcher session", () => {
     assert.equal(state.stagePlans.length, 0);
     assert.ok(stderr.chunks.join("").includes("SESSION_COMPLETE"));
   });
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
 
   it("C004: passes the persisted cursor and commits completed rounds", async () => {
     mockExit();
@@ -2013,6 +2014,18 @@ describe("watcher session", () => {
       ],
       lastAction: { stage: "explain", packageId: "pkg-a", round: 1 },
       workspace: state.workspace,
+      pipelineState: {
+        phase: "upstream",
+        shipIndex: 0,
+        shipRound: 1,
+        evolveIndex: 0,
+        baseline: new Map(),
+        remainingBudget: 10,
+        implementationRan: false,
+        implementationSettled: false,
+        shipSeals: new Map(),
+        relativeProgress: new Map(),
+      },
     });
     assert.equal(state.sessionCommits.length, 1);
     assert.equal(state.sessionStatus, "complete");

@@ -159,3 +159,42 @@ describe("repair backups and out-of-scope repair (PX-512)", () => {
     assert.ok(existsSync(backupRoot));
   });
 });
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+describe("PX-515 documented writer preservation", () => {
+  it("C004: keeps a drill Tickets.json promotion without restore or backup", () => {
+    const { root, core } = createScopeWorkspace();
+    const backupRoot = join(root, ".conver", "restore-backups", "2026-12-14T00-00-00-000Z");
+    const scope = createCommandScope(core, "/drill-rfc-down");
+    const snapshot = snapshotWorkspace(root, scope);
+    writeFileSync(join(core, "Tickets.json"), JSON.stringify({ phases: [{ id: 0, tickets: [{ id: 1, status: "todo" }] }] }));
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/drill-rfc-down", backupRoot });
+    assert.equal(result.violations.some((violation) => violation.reason === "PROTECTED_STATE"), false);
+    assert.equal(JSON.parse(readFileSync(join(core, "Tickets.json"), "utf8")).phases[0].tickets.length, 1);
+    assert.equal(existsSync(join(backupRoot, "crates", "core", "Tickets.json")), false);
+  });
+
+  it("C004: still restores Tickets.json under /crystalize-readme", () => {
+    const { root, core } = createScopeWorkspace();
+    const backupRoot = join(root, ".conver", "restore-backups", "2026-12-14T00-00-00-000Z");
+    const scope = createCommandScope(core, "/crystalize-readme");
+    const snapshot = snapshotWorkspace(root, scope);
+    writeFileSync(join(core, "Tickets.json"), JSON.stringify({ phases: [{ id: 0, tickets: [] }] }));
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/crystalize-readme", backupRoot });
+    assert.ok(result.violations.some((violation) => violation.reason === "PROTECTED_STATE"));
+    assert.ok(result.restored.some((entry) => entry.endsWith("Tickets.json")));
+  });
+
+  it("C005: keeps workspace README.md changes under /crystalize-readme", () => {
+    const { root, core } = createScopeWorkspace();
+    const backupRoot = join(root, ".conver", "restore-backups", "2026-12-14T00-00-00-000Z");
+    writeFileSync(join(root, "README.md"), "# Workspace\n");
+    const scope = createCommandScope(core, "/crystalize-readme");
+    const snapshot = snapshotWorkspace(root, scope);
+    writeFileSync(join(root, "README.md"), "# Updated\n");
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/crystalize-readme", backupRoot });
+    assert.equal(result.violations.length, 0);
+    assert.equal(readFileSync(join(root, "README.md"), "utf8"), "# Updated\n");
+    assert.equal(result.restored.includes("README.md"), false);
+  });
+});

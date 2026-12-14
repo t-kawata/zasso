@@ -3,7 +3,8 @@
 // The snapshot is read before every step. It carries the ticket set, its boundary
 // endpoint, and the stage counters; it decides nothing. A reader seam keeps the
 // reducer testable without a file system, while the default reader is the real one.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
 
 import {
   CRYSTAL_TOKEN_COMPLETE,
@@ -11,6 +12,7 @@ import {
 } from "../.claude/scripts/workspacify-order/lib/crystal-token.mjs";
 
 import {
+  boundaryStatePath,
   computeTicketSetDigest,
   explainEndpoint,
   readBoundaryState,
@@ -37,7 +39,7 @@ const PACKAGE_COUNTER_STAGES: readonly StageName[] = [
   "split",
 ];
 
-// [::TICKET::] PX-455, PX-483, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512|PX-515)' --for-spec --no-implementation-order`.
 export interface PipelinePackageSnapshot {
   readonly id: string;
   readonly path: string;
@@ -54,6 +56,10 @@ export interface PipelinePackageSnapshot {
    * is not proven, so the scheduler must run the stage instead of skipping it.
    */
   readonly crystalToken?: string;
+  /** Latest crystalize completion instant in epoch milliseconds, when provable. */
+  readonly crystalCompletionInstant?: number | null;
+  /** True when the crystalize artifact is complete and newer than ticket changes. */
+  readonly crystalFresh?: boolean;
   readonly counts: ReadonlyMap<StageName, number | null>;
 }
 
@@ -66,12 +72,104 @@ export interface PipelineSnapshot {
 }
 
 /** File-system and counter seams; tests supply a deterministic variant. */
-// [::TICKET::] PX-455, PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-483) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-515)' --for-spec --no-implementation-order`.
 export interface PipelineSnapshotIo {
   readTickets(ticketsPath: string): TicketsJson | null;
   readBoundary(packageDirectory: string): BoundaryState | null;
   readCount(stage: StageName, target: StageCounterTarget): number | null;
   readCrystalToken(packageDirectory: string): string;
+  readCrystalFreshness(packageDirectory: string, ticketsPath: string): CrystalFreshness;
+}
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+export interface CrystalFreshness {
+  readonly completionInstant: number | null;
+  readonly fresh: boolean;
+}
+
+const CRYSTALIZE_TEMPLATE_MARKERS = ["<::TEMPLATE-README::>", "<::TEMPLATE-EXAMPLES::>"] as const;
+const CRYSTALIZE_COMPLETION_FIELDS = ["completed_at", "updated_at"] as const;
+const CRYSTALIZE_STATUS_FILE_NAME = "CRYSTALIZE-Status.json";
+const CRYSTALIZE_README_FILE_NAME = "README.md";
+const CRYSTALIZE_FINAL_STEP = "3";
+const INSTANT_WITH_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function completionInstantOf(status: unknown): number | null {
+  if (!isPlainRecord(status)) return null;
+  const steps = isPlainRecord(status.steps) ? status.steps : null;
+  const stepDone = steps?.[CRYSTALIZE_FINAL_STEP] === "done";
+  const completedAt = typeof status.completed_at === "string" && status.completed_at.length > 0;
+  if (!stepDone && !completedAt) return null;
+  for (const field of CRYSTALIZE_COMPLETION_FIELDS) {
+    const value = status[field];
+    if (typeof value !== "string" || !INSTANT_WITH_TIME.test(value)) continue;
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+export function isCrystalizeArtifactFresh(input: {
+  readonly hasReadme: boolean;
+  readonly readmeText: string;
+  readonly status: unknown;
+  readonly changedAtMs: number;
+}): boolean {
+  if (!input.hasReadme) return false;
+  if (CRYSTALIZE_TEMPLATE_MARKERS.some((marker) => input.readmeText.includes(marker))) return false;
+  const completionInstant = completionInstantOf(input.status);
+  if (completionInstant === null) return false;
+  const changedAt = Number.isFinite(input.changedAtMs) ? input.changedAtMs : 0;
+  return completionInstant >= changedAt;
+}
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function latestChangeInstant(ticketsPath: string, packageDirectory: string): number {
+  let latest = 0;
+  for (const file of [ticketsPath, boundaryStatePath(packageDirectory)]) {
+    if (!existsSync(file)) continue;
+    try {
+      latest = Math.max(latest, statSync(file).mtimeMs);
+    } catch {
+      // An unreadable timestamp is not evidence of freshness; failure falls through.
+    }
+  }
+  return latest;
+}
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function readCrystalFreshness(packageDirectory: string, ticketsPath: string): CrystalFreshness {
+  const readmePath = path.join(packageDirectory, CRYSTALIZE_README_FILE_NAME);
+  if (!existsSync(readmePath)) return { completionInstant: null, fresh: false };
+  let readmeText: string;
+  try {
+    readmeText = readFileSync(readmePath, "utf8");
+  } catch {
+    return { completionInstant: null, fresh: false };
+  }
+  const statusPath = path.join(packageDirectory, CRYSTALIZE_STATUS_FILE_NAME);
+  let status: unknown = null;
+  if (existsSync(statusPath)) {
+    try {
+      status = JSON.parse(readFileSync(statusPath, "utf8")) as unknown;
+    } catch {
+      status = null;
+    }
+  }
+  const completionInstant = completionInstantOf(status);
+  const fresh = isCrystalizeArtifactFresh({
+    hasReadme: true,
+    readmeText,
+    status,
+    changedAtMs: latestChangeInstant(ticketsPath, packageDirectory),
+  });
+  return { completionInstant, fresh };
 }
 
 // [::TICKET::] PX-455, PX-475, PX-483, PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-475|PX-483|PX-489)' --for-spec --no-implementation-order`.
@@ -105,6 +203,7 @@ export const nodePipelineSnapshotIo: PipelineSnapshotIo = {
   readBoundary: (packageDirectory) => readBoundaryState(packageDirectory),
   readCount: (stage, target) => readStageCompletionCount(stage, target),
   readCrystalToken: (packageDirectory) => readSharedCrystalState(packageDirectory).token,
+  readCrystalFreshness: (packageDirectory, ticketsPath) => readCrystalFreshness(packageDirectory, ticketsPath),
 };
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -119,7 +218,7 @@ function readRootCounts(
   return counts;
 }
 
-// [::TICKET::] PX-455, PX-483, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512|PX-515)' --for-spec --no-implementation-order`.
 function readPackage(
   root: string,
   pkg: WorkspaceModel["packages"][number],
@@ -139,6 +238,7 @@ function readPackage(
   const endpointCondition: EndpointCondition = tickets === null
     ? "TERMINAL_MISSING"
     : explainEndpoint(tickets, boundary).condition;
+  const crystalFreshness = io.readCrystalFreshness(pkg.directory, pkg.ticketsPath);
   return {
     id: pkg.id,
     path: pkg.path,
@@ -149,6 +249,8 @@ function readPackage(
     endpointCondition,
     seedRequired: pkg.seedRequired !== false,
     crystalToken: io.readCrystalToken(pkg.directory),
+    crystalCompletionInstant: crystalFreshness.completionInstant,
+    crystalFresh: crystalFreshness.fresh,
     counts,
   };
 }

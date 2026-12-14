@@ -25,6 +25,8 @@ import {
 } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
 import { StageEngineError, classifyFailure, runStagePlan } from "./stage-engine.js";
+import { adoptLegacyPipelineState, serializePipelineState } from "./pipeline-action.js";
+import { readPipelineSnapshot } from "./pipeline-snapshot.js";
 import { buildDiagnostic, formatDiagnostic, LoopRepairError } from "./error.js";
 import { detectHarnessDrift } from "./harness-drift.js";
 import { failureInputOf, resolveFailurePolicy } from "./failure-policy.js";
@@ -344,7 +346,35 @@ interface StageModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475, P28-1, PX-478, PX-484, PX-493, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475|P28-1|PX-478|PX-484|PX-493|PX-512)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function hasShippingSelection(plan: StagePlan): boolean {
+  return plan.selections.some((selection) => selection.name === "crystalize" || selection.name === "drill");
+}
+
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+function resolveInitialPipelineState(
+  sessionRuntime: SessionRuntime | undefined,
+  initialModel: WorkspaceModel,
+  plan: StagePlan,
+  cli: CliOptions,
+) {
+  if (sessionRuntime === undefined) return undefined;
+  if (sessionRuntime.record.pipeline !== undefined) {
+    process.stdout.write(
+      `[pipeline-state] resume phase=${sessionRuntime.record.pipeline.phase} shipIndex=${sessionRuntime.record.pipeline.shipIndex} evolveIndex=${sessionRuntime.record.pipeline.evolveIndex}\n`,
+    );
+    return sessionRuntime.record.pipeline;
+  }
+  if (!hasShippingSelection(plan)) return undefined;
+  const snapshot = readPipelineSnapshot({ root: initialModel.root, plan, workspace: initialModel });
+  const adopted = adoptLegacyPipelineState({ snapshot, budget: cli.maxCount });
+  process.stdout.write(
+    `[pipeline-state] legacy-adoption phase=${adopted.phase} seals=${adopted.shipSeals.size}\n`,
+  );
+  return serializePipelineState(adopted);
+}
+
+// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475, P28-1, PX-478, PX-484, PX-493, PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475|P28-1|PX-478|PX-484|PX-493|PX-512|PX-515)' --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   const {
     cli,
@@ -485,6 +515,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   // The scheduler re-reads the workspace after workspacify, split and drill, so a
   // plan that starts at workspacify is one call like every other plan.
   const driftBefore = detectHarnessDrift({ root: initialModel.root });
+  const initialPipelineState = resolveInitialPipelineState(sessionRuntime, initialModel, plan, cli);
   const reason = await runStagePlan({
     plan,
     workspace: initialModel,
@@ -497,6 +528,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
       ? {}
       : {
           initialRelativeProgress: toRelativeProgress(sessionRuntime.record),
+          ...(initialPipelineState === undefined ? {} : { initialPipelineState }),
           onActionCommitted: (record: ActionCommitRecord) =>
             handleActionCommit(sessionRuntime, cli, record),
         }),
@@ -566,6 +598,18 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
           round: lastStep?.round ?? null,
           reason: "implementation loop stopped without progress",
           remedy: "inspect the package and ticket named by the last pipeline step",
+        }
+      : reason === "residue-remaining"
+      ? {
+          code: "RESIDUE_REMAINING",
+          stage: lastStep?.stage ?? null,
+          packageId: lastStep?.packageId ?? null,
+          packageName: null,
+          ticketKey: null,
+          command: lastStep?.command ?? null,
+          round: lastStep?.round ?? null,
+          reason: "RESIDUE remains after the drill pass with an unchanged ticket set",
+          remedy: "inspect the package README residue and ticketize it before rerunning",
         }
       : undefined;
   return { reason, ...(detail === undefined ? {} : { detail }) };
@@ -990,7 +1034,7 @@ function createVolatileSession(
 }
 
 /** Commit one successful action and deliver its round events. */
-// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-515)' --for-spec --no-implementation-order`.
 async function handleActionCommit(
   runtime: SessionRuntime,
   cli: CliOptions,
@@ -1018,7 +1062,8 @@ async function handleActionCommit(
 
   const next = applyActionCommit(runtime.record, {
     at: new Date().toISOString(),
-    phase: runtime.record.phase,
+    phase: commit.pipelineState.phase,
+    pipeline: serializePipelineState(commit.pipelineState),
     relativeProgress: commit.relativeProgress,
     completedRounds: commit.completedRounds,
     lastAction: commit.lastAction,
@@ -1081,7 +1126,7 @@ interface WatcherModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493, PX-506, PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493|PX-506|PX-509|PX-512)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493, PX-506, PX-509, PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493|PX-506|PX-509|PX-512|PX-515)' --for-spec --no-implementation-order`.
 async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutcome> {
   const { cli, plan, model, display, config, packageScopeRequest, resolvedPackageScope, sessionRuntime } = input;
   const requested = packageScopeRequest.names;
@@ -1356,7 +1401,8 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
     if (
       outcome.reason === "implementation-stopped" ||
       outcome.reason === "selection-blocked" ||
-      outcome.reason === "repair-required"
+      outcome.reason === "repair-required" ||
+      outcome.reason === "residue-remaining"
     ) {
       if (outcome.detail !== undefined) {
         process.stderr.write(`${formatStopDetail(outcome.detail, model.name)}\n`);
