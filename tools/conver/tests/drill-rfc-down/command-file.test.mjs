@@ -59,3 +59,20 @@ test('residue coverage: verify-step receives the README paths and the ticket ins
   assert.equal(DRILL.includes('residueIds'), true, 'the ticket field is named');
   assert.equal(/RESIDUE_UNCOVERED/.test(DRILL), true, 'the advisory is named');
 });
+
+// @verifies C004
+// [::TICKET::] PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-516 --for-spec --no-implementation-order`.
+test('residue coverage: uncovered RESIDUE requires ticketization while P2 stays advisory', () => {
+  assert.equal(DRILL.includes('non-terminal ticket'), true, 'ticketization names the required ticket state');
+  assert.equal(DRILL.includes('stays `COMPLETE`'), true, 'DRILL-REPORT stays COMPLETE');
+  assert.equal(
+    /ticketization is required only for uncovered structured RESIDUE/i.test(DRILL),
+    true,
+    'the requirement is limited to uncovered structured residue',
+  );
+  assert.equal(
+    /No ticket is required when residue is absent or already covered/i.test(DRILL),
+    true,
+    'absent or covered residue requires no ticket',
+  );
+});

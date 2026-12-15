@@ -87,6 +87,21 @@ export function parseResidueRecords(text, source) {
   return records;
 }
 
+/** Terminal status pattern shared with the conver ticket vocabulary. */
+const ROUND_STATUS_PATTERN = /^R[1-9]\d*$/;
+
+/**
+ * True only for statuses that prove a ticket is finished: reviewed or R<n>.
+ *
+ * A still-present README residue cannot be covered by a finished ticket: the
+ * gap was re-observed after that ticket closed, so a new non-terminal ticket
+ * must carry the residue id.
+ */
+// [::TICKET::] PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-516 --for-spec --no-implementation-order`.
+export function isTerminalTicketStatus(status) {
+  return status === 'reviewed' || (typeof status === 'string' && ROUND_STATUS_PATTERN.test(status));
+}
+
 /** The ticket key as the rest of the pipeline writes it. */
 // [::TICKET::] PX-452, PX-451 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-452|PX-451) --for-spec --no-implementation-order`.
 function ticketKey(ticket) {
@@ -96,26 +111,31 @@ function ticketKey(ticket) {
 }
 
 /**
- * Map each residue id to the tickets that name it in `residueIds[]`.
+ * Map each residue id to the non-terminal tickets that name it in `residueIds[]`.
+ *
+ * A terminal ticket is excluded because it has already finished; keeping it in
+ * the mapping would hide a re-observed residue from the next drill.
  *
  * @param {object|null} tickets — Tickets.json content
  * @returns {Map<string, string[]>}
  */
+// [::TICKET::] PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-516 --for-spec --no-implementation-order`.
 export function ticketResidueIds(tickets) {
-  const mapping = new Map();
+  const residueToTicketKeys = new Map();
   const phases = tickets && Array.isArray(tickets.phases) ? tickets.phases : [];
   for (const phase of phases) {
     for (const ticket of phase.tickets || []) {
+      if (isTerminalTicketStatus(ticket.status)) continue;
       const ids = Array.isArray(ticket.residueIds) ? ticket.residueIds : [];
       for (const id of ids) {
         const key = ticketKey(ticket);
-        const list = mapping.get(id) || [];
+        const list = residueToTicketKeys.get(id) || [];
         if (!list.includes(key)) list.push(key);
-        mapping.set(id, list);
+        residueToTicketKeys.set(id, list);
       }
     }
   }
-  return mapping;
+  return residueToTicketKeys;
 }
 
 /**
@@ -162,7 +182,7 @@ export function evaluateResidueCoverage({
     findings.push({
       code: RESIDUE_UNCOVERED,
       layer: record.layer || 'drill',
-      message: `residue ${record.id} in "${record.section}" (${record.source}) has no ticket residueIds entry`,
+      message: `residue ${record.id} in "${record.section}" (${record.source}) has no non-terminal ticket residueIds entry`,
     });
   }
 

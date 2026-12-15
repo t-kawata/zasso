@@ -568,6 +568,17 @@ function complete(
   return { action: { kind: "complete", reason }, nextState: { ...state, phase: "complete" }, skipped };
 }
 
+/**
+ * Return the evolve cursor to the first package so a retry reaches drill.
+ *
+ * A no-progress drill pass stops with residue remaining; keeping its exhausted
+ * cursor would make every rerun skip the non-COMPLETE packages and stop again.
+ */
+// [::TICKET::] PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-516 --for-spec --no-implementation-order`.
+function resetEvolveCursorForRetry(state: PipelineRunState): PipelineRunState {
+  return { ...state, phase: "evolve", evolveIndex: 0 };
+}
+
 /** True only when the shared crystal token proves a completed, residue-free README. */
 // [::TICKET::] PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-483 --for-spec --no-implementation-order`.
 function isCrystalComplete(pkg: PipelinePackageSnapshot): boolean {
@@ -680,7 +691,7 @@ function stepThroughShip(
   };
 }
 
-// [::TICKET::] PX-455, PX-478, PX-483, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-478|PX-483|PX-515)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-478, PX-483, PX-515, PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-478|PX-483|PX-515|PX-516)' --for-spec --no-implementation-order`.
 function stepThroughEvolve(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
@@ -705,7 +716,11 @@ function stepThroughEvolve(
 
   if (!digestChanged(snapshot, state.baseline)) {
     if (!allPackagesCrystalComplete(snapshot)) {
-      return complete("residue-remaining", state, skipped);
+      return {
+        action: { kind: "complete", reason: "residue-remaining" },
+        nextState: resetEvolveCursorForRetry(state),
+        skipped,
+      };
     }
     return complete("workspace-complete", state, skipped);
   }

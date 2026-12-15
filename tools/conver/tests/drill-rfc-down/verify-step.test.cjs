@@ -287,11 +287,13 @@ describe('P2 residue coverage (advisory)', () => {
     assert.ok(report.p2.findings.some((finding) => finding.code === 'RESIDUE_UNCOVERED'));
   });
 
-  it('passes when a ticket names the residue id', () => {
+  // @verifies C001
+  it('passes when a non-terminal ticket names the residue id', () => {
     const project = setupProject();
     const readmePath = path.join(path.dirname(project.rfcPath), 'README.md');
     fs.writeFileSync(readmePath, README, 'utf8');
     const tickets = JSON.parse(fs.readFileSync(project.ticketsPath, 'utf8'));
+    tickets.phases[0].tickets[0].status = 'todo';
     tickets.phases[0].tickets[0].residueIds = ['RSD-aaaaaaaaaaaa'];
     writeJson(project.ticketsPath, tickets);
 
@@ -302,6 +304,26 @@ describe('P2 residue coverage (advisory)', () => {
     const gate = report.p2.gates.find((entry) => entry.name === 'residue-coverage');
     assert.equal(gate.exitCode, 0, JSON.stringify(report.p2.gates));
     assert.equal(report.p2.findings.some((finding) => finding.code === 'RESIDUE_UNCOVERED'), false);
+  });
+
+  // @verifies C001
+// [::TICKET::] PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-516 --for-spec --no-implementation-order`.
+  it('reports a reviewed-only residue as uncovered while COMPLETE stays unchanged', () => {
+    const project = setupProject();
+    const readmePath = path.join(path.dirname(project.rfcPath), 'README.md');
+    fs.writeFileSync(readmePath, README, 'utf8');
+    const tickets = JSON.parse(fs.readFileSync(project.ticketsPath, 'utf8'));
+    tickets.phases[0].tickets[0].status = 'reviewed';
+    tickets.phases[0].tickets[0].residueIds = ['RSD-aaaaaaaaaaaa'];
+    writeJson(project.ticketsPath, tickets);
+
+    const { sessionDir, result } = runVerifyStepWithSession(project, [`--readme=${readmePath}`]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const report = JSON.parse(fs.readFileSync(path.join(sessionDir, 'DRILL-REPORT.json'), 'utf8'));
+    assert.equal(report.state, 'COMPLETE', 'P2 never blocks');
+    const gate = report.p2.gates.find((entry) => entry.name === 'residue-coverage');
+    assert.equal(gate.exitCode, 1, JSON.stringify(report.p2.gates));
+    assert.ok(report.p2.findings.some((finding) => finding.code === 'RESIDUE_UNCOVERED'));
   });
 
   it('reads the workspace README when only that path is supplied', () => {

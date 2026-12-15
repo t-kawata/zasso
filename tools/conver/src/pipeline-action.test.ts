@@ -712,15 +712,61 @@ describe("PX-515 persisted pipeline cursor and seals", () => {
     }
   });
 
-  it("C003: workspace-complete only when every token is COMPLETE", () => {
+  // @verifies C002
+// [::TICKET::] PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-516 --for-spec --no-implementation-order`.
+  it("C003: residue-remaining resets the evolve cursor and a restored state reaches drill", () => {
     const snapshot = createSnapshot(
+      [createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), ticketSetDigest: "sha256:same", crystalToken: "C1" })],
+      plan(["crystalize"], ["drill"]),
+    );
+    const step = deriveNextPipelineStep(snapshot, state({
+      phase: "evolve",
+      evolveIndex: 1,
+      baseline: new Map([["pkg-a", "sha256:same"]]),
+    }));
+    assert.equal(step.action.kind, "complete");
+    if (step.action.kind !== "complete") return;
+    assert.equal(step.action.reason, "residue-remaining");
+    assert.equal(step.nextState.phase, "evolve");
+    assert.equal(step.nextState.evolveIndex, 0);
+    assert.equal(step.nextState.baseline.get("pkg-a"), "sha256:same");
+
+    const restored = deserializePipelineState(serializePipelineState(step.nextState));
+    assert.equal(restored.evolveIndex, 0);
+    const next = deriveNextPipelineStep(snapshot, restored);
+    assert.equal(next.action.kind, "stage");
+    if (next.action.kind !== "stage") return;
+    assert.equal(next.action.stage, "drill");
+    assert.equal(next.action.packageId, "pkg-a");
+  });
+
+  // @verifies C002
+  it("C003: workspace-complete keeps phase complete and a changed digest routes to implement", () => {
+    const completeSnapshot = createSnapshot(
       [createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), ticketSetDigest: "sha256:same", crystalToken: CRYSTAL_TOKEN_COMPLETE })],
       plan(["crystalize"], ["drill"]),
     );
-    const step = deriveNextPipelineStep(snapshot, state({ phase: "evolve", evolveIndex: 1, baseline: new Map([["pkg-a", "sha256:same"]]) }));
-    assert.equal(step.action.kind, "complete");
-    if (step.action.kind !== "complete") return;
-    assert.equal(step.action.reason, "workspace-complete");
+    const done = deriveNextPipelineStep(completeSnapshot, state({
+      phase: "evolve",
+      evolveIndex: 1,
+      baseline: new Map([["pkg-a", "sha256:same"]]),
+    }));
+    assert.equal(done.action.kind, "complete");
+    if (done.action.kind !== "complete") return;
+    assert.equal(done.action.reason, "workspace-complete");
+    assert.equal(done.nextState.phase, "complete");
+
+    const changed = createSnapshot(
+      [createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), ticketSetDigest: "sha256:changed", crystalToken: "C1" })],
+      plan(["make"], ["crystalize"], ["drill"]),
+    );
+    const implementation = deriveNextPipelineStep(changed, state({
+      phase: "evolve",
+      evolveIndex: 1,
+      baseline: new Map([["pkg-a", "sha256:same"]]),
+    }));
+    assert.equal(implementation.action.kind, "implement");
+    assert.equal(implementation.nextState.phase, "implement");
   });
 
   it("C006: legacy adoption starts at evolve when every package artifact is fresh", () => {

@@ -612,6 +612,12 @@ export function defaultAssertAcceptance(input: StageCheckInput): void {
   );
 }
 
+/** True when a completion carries a state the next run must restore. */
+// [::TICKET::] PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-516 --for-spec --no-implementation-order`.
+function shouldPersistCompletionState(reason: PipelineCompletionReason): boolean {
+  return reason === "residue-remaining";
+}
+
 /** True for the stages whose execution changes the workspace the next step reads. */
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 function createsWorkspaceInputs(stage: StageName): boolean {
@@ -1057,13 +1063,18 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         if (scope === null && scopeRequest.given) {
           throw unresolvedSelectionError("the plan");
         }
-        await commitAction(roundTracker.flushAll(snapshot), null, state);
         // Blocked actions make the run incomplete even when the reducer has no
         // further action to derive. The watcher stops with the named evidence;
         // it does not wait for a condition that cannot change by itself.
         const reason = blockedActions.length > 0
           ? "repair-required"
           : step.action.reason;
+        const completedRounds = roundTracker.flushAll(snapshot);
+        if (shouldPersistCompletionState(reason)) {
+          await commitAction(completedRounds, null, step.nextState, true);
+        } else {
+          await commitAction(completedRounds, null, state);
+        }
         input.onPipelineStep?.({
           phase: "complete",
           stage: null,

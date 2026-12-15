@@ -34,6 +34,7 @@ import type {
 } from "./stage-engine.js";
 import { CRYSTAL_TOKEN_COMPLETE } from "./pipeline-snapshot.js";
 import type { PipelinePackageSnapshot, PipelineSnapshot } from "./pipeline-snapshot.js";
+import { createInitialPipelineState, serializePipelineState } from "./pipeline-action.js";
 import type { PipelineSkip } from "./pipeline-action.js";
 import { parseStagePlan } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
@@ -2206,5 +2207,45 @@ describe("PX-515 pipeline persistence and completion", () => {
       deps: fake.deps,
     });
     assert.equal(reason, "residue-remaining");
+  });
+
+  // @verifies C003
+// [::TICKET::] PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-516 --for-spec --no-implementation-order`.
+  it("C003: persists the state-only evolve cursor reset on residue-remaining", async () => {
+    const fake = createFakeDeps(createFakeState());
+    const commits: ActionCommitRecord[] = [];
+    const reason = await runStagePlan({
+      plan: parseStagePlan("crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onActionCommitted: async (record) => { commits.push(record); },
+    });
+    assert.equal(reason, "residue-remaining");
+    const resetCommit = commits.find((record) =>
+      record.pipelineState.phase === "evolve" && record.pipelineState.evolveIndex === 0);
+    assert.ok(resetCommit !== undefined, "residue-remaining persists an evolve cursor reset");
+    const restored = createInitialPipelineState(
+      parseStagePlan("crystalize,drill"),
+      999,
+      new Map(),
+      serializePipelineState(resetCommit.pipelineState),
+    );
+    assert.equal(restored.evolveIndex, 0);
+  });
+
+  // @verifies C003
+  it("C003: non-residue completion gains no forced state-only commit", async () => {
+    const fake = createFakeDeps(createFakeState({ crystalComplete: new Set(["pkg-a", "pkg-b"]) }));
+    const commits: ActionCommitRecord[] = [];
+    const reason = await runStagePlan({
+      plan: parseStagePlan("crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onActionCommitted: async (record) => { commits.push(record); },
+    });
+    assert.equal(reason, "workspace-complete");
+    assert.deepEqual(commits, []);
   });
 });
