@@ -264,11 +264,11 @@ export function clamp01(value) {
 /**
  * The reviewed share of one package's contract obligations at one instant.
  *
- * The numerator is the union of contract ids whose ticket carries a reviewed_at
- * at or before the instant; the denominator is the package's whole obligation
- * total, so a late discovery of new obligations cannot make the completion cue
- * recede. A legacy model without a contract log falls back to its final reviewed
- * count instead of pretending the package was never reviewed.
+ * The numerator is the union of contract ids whose ticket carries a review
+ * instant at or before the given moment; the denominator is the package's whole
+ * obligation total, so a late discovery of new obligations cannot make the
+ * completion cue recede. A legacy model without a contract log falls back to its
+ * final reviewed count instead of pretending the package was never reviewed.
  */
 // [::TICKET::] PX-411 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-411 --for-spec --no-implementation-order`.
 export function packageReviewedRatioAt(pkg, timestamp) {
@@ -337,6 +337,20 @@ function parseInstant(value) {
 function readTicketStageInstant(ticket, stage) {
   const field = STAGE_TIMESTAMP_FIELDS[stage];
   return field ? parseInstant(ticket[field]) : null;
+}
+
+/**
+ * The review instant carried by a ticket. A round-aware status (R1, R2, ...)
+ * is auto-written by phasify-omissions without stamping reviewed_at, so its
+ * recorded completedAt is the completion clock when it holds a full instant.
+ */
+function parseTicketReviewInstant(ticket) {
+  const explicit = parseInstant(ticket.reviewed_at);
+  if (explicit) return explicit.t;
+  if (isReviewedStatus(ticket.status) && ticket.status !== 'reviewed') {
+    return parseInstant(ticket.completedAt)?.t ?? null;
+  }
+  return null;
 }
 
 /** The earliest COMPLETE finish for one stage, or null when history has none. */
@@ -2326,7 +2340,7 @@ export function derivePackageState(pkg, artifacts, workspaceArtifacts, registry,
     ?? null;
   const contractLog = (artifacts.tickets ? ticketsOf(artifacts.tickets) : []).map((ticket) => ({
     presentAt: ticketsPresentAt,
-    reviewedAt: parseInstant(ticket.reviewed_at)?.t ?? null,
+    reviewedAt: parseTicketReviewInstant(ticket),
     contractIds: [...countTicketContracts([ticket])],
   }));
   // The badge and its clock come from the one shared crystal decision. The

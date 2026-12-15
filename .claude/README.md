@@ -170,6 +170,8 @@ conver の最高法規は「red 無き green は違反」と定めますが、**
 
 **refine は過去の記述を再利用します。** 証拠ダイジェストが変わらない完成済みセクションはバイト単位で保持し、証拠が変わったセクションと RESIDUE セクションだけを再評価します。実装の完全性が絶対の前提であり、契約文書の存在だけを理由にセクションを書くことはありません。
 
+**保護状態と文書化ライタ**: `/crystalize-readme` はワークスペースルートの `README.md` を更新でき、`/drill-rfc-down` は staging からの `Tickets.json` 昇格を保持します。これらはコマンド固有・スコープ付きの文書化ライタとして許可され、他のコマンドによる保護状態の改変や範囲外パスの復元は従来どおり拒否されます。
+
 **RESIDUE とは**: 「なぜ書けないか」のメモではなく、**「README と examples の実装を完全にするための実装チケットの素材」**です。危険・欠落・矛盾・不備の具体的な証拠と、実装を補強するための設計が、README 内の `<::README-RESIDUE::>`（または examples 用の `<::EXAMPLES-RESIDUE::>`）マーカーと共に厳密に記述されます。RESIDUE は後に `/drill-rfc-down` によってチケット化されます。
 
 **2つの実行モード**:
@@ -205,6 +207,7 @@ conver の最高法規は「red 無き green は違反」と定めますが、**
 - **COMPLETE の唯一の宣言元**: `DRILL-REPORT.json` / `.md` だけが `COMPLETE` を宣言します。`DESIGN_DONE` と `COMPLETE` は別状態です。全 finding は `Action` / `Verify` を持ち、修復して再実行し、進捗しなければ `REPAIR_NO_PROGRESS` で終わります
 - **run history**: `begin-run` / `end-step` が `runs` と `generation` を記録します。`generation` は出力 digest が変わったときだけ進み、`--audit` は generation を書かずに実行回数だけ数えます。progress-gif の run マーカーも同じ記録を読みます
 - **cross-package API 整合**: 全パッケージ RFC の Rust フェンスを読み、未定義・重複・arity・ジェネリック arity・種別不一致・未宣言依存を検出します。drill では P2 residue として報告し、パッケージ内のブロッカーにはなりません。読めない構文は `UNPARSED_SURFACE` advisory です
+- **RESIDUE カバレッジ**: P2 `residue-coverage` は terminal チケット（`reviewed` または `R<n>`）を RESIDUE のカバーとして数えません。構造化 RESIDUE が未カバーなら `RESIDUE_UNCOVERED` を報告し、`residueIds` を持つ非 terminal チケット（`todo` / `made` / `planned` / `done`）の追加または承認をドリル完了の条件とします。RESIDUE が無い場合や非 terminal チケットで既にカバー済みの場合は新規チケット不要です。ゲートは P2 advisory のままなので `DRILL-REPORT` は `COMPLETE`、verify-step は exit 0 を維持します
 
 ### 進化の入口は、上流ループを通過したかどうかで決まる
 
@@ -733,7 +736,8 @@ make, plan, start, review, resolve, consolidate, find, crystalize, drill
 - **workspacify**: `/workspacify-tree` → `/workspacify-allocate` を1段階として順に実行します。`/workspacify-reverse` は含まれません。
 - **cwd**: workspacify, educe, smooth はワークスペースルート、それ以外（drill を含む）はパッケージルートで実行します。
 - **実装順**: split より前は `WORKSPACIFY-ALLOCATE-MANIFEST.json` の `implementation_order.levels`、make 以降は `WORKSPACIFY-IMPLEMENTATION-ORDER.json` の `implementationOrder.levels` を読みます。workspacify・split・drill の後は入力を読み直します。
-- **位相**: 適合・上流の後、全パッケージが実装 endpoint（全チケット終端かつ find がチケットを追加しない digest 一致）に達して初めて出荷へ進みます。crystalize は全パッケージに順に実行し、それが終わってから drill を全パッケージに順に実行します。drill 後に全パッケージの ticket-set digest を比較し、1つでも変化があれば実装へ戻り、変化がなければ完了します。crystalize と drill は回数や実行済みフラグではなく、この位相到達でのみ実行されます。
+- **位相**: 適合・上流の後、全パッケージが実装 endpoint（全チケット終端かつ find がチケットを追加しない digest 一致）に達して初めて出荷へ進みます。crystalize は全パッケージに順に実行し、それが終わってから drill を全パッケージに順に実行します。crystalize と drill は回数や実行済みフラグではなく、この位相到達でのみ実行されます。パイプライン状態（`phase`、`shipIndex`、`shipRound`、`evolveIndex`、`baseline`、`shipSeals` など）はセッション記録 `<workspace>/.conver/sessions/<id>.json` の `pipeline` に保存され、再起動後も同じ位相・カーソルから再開します。crystalize の seal（`ticketSetDigest` と `shipRound`）が一致するパッケージは同一パス内で再実行しません。
+- **RESIDUE と drill の循環**: drill 後に全パッケージの ticket-set digest を比較し、1つでも変化（新規チケット追加や status 変更）があれば実装へ戻ります。変化がなくても全パッケージの crystal token が COMPLETE（`💎`）なら `workspace-complete`、非 COMPLETE の RESIDUE が残るなら `residue-remaining` で停止します。この停止は無進捗ガードとして機能し、`evolveIndex` を先頭へ戻した状態（`phase=evolve`）を永続化するため、条件を満たしていれば次回起動で non-COMPLETE パッケージの drill から再開します。drill が非 terminal チケットを追加すると digest が変化し、implement → crystalize → drill の循環が続きます。
 - **drill**: `/drill-rfc-down` を**引数なし**でパッケージルートから実行します。`crystalize` を含まない `-T drill` は拒否されます。
 - **非対話**: 絶対 `:N` の適合・上流段階は記録済み回数で skip されます。`+M` の段階は記録済み回数で skip せず、指定回数を実行します。educe には固定 `SYSTEM-DESIGN.md` の契約を、explain・grill・drill には人間の判断を求めず最後まで完了する指示を conver が付加します。
 - **`-P` との関係**: `-P` を指定すると、選択した計画のうち**パッケージスコープ段**だけが選択集合に限定されます。上流・出荷・進化のすべてに同じ集合が適用され、選択外のパッケージでコマンドは実行されません。選択は起動時に解決して凍結し、再読込で広がりません。workspace スコープ段を含む計画に `-P` を付ける場合は `--allow-workspace-scope 1` が必要です（workspace 段は1回のまま）。
@@ -741,7 +745,7 @@ make, plan, start, review, resolve, consolidate, find, crystalize, drill
 
 ### 実行アーキテクチャ — 5層・厳格順序
 
-`-T` の外側では、スケジューラが **適合 → 上流 → 実装 → 出荷 → 進化** の位相を回します。実装は全パッケージが endpoint に達するまで出荷へ進まず、出荷は全パッケージの crystalize が終わるまで進化へ進みません。drill がチケットを追加すれば実装へ戻り、追加が無ければ完了します。各位相の中では、次の順序を機械的に守ります。
+`-T` の外側では、スケジューラが **適合 → 上流 → 実装 → 出荷 → 進化** の位相を回します。実装は全パッケージが endpoint に達するまで出荷へ進まず、出荷は全パッケージの crystalize が終わるまで進化へ進みません。drill がチケットを追加すれば実装へ戻り、digest が不変でも全パッケージが RESIDUE のない COMPLETE なら完了、RESIDUE が残るなら `residue-remaining` で停止します（停止時に `evolveIndex` を 0 へ戻して保存）。各位相の中では、次の順序を機械的に守ります。
 
 1. **ワークスペース** — ルートの3マニフェストを検証し、`workspacify-order` が受理した実装順を取得する。
 2. **パッケージ** — 実装順の先頭から処理する。未完了のパッケージを飛ばして後ろへ進まない。

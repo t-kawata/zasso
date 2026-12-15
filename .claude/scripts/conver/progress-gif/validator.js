@@ -6,14 +6,89 @@
  * reports named violations; the caller decides whether the failure is fatal.
  */
 import {
-  findReferencePackage, gateImplementationProgress, indexReferencePackages,
-  progressAt, progressAtExcludingStage, progressStateAt, STAGE_ORDER,
+  clamp01, computeDensity, findReferencePackage, gateImplementationProgress, indexReferencePackages,
+  progressAt, progressAtExcludingStage, progressStateAt, STAGE_ORDER, STAGE_WEIGHT,
 } from './loop.js';
 
 export const MAX_ORDER_SKEW_MS = 60 * 1000;
 export const MAX_COLLAPSE_MS = 60 * 1000;
 export const FINAL_STATE_TOLERANCE = 0.01;
 const PREVIOUS_PROGRESS_EPSILON = 1e-6;
+// Mirrors createPackageModels: every package weighs at least one obligation.
+const MIN_PACKAGE_WEIGHT = 1;
+
+/** Weight one snapshot package contributed when its overall progress was recorded. */
+function snapshotPackageWeight(snapshotPkg, currentPkg) {
+  const storedTotal = snapshotPkg && snapshotPkg.obligations
+    ? Number(snapshotPkg.obligations.total)
+    : Number.NaN;
+  if (Number.isFinite(storedTotal)) return Math.max(MIN_PACKAGE_WEIGHT, storedTotal);
+  // A snapshot without a stored obligation total cannot recover its weight;
+  // fall back to the live package weight so unchanged models still round-trip.
+  const currentTotal = currentPkg && currentPkg.obligations
+    ? Number(currentPkg.obligations.total)
+    : 0;
+  return Math.max(MIN_PACKAGE_WEIGHT, Number.isFinite(currentTotal) ? currentTotal : 0);
+}
+
+/** Stage-weighted density, dropping one stage from the denominator when it predates the snapshot. */
+function densityExcludingStage(globalStage, excludedStage) {
+  const excludedIndex = excludedStage === null || excludedStage === undefined
+    ? -1
+    : STAGE_ORDER.indexOf(excludedStage);
+  if (excludedIndex < 0) return clamp01(computeDensity(globalStage));
+  let weighted = 0;
+  let totalWeight = 0;
+  for (let index = 0; index < STAGE_ORDER.length; index += 1) {
+    if (index === excludedIndex) continue;
+    weighted += STAGE_WEIGHT[index] * globalStage[index];
+    totalWeight += STAGE_WEIGHT[index];
+  }
+  return totalWeight > 0 ? clamp01(weighted / totalWeight) : 0;
+}
+
+/**
+ * Recompute the previous snapshot's overall progress on its own package set and
+ * weights. Obligation totals grow after a snapshot, so using current weights
+ * changes the denominator of a historical weighted average.
+ */
+function progressAtPreviousWeights(model, timestamp, previousSnapshot, excludedStage = null) {
+  const previousPackages = Array.isArray(previousSnapshot && previousSnapshot.packages)
+    ? previousSnapshot.packages
+    : [];
+  if (previousPackages.length === 0) {
+    return excludedStage === null || excludedStage === undefined
+      ? progressAt(model, timestamp)
+      : progressAtExcludingStage(model, timestamp, excludedStage);
+  }
+  const state = progressStateAt(model, timestamp);
+  const indexById = new Map();
+  const indexByPath = new Map();
+  for (const [index, pkg] of (model.packages || []).entries()) {
+    indexById.set(pkg.id, index);
+    if (pkg.path) indexByPath.set(pkg.path, index);
+  }
+  const weightedStages = STAGE_ORDER.map(() => 0);
+  let totalWeight = 0;
+  for (const snapshotPkg of previousPackages) {
+    const hasId = snapshotPkg.id !== undefined && snapshotPkg.id !== null;
+    let currentIndex = hasId ? indexById.get(snapshotPkg.id) : undefined;
+    if (currentIndex === undefined && snapshotPkg.path) currentIndex = indexByPath.get(snapshotPkg.path);
+    const currentPkg = currentIndex === undefined ? null : model.packages[currentIndex];
+    const stages = currentIndex === undefined
+      ? STAGE_ORDER.map(() => 0)
+      : (state.pi[currentIndex] || []);
+    const weight = snapshotPackageWeight(snapshotPkg, currentPkg);
+    if (!(weight > 0)) continue;
+    totalWeight += weight;
+    for (let stageIndex = 0; stageIndex < STAGE_ORDER.length; stageIndex += 1) {
+      weightedStages[stageIndex] += (Number(stages[stageIndex]) || 0) * weight;
+    }
+  }
+  if (!(totalWeight > 0)) return 0;
+  const globalStage = weightedStages.map((value) => value / totalWeight);
+  return densityExcludingStage(globalStage, excludedStage);
+}
 
 // [::TICKET::] PX-433 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-433 --for-spec --no-implementation-order`.
 function createViolation(code, detail, severity = 'error') {
@@ -143,9 +218,8 @@ export function validateTimeline(options = {}) {
     // A pinned reference and the newest rendered snapshot are different clocks.
     // Compare against the snapshot's own generatedAt, not the display marker.
     // A pre-PX-489 snapshot measured progress without the workspacify weight.
-    const current = previousHasWorkspacify
-      ? progressAt(model, previousSnapshotT)
-      : progressAtExcludingStage(model, previousSnapshotT, 'workspacify');
+    const excludedStage = previousHasWorkspacify ? null : 'workspacify';
+    const current = progressAtPreviousWeights(model, previousSnapshotT, previousSnapshot, excludedStage);
     if (Math.abs(current - previousSnapshot.overallProgress) > PREVIOUS_PROGRESS_EPSILON) {
       violations.push(createViolation('PREVIOUS_PROGRESS_MISMATCH', {
         packageId: null,
