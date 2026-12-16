@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { buildDiagnostic, CommandTimeoutError, LoopRepairError } from "./error.js";
+import { isCommandRefusal } from "./stage-acceptance.js";
 import { withSession, runCommand, drainScopeJournal } from "./session.js";
 import type { RunCommandOptions, AcpSession, SessionConfig } from "./session.js";
 import { createCommandScope } from "./advisor/scope.js";
@@ -877,8 +878,8 @@ interface BoundaryCommandInput {
   isResume: boolean;
 }
 
-// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509|PX-512)' --for-spec --no-implementation-order`.
-async function runBoundary(input: BoundaryCommandInput): Promise<void> {
+// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509, PX-512, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509|PX-512|PX-519)' --for-spec --no-implementation-order`.
+async function runBoundary(input: BoundaryCommandInput): Promise<string> {
   const { pkg, command, options, deps, ticketKey, isResume } = input;
   const runOptions = {
     ...toRunCommandOptions(options, pkg, command),
@@ -888,20 +889,22 @@ async function runBoundary(input: BoundaryCommandInput): Promise<void> {
   // console header and the NOW row to the first line.
   const label = command.split("\n")[0] ?? command;
   printCommandHeader(label);
+  let response = "";
   await runDisplayedCommand({
     pkg,
     options,
     command: label,
     ticketKey,
     deps,
-    execute: (directive) =>
-      runWithDeps(pkg, toSessionConfig(options), deps, async (session) => {
-        await deps.runCommand(session, command, directive === undefined
+    execute: async (directive) => {
+      response = await runWithDeps(pkg, toSessionConfig(options), deps, (session) =>
+        deps.runCommand(session, command, directive === undefined
           ? runOptions
-          : { ...runOptions, promptOverride: directive });
-      }, options.watcherConfig),
+          : { ...runOptions, promptOverride: directive }), options.watcherConfig);
+    },
   });
   process.stdout.write(`\n>>> ✅ ${label.replace("/", "")} 完了\n`);
+  return response;
 }
 
 // [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
@@ -954,7 +957,16 @@ function logFindAddedTicketResets(
  * Run one boundary command and persist its lifecycle. A crash between the start
  * write and the completion write leaves IN_PROGRESS, which is never endpoint.
  */
-// [::TICKET::] PX-413, PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-449) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, PX-449, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|PX-449|PX-519)' --for-spec --no-implementation-order`.
+/** Find/consolidate preflight stops print VERDICT: STOP instead of the JSON token. */
+const BOUNDARY_REFUSAL_VERDICT = /(^|\n)VERDICT:\s*STOP\b/;
+
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
+function isBoundaryRefusal(response: string): boolean {
+  return isCommandRefusal(response) || BOUNDARY_REFUSAL_VERDICT.test(response);
+}
+
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 interface BoundaryRunInput {
   pkg: WorkspacePackage;
   kind: "consolidate" | "find";
@@ -966,9 +978,11 @@ interface BoundaryRunInput {
   ticketKey?: string | null;
   /** True when this find repeats an unfinished one. */
   isResume?: boolean;
+  /** Enforce refusal-token failure only on explicit forced boundary rounds. */
+  enforceRefusal?: boolean;
 }
 
-// [::TICKET::] PX-413, PX-449, PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|PX-449|PX-517)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, PX-449, PX-517, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|PX-449|PX-517|PX-519)' --for-spec --no-implementation-order`.
 async function runPackageBoundary(
   input: BoundaryRunInput,
 ): Promise<BoundaryRunResult> {
@@ -977,7 +991,7 @@ async function runPackageBoundary(
   persistBoundaryState(pkg, started, deps);
 
   const beforeKeys = new Set(ticketKeysOf(readTicketsOrThrow(pkg.ticketsPath)));
-  await runBoundary({
+  const response = await runBoundary({
     pkg,
     command,
     options,
@@ -985,6 +999,16 @@ async function runPackageBoundary(
     ticketKey: input.ticketKey ?? null,
     isResume: input.isResume ?? false,
   });
+  if (input.enforceRefusal === true && isBoundaryRefusal(response)) {
+    throw new LoopRepairError(buildDiagnostic({
+      code: "STAGE_COMMAND_REFUSED",
+      problem: `stage ${kind} command refused in ${pkg.directory}`,
+      cause: "the command contract rejected the invocation",
+      why: "a refused boundary command did not establish the package boundary",
+      remedy: `read the refusal and repair the ${kind} input before rerunning`,
+      recheck: `the ${kind} command completes without a refusal token`,
+    }), null, pkg.id, null);
+  }
 
   const afterCommandData = readTicketsOrThrow(pkg.ticketsPath);
   const addedTicketKeys = ticketKeysOf(afterCommandData).filter(
@@ -1056,6 +1080,7 @@ async function notifyFindUnfinished(
  * One find boundary request: the package, the loop context, the durable state
  * and whether this run resumes an interrupted find.
  */
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 interface FindBoundaryRequest {
   pkg: WorkspacePackage;
   options: WorkspaceLoopOptions;
@@ -1063,6 +1088,7 @@ interface FindBoundaryRequest {
   state: BoundaryState;
   resume: boolean;
   ticketKey: string | null;
+  enforceRefusal?: boolean;
 }
 
 /**
@@ -1071,7 +1097,7 @@ interface FindBoundaryRequest {
  * the package directory, so conver never injects a path.
  */
 // [::TICKET::] P27-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-2 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-439, PX-449, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-439|PX-449|P28-1) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-439, PX-449, P28-1, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-439|PX-449|P28-1|PX-519)' --for-spec --no-implementation-order`.
 async function runFindBoundary(request: FindBoundaryRequest): Promise<BoundaryRunResult> {
   const { pkg, options, deps, state, resume, ticketKey } = request;
   await waitForWindowOf(deps)(options.watcherConfig);
@@ -1086,7 +1112,53 @@ async function runFindBoundary(request: FindBoundaryRequest): Promise<BoundaryRu
     state,
     ticketKey,
     isResume: resume,
+    ...(request.enforceRefusal === true ? { enforceRefusal: true } : {}),
   });
+}
+
+/**
+ * Execute one explicit relative consolidate or find round for one package.
+ *
+ * The caller (the stage scheduler) owns stage-major ordering and the round
+ * cursor. This helper reuses the runner's boundary state transition but does
+ * not consult endpoint state, so an already-complete package can be rechecked.
+ */
+export async function runForcedBoundaryCommand(
+  pkg: WorkspacePackage,
+  options: WorkspaceLoopOptions,
+  stage: "consolidate" | "find",
+  round: number,
+  deps: PackageLoopDeps = DEFAULT_PACKAGE_LOOP_DEPS,
+): Promise<void> {
+  const initialState = readBoundaryState(pkg.directory, boundaryIoOf(deps))
+    ?? createBoundaryState(pkg.id);
+  process.stdout.write(
+    `[boundary] package=${pkg.name} stage=${stage} round=${round} forced=true\n`,
+  );
+  if (stage === "consolidate") {
+    await runPackageBoundary({
+      pkg,
+      kind: "consolidate",
+      command: "/consolidate-stubs",
+      options,
+      deps,
+      state: initialState,
+      enforceRefusal: true,
+    });
+    return;
+  }
+  const detector = deps.detectUnfinishedFind ?? detectUnfinishedFindForPackage;
+  const report = await detector(pkg);
+  const found = await runFindBoundary({
+    pkg,
+    options,
+    deps,
+    state: initialState,
+    resume: report.unfinished,
+    ticketKey: null,
+    enforceRefusal: true,
+  });
+  await notifyBoundaryComplete(options, pkg, found.state, found.addedTicketKeys, deps);
 }
 
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.

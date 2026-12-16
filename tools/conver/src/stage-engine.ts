@@ -35,6 +35,7 @@ import {
   captureStageTargets,
   createInitialPipelineState,
   deriveNextPipelineStep,
+  isForcedBoundaryStage,
   recordCrystalizeSeal,
 } from "./pipeline-action.js";
 import type {
@@ -167,12 +168,19 @@ export interface StageCheckInput {
   lastCommandResponse?: string;
 }
 
-// [::TICKET::] PX-455, PX-469, PX-475, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-475|PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-475, PX-478, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-475|PX-478|PX-519)' --for-spec --no-implementation-order`.
 export interface StageEngineDeps {
   /** One command execution seam; the production adapter uses withSession/runCommand. */
   runStageCommand: StageCommandRunner;
   /** The existing implementation loop, called once per implementation phase entry. */
   runImplementationLoop: (options: WorkspaceLoopOptions) => Promise<WorkspaceLoopResult>;
+  /** One explicit relative boundary round for consolidate or find. */
+  runBoundaryStage?: (input: {
+    pkg: WorkspacePackage;
+    stage: "consolidate" | "find";
+    round: number;
+    options: WorkspaceLoopOptions;
+  }) => Promise<void>;
   /**
    * Runs at the workspace root immediately before the implementation loop.
    * The adapter is responsible for making this non-throwing: a reflection step
@@ -1172,6 +1180,51 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         cycles,
         ...(step.relative === undefined ? {} : { relative: step.relative }),
       });
+
+      const forcedBoundaryStage = isForcedBoundaryStage(stageAction.stage)
+        && isRelativeSelection(input.plan, stageAction.stage);
+      if (forcedBoundaryStage) {
+        const boundaryPackage = stageAction.packageId === null
+          ? null
+          : model.packages.find((pkg) => pkg.id === stageAction.packageId) ?? null;
+        if (boundaryPackage === null || input.deps.runBoundaryStage === undefined) {
+          throw new StageEngineError(
+            "MISSING_STAGE_INPUT",
+            `stage ${stageAction.stage} requires runBoundaryStage for package ${stageAction.packageId ?? "-"}`,
+            {
+              stage: stageAction.stage,
+              packageId: stageAction.packageId,
+              round: stageAction.round,
+              cwd: boundaryPackage?.directory ?? model.root,
+            },
+          );
+        }
+        const record: StageRunRecord = {
+          stage: stageAction.stage,
+          cwd: boundaryPackage.directory,
+          round: stageAction.round,
+          packageId: stageAction.packageId,
+        };
+        input.onStageStart?.(record);
+        await input.deps.runBoundaryStage({
+          pkg: boundaryPackage,
+          stage: stageAction.stage as "consolidate" | "find",
+          round: stageAction.round,
+          options: { ...input.options, workspace: model },
+        });
+        input.onStageEnd?.(record);
+        committedProgress = state.relativeProgress;
+        await commitAction(
+          roundTracker.recordRun(step.action, state.relativeProgress, snapshot),
+          {
+            stage: stageAction.stage,
+            packageId: stageAction.packageId,
+            round: stageAction.round,
+          },
+          state,
+        );
+        continue;
+      }
 
       const actionOutcome = await runStageAction({
         action: step.action,

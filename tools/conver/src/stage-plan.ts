@@ -55,7 +55,7 @@ export interface StagePlan {
   readonly selections: readonly StageSelection[];
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456, PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-456|PX-469|PX-474) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-469, PX-474, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-455|PX-456|PX-469|PX-474|PX-519)' --for-spec --no-implementation-order`.
 export type StagePlanErrorCode =
   | "UNKNOWN_STAGE"
   | "DUPLICATE_STAGE"
@@ -149,7 +149,23 @@ export const UPSTREAM_STAGE_NAMES: readonly StageName[] = Object.freeze([
   "split",
 ]);
 
-export const RELATIVE_STAGE_NAMES: readonly StageName[] = UPSTREAM_STAGE_NAMES;
+/**
+ * Downstream stages that accept an explicit relative rerun (+M).
+ *
+ * These four are forced rounds across all packages: recorded completion state
+ * does not suppress them, while their own command preconditions remain.
+ */
+export const DOWNSTREAM_RELATIVE_STAGE_NAMES: readonly StageName[] = Object.freeze([
+  "consolidate",
+  "find",
+  "crystalize",
+  "drill",
+]);
+
+export const RELATIVE_STAGE_NAMES: readonly StageName[] = [
+  ...UPSTREAM_STAGE_NAMES,
+  ...DOWNSTREAM_RELATIVE_STAGE_NAMES,
+];
 
 /** Which upstream stages receive a Slack notification or a checkpoint push. */
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
@@ -246,7 +262,7 @@ export function isImplementationGroupPlan(plan: StagePlan): boolean {
 /** @deprecated Use isImplementationGroupPlan; the default plan is the full pipeline. */
 export const isDefaultImplementationPlan = isImplementationGroupPlan;
 
-// [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-469, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-469|PX-519)' --for-spec --no-implementation-order`.
 type ParsedCount =
   | { readonly kind: "bare" }
   | { readonly kind: "absolute"; readonly count: number }
@@ -386,10 +402,14 @@ export function parseStagePlan(raw: string | undefined): StagePlan {
 
   const names = selections.map((selection) => selection.name);
   assertContiguousSlice(names);
-  // The evolution door cannot run before the shipping door: drill reads the
-  // RESIDUE that crystalize leaves, so a plan that selects drill without
-  // crystalize would ask the scheduler to break its own barrier.
-  if (names.includes("drill") && !names.includes("crystalize")) {
+  // An absolute drill-only slice still relies on the crystalize door. A
+  // relative drill (+M) explicitly reruns drill against the existing README and
+  // materials, which the drill command itself declares optional, so it is legal
+  // without crystalize.
+  const relativeDrillOnly = selections.some(
+    (selection) => selection.name === "drill" && selection.mode === "relative",
+  );
+  if (names.includes("drill") && !names.includes("crystalize") && !relativeDrillOnly) {
     throw new StagePlanError(
       "DRILL_REQUIRES_CRYSTALIZE",
       "-T selects drill without crystalize",

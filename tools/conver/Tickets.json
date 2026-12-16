@@ -83607,6 +83607,150 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-16",
           "reviewed_at": "2026-12-16T01:41:28.559Z"
+        },
+        {
+          "id": 519,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Implement downstream +M forced reruns for consolidate, find, crystalize, and drill",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-519.md",
+          "background": "### Goal\nImplement the pre-implementation README specification table: -T accepts +M forced relative rounds for consolidate, find, crystalize and drill while preserving all existing conver behavior.\n\n### Purpose\nOperators who suspect omissions or residue were under-extracted need to re-run consolidate/find or crystalize/drill across every package on demand, ignoring recorded completion state without inventing a new pipeline.\n\n### Motivation\nExisting +M supports only the eight upstream stages. Downstream stages currently reject +M and skip endpoint/COMPLETE/sealed packages, so an operator cannot force a full re-extraction round.\n\n### Constraints\nPure extension: every non-relative plan (bare, :N, default) must keep byte-identical behavior. Command preconditions, endpoint gates and artifact checks remain authoritative. Only completion-driven skips (endpoint early return, COMPLETE token, seal) are bypassed for forced relative stages. M is bounded 1..99. Pair ordering is consolidate rounds then find rounds; crystalize rounds then drill rounds. Single-stage selections are allowed, including drill+1 alone. No make connection for standalone downstream slices.",
+          "notes": "- [Implementation steps] 1) Extend stage-plan grammar additively; 2) generalize relative derivation and add forced boundary actions; 3) add conditional bypasses in ship/evolve; 4) wire runner forced boundary helper through StageEngineDeps; 5) update CLI help and README status after implementation; 6) run targeted tests and typecheck.\n- [Risks] Shared code paths must not alter non-relative behavior; gate every bypass on selection.mode === relative. Existing boundary refusal handling is hardened only for forced execution.\n- [Caveats] Relative find on packages with unconsolidated stubs still stops at the command preflight; standalone combined slice does not auto-enter implementation and reports repair-required for non-endpoint packages.\n- [Open items] None.\n- [Future improvements] Add dedicated stage-engine seam tests with runner fixture for full multi-cycle integration.\n- [Law] not applicable: target files are TypeScript under tools/conver/src, not crates/** interface paths.\nImplementation summary:\n- Changed files: src/stage-plan.ts, src/pipeline-action.ts, src/stage-engine.ts, src/runner.ts, src/conver.ts, src/cli.ts, README.md, tests\n- Key changes: +M grammar for consolidate/find/crystalize/drill; stage-major forced boundary rounds; relative crystalize/drill skip bypass with drill cursor reset; forced boundary seam and refusal handling\n- Test results: make test-conver 1033 pass\nReview report:\n- Static quality check: passed\n- Translatability: no new issues\n- Dependencies: consistency verified; non-relative paths preserved\n- Issues found and fixes applied: hardened forced-boundary preflight refusal detection for VERDICT: STOP; added coverage for standalone crystalize+1, all-four standalone slice, make..find prefix, and crystalize/drill asymmetric rounds\n- Verification: make test-conver 1037 pass; annotations verified; no ambiguous markers; no stubs or open crimes\nReview closure notes:\n- Final gates: verify-final-contracts pass, validate-ticket-targets pass, reverify certificate pass\n- Formula obligations G7c: skipped because this non-RFC package has no RFC-Dirs-Tree.json or RFC-FORMULAS.json artifacts\n- Step 12: commit only (no push)",
+          "invariants": "- [Normal establishment] Any plan without downstream +M produces the same selections, actions and outcomes as before.\n- [Invariant on error] Invalid ordering (find before consolidate, drill before crystalize) and gap slices remain rejected before workspace read.\n- [Internal state invariant] Relative progress strictly advances attempt/targetIndex per stage and drill relative progress resets only on the existing evolve-to-implement cycle.\n- [Boundary invariant] M is an integer 1..99; standalone downstream relative slices never invoke the implementation loop.",
+          "scope": [
+            "src/stage-plan.ts: add DOWNSTREAM_RELATIVE_STAGE_NAMES and allow +M on consolidate, find, crystalize, drill; allow relative drill without crystalize while keeping absolute drill-only rejection.",
+            "src/pipeline-action.ts: stage-major relative consolidate/find forced actions before implementation; relative crystalize bypasses complete/seal skip; relative drill uses round cursor and bypasses complete skip; relative drill alone enters evolve; non-relative paths unchanged.",
+            "src/stage-engine.ts: route relative consolidate/find stage actions to the existing runner boundary executor through a new optional runBoundaryStage seam.",
+            "src/runner.ts: export runForcedBoundaryCommand reusing runPackageBoundary/runFindBoundary, bypassing endpoint early return and enforcing boundary refusal tokens; existing runPackageLoop behavior unchanged.",
+            "src/conver.ts: wire runBoundaryStage to runForcedBoundaryCommand.",
+            "src/cli.ts: update help text to document downstream +M.",
+            "src/*.test.ts: parser, reducer, stage-engine and runner tests for every table row and error case.",
+            "Out of scope: changing make/plan/start/review/resolve +M (still rejected); changing existing bare or :N semantics; modifying slash command contracts."
+          ],
+          "testUnit": [
+            "UT: C001 [Normal] -T consolidate+2,find+1,crystalize+2,drill+1 parses relative selections with mode relative and exact counts; make..resolve +M still throws RELATIVE_COUNT_NOT_ALLOWED.",
+            "UT: C001 [Error] find+1,consolidate+1 and drill+1,crystalize+1 throw OUT_OF_ORDER; consolidate+1,crystalize+1 throws GAP; bare drill still throws DRILL_REQUIRES_CRYSTALIZE; :N on non-repeatable stages still throws COUNT_NOT_ALLOWED.",
+            "UT: C001 [Boundary] +1 and +99 accepted, +0/+100/malformed rejected; drill+1 alone accepted and bare drill rejected.",
+            "UT: C002 [Normal] Reducer schedules consolidate rounds stage-major across every package before find rounds for consolidate+2,find+1; skipped completion state never suppresses these relative boundary actions.",
+            "UT: C002 [Invariant] Standalone consolidate+1,find+1 ends with no-selected-work and no implement action; full make..drill plan schedules forced boundary actions before implement.",
+            "UT: C003 [Normal] runForcedBoundaryCommand executes consolidate then find for an endpoint package without endpoint early return and persists boundary state.",
+            "UT: C003 [Error] Boundary command refusal token throws STAGE_COMMAND_REFUSED and does not mark the boundary COMPLETE.",
+            "UT: C004 [Normal] Relative crystalize+1 schedules crystalize for every package even when crystalToken is COMPLETE and a matching ship seal exists; every round runs across all packages.",
+            "UT: C004 [Invariant] Non-relative crystalize still skips COMPLETE packages and matching seals exactly as before.",
+            "UT: C005 [Normal] Relative drill+1 bypasses crystal COMPLETE skip, enters evolve without crystalize, and captures baseline; drill+2 schedules round-major attempts for every package.",
+            "UT: C005 [Invariant] Drill digest change returns to implement and removes the drill relative cursor so the next cycle runs drill again; drill+1 alone ends implementation-not-selected when tickets change.",
+            "UT: C006 [Normal] Plan make,plan,start,review,resolve,consolidate+1,find+1,crystalize+1,drill+1 runs forced consolidate/find first, implementation loop next, crystalize/drill cycle after, and repeats on drill ticket addition.",
+            "UT: C006 [Invariant] Existing default plan and absolute implementation-group tests remain green with identical action sequences.",
+            "UT: C001 [Contract] precondition: A -T token names consolidate, find, crystalize, or drill with +M; postcondition: parseStagePlan returns a relative selection with mode relative and count M; invariant: Bare non-relative plans and :N behavior remain unchanged",
+            "UT: C002 [Contract] precondition: Plan selects relative consolidate and find; postcondition: Reducer schedules every package consolidate round before find round; invariant: Standalone relative boundary slice does not request implementation loop",
+            "UT: C003 [Contract] precondition: Relative consolidate or find package is already endpoint or adopted; postcondition: Stage engine calls runBoundaryStage ignoring endpoint skip and preserving boundary state; invariant: Boundary command refusal does not mark boundary complete",
+            "UT: C004 [Contract] precondition: crystalize selection mode relative; postcondition: Ship phase schedules crystalize for every package each round ignoring complete and seal skip; invariant: Non-relative crystalize skip behavior unchanged",
+            "UT: C005 [Contract] precondition: drill selection mode relative including drill alone; postcondition: Evolve schedules drill round-major for every package ignoring complete skip and drill alone enters evolve with baseline; invariant: Digest change returns implement and resets drill relative cursor",
+            "UT: C006 [Contract] precondition: Plan selects make through drill with relative consolidate, find, crystalize, drill; postcondition: Forced boundary rounds run first, implementation loop then crystalize/drill cycle repeats on ticket additions; invariant: No existing non-relative plan behavior changes",
+            "UT: [Happy path] All README table rows produce the documented stage/round/package order for consolidate, find, crystalize and drill relative selections.",
+            "UT: [Error case] Invalid ordering, gaps, malformed +M, and boundary refusals fail loudly without marking false completion.",
+            "UT: [Edge case] Single-stage slices, asymmetric counts, repeated rounds, drill alone, and full-plan recycle work; all pre-existing tests remain green."
+          ],
+          "testIntegration": [
+            "IT: stage-plan + pipeline-action + stage-engine run -T consolidate+1,find+1 and assert boundary calls are consolidate pkg-a, consolidate pkg-b, find pkg-a, find pkg-b with no implementation loop call.",
+            "IT: stage-engine full plan invokes runBoundaryStage before runImplementationLoop and then crystalize for every package before drill for every package; drill ticket addition returns to implementation and repeats the cycle.",
+            "IT: runner forced boundary helper is wired from conver.ts StageEngineDeps.runBoundaryStage and reuses existing boundary state persistence and notification paths.",
+            "IT: Existing conver tests and default-plan tests pass unchanged."
+          ],
+          "testExceptions": [],
+          "instrumentation": "- [Logging] [boundary] package=<name> stage=<consolidate|find> round=<n> forced=true and existing [plan] relative / [relative] stage logs.\n- [Metrics] Existing run/skip/cycle counters in PipelineStepRecord remain authoritative.\n- [Error tracking] Boundary refusal raises LoopRepairError STAGE_COMMAND_REFUSED; pipeline errors use existing diagnostic form.\n- [Health check] Tests assert exact command sequence and boundary state for every table row.\nStatic quality check: passed\nTranslatability: no issues in changed source (pre-existing helper names only)\nTests: 1037 tests passed (make test-conver)",
+          "acceptanceCriteria": [
+            "[Happy path] All README table rows produce the documented stage/round/package order for consolidate, find, crystalize and drill relative selections.",
+            "[Error case] Invalid ordering, gaps, malformed +M, and boundary refusals fail loudly without marking false completion.",
+            "[Edge case] Single-stage slices, asymmetric counts, repeated rounds, drill alone, and full-plan recycle work; all pre-existing tests remain green."
+          ],
+          "investigation": "README.md lines documenting the pre-implementation table are the contract. stage-plan.ts:152 restricts RELATIVE_STAGE_NAMES to UPSTREAM_STAGE_NAMES; :367 rejects +M elsewhere; :392 rejects drill without crystalize. pipeline-action.ts:479-538 derives upstream relative actions only; :651-692 stepThroughShip uses advancePastCompletePackages and shipPassesOf; :695-752 stepThroughEvolve hardcodes round 1 and skips COMPLETE packages; :765-790 enterShippingOrComplete rejects drill without crystalize. stage-engine.ts:986-991 builds selectedImplementationStages; :1183 runs runStageAction for stage actions. runner.ts:881-905 runBoundary ignores command response; :972-1010 runPackageBoundary persists boundary state; :1463 and :1817 early-return endpoint packages. Existing tests in stage-plan.test.ts, pipeline-action.test.ts, runner.test.ts and stage-engine.test.ts establish regression gates.",
+          "boyScoutPlan": "Extract helper functions for relative boundary derivation and implementation-loop selection instead of duplicating conditionals; name downstream relative stage constants; keep existing functions under focused responsibility; no swallowed errors; update comments explaining why completion skips are bypassed only in relative mode.",
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "stage-plan relative grammar",
+              "precondition": "A -T token names consolidate, find, crystalize, or drill with +M",
+              "postcondition": "parseStagePlan returns a relative selection with mode relative and count M",
+              "invariant": "Bare non-relative plans and :N behavior remain unchanged"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "forced consolidate/find scheduling",
+              "precondition": "Plan selects relative consolidate and find",
+              "postcondition": "Reducer schedules every package consolidate round before find round",
+              "invariant": "Standalone relative boundary slice does not request implementation loop"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "forced boundary execution",
+              "precondition": "Relative consolidate or find package is already endpoint or adopted",
+              "postcondition": "Stage engine calls runBoundaryStage ignoring endpoint skip and preserving boundary state",
+              "invariant": "Boundary command refusal does not mark boundary complete"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "crystalize relative scheduling",
+              "precondition": "crystalize selection mode relative",
+              "postcondition": "Ship phase schedules crystalize for every package each round ignoring complete and seal skip",
+              "invariant": "Non-relative crystalize skip behavior unchanged"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "drill relative scheduling",
+              "precondition": "drill selection mode relative including drill alone",
+              "postcondition": "Evolve schedules drill round-major for every package ignoring complete skip and drill alone enters evolve with baseline",
+              "invariant": "Digest change returns implement and resets drill relative cursor"
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "full pipeline extension",
+              "precondition": "Plan selects make through drill with relative consolidate, find, crystalize, drill",
+              "postcondition": "Forced boundary rounds run first, implementation loop then crystalize/drill cycle repeats on ticket additions",
+              "invariant": "No existing non-relative plan behavior changes"
+            }
+          ],
+          "created_at": "2026-12-16",
+          "updated_at": "2026-12-16",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-16T02:21:36.156Z",
+          "planTestCode": [
+            "UT: C001 parser translation (stage-plan.test.ts)\n```ts\nconst plan = parseStagePlan(\"consolidate+2,find+1,crystalize+2,drill+1\");\nassert.equal(plan.selections.length, 4);\nassert.ok(plan.selections.every((selection) => selection.mode === \"relative\"));\nassert.equal(plan.selections[0]?.count, 2);\nassert.throws(() => parseStagePlan(\"make+2\"), (error: unknown) => error instanceof StagePlanError && error.code === \"RELATIVE_COUNT_NOT_ALLOWED\");\n```",
+            "UT: C002 forced boundary reducer translation (pipeline-action.test.ts)\n```ts\nconst selected = parseStagePlan(\"consolidate+2,find+1\");\nconst snapshot = createSnapshot([createPackage(\"pkg-a\"), createPackage(\"pkg-b\")], selected);\nlet current = createInitialPipelineState(selected, 100);\nconst scheduled: string[] = [];\nfor (let index = 0; index < 6; index += 1) {\n  const step = deriveNextPipelineStep(snapshot, current);\n  if (step.action.kind !== \"stage\") break;\n  scheduled.push(`${step.action.stage}:${step.action.round}:${step.action.packageId}`);\n  current = step.nextState;\n}\nassert.deepEqual(scheduled, [\n  \"consolidate:1:pkg-a\", \"consolidate:1:pkg-b\",\n  \"consolidate:2:pkg-a\", \"consolidate:2:pkg-b\",\n  \"find:1:pkg-a\", \"find:1:pkg-b\",\n]);\nassert.deepEqual(deriveNextPipelineStep(snapshot, current).action, { kind: \"complete\", reason: \"no-selected-work\" });\n```",
+            "UT: C003 forced boundary runner translation (stage-engine.test.ts and runner.test.ts)\n```ts\nconst boundaryCalls: string[] = [];\nconst fake = createFakeDeps(createFakeState(), {\n  runBoundaryStage: async ({ pkg, stage, round }) => {\n    boundaryCalls.push(`${stage}:${round}:${pkg.id}`);\n  },\n});\nconst reason = await runStagePlan({\n  plan: parseStagePlan(\"consolidate+1,find+1\"),\n  workspace: workspace(),\n  options: loopOptions(),\n  deps: fake.deps,\n});\nassert.deepEqual(boundaryCalls, [\"consolidate:1:pkg-a\", \"consolidate:1:pkg-b\", \"find:1:pkg-a\", \"find:1:pkg-b\"]);\nassert.equal(fake.calls.includes(\"loop\"), false);\nassert.equal(reason, \"no-selected-work\");\nconst refusal = await runForcedBoundaryCommand(pkg, options, \"find\", 1, depsReturning(\"CONVER_REFUSAL {\\\"code\\\":\\\"FIND_BLOCKED\\\"}\"));\nassert.rejects(refusal, /STAGE_COMMAND_REFUSED|refused/i);\n```",
+            "UT: C004 crystalize relative translation (pipeline-action.test.ts)\n```ts\nconst selected = parseStagePlan(\"crystalize+1,drill+1\");\nconst snapshot = createSnapshot([\n  createPackage(\"pkg-a\", { endpoint: true, tickets: reviewedTickets(), crystalToken: CRYSTAL_TOKEN_COMPLETE }),\n  createPackage(\"pkg-b\", { endpoint: true, tickets: reviewedTickets(), crystalToken: CRYSTAL_TOKEN_COMPLETE }),\n], selected);\nconst first = deriveNextPipelineStep(snapshot, state({\n  phase: \"ship\",\n  baseline: new Map([[\"pkg-a\", \"sha256:pkg-a\"], [\"pkg-b\", \"sha256:pkg-b\"]]),\n  shipSeals: new Map([[\"pkg-a\", { ticketSetDigest: \"sha256:pkg-a\", shipRound: 1 }]]),\n}));\nassert.equal(first.action.kind, \"stage\");\nassert.equal(first.action.stage, \"crystalize\");\nassert.equal(first.action.packageId, \"pkg-a\");\nassert.deepEqual(first.skipped, []);\n```",
+            "UT: C005 drill relative translation (pipeline-action.test.ts)\n```ts\nconst selected = parseStagePlan(\"crystalize+1,drill+2\");\nconst snapshot = createSnapshot([\n  createPackage(\"pkg-a\", { endpoint: true, tickets: reviewedTickets(), crystalToken: CRYSTAL_TOKEN_COMPLETE }),\n  createPackage(\"pkg-b\", { endpoint: true, tickets: reviewedTickets(), crystalToken: CRYSTAL_TOKEN_COMPLETE }),\n], selected);\nlet current = state({ phase: \"evolve\", baseline: new Map([[\"pkg-a\", \"sha256:pkg-a\"], [\"pkg-b\", \"sha256:pkg-b\"]]) });\nconst rounds: string[] = [];\nfor (let index = 0; index < 4; index += 1) {\n  const step = deriveNextPipelineStep(snapshot, current);\n  if (step.action.kind !== \"stage\") break;\n  rounds.push(`drill:${step.action.round}:${step.action.packageId}`);\n  current = step.nextState;\n}\nassert.deepEqual(rounds, [\"drill:1:pkg-a\", \"drill:1:pkg-b\", \"drill:2:pkg-a\", \"drill:2:pkg-b\"]);\nconst drift = deriveNextPipelineStep(driftSnapshot, current);\nassert.deepEqual(drift.action, { kind: \"implement\" });\nassert.equal(drift.nextState.relativeProgress.has(\"drill\"), false);\n```",
+            "UT: C006 full pipeline extension translation (stage-engine.test.ts)\n```ts\nconst order: string[] = [];\nconst fake = createFakeDeps(createFakeState(), {\n  runBoundaryStage: async ({ pkg, stage, round }) => order.push(`boundary:${stage}:${round}:${pkg.id}`),\n  runImplementationLoop: async (options) => {\n    order.push(\"implement\");\n    for (const pkg of options.workspace.packages) state.endpoints.add(pkg.id);\n    return { processed: 1, allSelectedComplete: true, blocked: [] };\n  },\n});\nawait runStagePlan({\n  plan: parseStagePlan(\"make,plan,start,review,resolve,consolidate+1,find+1,crystalize+1,drill+1\"),\n  workspace: workspace(),\n  options: loopOptions(),\n  deps: fake.deps,\n});\nassert.deepEqual(order.slice(0, 5), [\n  \"boundary:consolidate:1:pkg-a\", \"boundary:consolidate:1:pkg-b\",\n  \"boundary:find:1:pkg-a\", \"boundary:find:1:pkg-b\", \"implement\",\n]);\nassert.ok(order.indexOf(\"boundary:find:1:pkg-b\") < order.indexOf(\"implement\"));\nassert.ok(order.indexOf(\"implement\") < order.findIndex((entry) => entry.startsWith(\"stage:crystalize\")));\n```"
+          ],
+          "planned_at": "2026-12-16T02:22:20.315Z",
+          "startedAt": "2026-12-16",
+          "changes": [
+            {
+              "before": "+M accepted only for upstream 8 stages",
+              "after": "+M accepted for consolidate, find, crystalize, drill with forced rounds",
+              "description": "stage-plan grammar and ordering extension"
+            },
+            {
+              "before": "downstream stages ignored relative mode and skipped complete/endpoint packages",
+              "after": "relative downstream stages schedule forced stage-major rounds while non-relative behavior is unchanged",
+              "description": "pipeline-action forced boundary/crystalize/drill scheduling"
+            },
+            {
+              "before": "stage engine had no boundary-stage seam",
+              "after": "relative consolidate/find route through runBoundaryStage reusing runner boundary lifecycle",
+              "description": "stage-engine and runner forced boundary execution"
+            },
+            {
+              "before": "docs described downstream +M as unimplemented",
+              "after": "CLI help and README document implemented downstream +M semantics",
+              "description": "documentation update"
+            }
+          ],
+          "done_at": "2026-12-16T02:27:18.518Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-16",
+          "reviewed_at": "2026-12-16T02:29:47.846Z"
         }
       ]
     },

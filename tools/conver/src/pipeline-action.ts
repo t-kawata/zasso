@@ -413,14 +413,15 @@ function collectEndpointIssues(snapshot: PipelineSnapshot): EndpointIssue[] {
  * package is still not READY, the snapshot changed under the run; the step
  * completes with repair-required and the named condition instead of looping.
  */
-// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-512, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-519)' --for-spec --no-implementation-order`.
 function settleOrRoute(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
 ): PipelineStep | null {
   const issues = collectEndpointIssues(snapshot);
   if (issues.length === 0) return null;
-  if (state.implementationRan && state.implementationSettled) {
+  if ((state.implementationRan && state.implementationSettled)
+    || (hasDownstreamRelativeSelection(snapshot.plan) && !planSelectsImplementationLoop(snapshot.plan))) {
     return { ...complete("repair-required", state), endpointIssues: issues };
   }
   return {
@@ -475,12 +476,13 @@ interface UpstreamDecision {
  * target; consulting the counter is what makes the old `:N` form skip an
  * advanced workspace.
  */
-// [::TICKET::] PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-469|PX-474) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-469, PX-474, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-469|PX-474|PX-519)' --for-spec --no-implementation-order`.
 function deriveRelativeAction(
   stage: StageName,
   selection: StageSelection,
   snapshot: PipelineSnapshot,
   progress: RelativeStageProgress | undefined,
+  layer: PipelineStageLayer = "upstream",
 ): { action: PipelineAction; progress: RelativeStageProgress } | null {
   const targets = progress?.targets ?? captureStageTargets(stage, snapshot);
   if (targets.length === 0) return null;
@@ -490,13 +492,76 @@ function deriveRelativeAction(
   const nextIndex = current.targetIndex + 1;
   const wrapped = nextIndex >= current.targets.length;
   return {
-    action: { kind: "stage", layer: "upstream", stage, packageId, round: current.attempt },
+    action: { kind: "stage", layer, stage, packageId, round: current.attempt },
     progress: {
       targets: current.targets,
       attempt: wrapped ? current.attempt + 1 : current.attempt,
       targetIndex: wrapped ? 0 : nextIndex,
     },
   };
+}
+
+const FORCED_BOUNDARY_STAGES: readonly StageName[] = ["consolidate", "find"];
+
+/** True for a stage whose relative selection is handled by the boundary executor. */
+export function isForcedBoundaryStage(stage: StageName): boolean {
+  return FORCED_BOUNDARY_STAGES.includes(stage);
+}
+
+/**
+ * Derive the next forced consolidate/find action before implementation.
+ *
+ * Both stages are stage-major: every package receives round r before any
+ * package receives round r+1, and all consolidate rounds finish before find
+ * begins. The recorded boundary state never suppresses this explicit rerun.
+ */
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
+function deriveForcedBoundaryAction(
+  snapshot: PipelineSnapshot,
+  selections: ReadonlyMap<StageName, StageSelection>,
+  relativeProgress: ReadonlyMap<StageName, RelativeStageProgress>,
+): UpstreamDecision {
+  for (const stage of FORCED_BOUNDARY_STAGES) {
+    const selection = selections.get(stage);
+    if (selection?.mode !== "relative") continue;
+    const wasCaptured = relativeProgress.has(stage);
+    const derived = deriveRelativeAction(stage, selection, snapshot, relativeProgress.get(stage));
+    if (derived === null) continue;
+    const nextProgress = new Map(relativeProgress);
+    nextProgress.set(stage, derived.progress);
+    return {
+      action: derived.action,
+      skipped: [],
+      relativeProgress: nextProgress,
+      ...(wasCaptured
+        ? {}
+        : { relative: { targets: derived.progress.targets.length, attempts: selection.count } }),
+    };
+  }
+  return { action: null, skipped: [], relativeProgress };
+}
+
+/**
+ * True when the plan selects a stage the implementation loop can execute.
+ *
+ * Relative consolidate/find selections are forced boundary rounds handled before
+ * the loop; they do not by themselves request the implementation loop.
+ */
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
+function planSelectsImplementationLoop(plan: StagePlan): boolean {
+  return plan.selections.some((selection) =>
+    IMPLEMENTATION_STAGES.includes(selection.name)
+    && !(isForcedBoundaryStage(selection.name) && selection.mode === "relative"),
+  );
+}
+
+/** True when any selected downstream stage uses explicit relative rounds. */
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
+function hasDownstreamRelativeSelection(plan: StagePlan): boolean {
+  return plan.selections.some((selection) =>
+    (isForcedBoundaryStage(selection.name) || selection.name === "crystalize" || selection.name === "drill")
+    && selection.mode === "relative",
+  );
 }
 
 // [::TICKET::] PX-455, PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-474) --for-spec --no-implementation-order`.
@@ -574,9 +639,11 @@ function complete(
  * A no-progress drill pass stops with residue remaining; keeping its exhausted
  * cursor would make every rerun skip the non-COMPLETE packages and stop again.
  */
-// [::TICKET::] PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-516 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-516, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-516|PX-519)' --for-spec --no-implementation-order`.
 function resetEvolveCursorForRetry(state: PipelineRunState): PipelineRunState {
-  return { ...state, phase: "evolve", evolveIndex: 0 };
+  const relativeProgress = new Map(state.relativeProgress);
+  relativeProgress.delete("drill");
+  return { ...state, phase: "evolve", evolveIndex: 0, relativeProgress };
 }
 
 /** True only when the shared crystal token proves a completed, residue-free README. */
@@ -635,19 +702,13 @@ function advancePastCompletePackages(input: {
   return { index, skipped };
 }
 
-/** True when the selected slice contains any implementation stage. */
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
-function planSelectsImplementation(plan: StagePlan): boolean {
-  return IMPLEMENTATION_STAGES.some((name) => plan.selections.some((selection) => selection.name === name));
-}
-
 /** The shipping passes the selected crystalize count asks for, at least one. */
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 function shipPassesOf(counts: ReadonlyMap<StageName, number>): number {
   return Math.max(1, counts.get("crystalize") ?? 1);
 }
 
-// [::TICKET::] PX-455, PX-483, PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512|PX-515)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-512, PX-515, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512|PX-515|PX-519)' --for-spec --no-implementation-order`.
 function stepThroughShip(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
@@ -657,13 +718,18 @@ function stepThroughShip(
 ): PipelineStep {
   const route = settleOrRoute(snapshot, state);
   if (route !== null) return { ...route, skipped: [...carriedSkips, ...route.skipped] };
-  const target = advancePastCompletePackages({
-    stage: "crystalize",
-    packages: snapshot.packages,
-    startIndex: state.shipIndex,
-    round: state.shipRound,
-    shipSeals: state.shipSeals,
-  });
+  const relativeCrystalize = snapshot.plan.selections.some(
+    (selection) => selection.name === "crystalize" && selection.mode === "relative",
+  );
+  const target = relativeCrystalize
+    ? { index: state.shipIndex, skipped: [] as PipelineSkip[] }
+    : advancePastCompletePackages({
+      stage: "crystalize",
+      packages: snapshot.packages,
+      startIndex: state.shipIndex,
+      round: state.shipRound,
+      shipSeals: state.shipSeals,
+    });
   const skipped = [...carriedSkips, ...target.skipped];
   if (target.index >= snapshot.packages.length) {
     if (state.shipRound < shipPasses) {
@@ -679,7 +745,7 @@ function stepThroughShip(
     return stepThroughEvolve(
       snapshot,
       { ...state, phase: "evolve", evolveIndex: 0 },
-      planSelectsImplementation(snapshot.plan),
+      planSelectsImplementationLoop(snapshot.plan),
       skipped,
     );
   }
@@ -691,27 +757,52 @@ function stepThroughShip(
   };
 }
 
-// [::TICKET::] PX-455, PX-478, PX-483, PX-515, PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-478|PX-483|PX-515|PX-516)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-478, PX-483, PX-515, PX-516, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-478|PX-483|PX-515|PX-516|PX-519)' --for-spec --no-implementation-order`.
 function stepThroughEvolve(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
   hasImplementation: boolean,
   carriedSkips: readonly PipelineSkip[] = [],
 ): PipelineStep {
-  const target = advancePastCompletePackages({
-    stage: "drill",
-    packages: snapshot.packages,
-    startIndex: state.evolveIndex,
-    round: 1,
-  });
-  const skipped = [...carriedSkips, ...target.skipped];
-  if (target.index < snapshot.packages.length) {
-    const pkg = snapshot.packages[target.index]!;
-    return {
-      action: { kind: "stage", layer: "evolve", stage: "drill", packageId: pkg.id, round: 1 },
-      nextState: { ...state, evolveIndex: target.index + 1 },
-      skipped,
-    };
+  const drillSelection = snapshot.plan.selections.find((selection) => selection.name === "drill");
+  let skipped = [...carriedSkips];
+  if (drillSelection?.mode === "relative") {
+    const wasCaptured = state.relativeProgress.has("drill");
+    const derived = deriveRelativeAction(
+      "drill",
+      drillSelection,
+      snapshot,
+      state.relativeProgress.get("drill"),
+      "evolve",
+    );
+    if (derived !== null) {
+      const nextProgress = new Map(state.relativeProgress);
+      nextProgress.set("drill", derived.progress);
+      return {
+        action: derived.action,
+        nextState: { ...state, relativeProgress: nextProgress },
+        skipped,
+        ...(wasCaptured
+          ? {}
+          : { relative: { targets: derived.progress.targets.length, attempts: drillSelection.count } }),
+      };
+    }
+  } else {
+    const target = advancePastCompletePackages({
+      stage: "drill",
+      packages: snapshot.packages,
+      startIndex: state.evolveIndex,
+      round: 1,
+    });
+    skipped = [...skipped, ...target.skipped];
+    if (target.index < snapshot.packages.length) {
+      const pkg = snapshot.packages[target.index]!;
+      return {
+        action: { kind: "stage", layer: "evolve", stage: "drill", packageId: pkg.id, round: 1 },
+        nextState: { ...state, evolveIndex: target.index + 1 },
+        skipped,
+      };
+    }
   }
 
   if (!digestChanged(snapshot, state.baseline)) {
@@ -734,10 +825,13 @@ function stepThroughEvolve(
   if (!canImplement) {
     return complete("implementation-not-selected", state, skipped);
   }
+  const nextProgress = new Map(state.relativeProgress);
+  nextProgress.delete("drill");
   return {
     action: { kind: "implement" },
     nextState: {
       ...state,
+      relativeProgress: nextProgress,
       phase: "implement",
       shipIndex: 0,
       shipRound: 1,
@@ -761,7 +855,7 @@ interface ShippingPlan {
 }
 
 /** Enter shipping when crystalize is selected, otherwise finish the run. */
-// [::TICKET::] PX-455, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-512)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-512, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-512|PX-519)' --for-spec --no-implementation-order`.
 function enterShippingOrComplete(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
@@ -769,9 +863,24 @@ function enterShippingOrComplete(
 ): PipelineStep {
   if (!shipping.hasCrystalize) {
     if (shipping.hasDrill) {
-      throw new PipelineActionError(
-        "DRILL_WITHOUT_CRYSTALIZE",
-        "drill cannot run without crystalize in the selected slice",
+      const relativeDrill = snapshot.plan.selections.some(
+        (selection) => selection.name === "drill" && selection.mode === "relative",
+      );
+      if (!relativeDrill) {
+        throw new PipelineActionError(
+          "DRILL_WITHOUT_CRYSTALIZE",
+          "drill cannot run without crystalize in the selected slice",
+        );
+      }
+      return stepThroughEvolve(
+        snapshot,
+        {
+          ...state,
+          phase: "evolve",
+          evolveIndex: 0,
+          baseline: takeBaseline(snapshot),
+        },
+        planSelectsImplementationLoop(snapshot.plan),
       );
     }
     return complete(shipping.completionReason, state);
@@ -799,7 +908,7 @@ export function deriveNextPipelineStep(
 
   const counts = selectedCounts(snapshot.plan);
   const selections = indexSelectionsByName(snapshot.plan);
-  const hasImplementation = IMPLEMENTATION_STAGES.some((name) => counts.has(name));
+  const hasImplementation = planSelectsImplementationLoop(snapshot.plan);
   const hasCrystalize = counts.has("crystalize");
   const hasDrill = counts.has("drill");
   const shipPasses = shipPassesOf(counts);
@@ -814,11 +923,24 @@ export function deriveNextPipelineStep(
         ...(upstream.relative === undefined ? {} : { relative: upstream.relative }),
       };
     }
+    const forcedBoundary = deriveForcedBoundaryAction(
+      snapshot,
+      selections,
+      upstream.relativeProgress,
+    );
+    if (forcedBoundary.action !== null) {
+      return {
+        action: forcedBoundary.action,
+        nextState: { ...state, relativeProgress: forcedBoundary.relativeProgress },
+        skipped: [...upstream.skipped, ...forcedBoundary.skipped],
+        ...(forcedBoundary.relative === undefined ? {} : { relative: forcedBoundary.relative }),
+      };
+    }
     if (hasImplementation) {
       return {
         action: { kind: "implement" },
         nextState: { ...state, phase: "implement", implementationRan: false, implementationSettled: false },
-        skipped: upstream.skipped,
+        skipped: [...upstream.skipped, ...forcedBoundary.skipped],
       };
     }
     const entered = enterShippingOrComplete(snapshot, state, {
@@ -827,7 +949,10 @@ export function deriveNextPipelineStep(
       shipPasses,
       completionReason: "no-selected-work",
     });
-    return { ...entered, skipped: [...upstream.skipped, ...entered.skipped] };
+    return {
+      ...entered,
+      skipped: [...upstream.skipped, ...forcedBoundary.skipped, ...entered.skipped],
+    };
   }
 
   if (state.phase === "implement") {

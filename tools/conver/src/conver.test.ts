@@ -1,3 +1,4 @@
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
 // conver.test.ts — workspace entry gate, normal mode, watcher mode and crash handlers.
@@ -283,6 +284,7 @@ mock.module("./runner.js", {
     },
     isRecoverableError: () => false,
     retryPolicy: { maxAttempts: 1, baseDelayMs: 0, maxDelayMs: 0, jitterMs: 0 },
+    runForcedBoundaryCommand: async () => {},
     retryWithBackoff: async (operation: () => Promise<unknown>) => {
       let lastError: unknown;
       for (let attempt = 0; attempt <= state.retryRuns; attempt++) {

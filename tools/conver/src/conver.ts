@@ -7,6 +7,7 @@ import {
   isRecoverableError,
   retryPolicy,
   retryWithBackoff,
+  runForcedBoundaryCommand,
   runWorkspaceLoop,
 } from "./runner.js";
 import type {
@@ -374,7 +375,7 @@ function resolveInitialPipelineState(
   return serializePipelineState(adopted);
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475, P28-1, PX-478, PX-484, PX-493, PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475|P28-1|PX-478|PX-484|PX-493|PX-512|PX-515)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475, P28-1, PX-478, PX-484, PX-493, PX-512, PX-515, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475|P28-1|PX-478|PX-484|PX-493|PX-512|PX-515|PX-519)' --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   const {
     cli,
@@ -459,6 +460,8 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
         input.repairDirective,
       ),
     runImplementationLoop: (options) => runWorkspaceLoop(options),
+    runBoundaryStage: ({ pkg, stage, round, options }) =>
+      runForcedBoundaryCommand(pkg, options, stage, round),
     beforeImplementation: ({ root }) =>
       runPickupAtBoundary({
         root,

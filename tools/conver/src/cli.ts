@@ -146,6 +146,7 @@ export interface CliOptions {
 // [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-470 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-470 --for-spec --no-implementation-order`.
 export function usageText(): string {
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
   return `conver.js ${VERSION} — ACP-based ticket processing pipeline (provider-agnostic)
 
 Usage:
@@ -201,6 +202,8 @@ Options:
                              Stages: workspacify,educe,explain,grill,smooth,graphify,boundify,split,make,plan,
                              start,review,resolve,consolidate,find,crystalize,drill; repeatable stages accept :N
                              (absolute target); the eight upstream stages accept +M (M additional runs, 1..99);
+                             consolidate, find, crystalize, drill accept +M forced rounds across all packages
+                             (drill+1 alone needs no crystalize);
                              +M with --watcher requires -S; recurring resumes the durable session record
   --max-find-rounds <num>    Find executions allowed per package before stopping (default: 5)
   --allow-workspace-scope <0|1>

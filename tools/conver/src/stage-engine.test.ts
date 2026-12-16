@@ -1,3 +1,4 @@
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 // stage-engine.test.ts — the five-loop scheduler: cwd, counters, barriers, cycle.
 //
 // These tests drive runStagePlan with a fake snapshot, a fake command runner and a
@@ -2248,4 +2249,173 @@ describe("PX-515 pipeline persistence and completion", () => {
     assert.equal(reason, "workspace-complete");
     assert.deepEqual(commits, []);
   });
+});
+
+// @verifies C003, C006 — relative boundary seam and full-plan forced rerun cycle
+describe("runStagePlan — downstream relative forced rounds", () => {
+  it("C003: runs consolidate then find through runBoundaryStage without the implementation loop", async () => {
+    const state = createFakeState();
+    const boundaryCalls: string[] = [];
+    const fake = createFakeDeps(state, {
+      runBoundaryStage: async ({ pkg, stage, round }) => {
+        boundaryCalls.push(`${stage}:${round}:${pkg.id}`);
+      },
+    });
+    const reason = await runStagePlan({
+      plan: parseStagePlan("consolidate+1,find+1"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+    assert.deepEqual(boundaryCalls, [
+      "consolidate:1:pkg-a",
+      "consolidate:1:pkg-b",
+      "find:1:pkg-a",
+      "find:1:pkg-b",
+    ]);
+    assert.equal(fake.calls.includes("loop"), false);
+    assert.equal(reason, "no-selected-work");
+  });
+
+  it("C006: runs forced boundary rounds, implementation, then crystalize/drill and repeats on drill additions", async () => {
+    const state = createFakeState({
+      crystalComplete: new Set(["pkg-a", "pkg-b"]),
+      drillAdds: new Set(["pkg-b"]),
+    });
+    const fake = createFakeDeps(state);
+    const order: string[] = [];
+    fake.deps.runBoundaryStage = async ({ pkg, stage, round }) => {
+      order.push(`boundary:${stage}:${round}:${pkg.id}`);
+    };
+    const baseRunStageCommand = fake.deps.runStageCommand;
+    fake.deps.runStageCommand = async (input) => {
+      if (input.stage === "crystalize" || input.stage === "drill") {
+        order.push(`stage:${input.stage}:${input.packageId}`);
+      }
+      await baseRunStageCommand(input);
+    };
+    const baseLoop = fake.deps.runImplementationLoop;
+    fake.deps.runImplementationLoop = async (options) => {
+      order.push("implement");
+      return baseLoop(options);
+    };
+
+    const reason = await runStagePlan({
+      plan: parseStagePlan(
+        "make,plan,start,review,resolve,consolidate+1,find+1,crystalize+1,drill+1",
+      ),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+
+    assert.equal(reason, "workspace-complete");
+    assert.deepEqual(order, [
+      "boundary:consolidate:1:pkg-a",
+      "boundary:consolidate:1:pkg-b",
+      "boundary:find:1:pkg-a",
+      "boundary:find:1:pkg-b",
+      "implement",
+      "stage:crystalize:pkg-a",
+      "stage:crystalize:pkg-b",
+      "stage:drill:pkg-a",
+      "stage:drill:pkg-b",
+      "implement",
+      "stage:crystalize:pkg-a",
+      "stage:crystalize:pkg-b",
+      "stage:drill:pkg-a",
+      "stage:drill:pkg-b",
+    ]);
+  });
+
+  it("C006: standalone combined relative slice stops repair-required when find leaves a package non-endpoint", async () => {
+    const state = createFakeState({ endpoints: new Set(["pkg-a"]) });
+    const boundaryCalls: string[] = [];
+    const fake = createFakeDeps(state, {
+      runBoundaryStage: async ({ pkg, stage, round }) => {
+        boundaryCalls.push(`${stage}:${round}:${pkg.id}`);
+      },
+    });
+    const reason = await runStagePlan({
+      plan: parseStagePlan("consolidate+1,find+1,crystalize+1,drill+1"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+    assert.equal(reason, "repair-required");
+    assert.equal(boundaryCalls.length, 4);
+    assert.equal(
+      fake.records.filter((record) => record.stage === "crystalize" || record.stage === "drill").length,
+      0,
+    );
+    assert.equal(fake.calls.includes("loop"), false);
+  });
+
+
+  it("C006: standalone all-four relative slice runs boundary then crystalize/drill without implementation", async () => {
+    const state = createFakeState({ crystalComplete: new Set(["pkg-a", "pkg-b"]) });
+    const fake = createFakeDeps(state);
+    const order: string[] = [];
+    fake.deps.runBoundaryStage = async ({ pkg, stage, round }) => {
+      order.push(`boundary:${stage}:${round}:${pkg.id}`);
+    };
+    const baseRunStageCommand = fake.deps.runStageCommand;
+    fake.deps.runStageCommand = async (input) => {
+      if (input.stage === "crystalize" || input.stage === "drill") {
+        order.push(`stage:${input.stage}:${input.packageId}`);
+      }
+      await baseRunStageCommand(input);
+    };
+
+    const reason = await runStagePlan({
+      plan: parseStagePlan("consolidate+1,find+1,crystalize+1,drill+1"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+
+    assert.equal(reason, "workspace-complete");
+    assert.deepEqual(order, [
+      "boundary:consolidate:1:pkg-a",
+      "boundary:consolidate:1:pkg-b",
+      "boundary:find:1:pkg-a",
+      "boundary:find:1:pkg-b",
+      "stage:crystalize:pkg-a",
+      "stage:crystalize:pkg-b",
+      "stage:drill:pkg-a",
+      "stage:drill:pkg-b",
+    ]);
+    assert.equal(fake.calls.includes("loop"), false);
+  });
+
+  it("C006: make..find relative prefix stops after the normal loop without crystalize/drill", async () => {
+    const state = createFakeState();
+    const fake = createFakeDeps(state);
+    const order: string[] = [];
+    fake.deps.runBoundaryStage = async ({ pkg, stage, round }) => {
+      order.push(`boundary:${stage}:${round}:${pkg.id}`);
+    };
+    const baseLoop = fake.deps.runImplementationLoop;
+    fake.deps.runImplementationLoop = async (options) => {
+      order.push("implement");
+      return baseLoop(options);
+    };
+
+    const reason = await runStagePlan({
+      plan: parseStagePlan("make,plan,start,review,resolve,consolidate+1,find+1"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+
+    assert.equal(reason, "workspace-complete");
+    assert.deepEqual(order, [
+      "boundary:consolidate:1:pkg-a",
+      "boundary:consolidate:1:pkg-b",
+      "boundary:find:1:pkg-a",
+      "boundary:find:1:pkg-b",
+      "implement",
+    ]);
+  });
+
 });

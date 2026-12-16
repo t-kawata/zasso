@@ -1,3 +1,4 @@
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 // pipeline-action.test.ts — the pure phase reducer that decides every command.
 //
 // These tests drive the reducer directly. They require one action per step, the
@@ -1089,4 +1090,336 @@ describe("selection-blocked slice", () => {
     );
     assert.equal(next.stopReason, "implementation-stopped");
   });
+});
+
+describe("downstream relative rounds", () => {
+  // @verifies C002 — forced consolidate rounds precede find rounds across every package
+  it("schedules consolidate rounds then find rounds across every package without entering implementation", () => {
+    const selected = parseStagePlan("consolidate+2,find+1");
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a"), createPackage("pkg-b")],
+      selected,
+    );
+    let current = createInitialPipelineState(selected, 100);
+    const scheduled: string[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      const step = deriveNextPipelineStep(snapshot, current);
+      assert.equal(step.action.kind, "stage");
+      if (step.action.kind !== "stage") break;
+      scheduled.push(`${step.action.stage}:${step.action.round}:${step.action.packageId}`);
+      current = step.nextState;
+    }
+    assert.deepEqual(scheduled, [
+      "consolidate:1:pkg-a",
+      "consolidate:1:pkg-b",
+      "consolidate:2:pkg-a",
+      "consolidate:2:pkg-b",
+      "find:1:pkg-a",
+      "find:1:pkg-b",
+    ]);
+    assert.deepEqual(deriveNextPipelineStep(snapshot, current).action, {
+      kind: "complete",
+      reason: "no-selected-work",
+    });
+  });
+
+  // @verifies C002 — forced boundary rounds run before the normal implementation loop
+  it("runs forced consolidate/find before implementation and keeps the normal loop afterwards", () => {
+    const selected = parseStagePlan(
+      "make,plan,start,review,resolve,consolidate+1,find+1,crystalize+1,drill+1",
+    );
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a"), createPackage("pkg-b")],
+      selected,
+    );
+    let current = createInitialPipelineState(selected, 100);
+    const stages: string[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      const step = deriveNextPipelineStep(snapshot, current);
+      assert.equal(step.action.kind, "stage");
+      if (step.action.kind !== "stage") break;
+      stages.push(`${step.action.stage}:${step.action.packageId}`);
+      current = step.nextState;
+    }
+    assert.deepEqual(stages, [
+      "consolidate:pkg-a",
+      "consolidate:pkg-b",
+      "find:pkg-a",
+      "find:pkg-b",
+    ]);
+    assert.deepEqual(deriveNextPipelineStep(snapshot, current).action, { kind: "implement" });
+  });
+
+  // @verifies C004 — relative crystalize ignores COMPLETE and seal skips
+  it("ignores COMPLETE and seal skips for relative crystalize and drill", () => {
+    const selected = parseStagePlan("crystalize+1,drill+1");
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", {
+          endpoint: true,
+          tickets: reviewedTickets(),
+          crystalToken: CRYSTAL_TOKEN_COMPLETE,
+        }),
+        createPackage("pkg-b", {
+          endpoint: true,
+          tickets: reviewedTickets(),
+          crystalToken: CRYSTAL_TOKEN_COMPLETE,
+        }),
+      ],
+      selected,
+    );
+    let current = state({
+      phase: "ship",
+      baseline: new Map([
+        ["pkg-a", "sha256:pkg-a"],
+        ["pkg-b", "sha256:pkg-b"],
+      ]),
+      shipSeals: new Map([["pkg-a", { ticketSetDigest: "sha256:pkg-a", shipRound: 1 }]]),
+    });
+    const executed: string[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      const step = deriveNextPipelineStep(snapshot, current);
+      assert.equal(step.action.kind, "stage");
+      if (step.action.kind !== "stage") break;
+      executed.push(`${step.action.stage}:${step.action.packageId}:${step.action.round}`);
+      assert.deepEqual(step.skipped, []);
+      current = step.nextState;
+    }
+    assert.deepEqual(executed, [
+      "crystalize:pkg-a:1",
+      "crystalize:pkg-b:1",
+      "drill:pkg-a:1",
+      "drill:pkg-b:1",
+    ]);
+  });
+
+  // @verifies C005 — relative drill rounds are round-major and ignore COMPLETE skips
+  it("runs drill relative rounds round-major and completes cleanly", () => {
+    const selected = parseStagePlan("crystalize+1,drill+2");
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", {
+          endpoint: true,
+          tickets: reviewedTickets(),
+          crystalToken: CRYSTAL_TOKEN_COMPLETE,
+        }),
+        createPackage("pkg-b", {
+          endpoint: true,
+          tickets: reviewedTickets(),
+          crystalToken: CRYSTAL_TOKEN_COMPLETE,
+        }),
+      ],
+      selected,
+    );
+    let current = state({
+      phase: "evolve",
+      baseline: new Map([
+        ["pkg-a", "sha256:pkg-a"],
+        ["pkg-b", "sha256:pkg-b"],
+      ]),
+    });
+    const executed: string[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      const step = deriveNextPipelineStep(snapshot, current);
+      assert.equal(step.action.kind, "stage");
+      if (step.action.kind !== "stage") break;
+      executed.push(`drill:${step.action.round}:${step.action.packageId}`);
+      current = step.nextState;
+    }
+    assert.deepEqual(executed, [
+      "drill:1:pkg-a",
+      "drill:1:pkg-b",
+      "drill:2:pkg-a",
+      "drill:2:pkg-b",
+    ]);
+    assert.deepEqual(deriveNextPipelineStep(snapshot, current).action, {
+      kind: "complete",
+      reason: "workspace-complete",
+    });
+  });
+
+  // @verifies C005 — drill alone enters evolve and resets the relative cursor on digest change
+  it("enters evolve for relative drill alone and resets the drill cursor when tickets change", () => {
+    const selected = parseStagePlan("make,plan,start,review,resolve,consolidate+1,find+1,crystalize+1,drill+1");
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", {
+          endpoint: true,
+          tickets: reviewedTickets(),
+          ticketSetDigest: "sha256:a",
+          crystalToken: CRYSTAL_TOKEN_COMPLETE,
+        }),
+        createPackage("pkg-b", {
+          endpoint: true,
+          tickets: reviewedTickets(),
+          ticketSetDigest: "sha256:b",
+          crystalToken: CRYSTAL_TOKEN_COMPLETE,
+        }),
+      ],
+      selected,
+    );
+    const baseline = new Map([
+      ["pkg-a", "sha256:a"],
+      ["pkg-b", "sha256:b"],
+    ]);
+    const driftSnapshot = createSnapshot(
+      [
+        createPackage("pkg-a", {
+          endpoint: true,
+          tickets: reviewedTickets(),
+          ticketSetDigest: "sha256:changed",
+          crystalToken: CRYSTAL_TOKEN_COMPLETE,
+        }),
+        createPackage("pkg-b", {
+          endpoint: true,
+          tickets: reviewedTickets(),
+          ticketSetDigest: "sha256:b",
+          crystalToken: CRYSTAL_TOKEN_COMPLETE,
+        }),
+      ],
+      selected,
+    );
+    let current = state({
+      phase: "evolve",
+      baseline,
+      relativeProgress: new Map([
+        ["drill", { targets: ["pkg-a", "pkg-b"], attempt: 2, targetIndex: 0 }],
+      ]),
+    });
+    const transition = deriveNextPipelineStep(driftSnapshot, current);
+    assert.deepEqual(transition.action, { kind: "implement" });
+    assert.equal(transition.nextState.relativeProgress.has("drill"), false);
+
+    const drillOnly = parseStagePlan("drill+1");
+    const drillOnlySnapshot = createSnapshot(
+      [
+        createPackage("pkg-a", {
+          endpoint: true,
+          tickets: reviewedTickets(),
+          crystalToken: CRYSTAL_TOKEN_COMPLETE,
+        }),
+      ],
+      drillOnly,
+    );
+    const steps = [];
+    current = createInitialPipelineState(drillOnly, 100);
+    for (let index = 0; index < 3; index += 1) {
+      const step = deriveNextPipelineStep(drillOnlySnapshot, current);
+      steps.push(step.action.kind === "stage"
+        ? `drill:${step.action.packageId}`
+        : step.action.kind);
+      current = step.nextState;
+      if (step.action.kind === "complete") break;
+    }
+    assert.deepEqual(steps, ["drill:pkg-a", "complete"]);
+  });
+
+  it("supports single-stage slices and asymmetric crystalize/drill rounds", () => {
+    for (const [raw, expected] of [
+      ["consolidate+1", ["consolidate:pkg-a", "consolidate:pkg-b"]],
+      ["find+1", ["find:pkg-a", "find:pkg-b"]],
+    ] as const) {
+      const selected = parseStagePlan(raw);
+      const snapshot = createSnapshot(
+        [createPackage("pkg-a"), createPackage("pkg-b")],
+        selected,
+      );
+      let current = createInitialPipelineState(selected, 100);
+      const actions: string[] = [];
+      for (let index = 0; index < expected.length; index += 1) {
+        const step = deriveNextPipelineStep(snapshot, current);
+        assert.equal(step.action.kind, "stage");
+        if (step.action.kind !== "stage") break;
+        actions.push(`${step.action.stage}:${step.action.packageId}`);
+        current = step.nextState;
+      }
+      assert.deepEqual(actions, [...expected]);
+      assert.equal(deriveNextPipelineStep(snapshot, current).action.kind, "complete");
+    }
+
+    const selected = parseStagePlan("crystalize+2,drill+1");
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), crystalToken: "C1" }),
+        createPackage("pkg-b", { endpoint: true, tickets: reviewedTickets(), crystalToken: "C1" }),
+      ],
+      selected,
+    );
+    let current = state({
+      phase: "ship",
+      baseline: new Map([["pkg-a", "sha256:pkg-a"], ["pkg-b", "sha256:pkg-b"]]),
+    });
+    const actions: string[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      const step = deriveNextPipelineStep(snapshot, current);
+      assert.equal(step.action.kind, "stage");
+      if (step.action.kind !== "stage") break;
+      actions.push(`${step.action.stage}:${step.action.round}:${step.action.packageId}`);
+      current = step.nextState;
+    }
+    assert.deepEqual(actions, [
+      "crystalize:1:pkg-a",
+      "crystalize:1:pkg-b",
+      "crystalize:2:pkg-a",
+      "crystalize:2:pkg-b",
+      "drill:1:pkg-a",
+      "drill:1:pkg-b",
+    ]);
+  });
+
+  it("resets the relative drill cursor when residue remains", () => {
+    const selected = parseStagePlan("crystalize+1,drill+1");
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", {
+          endpoint: true,
+          tickets: reviewedTickets(),
+          ticketSetDigest: "sha256:pkg-a",
+        }),
+      ],
+      selected,
+    );
+    const step = deriveNextPipelineStep(
+      snapshot,
+      state({
+        phase: "evolve",
+        baseline: new Map([["pkg-a", "sha256:pkg-a"]]),
+        relativeProgress: new Map([
+          ["drill", { targets: ["pkg-a"], attempt: 2, targetIndex: 0 }],
+        ]),
+      }),
+    );
+    assert.deepEqual(step.action, { kind: "complete", reason: "residue-remaining" });
+    assert.equal(step.nextState.relativeProgress.has("drill"), false);
+  });
+
+
+  it("runs a standalone crystalize+1 round even when every package is COMPLETE", () => {
+    const selected = parseStagePlan("crystalize+1");
+    const snapshot = createSnapshot(
+      [
+        createPackage("pkg-a", { endpoint: true, tickets: reviewedTickets(), crystalToken: CRYSTAL_TOKEN_COMPLETE }),
+        createPackage("pkg-b", { endpoint: true, tickets: reviewedTickets(), crystalToken: CRYSTAL_TOKEN_COMPLETE }),
+      ],
+      selected,
+    );
+    let current = state({
+      phase: "ship",
+      baseline: new Map([["pkg-a", "sha256:pkg-a"], ["pkg-b", "sha256:pkg-b"]]),
+    });
+    const executed: string[] = [];
+    for (let index = 0; index < 2; index += 1) {
+      const step = deriveNextPipelineStep(snapshot, current);
+      assert.equal(step.action.kind, "stage");
+      if (step.action.kind !== "stage") break;
+      executed.push(`${step.action.stage}:${step.action.packageId}`);
+      current = step.nextState;
+    }
+    assert.deepEqual(executed, ["crystalize:pkg-a", "crystalize:pkg-b"]);
+    assert.deepEqual(deriveNextPipelineStep(snapshot, current).action, {
+      kind: "complete",
+      reason: "workspace-complete",
+    });
+  });
+
 });

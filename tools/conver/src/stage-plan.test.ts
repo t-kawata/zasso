@@ -1,3 +1,4 @@
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
@@ -175,17 +176,13 @@ describe("relative -T counts", () => {
     }
   });
 
-  it("C002: rejects +M outside the eight upstream stages", () => {
+  it("C002: rejects +M on make..resolve", () => {
     for (const raw of [
       "make+2",
       "plan+2",
       "start+2",
       "review+2",
       "resolve+2",
-      "consolidate+2",
-      "find+2",
-      "crystalize+2",
-      "drill+2",
     ]) {
       assert.throws(
         () => parseStagePlan(raw),
@@ -193,6 +190,37 @@ describe("relative -T counts", () => {
         raw,
       );
     }
+  });
+
+  // @verifies C001 — downstream +M grammar and ordering
+  it("accepts +M on consolidate, find, crystalize and drill, including drill alone", () => {
+    for (const raw of [
+      "consolidate+2",
+      "find+2",
+      "crystalize+2",
+      "drill+2",
+      "crystalize+2,drill+1",
+      "consolidate+2,find+1",
+    ]) {
+      const plan = parseStagePlan(raw);
+      assert.ok(plan.selections.every((selection) => selection.mode === "relative"), raw);
+    }
+    assert.throws(
+      () => parseStagePlan("drill"),
+      (error: unknown) => error instanceof StagePlanError && error.code === "DRILL_REQUIRES_CRYSTALIZE",
+    );
+    assert.throws(
+      () => parseStagePlan("find+1,consolidate+1"),
+      (error: unknown) => error instanceof StagePlanError && error.code === "OUT_OF_ORDER",
+    );
+    assert.throws(
+      () => parseStagePlan("crystalize+1,find+1"),
+      (error: unknown) => error instanceof StagePlanError && error.code === "OUT_OF_ORDER",
+    );
+    assert.throws(
+      () => parseStagePlan("consolidate+1,crystalize+1"),
+      (error: unknown) => error instanceof StagePlanError && error.code === "GAP",
+    );
   });
 
   it("C002: keeps :N rejected on workspacify and explain", () => {

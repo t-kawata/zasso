@@ -1,3 +1,4 @@
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
 // @verifies C003 — PX-449 command hooks fire before and after execution
@@ -17,6 +18,7 @@ import {
   buildFindCommand,
   readTicketStatus,
   readTicketsOrThrow,
+  runForcedBoundaryCommand,
   runPackageLoop,
   runWorkspaceLoop,
   TicketReadError,
@@ -2295,4 +2297,64 @@ describe("readTicketsOrThrow retry behavior", () => {
       TicketReadError,
     );
   });
+});
+
+// @verifies C003 — forced boundary execution bypasses endpoint skip and enforces refusal
+describe("runForcedBoundaryCommand", () => {
+  it("runs consolidate then find for an already endpoint package and persists COMPLETE", async () => {
+    const data = tickets([{ id: 0, tickets: [{ id: 1, status: "reviewed" }] }]);
+    const fixture = writeFixture(data);
+    writeBoundaryState(fixture.directory, endpointStateFor(data));
+    const recorded = emptyRecorded();
+    const loopOptions = options();
+
+    await runForcedBoundaryCommand(fixture.packageEntry, loopOptions, "consolidate", 1, deps(fixture, recorded, advanceStatus));
+    await runForcedBoundaryCommand(fixture.packageEntry, loopOptions, "find", 1, deps(fixture, recorded, advanceStatus));
+
+    assert.deepStrictEqual(
+      recorded.commands.map((entry) => entry.command),
+      ["/consolidate-stubs", "/find-omissions"],
+    );
+    const persisted = readBoundaryState(fixture.directory);
+    assert.strictEqual(persisted?.consolidate?.status, "COMPLETE");
+    assert.strictEqual(persisted?.find?.status, "COMPLETE");
+  });
+
+  it("throws STAGE_COMMAND_REFUSED and leaves the boundary IN_PROGRESS on refusal", async () => {
+    const data = tickets([{ id: 0, tickets: [{ id: 1, status: "reviewed" }] }]);
+    const fixture = writeFixture(data);
+    writeBoundaryState(fixture.directory, endpointStateFor(data));
+    const recorded = emptyRecorded();
+    const refusalDeps = deps(fixture, recorded, advanceStatus, {
+      runCommand: async () => "CONVER_REFUSAL {\"code\":\"FIND_BLOCKED\"}",
+    });
+
+    await assert.rejects(
+      () => runForcedBoundaryCommand(fixture.packageEntry, options(), "find", 1, refusalDeps),
+      (error: unknown) =>
+        error instanceof LoopRepairError
+        && error.diagnostic.code === "STAGE_COMMAND_REFUSED",
+    );
+    assert.strictEqual(readBoundaryState(fixture.directory)?.find?.status, "IN_PROGRESS");
+  });
+
+  it("treats a find preflight VERDICT: STOP as STAGE_COMMAND_REFUSED", async () => {
+    const data = tickets([{ id: 0, tickets: [{ id: 1, status: "reviewed" }] }]);
+    const fixture = writeFixture(data);
+    writeBoundaryState(fixture.directory, endpointStateFor(data));
+    const recorded = emptyRecorded();
+    const refusalDeps = deps(fixture, recorded, advanceStatus, {
+      runCommand: async () =>
+        "== find-omissions pre-flight ==\n[2/3] consolidated manifest FAIL\nVERDICT: STOP — fix the named problem above.",
+    });
+
+    await assert.rejects(
+      () => runForcedBoundaryCommand(fixture.packageEntry, options(), "find", 1, refusalDeps),
+      (error: unknown) =>
+        error instanceof LoopRepairError
+        && error.diagnostic.code === "STAGE_COMMAND_REFUSED",
+    );
+    assert.strictEqual(readBoundaryState(fixture.directory)?.find?.status, "IN_PROGRESS");
+  });
+
 });
