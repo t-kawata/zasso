@@ -4,6 +4,7 @@
 // explicit grammar, runs one request, and writes only stdout unless --write
 // names the advice directory.
 import { mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 
 import { runAdvisor } from "./adviser.js";
@@ -13,16 +14,25 @@ import { SUPPORTED_ANGLES, SUPPORTED_PURPOSES } from "./planner.js";
 import { renderJson, renderMarkdown } from "./render.js";
 import type { AdvisorRequest, Angle, CrossingRequest, Purpose, Scope } from "./types.js";
 import { AdvisorError } from "./types.js";
+import {
+  findContainingWorkspace,
+  normalizeHomePath,
+  resolveWorkspaceRootTarget,
+} from "./workspace-detect.js";
+import type { WorkspaceDetectIo } from "./workspace-detect.js";
 
-// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510, PX-520 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-520)' --for-spec --no-implementation-order`.
 export type ParsedArgs =
-  | { readonly kind: "advice"; readonly request: AdvisorRequest }
-  | { readonly kind: "crossing"; readonly crossing: CrossingRequest }
-  | { readonly kind: "self-check" };
+  | { readonly kind: "advice"; readonly request: AdvisorRequest; readonly root?: string }
+  | { readonly kind: "crossing"; readonly crossing: CrossingRequest; readonly root?: string }
+  | { readonly kind: "self-check"; readonly root?: string }
+  | { readonly kind: "workspace-of"; readonly target: string; readonly json: boolean };
 
-// [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-520 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-520)' --for-spec --no-implementation-order`.
 export interface CliOptions {
   readonly root?: string;
+  readonly home?: string;
+  readonly exists?: (target: string) => boolean;
   readonly out?: (text: string) => void;
   readonly err?: (text: string) => void;
 }
@@ -101,6 +111,8 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
     "--reason",
     "--evidence",
     "--files",
+    "--root",
+    "--workspace-of",
   ]);
   const flags = new Map<string, string>();
   const evidence: string[] = [];
@@ -140,7 +152,26 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
     }
     flags.set(name, value);
   }
-  if (selfCheck) return { kind: "self-check" };
+  if (flags.has("--workspace-of")) {
+    const target = flags.get("--workspace-of") ?? "";
+    if (target.trim() === "") {
+      throw new AdvisorError("INVALID_ARGUMENT", "--workspace-of needs a directory");
+    }
+    const otherFlags = [...flags.keys()].filter((name) => name !== "--workspace-of");
+    if (selfCheck || write || evidence.length > 0 || files.length > 0 || otherFlags.length > 0) {
+      throw new AdvisorError(
+        "INVALID_ARGUMENT",
+        "--workspace-of accepts only --json and cannot be combined with advisory flags",
+      );
+    }
+    return { kind: "workspace-of", target, json };
+  }
+  const rootFlag = flags.get("--root");
+  if (rootFlag !== undefined && rootFlag.trim() === "") {
+    throw new AdvisorError("INVALID_ARGUMENT", "--root needs a directory");
+  }
+  const rootField = rootFlag === undefined ? {} : { root: rootFlag };
+  if (selfCheck) return { kind: "self-check", ...rootField };
   if (flags.get("--preset") === "crossing") {
     const from = flags.get("--from");
     const to = flags.get("--to");
@@ -160,6 +191,7 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
         evidence,
         ...(files.length > 0 ? { files } : {}),
       },
+      ...rootField,
     };
   }
   if (flags.has("--preset")) {
@@ -179,6 +211,19 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
       json,
       write,
     },
+    ...rootField,
+  };
+}
+
+/** Append the normalized --root qualifier to every reproduction command. */
+function attachRootReproduction<T extends { readonly reproductions: readonly string[] }>(
+  report: T,
+  displayRoot: string | undefined,
+): T {
+  if (displayRoot === undefined) return report;
+  return {
+    ...report,
+    reproductions: report.reproductions.map((command) => `${command} --root=${displayRoot}`),
   };
 }
 
@@ -186,9 +231,27 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
 export function main(argv: readonly string[], options: CliOptions = {}): number {
   const out = options.out ?? ((text: string) => process.stdout.write(text));
   const err = options.err ?? ((text: string) => process.stderr.write(text));
-  const root = options.root ?? process.cwd();
+  const home = path.resolve(options.home ?? homedir());
+  const detectIo: WorkspaceDetectIo = {
+    home,
+    ...(options.exists === undefined ? {} : { exists: options.exists }),
+    warn: (message) => err(`[advisor] ${message}\n`),
+  };
   try {
     const parsed = parseAdvisorArgs(argv);
+    if (parsed.kind === "workspace-of") {
+      const foundRoot = findContainingWorkspace(parsed.target, detectIo);
+      const workspace = foundRoot === null ? null : normalizeHomePath(foundRoot, home);
+      if (parsed.json) {
+        out(JSON.stringify({ contained: workspace !== null, workspace }) + "\n");
+      } else {
+        out(`workspace=${workspace ?? "none"}\n`);
+      }
+      return 0;
+    }
+    const explicitRoot = parsed.root === undefined ? undefined : resolveWorkspaceRootTarget(parsed.root, detectIo);
+    const root = explicitRoot ?? options.root ?? process.cwd();
+    const displayRoot = explicitRoot === undefined ? undefined : normalizeHomePath(explicitRoot, home);
     if (parsed.kind === "self-check") {
       const index = buildAssetIndex(root);
       const tickets = index.packages.reduce((sum, pkg) => sum + pkg.total, 0);
@@ -206,13 +269,13 @@ export function main(argv: readonly string[], options: CliOptions = {}): number 
     }
     if (parsed.kind === "crossing") {
       const index = buildAssetIndex(root);
-      const report = runCrossing(parsed.crossing, index);
+      const report = attachRootReproduction(runCrossing(parsed.crossing, index), displayRoot);
       const text = argv.includes("--json") ? renderJson(report) : renderMarkdown(report);
       out(text);
       if (argv.includes("--write")) writeReport(root, text, report);
       return 0;
     }
-    const report = runAdvisor(parsed.request, { root });
+    const report = attachRootReproduction(runAdvisor(parsed.request, { root }), displayRoot);
     const text = parsed.request.json === true ? renderJson(report) : renderMarkdown(report);
     out(text);
     if (parsed.request.write === true) writeReport(root, text, report);

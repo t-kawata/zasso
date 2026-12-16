@@ -9,6 +9,7 @@ description: Read-only, evidence-backed advice about conver project assets (JSON
 
 Call the adviser before any of these decisions:
 
+- referencing a directory outside the current workspace (detect whether it is a conver workspace first)
 - a write or command outside the current package
 - implementation planning for a ticket or package
 - a ticket, contract, graph or implementation-order question
@@ -25,14 +26,42 @@ node .claude/scripts/conver/advisor.js \
   --angle=<angle[,angle]> \
   --purpose=<purpose> \
   --scope=<workspace|package:<id>|file:<path>|glob:<pattern>> \
-  [--question=<text>] [--json] [--write]
+  [--question=<text>] [--json] [--write] [--root=<dir>]
 ```
 
-The CLI auto-discovers the workspace root from the three workspacify manifests. It loads manifests, Tickets.json, boundary state, contracts, distribution units, formula obligations, history, sessions, locks, git status, root JSON assets, docs and package source. Every analyzer is deterministic and read-only. The LLM interprets the result; it does not supply facts.
+The CLI auto-discovers the workspace root from the three workspacify manifests, or targets another conver workspace with `--root=<dir>` (a `~` prefix expands against `$HOME`; a non-workspace root fails with `MISSING_MANIFEST`). It loads manifests, Tickets.json, boundary state, contracts, distribution units, formula obligations, history, sessions, locks, git status, root JSON assets, docs and package source. Every analyzer is deterministic and read-only. The LLM interprets the result; it does not supply facts.
 
 Every list is scoped. A `package` question returns that package's contracts, stubs, changes and diagnostics, not the whole workspace. The Markdown report is a bounded reading surface: it names how many findings, evidence rows or assets were omitted, and `--json` carries every scoped record.
 
-`--write` records the report under `.conver/advisories/` only. Nothing else is written.
+`--write` records the report under the target root's `.conver/advisories/` only; the target workspace is never modified otherwise. Workspace detection writes only the home cache `~/.conver/workspaces.json`.
+
+## Cross-Workspace Use
+
+Detect whether a directory belongs to a conver workspace (walks upward over the three workspacify manifests):
+
+```bash
+node .claude/scripts/conver/advisor.js --workspace-of=<dir>
+node .claude/scripts/conver/advisor.js --workspace-of=<dir> --json
+```
+
+Text output is `workspace=<~path>` or `workspace=none`; JSON is `{"contained":true|false,"workspace":"~path"|null}`; exit is 0 for a hit or miss. The cache `~/.conver/workspaces.json` stores workspace roots only, sorted and deduplicated, in `~/` form (absolute `$HOME` paths are rejected and ignored). A path under a recorded workspace root returns that root with zero filesystem checks. Obvious non-workspace prefixes (system directories and `~/Library`, `~/.cache`, `~/.local`, etc.) return `none` without a walk. Paths outside `$HOME` are detected by walking but never cached.
+
+For another conver workspace, the own adviser with `--root` is the primary path and supports every angle, purpose, scope, crossing preset, `--self-check`, `--json` and `--write`:
+
+```bash
+node .claude/scripts/conver/advisor.js --root=~/shyme/p2pbx \
+  --angle=order,ticket,contract --purpose=plan --scope=workspace
+node .claude/scripts/conver/advisor.js --root=~/shyme/p2pbx \
+  --preset=crossing --from=p2pbx-core --to=p2pbx-store --reason="..." --evidence=...
+```
+
+The peer workspace's own adviser is available as a secondary path when workspace conver versions differ:
+
+```bash
+(cd ~/shyme/p2pbx && node .claude/scripts/conver/advisor.js --angle=status --purpose=report --scope=workspace)
+```
+
+Use the peer adviser secondary path only when the peer workspace's version-specific behavior is needed; otherwise prefer the own adviser with `--root`.
 
 The crossing preset is one grain of the same engine:
 
@@ -53,8 +82,10 @@ It returns `ALLOW`, `ALLOW_WITH_OBLIGATIONS`, `SPLIT_RECOMMENDED` or `DENY_PROTE
 | `--purpose` | `understand`, `implement`, `plan`, `review`, `diagnose`, `decide`, `justify-crossing`, `split`, `resume`, `audit`, `report` |
 | `--scope` | `workspace`, `package:<id-or-name>`, `file:<path>`, `glob:<pattern>`; a file path may be workspace-relative or absolute; a glob matches package paths, ids or names |
 | `--question` | Optional natural-language question for `explain` and `asset-query`; a `P<n>-<id>` or `PX-<id>` focuses `ticket` and `contract` |
+| `--root` | Target conver workspace root for advice, crossing and self-check; `~` expands; non-workspace root fails `MISSING_MANIFEST` exit 2 |
+| `--workspace-of` | Resolve a directory upward to its containing conver workspace: `workspace=<~path>` or `workspace=none`; with `--json` prints `{"contained":bool,"workspace":...}`; accepts only `--json` |
 | `--json` | Emit the complete JSON sidecar instead of bounded Markdown |
-| `--write` | Record the report under `.conver/advisories/` |
+| `--write` | Record the report under the target root's `.conver/advisories/` |
 | `--self-check` | Print package, ticket, contract, boundary-unit, formula and stub counts; exit 2 if a read or scan is incomplete |
 
 When `--angle` is omitted, the purpose selects the minimal grain set. Unsupported names fail closed with the supported list. An empty `package:`, `file:` or `glob:` selector fails with `INVALID_SCOPE`; an unknown flag fails with `INVALID_ARGUMENT`.
@@ -88,11 +119,12 @@ Angle-specific facts:
 
 ## Failure Modes
 
-- `MISSING_MANIFEST` — the workspace root lacks a required manifest; the exact path is named.
+- `MISSING_MANIFEST` — the workspace root (or `--root` target) lacks a required manifest; the exact path is named.
 - `UNSUPPORTED_ANGLE` / `UNSUPPORTED_PURPOSE` — the supported list is printed; no analyzer runs.
 - `ANALYZER_FAILED` — one analyzer failed; the remaining analyzers still report.
 - `INVALID_SCOPE` — the selector is empty or the scope grammar is printed.
-- `INVALID_ARGUMENT` — an unknown flag is named; no analyzer runs.
+- `INVALID_ARGUMENT` — an unknown flag is named, `--root`/`--workspace-of` is empty, or `--workspace-of` is combined with advisory flags; no analyzer runs.
+- `CACHE_WARNING` — stderr warning for a malformed or unwritable `~/.conver/workspaces.json`; detection still falls back to the upward walk.
 - `truncated=1` in self-check — a read or scan stopped early; the affected report names the cap in `Unknowns`.
 
 ## Examples
@@ -124,4 +156,12 @@ Find where a symbol is used:
 ```bash
 node .claude/scripts/conver/advisor.js \
   --angle=explain --purpose=understand --scope=workspace --question=StorePortTx
+```
+
+Detect a sibling workspace and inspect it:
+
+```bash
+node .claude/scripts/conver/advisor.js --workspace-of=~/shyme/loom
+node .claude/scripts/conver/advisor.js --root=~/shyme/loom \
+  --angle=status,order --purpose=plan --scope=workspace
 ```
