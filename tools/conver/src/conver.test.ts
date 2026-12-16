@@ -124,6 +124,7 @@ const state: {
   waitOrder: string[];
   sessionOrder: string[];
   sessionInitialProgress: Map<string, { targets: (string | null)[]; attempt: number; targetIndex: number }> | null;
+  sessionPipeline: unknown;
   sessionCommits: unknown[];
   sessionStatus: string;
   sessionExitReason: string | null;
@@ -133,6 +134,7 @@ const state: {
   metaProxyStops: number;
   metaProxyError: Error | null;
   stageInitialProgress: unknown;
+  stageInitialPipeline: unknown;
   stageActionCommit: ((record: unknown) => Promise<void>) | null;
   harnessDriftReadings: Array<{ changed: boolean; paths: string[] }>;
   harnessDriftIndex: number;
@@ -194,6 +196,7 @@ const state: {
   waitOrder: [],
   sessionOrder: [],
   sessionInitialProgress: null,
+  sessionPipeline: null,
   sessionCommits: [],
   sessionStatus: "in_progress",
   sessionExitReason: null,
@@ -203,6 +206,7 @@ const state: {
   metaProxyStops: 0,
   metaProxyError: null,
   stageInitialProgress: null,
+  stageInitialPipeline: null,
   stageActionCommit: null,
   harnessDriftReadings: [],
   harnessDriftIndex: 0,
@@ -414,6 +418,7 @@ mock.module("./session-ledger.js", {
         lastExitReason: null,
         createdAt: input.at,
         updatedAt: input.at,
+        ...(state.sessionPipeline === null ? {} : { pipeline: state.sessionPipeline }),
       };
       return { record, resumed: state.sessionResumed };
     },
@@ -520,12 +525,14 @@ mock.module("./stage-engine.js", {
       allowWorkspaceScope?: boolean;
       onPackageScopeResolved?: (scope: unknown) => void;
       initialRelativeProgress?: unknown;
+      initialPipelineState?: unknown;
       onActionCommitted?: (record: unknown) => Promise<void>;
     }) => {
       state.stagePlans.push(input.plan);
       state.stageWatcherConfigs.push(input.options?.watcherConfig);
       state.stageDeps = input.deps ?? null;
       state.stageInitialProgress = input.initialRelativeProgress ?? null;
+      state.stageInitialPipeline = input.initialPipelineState ?? null;
       state.stageActionCommit = input.onActionCommitted ?? null;
       state.stageScope = {
         request: input.packageScopeRequest,
@@ -755,12 +762,14 @@ beforeEach(() => {
   state.emitStageActivity = false;
   state.sessionCommands = [];
   state.sessionInitialProgress = null;
+  state.sessionPipeline = null;
   state.sessionCommits = [];
   state.sessionStatus = "in_progress";
   state.sessionExitReason = null;
   state.sessionResumed = false;
   state.sessionOpenError = null;
   state.stageInitialProgress = null;
+  state.stageInitialPipeline = null;
   state.stageActionCommit = null;
   state.harnessDriftReadings = [];
   state.harnessDriftIndex = 0;
@@ -2048,5 +2057,71 @@ describe("watcher session", () => {
     await main();
     assert.deepStrictEqual(state.exitCalls, [0]);
     assert.equal(state.sessionStatus, "complete");
+  });
+
+  it("a fresh relative plan starts from upstream instead of legacy adoption", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks =
+      "make,plan,start,review,resolve,consolidate+1,find+1,crystalize+1,drill+1";
+    state.watcherRunMode = "once";
+    state.stageOutcome = "workspace-complete";
+    await main();
+    assert.equal(state.stagePlans.length, 1);
+    assert.equal(
+      state.stageInitialPipeline,
+      null,
+      "an explicit relative selection must start at upstream so forced stages are not skipped",
+    );
+  });
+
+  it("a fresh standalone relative shipping slice starts from upstream", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "crystalize+1,drill+1";
+    state.watcherRunMode = "once";
+    state.stageOutcome = "workspace-complete";
+    await main();
+    assert.equal(state.stagePlans.length, 1);
+    assert.equal(state.stageInitialPipeline, null);
+  });
+
+  it("a fresh absolute shipping plan keeps legacy adoption", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "crystalize,drill";
+    state.watcherRunMode = "once";
+    state.stageOutcome = "workspace-complete";
+    await main();
+    assert.equal(state.stagePlans.length, 1);
+    assert.notEqual(state.stageInitialPipeline, null);
+    assert.equal(
+      (state.stageInitialPipeline as { phase?: string }).phase,
+      "ship",
+    );
+  });
+
+  it("a resumed relative plan keeps its persisted pipeline cursor", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks =
+      "make,plan,start,review,resolve,consolidate+1,find+1,crystalize+1,drill+1";
+    state.watcherRunMode = "once";
+    state.stageOutcome = "workspace-complete";
+    state.sessionResumed = true;
+    state.sessionPipeline = {
+      phase: "evolve",
+      shipIndex: 0,
+      shipRound: 1,
+      evolveIndex: 2,
+      baseline: {},
+      remainingBudget: 10,
+      implementationRan: false,
+      implementationSettled: false,
+      shipSeals: {},
+    };
+    await main();
+    assert.equal(state.stagePlans.length, 1);
+    assert.deepEqual(state.stageInitialPipeline, state.sessionPipeline);
   });
 });

@@ -20,6 +20,7 @@ import { runGuardedStageCommand } from "./stage-guard.js";
 import {
   CANONICAL_STAGE_DEFINITIONS,
   isImplementationGroupPlan,
+  listRelativeStageNames,
   parseStagePlan,
   stageHookEnabled,
   StagePlanError,
@@ -352,7 +353,12 @@ function hasShippingSelection(plan: StagePlan): boolean {
   return plan.selections.some((selection) => selection.name === "crystalize" || selection.name === "drill");
 }
 
-// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
+function hasRelativeSelection(plan: StagePlan): boolean {
+  return listRelativeStageNames(plan).length > 0;
+}
+
+// [::TICKET::] PX-515, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-515|PX-519)' --for-spec --no-implementation-order`.
 function resolveInitialPipelineState(
   sessionRuntime: SessionRuntime | undefined,
   initialModel: WorkspaceModel,
@@ -367,6 +373,10 @@ function resolveInitialPipelineState(
     return sessionRuntime.record.pipeline;
   }
   if (!hasShippingSelection(plan)) return undefined;
+  // A relative selection requests those stages from the current workspace state.
+  // Legacy freshness adoption would replace that starting phase and silently skip
+  // the forced rounds before shipping.
+  if (hasRelativeSelection(plan)) return undefined;
   const snapshot = readPipelineSnapshot({ root: initialModel.root, plan, workspace: initialModel });
   const adopted = adoptLegacyPipelineState({ snapshot, budget: cli.maxCount });
   process.stdout.write(
