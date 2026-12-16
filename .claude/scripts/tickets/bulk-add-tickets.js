@@ -3,6 +3,7 @@ const { validateTickets } = require('../lib/validate-tickets');
 const { pruneEmptyPhases } = require('./lib/phase-consolidation.js');
 const { toHomeRelativeDeep } = require('../lib/path-utils.js');
 const { prepareOrderedDocument } = require('./lib/order-write.js');
+const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 
 /**
  * Bulk-add multiple batches of tickets to an existing Tickets.json (non-destructive: discards changes on validation failure).
@@ -71,7 +72,7 @@ function bulkAddTickets(data, batches, options = {}) {
   return { success: true, added: added.length, tickets: added };
 }
 
-// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503, PX-504, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504|PX-518)' --for-spec --no-implementation-order`.
 function main() {
   const ticketsJsonPath = process.argv[2];
   if (!ticketsJsonPath) {
@@ -96,7 +97,7 @@ function main() {
     console.log(JSON.stringify(result));
     process.exit(1);
   }
-  fs.writeFileSync(resolvedPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  writeTemporaryThenRename(resolvedPath, JSON.stringify(data, null, 2) + '\n');
   console.log(JSON.stringify(result));
 }
 if (require.main === module) main();

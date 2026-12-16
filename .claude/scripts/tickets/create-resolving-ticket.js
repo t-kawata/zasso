@@ -18,6 +18,7 @@
  */
 
 const fs = require('fs');
+const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 const path = require('path');
 const { createTicketFromSource } = require('../lib/create-ticket-from-source.js');
 
@@ -137,7 +138,7 @@ function readStdin() {
   });
 }
 
-// [::TICKET::] PX-123, PX-124, PX-125, PX-126, PX-127 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-123|PX-124|PX-125|PX-126|PX-127) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-123, PX-124, PX-125, PX-126, PX-127, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-123|PX-124|PX-125|PX-126|PX-127|PX-518)' --for-spec --no-implementation-order`.
 async function main() {
   const { sourceKey, stubs, tickets } = parseArgs();
   if (!sourceKey) {
@@ -171,7 +172,7 @@ async function main() {
   }
 
   try {
-    fs.writeFileSync(ticketsPath, JSON.stringify(res.data, null, 2) + '\n', 'utf8');
+    writeTemporaryThenRename(ticketsPath, JSON.stringify(res.data, null, 2) + '\n');
   } catch (e) {
     process.stderr.write('[create-resolving-ticket] Error: cannot write Tickets.json: ' + e.message + '\n');
     process.exit(1);

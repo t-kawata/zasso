@@ -2,6 +2,7 @@ const fs = require("fs"),
   path = require("path");
 const { validateTickets, parseTicketKey } = require("../lib/validate-tickets");
 const { prepareOrderedDocument } = require("./lib/order-write.js");
+const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 
 /** Fields a status-only update may carry without repairing ticket order. */
 const STATUS_ONLY_FIELDS = new Set([
@@ -71,7 +72,7 @@ function firstReverseFieldOnForwardTicket(ticket, updates) {
   }
   return reverseModeOf({ ...ticket, ...updates }) === MODE.REVERSE ? null : leaked;
 }
-// [::TICKET::] P22-10, PX-366, PX-401, PX-486, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(P22-10|PX-366|PX-401|PX-486|PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] P22-10, PX-366, PX-401, PX-486, PX-503, PX-504, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(P22-10|PX-366|PX-401|PX-486|PX-503|PX-504|PX-518)' --for-spec --no-implementation-order`.
 function main() {
   const pendingWarnings = [];
   const args = process.argv.slice(2);
@@ -226,7 +227,7 @@ function main() {
   for (const warning of pendingWarnings) {
     console.error(warning);
   }
-  fs.writeFileSync(rp, JSON.stringify(data, null, 2) + "\n", "utf8");
+  writeTemporaryThenRename(rp, JSON.stringify(data, null, 2) + "\n");
   const completedRun = COMPLETION_RUN[updates.status];
   if (require.main === module && completedRun) {
     recordRunHistory('finish', { ...completedRun, status: 'COMPLETE' });

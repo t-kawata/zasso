@@ -17,6 +17,7 @@
  */
 
 const fs = require('fs');
+const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 const path = require('path');
 // [::TICKET::] PX-2: delegate ticket creation to the shared core (generic-ticket-creation.js).
 const { createTickets, setStubDeferredTo } = require('../lib/generic-ticket-creation.js');
@@ -153,7 +154,7 @@ function readStdin() {
   });
 }
 
-// [::TICKET::] PX-124, PX-125, PX-126, PX-127, PX-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-124|PX-125|PX-126|PX-127|PX-2) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-124, PX-125, PX-126, PX-127, PX-2, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-124|PX-125|PX-126|PX-127|PX-2|PX-518)' --for-spec --no-implementation-order`.
 async function main() {
   const { sourceKey, deferredTo, stubId } = parseArgs();
   if (!sourceKey) {
@@ -188,7 +189,7 @@ async function main() {
   }
 
   try {
-    fs.writeFileSync(ticketsPath, JSON.stringify(res.data, null, 2) + '\n', 'utf8');
+    writeTemporaryThenRename(ticketsPath, JSON.stringify(res.data, null, 2) + '\n');
   } catch (e) {
     process.stderr.write('[create-deferral-ticket] Error: cannot write Tickets.json: ' + e.message + '\n');
     process.exit(1);

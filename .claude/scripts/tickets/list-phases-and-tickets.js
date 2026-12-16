@@ -1,4 +1,5 @@
 const fs = require('fs'), path = require('path');
+const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 const { resolveTicketsPath, reportResolvedPath } = require('../lib/package-artifacts');
 const CB = {
   todo: '[ ]',
@@ -79,11 +80,12 @@ function orderPhasesPxFirst(phases) {
  * @param {object} data — Parsed Tickets.json (phases is reordered in place)
  * @returns {boolean} — true when the file was rewritten, false when skipped
  */
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 function persistPxFirstOrder(filePath, data) {
   const reordered = orderPhasesPxFirst(data.phases);
   if (reordered === data.phases) return false;
   data.phases = reordered;
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  writeTemporaryThenRename(filePath, JSON.stringify(data, null, 2) + '\n');
   return true;
 }
 

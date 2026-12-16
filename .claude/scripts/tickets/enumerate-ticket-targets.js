@@ -13,6 +13,7 @@ const { findTicket, ticketExists, ticketIsDone } = require('../lib/find-ticket')
 const { syncMalfeasance } = require('../lib/malfeasance-utils');
 const { containsStubMarker, isStubInQuotes, FIXTURE_STORAGE_DIR } = require('../lib/stub-marker-scan');
 const { toHomeRelative } = require('../lib/path-utils');
+const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 
 // Only programming-language source file extensions.
 // Non-programming extensions excluded to prevent self-referential cascade.
@@ -273,6 +274,7 @@ function scanFile(filePath, ticketsData, ownTicketKey, targetStubs, targetCrimes
  * @param {Array} targetCrimes
  * @returns {boolean} — true if written successfully
  */
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 function writeTargetsToTickets(ticketsPath, ticketKey, targetStubs, targetCrimes) {
   const data = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));
   const ticket = findTicket(data, ticketKey);
@@ -282,7 +284,7 @@ function writeTargetsToTickets(ticketsPath, ticketKey, targetStubs, targetCrimes
   ticket.targetStubs = targetStubs.length > 0 ? targetStubs : 'verified_empty';
   ticket.targetCrimes = targetCrimes.length > 0 ? targetCrimes : 'verified_empty';
 
-  fs.writeFileSync(ticketsPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  writeTemporaryThenRename(ticketsPath, JSON.stringify(data, null, 2) + '\n');
   return true;
 }
 

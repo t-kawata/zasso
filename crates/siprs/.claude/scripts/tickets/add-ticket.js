@@ -5,6 +5,7 @@ const { toHomeRelativeDeep } = require("../lib/path-utils.js");
 const { DEFAULT_EXCLUDED_PHASES } = require("./lib/ticket-identity-renumber.js");
 const { pruneEmptyPhases } = require("./lib/phase-consolidation.js");
 const { prepareOrderedDocument } = require("./lib/order-write.js");
+const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 
 /**
  * Resolve a phase from the argument (phaseArg).
@@ -40,7 +41,7 @@ function resolvePhase(phases, phaseArg) {
  * @param {Object} ticketData — ticket data to add (phaseName is stripped if present)
  * @returns {{ success: boolean, ticketKey?: string, phase?: string, path?: string, error?: string }}
  */
-// [::TICKET::] PX-486, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-486, PX-503, PX-504, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-503|PX-504|PX-518)' --for-spec --no-implementation-order`.
 function addTicket(ticketsJsonPath, phaseArg, ticketData) {
   // A committed ticket must name no machine, including a path embedded in prose.
   ticketData = toHomeRelativeDeep(ticketData);
@@ -88,7 +89,7 @@ function addTicket(ticketsJsonPath, phaseArg, ticketData) {
       errors: validationResult.errors,
     };
   }
-  fs.writeFileSync(resolvedPath, JSON.stringify(data, null, 2) + "\n", "utf8");
+  writeTemporaryThenRename(resolvedPath, JSON.stringify(data, null, 2) + "\n");
   return {
     success: true,
     ticketKey: finalKey,

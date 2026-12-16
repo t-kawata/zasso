@@ -3,7 +3,8 @@ const fs = require("fs"),
 const { validateTickets, parseTicketKey } = require("../lib/validate-tickets");
 const { pruneEmptyPhases } = require("./lib/phase-consolidation.js");
 const { prepareOrderedDocument } = require("./lib/order-write.js");
-// [::TICKET::] PX-486, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-503|PX-504)' --for-spec --no-implementation-order`.
+const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
+// [::TICKET::] PX-486, PX-503, PX-504, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-503|PX-504|PX-518)' --for-spec --no-implementation-order`.
 function main() {
   const jp = process.argv[2],
     key = process.argv[3];
@@ -51,7 +52,7 @@ function main() {
     );
     process.exit(1);
   }
-  fs.writeFileSync(rp, JSON.stringify(data, null, 2) + "\n", "utf8");
+  writeTemporaryThenRename(rp, JSON.stringify(data, null, 2) + "\n");
   console.log(JSON.stringify({ success: true, ticketKey: key, deleted: true }));
 }
 if (require.main === module) main();

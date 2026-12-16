@@ -709,7 +709,7 @@ workspacify 起点の計画は `SYSTEM-DESIGN.md` の存在だけを、educe 起
 | `--push-stages` | upstream 段のラウンド完了後にチェックポイントを commit/push。`off`（既定）/`all`/カンマ区切り | `off` |
 | `--allow-protected-branch` | main/master/release/* へのチェックポイント push を許可（0/1） | `0` |
 | `-n`, `--no-find` | 全 reviewed 後の find をスキップ（consolidate は実行）（0/1） | `0` |
-| `-T`, `--tasks` | 実行する段階の連続区間。正準順序の部分列のみ。再実行可能な段階だけが `:N`（累積目標）を受け取り、upstream 8段は `+M`（現在地から M 回追加、1..99）も受け取る。`+M` を `-w` と併用する場合は `-S` が必須 | `workspacify,educe:2,explain,grill:2,smooth:2,graphify:1,boundify:1,split:1,make,plan,start,review,resolve,consolidate,find,crystalize,drill` |
+| `-T`, `--tasks` | 実行する段階の連続区間。正準順序の部分列のみ。再実行可能な段階だけが `:N`（累積目標）を受け取り、upstream 8段と下流4段（consolidate, find, crystalize, drill）は `+M`（現在地から M 回追加、1..99）も受け取る。`+M` を `-w` と併用する場合は `-S` が必須 | `workspacify,educe:2,explain,grill:2,smooth:2,graphify:1,boundify:1,split:1,make,plan,start,review,resolve,consolidate,find,crystalize,drill` |
 | `--max-find-rounds` | パッケージごとに find を実行できる回数。上限到達で停止して Slack 通知 | `5` |
 | `--allow-workspace-scope` | `-P` と併用時、workspace スコープ段（workspacify/educe/smooth）をワークスペース全体で1回だけ実行することを明示的に許可（0/1） | `0` |
 | `--no-dashboard` | 固定進捗ヘッダーを無効化 | 無効（ヘッダー表示） |
@@ -732,16 +732,39 @@ make, plan, start, review, resolve, consolidate, find, crystalize, drill
 
 - **連続性**: 段階を飛ばした区間（gap）、逆順、重複は起動時に拒否され、セッションは開始されません。
 - **`:N`**: 再実行可能な段階（educe, grill, smooth, graphify, boundify, split, crystalize）だけが回数を受け取ります。それ以外の段階に `:N` を付けると拒否されます。N は**累積目標回数**です。段階の記録済み実行回数が N に達していれば skip、未満なら実行し、記録が読めない場合は実行します（未完了を証明できないため）。パッケージスコープはパッケージ単位で判定し、同じ round を全パッケージに配ってから次の round へ進みます。ワークスペーススコープ（workspacify, educe, smooth）は root の記録で判定します。crystalize の `:N` は同一サイクル内の出荷パスの回数で、累積カウンタではありません。
-- **`+M`**: upstream 8段（workspacify, educe, explain, grill, smooth, graphify, boundify, split）だけが相対回数を受け取ります。M は 1..99 の正整数で、**その実行時点の状態から M 回追加で実行**します。`:N` が記録済み回数を目標に skip するのに対し、`+M` は記録済み回数を参照せず、各対象を M 回実行します（round-major: 全対象に attempt r を配ってから r+1）。対象はワークスペーススコープ（workspacify, educe, smooth）が root、パッケージスコープ（explain, grill, graphify, boundify, split）が各パッケージです（explain/grill は `seed_required: false` を除外）。`+M` は make 以降・crystalize・drill には付けられません。各実行後に `[relative] stage=... package=... attempt=... progress=advanced|unchanged` を出力し、`[plan] relative stage=... targets=... attempts=... total=...` で合計を事前表示します。workspacify/explain は 0/1 完了カウンタのため、成果物の SHA-256 で前進を判定します。`+M` は非冪等で、再実行するとその時点からさらに M 回追加されます。`-w/--watcher` と併用する場合は `-S` が必須です。セッション記録（`<workspace>/.conver/sessions/<id>.json`）に frozen targets / attempt / targetIndex を保存し、tick や再起動をまたいで残りだけを実行します。同じ ID の再開は安全ですが、完了済み ID の再利用と batchKey（計画 + `-P` + `--allow-workspace-scope`）の不一致は起動時に拒否されます。新しいバッチは新しい ID を振ってください。
+- **`+M`**: upstream 8段（workspacify, educe, explain, grill, smooth, graphify, boundify, split）と下流4段（consolidate, find, crystalize, drill）が相対回数を受け取ります。M は 1..99 の正整数で、**その実行時点の状態から M 回追加で実行**します。`:N` が記録済み回数を目標に skip するのに対し、`+M` は記録済み回数を参照せず、各対象を M 回実行します（round-major: 全対象に attempt r を配ってから r+1）。対象はワークスペーススコープ（workspacify, educe, smooth）が root、パッケージスコープが各パッケージです（explain/grill は `seed_required: false` を除外）。下流4段では完了済み・endpoint・COMPLETE・seal によるスキップだけを無効化し、コマンド前提は維持します。`+M` は make/plan/start/review/resolve には付けられません。上流の相対段階では各実行後に `[relative] stage=... package=... attempt=... progress=advanced|unchanged` を出力し、`[plan] relative stage=... targets=... attempts=... total=...` で合計を事前表示します（下流の強制 consolidate/find は `[boundary] ... forced=true` を出力）。workspacify/explain は 0/1 完了カウンタのため、成果物の SHA-256 で前進を判定します。`+M` は非冪等で、再実行するとその時点からさらに M 回追加されます。`-w/--watcher` と併用する場合は `-S` が必須です。セッション記録（`<workspace>/.conver/sessions/<id>.json`）に frozen targets / attempt / targetIndex を保存し、tick や再起動をまたいで残りだけを実行します。同じ ID の再開は安全ですが、完了済み ID の再利用と batchKey（計画 + `-P` + `--allow-workspace-scope`）の不一致は起動時に拒否されます。新しいバッチは新しい ID を振ってください。
 - **workspacify**: `/workspacify-tree` → `/workspacify-allocate` を1段階として順に実行します。`/workspacify-reverse` は含まれません。
 - **cwd**: workspacify, educe, smooth はワークスペースルート、それ以外（drill を含む）はパッケージルートで実行します。
 - **実装順**: split より前は `WORKSPACIFY-ALLOCATE-MANIFEST.json` の `implementation_order.levels`、make 以降は `WORKSPACIFY-IMPLEMENTATION-ORDER.json` の `implementationOrder.levels` を読みます。workspacify・split・drill の後は入力を読み直します。
 - **位相**: 適合・上流の後、全パッケージが実装 endpoint（全チケット終端かつ find がチケットを追加しない digest 一致）に達して初めて出荷へ進みます。crystalize は全パッケージに順に実行し、それが終わってから drill を全パッケージに順に実行します。crystalize と drill は回数や実行済みフラグではなく、この位相到達でのみ実行されます。パイプライン状態（`phase`、`shipIndex`、`shipRound`、`evolveIndex`、`baseline`、`shipSeals` など）はセッション記録 `<workspace>/.conver/sessions/<id>.json` の `pipeline` に保存され、再起動後も同じ位相・カーソルから再開します。crystalize の seal（`ticketSetDigest` と `shipRound`）が一致するパッケージは同一パス内で再実行しません。
 - **RESIDUE と drill の循環**: drill 後に全パッケージの ticket-set digest を比較し、1つでも変化（新規チケット追加や status 変更）があれば実装へ戻ります。変化がなくても全パッケージの crystal token が COMPLETE（`💎`）なら `workspace-complete`、非 COMPLETE の RESIDUE が残るなら `residue-remaining` で停止します。この停止は無進捗ガードとして機能し、`evolveIndex` を先頭へ戻した状態（`phase=evolve`）を永続化するため、条件を満たしていれば次回起動で non-COMPLETE パッケージの drill から再開します。drill が非 terminal チケットを追加すると digest が変化し、implement → crystalize → drill の循環が続きます。
-- **drill**: `/drill-rfc-down` を**引数なし**でパッケージルートから実行します。`crystalize` を含まない `-T drill` は拒否されます。
+- **drill**: `/drill-rfc-down` を**引数なし**でパッケージルートから実行します。`crystalize` を含まない `-T drill`（bare）は拒否されますが、`drill+M` は単独でも実行できます。
 - **非対話**: 絶対 `:N` の適合・上流段階は記録済み回数で skip されます。`+M` の段階は記録済み回数で skip せず、指定回数を実行します。educe には固定 `SYSTEM-DESIGN.md` の契約を、explain・grill・drill には人間の判断を求めず最後まで完了する指示を conver が付加します。
 - **`-P` との関係**: `-P` を指定すると、選択した計画のうち**パッケージスコープ段**だけが選択集合に限定されます。上流・出荷・進化のすべてに同じ集合が適用され、選択外のパッケージでコマンドは実行されません。選択は起動時に解決して凍結し、再読込で広がりません。workspace スコープ段を含む計画に `-P` を付ける場合は `--allow-workspace-scope 1` が必要です（workspace 段は1回のまま）。
 - **既定との互換**: `-T` を省略した場合は全段計画を実行します（通常モード・Watcher モード共通）。実装グループだけを実行したい場合は `-T make,plan,start,review,resolve,consolidate,find` を明示します。Watcher は各 tick で選択した計画を実行し、計画が完了した時点で exit 0 します。
+
+#### 下流4ステージ `+M` 再実行仕様
+
+下流でも `+M` は「完了済み・endpoint・COMPLETE・seal によるスキップを無効化し、全対象パッケージへ M 周を強制実行する」指定であり、指定ステージは `-T` の並び順でステージ単位・ラウンド単位に実行される。
+
+| `-T` 指定 | 動作 |
+|---|---|
+| `consolidate+1` | 全パッケージに consolidate を 1 周だけ実行。find も実装ループも自動実行しない。境界は未完了状態になる。 |
+| `find+1` | 全パッケージに find を 1 周だけ実行。consolidate は実行しない。find 自身の既存 preflight（manifest あり、または 0 stub）を満たさないパッケージは失敗・報告され、黙って成功扱いにならない。 |
+| `consolidate+1,find+1` | 全パッケージに consolidate 1 周 → find 1 周を実行。make への接続はしない。find が追加チケットを出しても実装ループには入らない。 |
+| `consolidate+2,find+1` | consolidate 1周目（全pkg）→ consolidate 2周目（全pkg）→ find 1周目（全pkg）。パッケージごとに consolidate→find を繰り返すのではなく、ステージ優先で進む。make へは接続しない。 |
+| `crystalize+1` | 全パッケージに crystalize を 1 周実行。完了済み・COMPLETE 等のスキップは無効化して再実行するが、drill や実装ループへは進まない。既存の前提・endpoint ゲートは維持。 |
+| `drill+1` | crystalize を経由せず、全パッケージに drill を 1 周実行。COMPLETE パッケージもスキップしない。既存 README の RESIDUE と材料を対象とし、make へは接続しない。チケットが追加された場合は「実装が必要」として終了。 |
+| `crystalize+1,drill+1` | 全パッケージに crystalize 1 周 → drill 1 周。make への接続はしない。drill が追加チケットを出しても実装ループには入らず、追加あり・実装必要として終了。 |
+| `crystalize+2,drill+1` | crystalize 1周目（全pkg）→ crystalize 2周目（全pkg）→ drill 1周目（全pkg）。ステージ優先・ラウンド優先。make へは接続しない。 |
+| `crystalize+1,drill+2` | crystalize 1周目（全pkg）→ drill 1周目（全pkg）→ drill 2周目（全pkg）。drill の指定周を終えてから、その後の実装要否を判定する。 |
+| `consolidate+1,find+1,crystalize+1,drill+1` | 全パッケージに consolidate 1周 → find 1周 → crystalize 1周 → drill 1周を順に実行。make..resolve への自動接続はしない。find で追加チケットが出ても実装ループには入らず、指定された crystalize / drill の周へ進む（コマンド自身の前提を満たさない場合は既存の安全ゲートどおり失敗・報告）。 |
+| `make,plan,start,review,resolve,consolidate+1,find+1` | まず全パッケージに consolidate 1周 → find 1周を強制実行。その後、find が追加したチケットを洗うため、既存の make → plan → start → review → resolve → 境界（consolidate → find）の通常ループが動く。find で追加がなくなれば終了。crystalize / drill は未指定なので実行しない。 |
+| `make,plan,start,review,resolve,consolidate+1,find+1,crystalize+1,drill+1` | 全パッケージに consolidate 1周 → find 1周を強制実行。find が追加したチケットは既存の make〜resolve〜find の通常ループで洗う。追加がなくなったら全パッケージに crystalize 1周 → drill 1周を強制実行。drill が追加チケットを出せば既存どおり make に戻り、make〜resolve〜find の通常処理後に再び crystalize → drill へ進む。drill で追加が出なくなるまで既存の循環を繰り返す。 |
+| `consolidate+2,find+1,crystalize+1,drill+1` を `make..resolve` 付きで指定 | 最初の強制周は consolidate 1周目（全pkg）→ consolidate 2周目（全pkg）→ find 1周目（全pkg）。その後は既存の実装ループで追加を洗い、安定後に crystalize 1周 → drill 1周の既存循環へ入る。 |
+| `find+1,consolidate+1` | 不正な順序。既存の `OUT_OF_ORDER` で拒否される。 |
+| `drill+1,crystalize+1` | 不正な順序。既存の `OUT_OF_ORDER` で拒否される。 |
+| `consolidate+1,crystalize+1` | 間に find が欠ける連続スライス違反。既存の `GAP` で拒否される。 |
 
 ### 実行アーキテクチャ — 5層・厳格順序
 

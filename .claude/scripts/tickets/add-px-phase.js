@@ -15,7 +15,9 @@
 const fs = require("fs");
 const path = require("path");
 const { validateTickets } = require("../lib/validate-tickets");
+const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 function main() {
   const jp = process.argv[2];
   if (!jp) {
@@ -82,7 +84,7 @@ function main() {
   }
 
   // Write file
-  fs.writeFileSync(rp, JSON.stringify(data, null, 2) + "\n", "utf8");
+  writeTemporaryThenRename(rp, JSON.stringify(data, null, 2) + "\n");
   console.log(
     JSON.stringify({ success: true, phaseId: -1, name: pxPhase.name }),
   );

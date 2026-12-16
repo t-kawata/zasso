@@ -118,6 +118,49 @@ function openTicketKeysOf(ticketsData) {
     .map((ticket) => ticketKeyOfRecord(phase.id, ticket.id))));
 }
 
+/** Every ticket key in phase-array then ticket-array order. */
+// [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
+function allTicketKeysOf(ticketsData) {
+  return (ticketsData?.phases ?? []).flatMap((phase) => (phase.tickets ?? [])
+    .map((ticket) => ticketKeyOfRecord(phase.id, ticket.id)));
+}
+
+const HANDOFF_EXPECTED_MESSAGE = 'exit 10 is expected: all open tickets were added by this /find-omissions run. This is a normal handoff; return to the implementation loop.';
+
+/**
+ * Explain whether exit 10 is the expected handoff for tickets added by this run.
+ *
+ * The added set is the canonical key difference between the snapshot before
+ * this run and the final Tickets.json; open tickets compare against the same
+ * final snapshot. Refusal, pending repair, or a pre-existing open ticket makes
+ * the result an ordinary incomplete run rather than a clean handoff.
+ */
+// [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
+function classifyHandoff({
+  beforeTicketKeys,
+  finalTicketsData,
+  reportOnly,
+  refused,
+  pendingRepairs,
+}) {
+  const addedTicketKeys = allTicketKeysOf(finalTicketsData)
+    .filter((key) => !beforeTicketKeys.has(key));
+  const openTicketKeys = [...openTicketKeysOf(finalTicketsData)];
+  const addedKeySet = new Set(addedTicketKeys);
+  const expected = !reportOnly
+    && refused === null
+    && pendingRepairs === 0
+    && addedTicketKeys.length > 0
+    && openTicketKeys.length === addedTicketKeys.length
+    && openTicketKeys.every((key) => addedKeySet.has(key));
+  return {
+    expected,
+    addedTicketKeys,
+    openTicketKeys,
+    message: expected ? HANDOFF_EXPECTED_MESSAGE : null,
+  };
+}
+
 /** The clauses a person or AI must disposition before coverage can be measured. */
 // [::TICKET::] PX-440 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-440 --for-spec --no-implementation-order`.
 function buildClassificationWorklist({ inventory, coverage }) {
@@ -300,7 +343,7 @@ function applyRepairLadder({ cwd, gate, reportOnly, worklist = null }) {
 }
 
 /** CLI entry point. */
-// [::TICKET::] PX-437, PX-440, PX-441, PX-442, PX-443, PX-444, PX-486, PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-437|PX-440|PX-441|PX-442|PX-443|PX-444|PX-486|PX-491)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-437, PX-440, PX-441, PX-442, PX-443, PX-444, PX-486, PX-491, PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-437|PX-440|PX-441|PX-442|PX-443|PX-444|PX-486|PX-491|PX-517)' --for-spec --no-implementation-order`.
 function main() {
   const args = process.argv.slice(2);
   const cwd = path.resolve(argumentValue(args, 'cwd') ?? process.cwd());
@@ -309,7 +352,14 @@ function main() {
 
   const lock = acquirePackageLock({ cwd });
   if (!lock.acquired) {
-    process.stdout.write(JSON.stringify({ ok: false, code: 'LOCKED', holder: lock.holder, coverageComplete: false, remainder: null }) + '\n');
+    process.stdout.write(JSON.stringify({
+      ok: false,
+      code: 'LOCKED',
+      holder: lock.holder,
+      coverageComplete: false,
+      remainder: null,
+      handoff: { expected: false, addedTicketKeys: [], openTicketKeys: [], message: null },
+    }) + '\n');
     process.exit(10);
     return;
   }
@@ -330,6 +380,7 @@ function main() {
     });
     const initialTickets = initialPrune.document;
     const removedPhases = initialPrune.removed;
+    const beforeTicketKeys = new Set(allTicketKeysOf(initialTickets));
 
     const coveragePath = path.join(cwd, COVERAGE_FILE_NAME);
     const existingCoverage = readJson(coveragePath, null);
@@ -569,8 +620,19 @@ function main() {
       passWithoutProof: legacy.legacyPassWithoutProof.length,
       ticketsChanged: legacy.ticketsChanged,
     };
-    process.stdout.write(JSON.stringify(report) + '\n');
     const pendingRepairs = (report.repairs ?? []).filter((record) => isOpenRepair({ repair: record })).length;
+    const finalTicketsData = readJson(ticketsPath, { phases: [] });
+    report.handoff = classifyHandoff({
+      beforeTicketKeys,
+      finalTicketsData,
+      reportOnly,
+      refused,
+      pendingRepairs,
+    });
+    process.stdout.write(JSON.stringify(report) + '\n');
+    if (report.handoff.expected) {
+      process.stderr.write(`[find-omissions] HANDOFF: ${report.handoff.message}\n`);
+    }
     const complete = refused === null && gate.complete && report.createdTickets === 0 && report.openTickets === 0 && pendingRepairs === 0;
     exitCode = complete ? 0 : 10;
   } catch (error) {
@@ -581,6 +643,7 @@ function main() {
       remainder: null,
       code: named ? error.code : 'INTERNAL_DEFECT',
       problem: error instanceof Error ? error.message : String(error),
+      handoff: { expected: false, addedTicketKeys: [], openTicketKeys: [], message: null },
     }) + '\n');
     exitCode = 10;
   } finally {

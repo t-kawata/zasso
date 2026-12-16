@@ -16,6 +16,7 @@
  */
 
 const fs = require('fs');
+const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
@@ -243,7 +244,7 @@ function removeOmitsFile() {
 
 // -- CLI entry point --
 
-// [::TICKET::] PX-101, PX-102, PX-103 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-101|PX-102|PX-103) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-101, PX-102, PX-103, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-101|PX-102|PX-103|PX-518)' --for-spec --no-implementation-order`.
 function main() {
   const args = process.argv.slice(2);
   let ticketsPath = 'Tickets.json';
@@ -322,7 +323,7 @@ function main() {
     const ticketsData = JSON.parse(fs.readFileSync(resolvedTicketsPath, 'utf8'));
     const result = setTicketRemanded(ticketsData, ticketKey);
     if (result) {
-      fs.writeFileSync(resolvedTicketsPath, JSON.stringify(ticketsData, null, 2), 'utf8');
+      writeTemporaryThenRename(resolvedTicketsPath, JSON.stringify(ticketsData, null, 2));
     }
   } catch (err) {
     console.error('[get-next-check-target-ticket] Error: Cannot update Tickets.json status:', err.message);
