@@ -9,6 +9,7 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   statSync,
 } from "node:fs";
 import path from "node:path";
@@ -17,17 +18,26 @@ import { readBoundaryState } from "../boundary-state.js";
 import { isTerminalStatus, ticketKeyOf } from "../ticket-status.js";
 import { pendingTicketsOf } from "../tickets.js";
 import type { Ticket, TicketsJson } from "../tickets.js";
-import { readWorkspace } from "../workspace.js";
 import type { WorkspacePackage } from "../workspace.js";
+import {
+  BACKUP_NAME_PATTERN,
+  MAX_TEXT_FILE_BYTES,
+  SEARCH_EXTENSIONS,
+  SKIP_DIRECTORIES,
+  isGeneratedFile,
+} from "./language.js";
 import { isPathWithin } from "./scope-closure.js";
+import { loadWorkspaceModel } from "./workspace-loader.js";
 import type {
   AnalyzedAsset,
   AssetIndex,
   ContractRecord,
+  ReportQualification,
   CrimeRecord,
   DistributionUnitRecord,
   FormulaRecord,
   HistoryRecord,
+  IncompleteInput,
   IndexedPackage,
   LockRecord,
   NotAnalyzedAsset,
@@ -39,21 +49,37 @@ import { AdvisorError } from "./types.js";
 const MAX_STUB_FILES = 20_000;
 const MAX_STUBS = 20_000;
 const MAX_HISTORY_RECORDS = 10_000;
-const STUB_DIRECTORIES = ["src", ".claude/scripts", ".claude/commands", "docs", "specs"];
-const STUB_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".vue", ".rs", ".md"]);
+const MAX_JSON_ASSETS = 5_000;
+const MAX_JSON_ASSET_BYTES = 2 * 1024 * 1024;
+const MAX_TEST_SCAN_FILES = 20_000;
+const STUB_DIRECTORIES = ["src", "tests", "test", "scripts", ".claude/scripts", ".claude/commands", "docs", "specs"];
 const DOC_DIRECTORIES = ["docs", "specs"];
 const ROOT_ASSETS = [
   "SYSTEM-DESIGN.md",
+  "SYSTEM-DESIGN-sequences.json",
   "SEQUENCES.json",
+  "SEQUENCES.md",
   "SEQUENCES-DISTRIBUTIONS.json",
+  "SMOOTH-SEQUENCES.json",
+  "SMOOTH-VERDICT.json",
   "RFC.md",
+  "RFC-SEED.md",
   "RFC-GRAPH.json",
   "RFC-Dirs-Tree.json",
   "RFC-STEP-CONTRACTS.json",
+  "RFC-FORMULAS.json",
   "Tickets.json",
   "Malfeasance.json",
   "OMISSION-DISPOSITIONS.json",
+  "CRYSTALIZE-Status.json",
+  "DRILL-REPORT.json",
+  "DESIGN-AMENDMENT-QUEUE.json",
+  "CYCLE-REPORT.json",
+  "TEST-INDEX.json",
+  "CONTRACT-INVENTORY.json",
+  "CONTRACT-COVERAGE.json",
 ] as const;
+const VERIFIES_RE = /@verifies\s+([A-Za-z0-9_|./#-]+)/g;
 
 /** sha256 of a file's text, short enough to read in a report. */
 // [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
@@ -72,8 +98,9 @@ function readJsonFile(file: string): { ok: true; value: unknown } | { ok: false;
 }
 
 /** Read every JSONL record, tolerating a malformed line as an explicit gap. */
-// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-522)' --for-spec --no-implementation-order`.
 function readHistory(
+  root: string,
   file: string,
   packageId: string | null,
   notAnalyzed: NotAnalyzedAsset[],
@@ -84,7 +111,11 @@ function readHistory(
   try {
     text = readFileSync(file, "utf8");
   } catch (error) {
-    notAnalyzed.push({ path: file, reason: error instanceof Error ? error.message : String(error) });
+    notAnalyzed.push({
+      path: path.relative(root, file).split(path.sep).join("/"),
+      reason: error instanceof Error ? error.message : String(error),
+      consequence: "history events in this file cannot be determined",
+    });
     return;
   }
   for (const line of text.split("\n")) {
@@ -103,14 +134,18 @@ function readHistory(
       });
       if (records.length >= MAX_HISTORY_RECORDS) return;
     } catch {
-      notAnalyzed.push({ path: file, reason: "malformed JSONL record" });
+      notAnalyzed.push({
+        path: path.relative(root, file).split(path.sep).join("/"),
+        reason: "malformed JSONL record",
+        consequence: "later history events in this file cannot be determined",
+      });
       return;
     }
   }
 }
 
 /** Read session records; a malformed record is an explicit gap. */
-// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-522)' --for-spec --no-implementation-order`.
 function readSessions(root: string, notAnalyzed: NotAnalyzedAsset[]): SessionSummary[] {
   const directory = path.join(root, ".conver", "sessions");
   if (!existsSync(directory)) return [];
@@ -120,13 +155,17 @@ function readSessions(root: string, notAnalyzed: NotAnalyzedAsset[]): SessionSum
     const file = path.join(directory, name);
     const parsed = readJsonFile(file);
     if (!parsed.ok) {
-      notAnalyzed.push({ path: file, reason: parsed.reason });
+      notAnalyzed.push({
+        path: path.relative(root, file).split(path.sep).join("/"),
+        reason: parsed.reason,
+        consequence: "session activity in this record cannot be determined",
+      });
       continue;
     }
     const record = parsed.value as Record<string, unknown>;
     const backoff = record.watcherBackoff as Record<string, unknown> | undefined;
     sessions.push({
-      file,
+      file: path.relative(root, file).split(path.sep).join("/"),
       ...(typeof record.sessionId === "string" ? { sessionId: record.sessionId } : {}),
       ...(typeof record.status === "string" ? { status: record.status } : {}),
       ...(typeof record.updatedAt === "string" ? { updatedAt: record.updatedAt } : {}),
@@ -134,6 +173,7 @@ function readSessions(root: string, notAnalyzed: NotAnalyzedAsset[]): SessionSum
       ...(typeof record.workspaceName === "string" ? { workspaceName: record.workspaceName } : {}),
       ...(typeof record.lastAction === "string" ? { lastAction: record.lastAction } : {}),
       ...(typeof record.lastExitReason === "string" ? { lastExitReason: record.lastExitReason } : {}),
+      ...(typeof record.phase === "string" ? { phase: record.phase } : {}),
       ...(typeof backoff?.consecutiveFailures === "number"
         ? { consecutiveFailures: backoff.consecutiveFailures }
         : {}),
@@ -172,7 +212,7 @@ function classifyStub(
 }
 
 /** Every stub marker under the packages and the workspace tooling roots. */
-// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-510|PX-522)' --for-spec --no-implementation-order`.
 function readStubs(
   root: string,
   packages: readonly IndexedPackage[],
@@ -207,12 +247,19 @@ function readStubs(
         continue;
       }
       if (isDirectory) {
-        if (["node_modules", "target", ".git", "dist", ".conver"].includes(entry)) continue;
+        if (SKIP_DIRECTORIES.has(entry)) continue;
         walk(full);
         continue;
       }
-      if (!STUB_EXTENSIONS.has(path.extname(entry))) continue;
+      if (!SEARCH_EXTENSIONS.has(path.extname(entry).toLowerCase())) continue;
+      const relativeFile = path.relative(root, full).split(path.sep).join("/");
+      if (BACKUP_NAME_PATTERN.test(entry) || isGeneratedFile(relativeFile)) continue;
       if (seenFiles.has(full)) continue;
+      try {
+        if (statSync(full).size > MAX_TEXT_FILE_BYTES) continue;
+      } catch {
+        continue;
+      }
       seenFiles.add(full);
       files += 1;
       let text: string;
@@ -279,11 +326,33 @@ function readCrimes(root: string, notAnalyzed: NotAnalyzedAsset[]): CrimeRecord[
     }));
 }
 
+/** Convert a repository-relative git path to a workspace-relative POSIX path, or null when outside the workspace. */
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
+function workspaceRelativeGitPath(workspaceRoot: string, repositoryRoot: string, gitPath: string): string | null {
+  const absolute = path.resolve(repositoryRoot, gitPath);
+  let canonicalWorkspaceRoot: string;
+  try {
+    canonicalWorkspaceRoot = realpathSync(workspaceRoot);
+  } catch {
+    canonicalWorkspaceRoot = path.resolve(workspaceRoot);
+  }
+  const relative = path.relative(canonicalWorkspaceRoot, absolute);
+  if (relative === "" || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
+    return null;
+  }
+  return relative.split(path.sep).join("/");
+}
+
 /** HEAD and changed paths; a tree without git is not an error. */
-// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510, PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-523)' --for-spec --no-implementation-order`.
 function readGit(root: string): { head: string; changedFiles: string[] } {
   try {
     const head = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    const repositoryRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], {
       cwd: root,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
@@ -303,7 +372,11 @@ function readGit(root: string): { head: string; changedFiles: string[] } {
       const entry = entries[index] ?? "";
       const statusCode = entry.slice(0, 2);
       const relative = entry.slice(3);
-      if (relative !== "") changedFiles.push(relative);
+      if (relative !== "") {
+        // Porcelain status prints repository-relative paths even from a subdirectory.
+        const workspaceRelative = workspaceRelativeGitPath(root, repositoryRoot, relative);
+        if (workspaceRelative !== null) changedFiles.push(workspaceRelative);
+      }
       // With -z a rename or copy prints the destination, then the source.
       if (statusCode.includes("R") || statusCode.includes("C")) index += 1;
     }
@@ -314,8 +387,12 @@ function readGit(root: string): { head: string; changedFiles: string[] } {
 }
 
 /** Every contract carried by a package ticket, with its test-plan coverage. */
-// [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
-function readContracts(packageId: string, tickets: TicketsJson | null): ContractRecord[] {
+// [::TICKET::] PX-508, PX-509, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-522)' --for-spec --no-implementation-order`.
+function readContracts(
+  packageId: string,
+  tickets: TicketsJson | null,
+  verifiedContractIds: ReadonlySet<string>,
+): ContractRecord[] {
   if (tickets === null) return [];
   const contractText = (ticket: Ticket): string =>
     [...(ticket.testUnit ?? []), ...(ticket.testIntegration ?? [])].join("\n");
@@ -332,6 +409,7 @@ function readContracts(packageId: string, tickets: TicketsJson | null): Contract
           postcondition: contract.postcondition,
           invariant: contract.invariant,
           covered: contractText(ticket).includes(contract.id),
+          sourceCovered: verifiedContractIds.has(contract.id),
         });
       }
     }
@@ -457,7 +535,7 @@ function readImplementationOrder(root: string): string[][] {
 }
 
 /** Lock files record orchestration ownership; liveness is not guessed. */
-// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-510|PX-522)' --for-spec --no-implementation-order`.
 function readLocks(root: string, notAnalyzed: NotAnalyzedAsset[]): LockRecord[] {
   const files = [path.join(root, ".conver", "workspace.lock")];
   const sessions = path.join(root, ".conver", "sessions");
@@ -472,7 +550,11 @@ function readLocks(root: string, notAnalyzed: NotAnalyzedAsset[]): LockRecord[] 
     if (!existsSync(file)) continue;
     const parsed = readJsonFile(file);
     if (!parsed.ok) {
-      notAnalyzed.push({ path: path.relative(root, file), reason: parsed.reason });
+      notAnalyzed.push({
+        path: path.relative(root, file).split(path.sep).join("/"),
+        reason: parsed.reason,
+        consequence: "lock ownership and liveness hints cannot be determined",
+      });
       continue;
     }
     const record = parsed.value as Record<string, unknown>;
@@ -487,28 +569,40 @@ function readLocks(root: string, notAnalyzed: NotAnalyzedAsset[]): LockRecord[] 
 }
 
 /** One package's durable state and ticket counts. */
-// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-522)' --for-spec --no-implementation-order`.
 function readPackage(
   root: string,
   pkg: WorkspacePackage,
   analyzed: AnalyzedAsset[],
   notAnalyzed: NotAnalyzedAsset[],
+  metadata?: IndexedPackage["metadata"],
 ): IndexedPackage {
   let tickets: TicketsJson | null = null;
+  const relativeTickets = path.relative(root, pkg.ticketsPath).split(path.sep).join("/");
   if (existsSync(pkg.ticketsPath)) {
     const parsed = readJsonFile(pkg.ticketsPath);
     if (parsed.ok) {
       tickets = parsed.value as TicketsJson;
       const text = readFileSync(pkg.ticketsPath, "utf8");
       analyzed.push({
-        path: path.relative(root, pkg.ticketsPath),
+        path: relativeTickets,
         kind: "tickets",
         count: tickets.phases.reduce((sum, phase) => sum + phase.tickets.length, 0),
         hash: hashText(text),
       });
     } else {
-      notAnalyzed.push({ path: pkg.ticketsPath, reason: parsed.reason });
+      notAnalyzed.push({
+        path: relativeTickets,
+        reason: parsed.reason,
+        consequence: `ticket status, contracts and next actions for ${pkg.name} cannot be determined`,
+      });
     }
+  } else {
+    notAnalyzed.push({
+      path: relativeTickets,
+      reason: "Tickets.json is absent",
+      consequence: `ticket status, contracts and next actions for ${pkg.name} cannot be determined`,
+    });
   }
   const boundary = readBoundaryState(pkg.directory);
   if (boundary !== null) {
@@ -536,21 +630,168 @@ function readPackage(
     total,
     reviewed,
     pending: tickets === null ? 0 : pendingTicketsOf(tickets).length,
+    ...(metadata === undefined ? {} : { metadata }),
   };
+}
+
+/** Parse the contract id from one @verifies annotation token. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+function contractIdFromVerifiesToken(token: string): string | null {
+  if (token.startsWith("clause|")) {
+    const parts = token.split("|");
+    return parts.length >= 3 && parts[2] !== undefined && parts[2] !== "" ? parts[2] : null;
+  }
+  const head = token.split(/[/#]/)[0] ?? "";
+  return head === "" ? null : head;
+}
+
+/** Scan package-owned source files for @verifies annotations per package. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+function collectVerifiedContractIds(
+  root: string,
+  packages: readonly IndexedPackage[],
+): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>();
+  for (const pkg of packages) result.set(pkg.id, new Set<string>());
+  let filesRead = 0;
+  const walk = (packageId: string, directory: string): void => {
+    if (filesRead >= MAX_TEST_SCAN_FILES) return;
+    let entries: string[];
+    try {
+      entries = readdirSync(directory);
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (filesRead >= MAX_TEST_SCAN_FILES) return;
+      const full = path.join(directory, entry);
+      let isDirectory = false;
+      try {
+        isDirectory = statSync(full).isDirectory();
+      } catch {
+        continue;
+      }
+      if (isDirectory) {
+        if (SKIP_DIRECTORIES.has(entry) || entry === ".claude") continue;
+        // A root package walk must not claim nested package test files.
+        const nestedPackage = packages.find(
+          (candidate) => candidate.id !== packageId && candidate.directory === full,
+        );
+        if (nestedPackage !== undefined) continue;
+        walk(packageId, full);
+        continue;
+      }
+      if (!SEARCH_EXTENSIONS.has(path.extname(entry).toLowerCase())) continue;
+      const relative = path.relative(root, full).split(path.sep).join("/");
+      if (BACKUP_NAME_PATTERN.test(entry) || isGeneratedFile(relative)) continue;
+      try {
+        if (statSync(full).size > MAX_TEXT_FILE_BYTES) continue;
+      } catch {
+        continue;
+      }
+      filesRead += 1;
+      let text: string;
+      try {
+        text = readFileSync(full, "utf8");
+      } catch {
+        continue;
+      }
+      VERIFIES_RE.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = VERIFIES_RE.exec(text)) !== null) {
+        const token = match[1];
+        if (token === undefined) continue;
+        const id = contractIdFromVerifiesToken(token);
+        if (id !== null) result.get(packageId)?.add(id);
+      }
+    }
+  };
+  for (const pkg of packages) walk(pkg.id, pkg.directory);
+  return result;
+}
+
+/** Discover root and package JSON assets for JSON pointer search. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+function discoverJsonAssets(root: string, truncations: string[]): string[] {
+  const assets: string[] = [];
+  const walk = (directory: string): void => {
+    if (assets.length >= MAX_JSON_ASSETS) return;
+    let entries: string[];
+    try {
+      entries = readdirSync(directory);
+    } catch {
+      return;
+    }
+    for (const entry of entries.sort()) {
+      if (assets.length >= MAX_JSON_ASSETS) {
+        truncations.push(`JSON asset scan stopped after ${MAX_JSON_ASSETS} files`);
+        return;
+      }
+      const full = path.join(directory, entry);
+      let isDirectory = false;
+      try {
+        isDirectory = statSync(full).isDirectory();
+      } catch {
+        continue;
+      }
+      if (isDirectory) {
+        if (SKIP_DIRECTORIES.has(entry) || entry === ".claude") continue;
+        walk(full);
+        continue;
+      }
+      if (!entry.endsWith(".json") || BACKUP_NAME_PATTERN.test(entry)) continue;
+      try {
+        if (statSync(full).size > MAX_JSON_ASSET_BYTES) continue;
+      } catch {
+        continue;
+      }
+      assets.push(path.relative(root, full).split(path.sep).join("/"));
+    }
+  };
+  walk(root);
+  return assets.sort();
+}
+
+/** Read package metadata from the tree manifest for briefings. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+function readPackageMetadata(
+  tree: Record<string, unknown> | undefined,
+): Map<string, IndexedPackage["metadata"]> {
+  const metadata = new Map<string, IndexedPackage["metadata"]>();
+  if (tree === undefined) return metadata;
+  const workspace = tree.workspace;
+  if (workspace === null || typeof workspace !== "object" || Array.isArray(workspace)) return metadata;
+  const packages = (workspace as Record<string, unknown>).packages;
+  if (!Array.isArray(packages)) return metadata;
+  for (const raw of packages) {
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const entry = raw as Record<string, unknown>;
+    if (typeof entry.id !== "string") continue;
+    metadata.set(entry.id, {
+      ...(typeof entry.kind === "string" ? { kind: entry.kind } : {}),
+      ...(typeof entry.layer === "string" ? { layer: entry.layer } : {}),
+      responsibilities: Array.isArray(entry.responsibilities)
+        ? entry.responsibilities.filter((value): value is string => typeof value === "string")
+        : [],
+    });
+  }
+  return metadata;
 }
 
 /** Build the deterministic asset index for one workspace root. */
 export function buildAssetIndex(root: string): AssetIndex {
   let model;
   try {
-    model = readWorkspace(root);
+    model = loadWorkspaceModel(root);
   } catch (error) {
+    if (error instanceof AdvisorError) throw error;
     const message = error instanceof Error ? error.message : String(error);
     throw new AdvisorError("MISSING_MANIFEST", `cannot read workspace manifests: ${message}`);
   }
 
   const analyzed: AnalyzedAsset[] = [];
   const notAnalyzed: NotAnalyzedAsset[] = [];
+  const incomplete: IncompleteInput[] = [...model.incomplete];
   const truncations: string[] = [];
   const seenAssets = new Set<string>();
   const addAsset = (relative: string, kind: string): void => {
@@ -571,7 +812,11 @@ export function buildAssetIndex(root: string): AssetIndex {
       seenAssets.add(relative);
       analyzed.push({ path: relative, kind, count, hash: hashText(text) });
     } catch (error) {
-      notAnalyzed.push({ path: relative, reason: error instanceof Error ? error.message : String(error) });
+      notAnalyzed.push({
+        path: relative,
+        reason: error instanceof Error ? error.message : String(error),
+        consequence: "facts that depend on this workspace asset are not determined",
+      });
     }
   };
 
@@ -600,17 +845,33 @@ export function buildAssetIndex(root: string): AssetIndex {
     extraJson += 1;
   }
 
-  const packages = model.packages.map((pkg) => readPackage(root, pkg, analyzed, notAnalyzed));
+  const metadataByPackage = readPackageMetadata(model.treeManifest);
+  const packages = model.packages.map((pkg) =>
+    readPackage(root, pkg, analyzed, notAnalyzed, metadataByPackage.get(pkg.id)),
+  );
+  for (const pkg of packages) {
+    if (pkg.tickets === null) {
+      incomplete.push({
+        path: path.relative(root, pkg.ticketsPath).split(path.sep).join("/"),
+        reason: "Tickets.json is absent or unreadable",
+        consequence: `ticket status, contracts and next actions for ${pkg.name} cannot be determined`,
+      });
+    }
+  }
   for (const asset of analyzed) seenAssets.add(asset.path);
-  const contracts = packages.flatMap((pkg) => readContracts(pkg.id, pkg.tickets));
+  const verifiedContracts = collectVerifiedContractIds(root, packages);
+  const contracts = packages.flatMap((pkg) =>
+    readContracts(pkg.id, pkg.tickets, verifiedContracts.get(pkg.id) ?? new Set<string>()),
+  );
   const boundaryUnits = packages.flatMap((pkg) => readDistributionUnits(pkg.id, pkg.tickets));
   const formulas = packages.flatMap((pkg) => readFormulas(pkg.id, pkg.tickets));
 
   const history: HistoryRecord[] = [];
-  readHistory(path.join(root, ".conver-history.jsonl"), null, notAnalyzed, history);
+  readHistory(root, path.join(root, ".conver-history.jsonl"), null, notAnalyzed, history);
   for (const pkg of packages) {
-    readHistory(path.join(pkg.directory, ".conver-history.jsonl"), pkg.id, notAnalyzed, history);
+    readHistory(root, path.join(pkg.directory, ".conver-history.jsonl"), pkg.id, notAnalyzed, history);
   }
+  const jsonAssets = discoverJsonAssets(root, truncations);
 
   const sessions = readSessions(root, notAnalyzed);
   const locks = readLocks(root, notAnalyzed);
@@ -635,7 +896,11 @@ export function buildAssetIndex(root: string): AssetIndex {
         });
         count += 1;
       } catch (error) {
-        notAnalyzed.push({ path: assetPath, reason: error instanceof Error ? error.message : String(error) });
+        notAnalyzed.push({
+          path: assetPath.split(path.sep).join("/"),
+          reason: error instanceof Error ? error.message : String(error),
+          consequence: "this document could not be searched or summarized",
+        });
       }
     }
     if (count > 0) {
@@ -643,6 +908,26 @@ export function buildAssetIndex(root: string): AssetIndex {
     }
   }
 
+  for (const missing of notAnalyzed) {
+    incomplete.push({
+      path: missing.path,
+      reason: missing.reason,
+      consequence: missing.consequence ?? "this input could not be read, so facts that depend on it are not determined",
+    });
+  }
+  const completeness: ReportQualification["completeness"] =
+    incomplete.length > 0 || notAnalyzed.length > 0
+      ? "partial"
+      : model.tier === "pre-manifest"
+        ? "unknown"
+        : "complete";
+  const qualification: ReportQualification = {
+    advisoryOnly: true,
+    scopeLimit:
+      "Advisory observations are limited to the conver assets the advisor could read in the analyzed scope; the advisor does not execute commands or prove runtime behavior.",
+    completeness,
+    notDeterminable: [...new Set(incomplete.map((entry) => `${entry.path}: ${entry.consequence}`))],
+  };
   const deduplicatedAnalyzed = [...new Map(analyzed.map((asset) => [asset.path, asset])).values()];
   let stubCache: StubRecord[] | null = null;
   return {
@@ -662,6 +947,9 @@ export function buildAssetIndex(root: string): AssetIndex {
     },
     crimes,
     git,
+    jsonAssets,
+    incomplete,
+    qualification,
     analyzed: deduplicatedAnalyzed,
     notAnalyzed,
     truncations,

@@ -3,7 +3,7 @@
 // Detection is cache-first: a recorded workspace root answers every path under
 // it with zero filesystem checks. Cache entries live under $HOME and are stored
 // only in ~ form so committed and shared state never names a machine.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -14,6 +14,29 @@ import { AdvisorError } from "./types.js";
 export const WORKSPACE_CACHE_PATH = "~/.conver/workspaces.json";
 export const WORKSPACE_CACHE_VERSION = 1;
 export const WORKSPACE_MANIFESTS = [TREE_MANIFEST, ALLOCATE_MANIFEST, ORDER_MANIFEST] as const;
+export const LEGACY_WORKSPACE_MARKERS = [
+  "RFC.md",
+  "RFC-ROOT.md",
+  ".claude/commands/make-ticket.md",
+  ".claude/scripts/tickets/show-ticket-context.js",
+  ".claude/scripts/conver/advisor.js",
+] as const;
+export const PRE_MANIFEST_MARKERS = [
+  "SYSTEM-DESIGN.md",
+  "RFC-SEED.md",
+] as const;
+export const CONVER_HARNESS_MARKERS = [
+  ".claude/commands/make-ticket.md",
+  ".claude/scripts/tickets/show-ticket-context.js",
+  ".claude/scripts/conver/advisor.js",
+] as const;
+
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+export type WorkspaceTier =
+  | "complete-workspacify"
+  | "incomplete-workspacify"
+  | "legacy-single"
+  | "pre-manifest";
 
 const CACHE_DIRECTORY = ".conver";
 const CACHE_FILE_NAME = "workspaces.json";
@@ -139,11 +162,85 @@ export function writeWorkspaceCache(home: string, roots: readonly string[]): voi
 }
 
 /** True when every workspacify manifest exists directly under the directory. */
-export function isWorkspaceRoot(
+export function isCompleteWorkspacifyRoot(
   directory: string,
   exists: (target: string) => boolean = existsSync,
 ): boolean {
   return WORKSPACE_MANIFESTS.every((manifest) => exists(path.join(directory, manifest)));
+}
+
+/** True when at least one workspacify manifest exists (possibly incomplete). */
+export function isWorkspacifyWorkspaceRoot(
+  directory: string,
+  exists: (target: string) => boolean = existsSync,
+): boolean {
+  return WORKSPACE_MANIFESTS.some((manifest) => exists(path.join(directory, manifest)));
+}
+
+/** True when a single-package conver project keeps Tickets.json and a conver marker. */
+export function isLegacyWorkspaceRoot(
+  directory: string,
+  exists: (target: string) => boolean = existsSync,
+): boolean {
+  if (!exists(path.join(directory, "Tickets.json"))) return false;
+  return LEGACY_WORKSPACE_MARKERS.some((marker) => exists(path.join(directory, marker)));
+}
+
+/** True when a pre-manifest conver project has a design source and harness marker. */
+export function isPreManifestWorkspaceRoot(
+  directory: string,
+  exists: (target: string) => boolean = existsSync,
+): boolean {
+  const hasDesign = PRE_MANIFEST_MARKERS.some((marker) => exists(path.join(directory, marker)));
+  if (!hasDesign) return false;
+  return CONVER_HARNESS_MARKERS.some((marker) => exists(path.join(directory, marker)));
+}
+
+/** Classify the conver workspace tier of a directory, or null when it has no evidence. */
+export function detectWorkspaceTier(
+  directory: string,
+  exists: (target: string) => boolean = existsSync,
+): WorkspaceTier | null {
+  if (isCompleteWorkspacifyRoot(directory, exists)) return "complete-workspacify";
+  if (isWorkspacifyWorkspaceRoot(directory, exists)) return "incomplete-workspacify";
+  if (isLegacyWorkspaceRoot(directory, exists)) return "legacy-single";
+  if (isPreManifestWorkspaceRoot(directory, exists)) return "pre-manifest";
+  return null;
+}
+
+/** True when a directory is a conver workspace root of any supported shape. */
+export function isWorkspaceRoot(
+  directory: string,
+  exists: (target: string) => boolean = existsSync,
+): boolean {
+  return detectWorkspaceTier(directory, exists) !== null;
+}
+
+/** Resolve symlinks when the path exists; nonexistent paths keep their lexical form. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+function safeRealpath(target: string): string {
+  try {
+    return realpathSync(target);
+  } catch {
+    return target;
+  }
+}
+
+/**
+ * Map a real path under the real home back to the logical home path.
+ *
+ * macOS maps /var to /private/var, while callers and the cache use the logical
+ * home. Keeping the logical form preserves cache matching and ~ display.
+ */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+function logicalPathForHome(target: string, home: string): string {
+  const canonicalHome = safeRealpath(home);
+  const canonicalTarget = safeRealpath(target);
+  if (canonicalTarget === canonicalHome) return home;
+  if (canonicalTarget.startsWith(canonicalHome + path.sep)) {
+    return path.join(home, canonicalTarget.slice(canonicalHome.length + 1));
+  }
+  return target;
 }
 
 /** True for clearly non-workspace prefixes that need no upward walk. */
@@ -194,12 +291,22 @@ export function findContainingWorkspace(
 
   if (isObviousNonWorkspacePrefix(resolvedStart, home)) return null;
 
-  let current = resolvedStart;
+  // Canonicalize only after the raw cache fast path so cached descendants do
+  // zero filesystem checks. A symlink may name the same workspace differently.
+  const logicalStart = logicalPathForHome(resolvedStart, home);
+  if (logicalStart !== resolvedStart) {
+    const canonicalMatch = matchCachedRoot(logicalStart, cachedRoots, home);
+    if (canonicalMatch !== null) return canonicalMatch;
+    if (isObviousNonWorkspacePrefix(logicalStart, home)) return null;
+  }
+
+  let current = logicalStart;
   for (;;) {
     if (isWorkspaceRoot(current, exists)) {
       if (current.startsWith(home + path.sep)) {
         try {
-          writeWorkspaceCache(home, [...cachedRoots, current]);
+          const latest = readWorkspaceCache(home);
+          writeWorkspaceCache(home, [...latest, ...cachedRoots, current]);
         } catch (error) {
           io.warn?.(`CACHE_WARNING: cannot write ${WORKSPACE_CACHE_PATH}: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -221,12 +328,18 @@ export function resolveWorkspaceRootTarget(
     throw new AdvisorError("INVALID_ARGUMENT", "--root needs a directory");
   }
   const home = path.resolve(io.home ?? homedir());
+  const exists = io.exists ?? existsSync;
   const resolvedTarget = resolveTargetPath(input, home);
-  if (!isWorkspaceRoot(resolvedTarget, io.exists ?? existsSync)) {
-    throw new AdvisorError(
-      "MISSING_MANIFEST",
-      `target is not a conver workspace root: ${normalizeHomePath(resolvedTarget, home)}`,
-    );
+  const logicalTarget = logicalPathForHome(resolvedTarget, home);
+  if (exists(logicalTarget) && isWorkspaceRoot(logicalTarget, exists)) {
+    return logicalTarget;
   }
-  return resolvedTarget;
+  if (exists(logicalTarget)) {
+    const containing = findContainingWorkspace(logicalTarget, io);
+    if (containing !== null) return containing;
+  }
+  throw new AdvisorError(
+    "MISSING_MANIFEST",
+    `target is not a conver workspace root: ${normalizeHomePath(logicalTarget, home)}`,
+  );
 }

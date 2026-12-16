@@ -2,7 +2,8 @@
 import { createAnalyzerRegistry, runAnalyzers } from "./analyzers/index.js";
 import { buildAssetIndex } from "./asset-index.js";
 import { planQuery } from "./planner.js";
-import type { AdvisorRequest, AdvisoryReport, AssetIndex, Scope } from "./types.js";
+import { validateScope } from "./scope-closure.js";
+import type { AdvisorRequest, AdvisoryReport, AssetIndex, DiffRequest, Scope } from "./types.js";
 
 // [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
 export interface RunAdvisorOptions {
@@ -19,10 +20,23 @@ function formatScopeArgument(scope: Scope): string {
   return `glob:${scope.pattern}`;
 }
 
+/** Render diff options in the CLI grammar for reproduction. */
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
+function formatDiffArgument(diff: DiffRequest | undefined): string {
+  if (diff === undefined) return "";
+  if (diff.base !== undefined) return ` --diff=${diff.base}`;
+  if (diff.staged === true) return " --staged";
+  if (diff.unstaged === true) return " --unstaged";
+  return "";
+}
+
 /** Run one advice request against a fresh or supplied index. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
 export function runAdvisor(request: AdvisorRequest, options: RunAdvisorOptions = {}): AdvisoryReport {
 // [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
   const index = options.index ?? buildAssetIndex(options.root ?? process.cwd());
+  validateScope(index, request.scope);
   const plan = planQuery(request, index);
   const registry = createAnalyzerRegistry();
   const selected = registry.filter((analyzer) => plan.analyzers.includes(analyzer.angle));
@@ -46,8 +60,9 @@ export function runAdvisor(request: AdvisorRequest, options: RunAdvisorOptions =
     minimalScope: plan.expandedScope,
     unknowns,
     reproductions: [
-      `node dist/advisor.js --angle=${angleArgument} --purpose=${request.purpose} --scope=${formatScopeArgument(request.scope)}`,
+      `node dist/advisor.js --angle=${angleArgument} --purpose=${request.purpose} --scope=${formatScopeArgument(request.scope)}${formatDiffArgument(request.diff)}`,
     ],
     confidence: index.notAnalyzed.length === 0 && index.truncations.length === 0 ? "deterministic" : "high",
+    qualification: index.qualification,
   };
 }

@@ -7,6 +7,7 @@ import { relativePackagePath, selectPackages } from "./scope-closure.js";
 import type { AssetIndex, AdvisorRequest, AnalyzerPlan, Angle, Purpose } from "./types.js";
 import { AdvisorError } from "./types.js";
 
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
 export const SUPPORTED_ANGLES: readonly Angle[] = Object.freeze([
   "next-action",
   "order",
@@ -20,6 +21,12 @@ export const SUPPORTED_ANGLES: readonly Angle[] = Object.freeze([
   "planning",
   "audit",
   "asset-query",
+  "brief",
+  "preflight",
+  "outline",
+  "references",
+  "impact",
+  "build-test",
   "crossing",
 ]);
 
@@ -53,12 +60,16 @@ const GRAINS_FOR_PURPOSE: Readonly<Record<Purpose, readonly Angle[]>> = Object.f
 });
 
 /** The grains a grain needs to be meaningful. */
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
 const GRAIN_DEPENDENCIES: Readonly<Partial<Record<Angle, readonly Angle[]>>> = Object.freeze({
   ticket: ["order"],
   contract: ["ticket"],
   planning: ["order", "ticket"],
   review: ["omission"],
   audit: ["omission", "status"],
+  brief: ["ticket", "contract"],
+  preflight: ["ticket", "contract", "omission", "status"],
+  impact: ["outline"],
   crossing: ["order", "contract", "ticket", "omission", "diagnosis"],
 });
 

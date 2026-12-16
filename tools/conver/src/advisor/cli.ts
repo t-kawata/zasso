@@ -11,8 +11,8 @@ import { runAdvisor } from "./adviser.js";
 import { buildAssetIndex } from "./asset-index.js";
 import { runCrossing } from "./crossing.js";
 import { SUPPORTED_ANGLES, SUPPORTED_PURPOSES } from "./planner.js";
-import { renderJson, renderMarkdown } from "./render.js";
-import type { AdvisorRequest, Angle, CrossingRequest, Purpose, Scope } from "./types.js";
+import { renderJson, renderMarkdown, sanitizeOutputText } from "./render.js";
+import type { AdvisorRequest, AdvisoryReport, Angle, CrossingRequest, Purpose, Scope } from "./types.js";
 import { AdvisorError } from "./types.js";
 import {
   findContainingWorkspace,
@@ -21,20 +21,63 @@ import {
 } from "./workspace-detect.js";
 import type { WorkspaceDetectIo } from "./workspace-detect.js";
 
-// [::TICKET::] PX-508, PX-509, PX-510, PX-520 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-520)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510, PX-520, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-520|PX-522)' --for-spec --no-implementation-order`.
 export type ParsedArgs =
   | { readonly kind: "advice"; readonly request: AdvisorRequest; readonly root?: string }
   | { readonly kind: "crossing"; readonly crossing: CrossingRequest; readonly root?: string }
   | { readonly kind: "self-check"; readonly root?: string }
   | { readonly kind: "workspace-of"; readonly target: string; readonly json: boolean };
 
-// [::TICKET::] PX-508, PX-509, PX-520 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-520)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-520, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-520|PX-522)' --for-spec --no-implementation-order`.
 export interface CliOptions {
   readonly root?: string;
   readonly home?: string;
+  readonly cwd?: string;
   readonly exists?: (target: string) => boolean;
   readonly out?: (text: string) => void;
   readonly err?: (text: string) => void;
+}
+
+/** Human-readable usage for --help. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
+function helpText(): string {
+  return [
+    "# conver-project-advisor",
+    "",
+    "Usage:",
+    "  node .claude/scripts/conver/advisor.js --angle=<angle[,angle]> --purpose=<purpose> --scope=<scope> [--question=<text>] [--diff=<base>|--staged|--unstaged] [--json] [--write] [--root=<dir>]",
+    "  node .claude/scripts/conver/advisor.js --preset=crossing --from=<pkg> --to=<pkg> --reason=<text> [--evidence=<fact>] [--files=<path>] [--root=<dir>]",
+    "  node .claude/scripts/conver/advisor.js --workspace-of=<dir> [--json]",
+    "  node .claude/scripts/conver/advisor.js --self-check [--root=<dir>]",
+    "  node .claude/scripts/conver/advisor.js --help",
+    "  node .claude/scripts/conver/advisor.js --capabilities",
+    "",
+    `Angles: ${SUPPORTED_ANGLES.join(", ")}`,
+    `Purposes: ${SUPPORTED_PURPOSES.join(", ")}`,
+    "Scopes: workspace, package:<id-or-name>, file:<path>, glob:<pattern>",
+    "",
+    "Advisory only: observations are limited to the analyzed scope and are not a confirmed fact base.",
+    "",
+  ].join("\n");
+}
+
+/** Machine-readable capability manifest. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
+function capabilitiesJson(): string {
+  return JSON.stringify(
+    {
+      schemaVersion: 1,
+      advisoryOnly: true,
+      angles: [...SUPPORTED_ANGLES],
+      purposes: [...SUPPORTED_PURPOSES],
+      scopes: ["workspace", "package", "file", "glob"],
+      diffFlags: ["--diff=<base>", "--staged", "--unstaged"],
+    },
+    null,
+    2,
+  );
 }
 
 /** Parse one --scope value. */
@@ -99,6 +142,7 @@ function parseAngles(value: string): Angle[] {
 }
 
 /** Parse the argv into one request, a crossing, or self-check. */
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
 export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
   const knownFlags: ReadonlySet<string> = new Set([
     "--angle",
@@ -113,6 +157,9 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
     "--files",
     "--root",
     "--workspace-of",
+    "--diff",
+    "--staged",
+    "--unstaged",
   ]);
   const flags = new Map<string, string>();
   const evidence: string[] = [];
@@ -120,6 +167,9 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
   let selfCheck = false;
   let json = false;
   let write = false;
+  let staged = false;
+  let unstaged = false;
+  let invalidStaged = false;
   for (const argument of argv) {
     if (argument === "--self-check") {
       selfCheck = true;
@@ -131,6 +181,18 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
     }
     if (argument === "--write") {
       write = true;
+      continue;
+    }
+    if (argument === "--staged") {
+      staged = true;
+      continue;
+    }
+    if (argument === "--unstaged") {
+      unstaged = true;
+      continue;
+    }
+    if (argument === "--diff") {
+      invalidStaged = true;
       continue;
     }
     const separator = argument.indexOf("=");
@@ -158,7 +220,15 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
       throw new AdvisorError("INVALID_ARGUMENT", "--workspace-of needs a directory");
     }
     const otherFlags = [...flags.keys()].filter((name) => name !== "--workspace-of");
-    if (selfCheck || write || evidence.length > 0 || files.length > 0 || otherFlags.length > 0) {
+    if (
+      selfCheck ||
+      write ||
+      staged ||
+      unstaged ||
+      evidence.length > 0 ||
+      files.length > 0 ||
+      otherFlags.length > 0
+    ) {
       throw new AdvisorError(
         "INVALID_ARGUMENT",
         "--workspace-of accepts only --json and cannot be combined with advisory flags",
@@ -171,8 +241,38 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
     throw new AdvisorError("INVALID_ARGUMENT", "--root needs a directory");
   }
   const rootField = rootFlag === undefined ? {} : { root: rootFlag };
-  if (selfCheck) return { kind: "self-check", ...rootField };
+  const diffFlag = flags.get("--diff");
+  if (invalidStaged) {
+    throw new AdvisorError("INVALID_ARGUMENT", "--diff requires --diff=<base>");
+  }
+  if (diffFlag !== undefined && diffFlag.trim() === "") {
+    throw new AdvisorError("INVALID_ARGUMENT", "--diff needs a base revision");
+  }
+  if (staged && unstaged) {
+    throw new AdvisorError("INVALID_ARGUMENT", "--staged and --unstaged cannot be combined");
+  }
+  if (diffFlag !== undefined && (staged || unstaged)) {
+    throw new AdvisorError("INVALID_ARGUMENT", "--diff cannot be combined with --staged or --unstaged");
+  }
+  const hasDiffOption = diffFlag !== undefined || staged || unstaged;
+  const diffRequest =
+    diffFlag !== undefined
+      ? { base: diffFlag }
+      : staged
+        ? { staged: true }
+        : unstaged
+          ? { unstaged: true }
+          : undefined;
+  if (selfCheck) {
+    if (hasDiffOption) {
+      throw new AdvisorError("INVALID_ARGUMENT", "diff flags are only valid for advice requests");
+    }
+    return { kind: "self-check", ...rootField };
+  }
   if (flags.get("--preset") === "crossing") {
+    if (hasDiffOption) {
+      throw new AdvisorError("INVALID_ARGUMENT", "diff flags are only valid for advice requests");
+    }
     const from = flags.get("--from");
     const to = flags.get("--to");
     const reason = flags.get("--reason");
@@ -208,6 +308,7 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
       purpose,
       scope,
       ...(question === undefined ? {} : { question }),
+      ...(diffRequest === undefined ? {} : { diff: diffRequest }),
       json,
       write,
     },
@@ -237,7 +338,16 @@ export function main(argv: readonly string[], options: CliOptions = {}): number 
     ...(options.exists === undefined ? {} : { exists: options.exists }),
     warn: (message) => err(`[advisor] ${message}\n`),
   };
+  const cwd = options.cwd ?? process.cwd();
   try {
+    if (argv.includes("--help") || argv.includes("-h")) {
+      out(helpText());
+      return 0;
+    }
+    if (argv.includes("--capabilities")) {
+      out(capabilitiesJson() + "\n");
+      return 0;
+    }
     const parsed = parseAdvisorArgs(argv);
     if (parsed.kind === "workspace-of") {
       const foundRoot = findContainingWorkspace(parsed.target, detectIo);
@@ -250,7 +360,17 @@ export function main(argv: readonly string[], options: CliOptions = {}): number 
       return 0;
     }
     const explicitRoot = parsed.root === undefined ? undefined : resolveWorkspaceRootTarget(parsed.root, detectIo);
-    const root = explicitRoot ?? options.root ?? process.cwd();
+    const discoveredRoot =
+      explicitRoot === undefined && options.root === undefined
+        ? findContainingWorkspace(cwd, detectIo)
+        : null;
+    const root = explicitRoot ?? options.root ?? discoveredRoot;
+    if (root === null || root === undefined) {
+      throw new AdvisorError(
+        "MISSING_MANIFEST",
+        `no conver workspace found from ${normalizeHomePath(cwd, home)}`,
+      );
+    }
     const displayRoot = explicitRoot === undefined ? undefined : normalizeHomePath(explicitRoot, home);
     if (parsed.kind === "self-check") {
       const index = buildAssetIndex(root);
@@ -263,13 +383,15 @@ export function main(argv: readonly string[], options: CliOptions = {}): number 
           `boundary_units=${index.boundaryUnits.length} formulas=${index.formulas.length} ` +
           `stubs=${index.stubs.length} package_stubs=${packageStubs} ` +
           `analyzed=${index.analyzed.length} not_analyzed=${index.notAnalyzed.length} ` +
+          `incomplete=${index.incomplete.length} completeness=${index.qualification.completeness} ` +
           `truncated=${index.truncations.length}\n`,
       );
-      return index.notAnalyzed.length === 0 && index.truncations.length === 0 ? 0 : 2;
+      return 0;
     }
     if (parsed.kind === "crossing") {
       const index = buildAssetIndex(root);
-      const report = attachRootReproduction(runCrossing(parsed.crossing, index), displayRoot);
+      const crossingReport = attachRootReproduction(runCrossing(parsed.crossing, index), displayRoot);
+      const report: AdvisoryReport = { ...crossingReport, qualification: index.qualification };
       const text = argv.includes("--json") ? renderJson(report) : renderMarkdown(report);
       out(text);
       if (argv.includes("--write")) writeReport(root, text, report);
@@ -282,20 +404,30 @@ export function main(argv: readonly string[], options: CliOptions = {}): number 
     return 0;
   } catch (error) {
     if (error instanceof AdvisorError) {
-      err(`[advisor] ${error.code}: ${error.message}\n`);
-      return error.code === "MISSING_MANIFEST" ? 2 : error.code.startsWith("UNSUPPORTED_") ? 3 : 1;
+      const message = sanitizeOutputText(error.message, home);
+      err(`[advisor] ${error.code}: ${message}\n`);
+      const workspaceGateCodes = new Set([
+        "MISSING_MANIFEST",
+        "INCOMPLETE_MANIFEST",
+        "ORDER_MISMATCH",
+        "ORDER_TOOL_FAILED",
+        "NOT_WORKSPACE_ROOT",
+      ]);
+      if (workspaceGateCodes.has(error.code)) return 2;
+      return error.code.startsWith("UNSUPPORTED_") ? 3 : 1;
     }
-    err(`[advisor] INTERNAL: ${error instanceof Error ? error.message : String(error)}\n`);
+    const message = sanitizeOutputText(error instanceof Error ? error.message : String(error), home);
+    err(`[advisor] INTERNAL: ${message}\n`);
     return 1;
   }
 }
 
 /** Write the advice under .conver/advisories only. */
-// [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
-function writeReport(root: string, markdown: string, report: unknown): void {
+// [::TICKET::] PX-508, PX-509, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-522)' --for-spec --no-implementation-order`.
+function writeReport(root: string, markdown: string, report: AdvisoryReport): void {
   const directory = path.join(root, ".conver", "advisories");
   mkdirSync(directory, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   writeFileSync(path.join(directory, `${stamp}.md`), markdown, "utf8");
-  writeFileSync(path.join(directory, `${stamp}.json`), JSON.stringify(report, null, 2) + "\n", "utf8");
+  writeFileSync(path.join(directory, `${stamp}.json`), renderJson(report), "utf8");
 }

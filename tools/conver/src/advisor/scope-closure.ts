@@ -6,6 +6,7 @@
 import path from "node:path";
 
 import type { AssetIndex, IndexedPackage, Scope } from "./types.js";
+import { AdvisorError } from "./types.js";
 
 // [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
 type ScopeIndex = Pick<AssetIndex, "root" | "packages">;
@@ -116,6 +117,42 @@ export function isPathInScope(index: AssetIndex, scope: Scope, candidate: string
     return absolute === selected || isPathWithin(selected, absolute);
   }
   return selectPackages(index, scope).some((pkg) => isPathWithin(pkg.directory, absolute));
+}
+
+/**
+ * Validate a scope selector against the workspace index.
+ *
+ * Unknown package names and file paths that escape the workspace are caller
+ * errors, not empty results: silently returning no findings hid both mistakes.
+ */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+export function validateScope(index: ScopeIndex, scope: Scope): void {
+  if (scope.kind === "file") {
+    if (scope.path.trim() === "") {
+      throw new AdvisorError("INVALID_SCOPE", "file scope needs a path");
+    }
+    const absolute = resolveScopePath(index.root, scope.path);
+    const root = path.resolve(index.root);
+    if (!isPathWithin(root, absolute)) {
+      throw new AdvisorError(
+        "INVALID_SCOPE",
+        `file scope escapes the workspace root: ${scope.path}`,
+      );
+    }
+    return;
+  }
+  if (scope.kind === "package") {
+    const selected = selectPackages(index, scope);
+    if (selected.length === 0) {
+      const names = index.packages.map((pkg) => pkg.name).slice(0, 20);
+      throw new AdvisorError(
+        "UNKNOWN_PACKAGE",
+        `unknown package "${scope.packageId}"; known packages: ${names.join(", ")}${
+          index.packages.length > names.length ? ", …" : ""
+        }`,
+      );
+    }
+  }
 }
 
 /** A scope label that keeps the package id or path visible in the report header. */

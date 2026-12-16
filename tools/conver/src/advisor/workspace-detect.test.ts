@@ -50,6 +50,7 @@ function cacheFile(home: string): string {
 }
 
 // @verifies C001
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
 describe("findContainingWorkspace", () => {
   it("resolves a nested directory upward to the nearest all-manifest ancestor", () => {
     const home = createTempHome();
@@ -62,14 +63,14 @@ describe("findContainingWorkspace", () => {
     assert.equal(findContainingWorkspace(root, { home }), root);
   });
 
-  it("never reports a parent holding only a subset of the manifests", () => {
+  it("reports a parent holding only a subset of the manifests as an incomplete conver workspace", () => {
     const home = createTempHome();
     const partial = join(home, "shyme", "partial");
     mkdirSync(partial, { recursive: true });
     writeFileSync(join(partial, "WORKSPACIFY-TREE-MANIFEST.json"), "{}");
 
-    assert.equal(isWorkspaceRoot(partial), false);
-    assert.equal(findContainingWorkspace(join(partial, "src"), { home }), null);
+    assert.equal(isWorkspaceRoot(partial), true);
+    assert.equal(findContainingWorkspace(join(partial, "src"), { home }), partial);
   });
 });
 

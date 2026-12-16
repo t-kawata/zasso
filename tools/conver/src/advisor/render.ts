@@ -2,11 +2,13 @@
 //
 // The rendered report is the adviser's product. It always carries analyzed,
 // not_analyzed, unknowns, reproduction and confidence so a reader can tell what
-// was proven from what was not read. Markdown is a bounded reading surface; the
-// JSON sidecar carries every scoped finding, and the truncation line names how
-// many were omitted.
+// was read from what was not. Every surface states that observations are
+// advisory and limited to the analyzed scope; no output is a confirmed fact base.
+import { homedir } from "node:os";
+
+import { MAX_EXCERPT_CHARS } from "./language.js";
 import { formatScope } from "./scope-closure.js";
-import type { AdvisoryReport, Finding, Severity } from "./types.js";
+import type { AdvisoryReport, Finding, ReportQualification, Severity } from "./types.js";
 
 const MAX_ANALYZED = 15;
 const MAX_NOT_ANALYZED = 10;
@@ -17,12 +19,19 @@ const MAX_INFO_FINDINGS = 5;
 const MAX_OBLIGATIONS = 10;
 const MAX_SCOPE_ENTRIES = 10;
 const SEVERITY_ORDER: readonly Severity[] = ["violation", "warn", "info"];
+const ADVISORY_BANNER =
+  "> Advisory only. Observations are limited to the analyzed scope and are not a confirmed fact base. The AI must judge and verify before acting.";
+const DEFAULT_SCOPE_LIMIT =
+  "Limited to the conver assets the advisor could read in the analyzed scope; omitted and unreadable inputs are listed separately.";
 
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = Object.freeze([
   [/\bsk-[A-Za-z0-9_-]{8,}\b/g, "[REDACTED]"],
   [/\bxox[baprs]-[A-Za-z0-9-]{8,}\b/g, "[REDACTED]"],
   [/\bBearer\s+[A-Za-z0-9._-]{8,}\b/gi, "Bearer [REDACTED]"],
   [/\b(api[_-]?key|token|secret)\s*[:=]\s*[^\s,;]+/gi, "$1=[REDACTED]"],
+  [/\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{8,}\b/g, "[REDACTED]"],
+  [/\bAKIA[0-9A-Z]{12,}\b/g, "[REDACTED]"],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED]"],
 ]);
 
 /** Replace secret-shaped values before they reach stdout or a JSON sidecar. */
@@ -30,10 +39,23 @@ export function redactSecrets(text: string): string {
   return SECRET_PATTERNS.reduce((current, [pattern, replacement]) => current.replace(pattern, replacement), text);
 }
 
-/** Recursively redact every string in the report. */
-// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
+/** Replace home-directory prefixes with ~ so reports never name a machine account. */
+export function sanitizeOutputText(text: string, home: string = homedir()): string {
+  let sanitized = text;
+  const resolvedHome = home.replace(/[\\/]+$/, "");
+  if (resolvedHome.length > 1) {
+    sanitized = sanitized.split(resolvedHome).join("~");
+  }
+  sanitized = sanitized.replace(/\/Users\/[^/\s"'`]+/g, "~");
+  sanitized = sanitized.replace(/\/home\/[^/\s"'`]+/g, "~");
+  sanitized = sanitized.replace(/[A-Za-z]:\\Users\\[^\\\s"'`]+/g, "~");
+  return sanitized;
+}
+
+/** Recursively redact and sanitize every string in the report. */
+// [::TICKET::] PX-508, PX-509, PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-522)' --for-spec --no-implementation-order`.
 function redactValue(value: unknown): unknown {
-  if (typeof value === "string") return redactSecrets(value);
+  if (typeof value === "string") return redactSecrets(sanitizeOutputText(value));
   if (Array.isArray(value)) return value.map(redactValue);
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
@@ -41,6 +63,12 @@ function redactValue(value: unknown): unknown {
     );
   }
   return value;
+}
+
+/** Bound and normalize one excerpt for a reading surface. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+function boundedExcerpt(excerpt: string): string {
+  return excerpt.replace(/\s+/g, " ").trim().slice(0, MAX_EXCERPT_CHARS);
 }
 
 /** Describe the request in one line. */
@@ -54,29 +82,50 @@ function describeRequest(report: AdvisoryReport): string {
   return `angles=${angles} purpose=${request.purpose} scope=${formatScope(request.scope)}`;
 }
 
-/** One finding rendered with its evidence and obligations. */
-// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
+/** Qualification used when a caller builds a report without one. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+function qualificationFor(report: AdvisoryReport): ReportQualification {
+  if (report.qualification !== undefined) return report.qualification;
+  return {
+    advisoryOnly: true,
+    scopeLimit: DEFAULT_SCOPE_LIMIT,
+    completeness: report.notAnalyzed.length === 0 ? "complete" : "partial",
+    notDeterminable: report.notAnalyzed.map((entry) => `${entry.path}: ${entry.reason}`),
+  };
+}
+
+/** One finding rendered with its evidence and advisory obligations. */
+// [::TICKET::] PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-510|PX-522)' --for-spec --no-implementation-order`.
 function renderFinding(lines: string[], finding: Finding): void {
   lines.push(`- **[${finding.severity}] ${finding.angle}** ${finding.statement}`);
   for (const evidence of finding.evidence.slice(0, MAX_EVIDENCE_PER_FINDING)) {
     const command = evidence.command === undefined ? "" : ` — \`${evidence.command}\``;
-    const excerpt = evidence.excerpt === undefined ? "" : ` — ${evidence.excerpt}`;
+    const excerpt = evidence.excerpt === undefined ? "" : ` — ${boundedExcerpt(evidence.excerpt)}`;
     lines.push(`  - evidence: \`${evidence.source}\` ${evidence.pointer}${command}${excerpt}`);
   }
   if (finding.evidence.length > MAX_EVIDENCE_PER_FINDING) {
     lines.push(`  - … and ${finding.evidence.length - MAX_EVIDENCE_PER_FINDING} more evidence`);
   }
   for (const obligation of finding.obligations.slice(0, MAX_FINDING_OBLIGATIONS)) {
-    lines.push(`  - obligation: ${obligation}`);
+    lines.push(`  - advisory option: ${obligation}`);
   }
   if (finding.obligations.length > MAX_FINDING_OBLIGATIONS) {
-    lines.push(`  - … and ${finding.obligations.length - MAX_FINDING_OBLIGATIONS} more obligation(s)`);
+    lines.push(`  - … and ${finding.obligations.length - MAX_FINDING_OBLIGATIONS} more advisory option(s)`);
   }
 }
 
 /** Render the bounded Markdown report. */
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
 export function renderMarkdown(report: AdvisoryReport): string {
-  const lines: string[] = ["# conver-project-advisor", "", describeRequest(report), ""];
+  const qualification = qualificationFor(report);
+  const lines: string[] = [
+    "# conver-project-advisor",
+    "",
+    ADVISORY_BANNER,
+    "",
+    describeRequest(report),
+    "",
+  ];
   if (report.verdict !== undefined) lines.push(`**Verdict:** ${report.verdict}`, "");
   const counts = SEVERITY_ORDER.map((severity) => ({
     severity,
@@ -88,10 +137,12 @@ export function renderMarkdown(report: AdvisoryReport): string {
   }
   lines.push("## Summary", "");
   lines.push(
-    `findings=${report.findings.length} (${counts.map((entry) => `${entry.severity}=${entry.count}`).join(", ")}) ` +
+    `advisory=only completeness=${qualification.completeness} ` +
+      `findings=${report.findings.length} (${counts.map((entry) => `${entry.severity}=${entry.count}`).join(", ")}) ` +
       `obligations=${report.obligations.length} analyzed=${report.analyzed.length} ` +
       `not_analyzed=${report.notAnalyzed.length}`,
   );
+  lines.push(`scope_limit: ${qualification.scopeLimit}`);
   if (angles.size > 0) {
     lines.push(`angles: ${[...angles.entries()].map(([angle, count]) => `${angle}=${count}`).join(", ")}`);
   }
@@ -103,10 +154,11 @@ export function renderMarkdown(report: AdvisoryReport): string {
   if (report.analyzed.length > MAX_ANALYZED) {
     lines.push(`- … and ${report.analyzed.length - MAX_ANALYZED} more (full list in --json)`);
   }
-  lines.push("", "## Not analyzed", "");
+  lines.push("", "## Not analyzed — incomplete or unreadable inputs", "");
   if (report.notAnalyzed.length === 0) lines.push("- (none)", "");
   for (const asset of report.notAnalyzed.slice(0, MAX_NOT_ANALYZED)) {
-    lines.push(`- \`${asset.path}\` — ${asset.reason}`);
+    const consequence = asset.consequence === undefined ? "" : ` (consequence: ${asset.consequence})`;
+    lines.push(`- \`${asset.path}\` — ${asset.reason}${consequence}`);
   }
   if (report.notAnalyzed.length > MAX_NOT_ANALYZED) {
     lines.push(`- … and ${report.notAnalyzed.length - MAX_NOT_ANALYZED} more`);
@@ -123,7 +175,7 @@ export function renderMarkdown(report: AdvisoryReport): string {
       );
     }
   }
-  lines.push("", "## Obligations", "");
+  lines.push("", "## Obligations — Advisory options and next checks", "");
   if (report.obligations.length === 0) lines.push("- (none)", "");
   for (const obligation of report.obligations.slice(0, MAX_OBLIGATIONS)) lines.push(`- ${obligation}`);
   if (report.obligations.length > MAX_OBLIGATIONS) {
@@ -135,6 +187,9 @@ export function renderMarkdown(report: AdvisoryReport): string {
   if (report.minimalScope.length > MAX_SCOPE_ENTRIES) {
     lines.push(`- … and ${report.minimalScope.length - MAX_SCOPE_ENTRIES} more`);
   }
+  lines.push("", "## Not determinable from analyzed inputs", "");
+  if (qualification.notDeterminable.length === 0) lines.push("- (none)", "");
+  for (const entry of qualification.notDeterminable) lines.push(`- ${entry}`);
   lines.push("", "## Unknowns", "");
   if (report.unknowns.length === 0) lines.push("- (none)", "");
   for (const unknown of report.unknowns) lines.push(`- ${unknown}`);
@@ -142,10 +197,14 @@ export function renderMarkdown(report: AdvisoryReport): string {
   if (report.reproductions.length === 0) lines.push("- (none)", "");
   for (const command of report.reproductions) lines.push(`- \`${command}\``);
   lines.push("", "## Confidence", "", report.confidence, "");
-  return redactSecrets(lines.join("\n"));
+  return redactSecrets(sanitizeOutputText(lines.join("\n")));
 }
 
-/** Render the redacted JSON sidecar. */
+/** Render the redacted and sanitized JSON sidecar. */
 export function renderJson(report: AdvisoryReport): string {
-  return JSON.stringify(redactValue(report), null, 2) + "\n";
+  const qualified: AdvisoryReport = {
+    ...report,
+    qualification: qualificationFor(report),
+  };
+  return JSON.stringify(redactValue(qualified), null, 2) + "\n";
 }

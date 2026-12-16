@@ -4,7 +4,6 @@
 // every statement names the evidence it came from. Contracts are grouped by
 // ticket and filtered by scope: a package question must not return every
 // contract in a 47-package workspace.
-import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { isPackageEndpoint } from "../../boundary-state.js";
@@ -13,19 +12,8 @@ import { isPathInScope, relativePackagePath, selectPackages } from "../scope-clo
 import type { AnalyzerContext, ContractRecord, Finding, IndexedPackage } from "../types.js";
 import { endpointReason } from "./work.js";
 
-const MAX_REVIEW_FILES = 40;
 const MAX_LISTED_CONTRACTS = 20;
 const MAX_DETAILED_CONTRACTS = 5;
-const INCOMPLETE_MARKER = /(?:TO[D]O|FIX[M]E|HA[C]K|XX[X]|todo!\(|unimplemented!\()/;
-
-/** The marker text on one line, or null. */
-// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
-function incompleteMarkerIn(line: string): string | null {
-  const match = line.match(INCOMPLETE_MARKER);
-  if (match !== null) return match[0];
-  return line.includes("[::STUB::]") ? "[::STUB::]" : null;
-}
-const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".vue", ".rs"]);
 
 /** One finding with the common shape. */
 // [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
@@ -79,6 +67,7 @@ function ticketStatus(pkg: IndexedPackage | undefined, ticketKey: string): strin
 }
 
 /** Contract coverage, grouped per ticket and filtered by scope. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
 export function analyzeContract(context: AnalyzerContext): Finding[] {
   const packageIds = new Set(
     selectPackages(context.index, context.request.scope).map((pkg) => pkg.id),
@@ -107,6 +96,7 @@ export function analyzeContract(context: AnalyzerContext): Finding[] {
     const first = group[0];
     if (first === undefined) continue;
     const uncovered = group.filter((contract) => !contract.covered);
+    const sourceUncovered = group.filter((contract) => !contract.sourceCovered);
     const status = ticketStatus(
       context.index.packages.find((pkg) => pkg.id === first.packageId),
       first.ticketKey,
@@ -117,7 +107,8 @@ export function analyzeContract(context: AnalyzerContext): Finding[] {
         `contract-${first.ticketKey}`,
         "contract",
         uncovered.length > 0 && terminal ? "warn" : "info",
-        `${first.ticketKey}: ${group.length - uncovered.length}/${group.length} contract ids appear in the test plan` +
+        `${first.ticketKey}: ${group.length - uncovered.length}/${group.length} contract ids appear in the test plan, ` +
+          `source-verified ${group.length - sourceUncovered.length}/${group.length}` +
           (group.length <= 5
             ? ` (${group
                 .filter((contract) => contract.covered)
@@ -131,7 +122,12 @@ export function analyzeContract(context: AnalyzerContext): Finding[] {
                 .map((contract) => contract.id)
                 .join(", ")}${uncovered.length > MAX_LISTED_CONTRACTS ? ", …" : ""}`
             : ""),
-        { evidence: [{ source: `${first.packageId}/Tickets.json`, pointer: `${first.ticketKey}.contracts` }], obligations: uncovered.map((contract) => `Add a test entry that names ${first.ticketKey}/${contract.id}`) },
+        { evidence: [{ source: `${first.packageId}/Tickets.json`, pointer: `${first.ticketKey}.contracts` }], obligations: [
+          ...uncovered.map((contract) => `Add a test entry that names ${first.ticketKey}/${contract.id}`),
+          ...(terminal
+            ? sourceUncovered.map((contract) => `Consider adding an @verifies ${contract.id} annotation in a test file for ${first.ticketKey}`)
+            : []),
+        ] },
       ),
     );
     if (focused !== null) {
@@ -232,79 +228,6 @@ export function analyzeOmission(context: AnalyzerContext): Finding[] {
         `the scan was truncated: ${context.index.truncations.join("; ")}`,
         { evidence: [{ source: "advisor", pointer: "truncations" }], obligations: ["Narrow --scope before treating the omission list as exhaustive"] },
       ),
-    );
-  }
-  return findings;
-}
-
-/** Review the changed files in scope for incomplete markers and provenance. */
-export function analyzeReview(context: AnalyzerContext): Finding[] {
-  const changed = context.index.git.changedFiles.filter((relative) =>
-    isPathInScope(context.index, context.request.scope, relative),
-  );
-  if (changed.length === 0) {
-    return [
-      createFinding("review-clean", "review", "info", "no changed files are in the selected scope", { evidence: [
-        { source: "git", pointer: "git status --porcelain -z --untracked-files=all", command: "git status --porcelain -z --untracked-files=all" },
-      ] }),
-    ];
-  }
-  const findings: Finding[] = [];
-  for (const relative of changed.slice(0, MAX_REVIEW_FILES)) {
-    const file = path.join(context.index.root, relative);
-    if (!existsSync(file)) continue;
-    let text: string;
-    try {
-      text = readFileSync(file, "utf8");
-    } catch {
-      continue;
-    }
-    const lines = text.split("\n");
-    for (let index = 0; index < lines.length; index += 1) {
-      const line = lines[index] ?? "";
-      const pattern = incompleteMarkerIn(line);
-      if (pattern === null) continue;
-      findings.push(
-        createFinding(
-          `review-${relative}-${index + 1}`,
-          "review",
-          "warn",
-          `${relative}:${index + 1} contains ${pattern}`,
-          { evidence: [{ source: relative, pointer: String(index + 1), excerpt: line.trim() }], obligations: ["Resolve the incomplete implementation or add a [::STUB::] marker"] },
-        ),
-      );
-      break;
-    }
-    if (SOURCE_EXTENSIONS.has(path.extname(relative))) {
-      if (!text.includes("[::TICKET::]") && !text.includes("[::AMBIGUOUS::]")) {
-        findings.push(
-          createFinding(
-            `review-provenance-${relative}`,
-            "review",
-            "warn",
-            `${relative} has no [::TICKET::] provenance annotation`,
-            { evidence: [{ source: relative, pointer: "1" }], obligations: ["Annotate the changed source file with its ticket key"] },
-          ),
-        );
-      }
-    }
-  }
-  if (changed.length > MAX_REVIEW_FILES) {
-    findings.push(
-      createFinding(
-        "review-truncated",
-        "review",
-        "warn",
-        `${changed.length - MAX_REVIEW_FILES} changed file(s) were not reviewed`,
-        { evidence: [{ source: "git", pointer: "git status --porcelain -z --untracked-files=all" }], obligations: ["Narrow --scope for an exhaustive review"] },
-      ),
-    );
-  }
-  if (findings.length === 0) {
-    findings.push(
-      createFinding("review-changed", "review", "info", `${changed.length} changed file(s) have no incomplete markers`, { evidence: [
-        { source: "git", pointer: "git status --porcelain -z --untracked-files=all", command: "git status --porcelain -z --untracked-files=all" },
-      ] }),
     );
   }
   return findings;

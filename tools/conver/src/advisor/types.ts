@@ -5,7 +5,7 @@
 import type { BoundaryState } from "../boundary-state.js";
 import type { TicketsJson } from "../tickets.js";
 
-// [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-523)' --for-spec --no-implementation-order`.
 export type Angle =
   | "next-action"
   | "order"
@@ -19,6 +19,12 @@ export type Angle =
   | "planning"
   | "audit"
   | "asset-query"
+  | "brief"
+  | "preflight"
+  | "outline"
+  | "references"
+  | "impact"
+  | "build-test"
   | "crossing";
 
 // [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
@@ -63,14 +69,23 @@ export interface Finding {
   readonly obligations: string[];
 }
 
-// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-522)' --for-spec --no-implementation-order`.
 export type Verdict =
   | "ALLOW"
   | "ALLOW_WITH_OBLIGATIONS"
   | "SPLIT_RECOMMENDED"
   | "DENY_PROTECTED_STATE";
 
-// [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
+/** Optional git range/working-tree filter for the review angle. */
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
+export interface DiffRequest {
+  readonly base?: string;
+  readonly staged?: boolean;
+  readonly unstaged?: boolean;
+}
+
+// [::TICKET::] PX-508, PX-509, PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-523)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
 export interface AdvisorRequest {
   readonly angles: readonly Angle[];
   readonly purpose: Purpose;
@@ -78,6 +93,7 @@ export interface AdvisorRequest {
   readonly question?: string;
   readonly json?: boolean;
   readonly write?: boolean;
+  readonly diff?: DiffRequest;
 }
 
 // [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
@@ -97,13 +113,32 @@ export interface AnalyzedAsset {
   readonly hash: string;
 }
 
-// [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-522)' --for-spec --no-implementation-order`.
 export interface NotAnalyzedAsset {
   readonly path: string;
   readonly reason: string;
+  /** What cannot be determined because this input was unreadable or absent. */
+  readonly consequence?: string;
 }
 
-// [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
+/** One incomplete or unreadable conver input with its consequence. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+export interface IncompleteInput {
+  readonly path: string;
+  readonly reason: string;
+  readonly consequence: string;
+}
+
+/** Reports are advisory and bounded to the analyzed scope. */
+// [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
+export interface ReportQualification {
+  readonly advisoryOnly: true;
+  readonly scopeLimit: string;
+  readonly completeness: "complete" | "partial" | "unknown";
+  readonly notDeterminable: readonly string[];
+}
+
+// [::TICKET::] PX-508, PX-509, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-522)' --for-spec --no-implementation-order`.
 export interface ContractRecord {
   readonly packageId: string;
   readonly ticketKey: string;
@@ -112,6 +147,8 @@ export interface ContractRecord {
   readonly postcondition: string;
   readonly invariant: string;
   readonly covered: boolean;
+  /** True when a test file carries an @verifies annotation for this contract id. */
+  readonly sourceCovered: boolean;
 }
 
 // [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
@@ -165,7 +202,7 @@ export interface LockRecord {
   readonly heartbeatAt?: string;
 }
 
-// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-522)' --for-spec --no-implementation-order`.
 export interface SessionSummary {
   readonly file: string;
   readonly sessionId?: string;
@@ -176,6 +213,7 @@ export interface SessionSummary {
   readonly packageId?: string;
   readonly lastAction?: string;
   readonly lastExitReason?: string;
+  readonly phase?: string;
   readonly consecutiveFailures?: number;
   readonly nextTickNotBefore?: string | null;
 }
@@ -198,7 +236,7 @@ export interface CrimeRecord {
   readonly description: string;
 }
 
-// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-522)' --for-spec --no-implementation-order`.
 export interface IndexedPackage {
   readonly id: string;
   readonly name: string;
@@ -211,6 +249,12 @@ export interface IndexedPackage {
   readonly total: number;
   readonly reviewed: number;
   readonly pending: number;
+  /** Optional tree-manifest metadata useful for briefings. */
+  readonly metadata?: {
+    readonly kind?: string;
+    readonly layer?: string;
+    readonly responsibilities: readonly string[];
+  };
 }
 
 // [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
@@ -219,7 +263,7 @@ export interface GitSummary {
   readonly changedFiles: string[];
 }
 
-// [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510|PX-522)' --for-spec --no-implementation-order`.
 export interface AssetIndex {
   readonly root: string;
   readonly packages: IndexedPackage[];
@@ -233,6 +277,12 @@ export interface AssetIndex {
   readonly stubs: StubRecord[];
   readonly crimes: CrimeRecord[];
   readonly git: GitSummary;
+  /** Workspace and package JSON assets discovered for pointer search. */
+  readonly jsonAssets: readonly string[];
+  /** Inputs that were absent, incomplete or unreadable. */
+  readonly incomplete: readonly IncompleteInput[];
+  /** Advisory qualification for every report built from this index. */
+  readonly qualification: ReportQualification;
   readonly analyzed: AnalyzedAsset[];
   readonly notAnalyzed: NotAnalyzedAsset[];
   /** Caps or scans that stopped early; the report must not imply completeness. */
@@ -259,7 +309,7 @@ export interface AnalyzerPlan {
   readonly expandedScope: string[];
 }
 
-// [::TICKET::] PX-508, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-508, PX-509, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-522)' --for-spec --no-implementation-order`.
 export interface AdvisoryReport {
   readonly request: AdvisorRequest | CrossingRequest;
   readonly analyzed: AnalyzedAsset[];
@@ -271,6 +321,7 @@ export interface AdvisoryReport {
   readonly unknowns: string[];
   readonly reproductions: string[];
   readonly confidence: "deterministic" | "high" | "medium" | "low";
+  readonly qualification?: ReportQualification;
 }
 
 /** A named failure the CLI can report without a stack trace. */

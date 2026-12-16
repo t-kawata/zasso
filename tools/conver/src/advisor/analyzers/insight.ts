@@ -10,6 +10,18 @@ import path from "node:path";
 
 import { isPackageEndpoint } from "../../boundary-state.js";
 import { formulaTargetPaths } from "../formula.js";
+import { resolveCanonicalArtifacts } from "../canonical-artifacts.js";
+import { runReadOnlyBridge } from "../command-bridge.js";
+import {
+  BACKUP_NAME_PATTERN,
+  MAX_EXCERPT_CHARS,
+  MAX_TEXT_FILE_BYTES,
+  SKIP_DIRECTORIES,
+  isDefinitionLine,
+  isGeneratedFile,
+  isSearchableFile,
+  isSourceFile,
+} from "../language.js";
 import { isTerminalStatus, ticketKeyOf } from "../../ticket-status.js";
 import {
   formatScope,
@@ -20,6 +32,7 @@ import {
   selectPackages,
 } from "../scope-closure.js";
 import type { AnalyzerContext, Finding } from "../types.js";
+import { findGraphNode, parseNodeTerm, searchDocumentSections } from "./search.js";
 import { endpointReason } from "./work.js";
 
 const MAX_SEARCH_FILES = 20_000;
@@ -27,14 +40,6 @@ const MAX_SEARCH_RESULTS = 40;
 const MAX_JSON_RESULTS = 30;
 const MATCHES_PER_FILE = 3;
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
-const SEARCH_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".vue", ".rs", ".md"]);
-const BACKUP_NAME = /(?:\.(?:bak|old|orig|backup)$)|(?:\.\d{4}-\d{2}-\d{2}T)|(?:\.pre[-.])|(?:\.before\.)/i;
-
-/** True for implementation source rather than a document or backup. */
-// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
-function isSourceFile(file: string): boolean {
-  return path.extname(file) !== ".md";
-}
 
 // [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
 interface TextHit {
@@ -52,10 +57,11 @@ interface JsonHit {
   readonly exact: boolean;
 }
 
-// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-510, PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-510|PX-523)' --for-spec --no-implementation-order`.
 interface SearchResult {
   readonly hits: TextHit[];
   readonly jsonHits: JsonHit[];
+  readonly sectionHits: ReturnType<typeof searchDocumentSections>;
   readonly truncated: boolean;
 }
 
@@ -78,46 +84,73 @@ function createFinding(
   };
 }
 
-/** Escape a term for a literal regular expression. */
-// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
-function escapeRegExp(term: string): string {
-  return term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** True when a source line defines the term rather than mentioning it. */
-// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
-function isDefinition(line: string, term: string): boolean {
-  const name = escapeRegExp(term);
-  const rust = new RegExp(
-    `\\b(?:pub(?:\\([^)]*\\))?\\s+)?(?:struct|enum|trait|fn|type|const|static|mod|union)\\s+${name}\\b`,
-  );
-  const script = new RegExp(
-    `\\b(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?(?:function|class|interface|type|const|let|var|enum)\\s+${name}\\b`,
-  );
-  return rust.test(line) || script.test(line);
-}
-
 /** Walk the selected roots and collect definitions before references. */
-// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-510|PX-522)' --for-spec --no-implementation-order`.
 function searchText(
   root: string,
   term: string,
-  directories: readonly string[],
+  roots: readonly string[],
 ): { hits: TextHit[]; truncated: boolean } {
   const needle = term.toLowerCase();
   const hits: TextHit[] = [];
   const seen = new Set<string>();
   let files = 0;
   let truncated = false;
-  const walk = (directory: string): void => {
+
+  const scanFile = (full: string): void => {
+    const relative = path.relative(root, full).split(path.sep).join("/");
+    if (seen.has(relative)) return;
+    if (isGeneratedFile(relative)) return;
+    if (!isSearchableFile(full)) return;
+    try {
+      if (statSync(full).size > MAX_TEXT_FILE_BYTES) return;
+    } catch {
+      return;
+    }
+    seen.add(relative);
+    files += 1;
+    let text: string;
+    try {
+      text = readFileSync(full, "utf8");
+    } catch {
+      return;
+    }
+    let matches = 0;
+    const lines = text.split("\n");
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index] ?? "";
+      if (!line.toLowerCase().includes(needle)) continue;
+      const excerpt = line.trim().replace(/\s+/g, " ").slice(0, MAX_EXCERPT_CHARS);
+      hits.push({
+        file: relative,
+        line: index + 1,
+        text: excerpt,
+        definition: isDefinitionLine(line, term),
+      });
+      matches += 1;
+      if (matches >= MATCHES_PER_FILE || hits.length >= MAX_SEARCH_RESULTS) break;
+    }
+  };
+
+  const walk = (target: string): void => {
     if (files >= MAX_SEARCH_FILES || hits.length >= MAX_SEARCH_RESULTS) {
       truncated = true;
       return;
     }
-    if (!existsSync(directory)) return;
+    if (!existsSync(target)) return;
+    let isTargetFile = false;
+    try {
+      isTargetFile = !statSync(target).isDirectory();
+    } catch {
+      return;
+    }
+    if (isTargetFile) {
+      scanFile(target);
+      return;
+    }
     let entries: string[];
     try {
-      entries = readdirSync(directory);
+      entries = readdirSync(target);
     } catch {
       return;
     }
@@ -126,9 +159,9 @@ function searchText(
         truncated = true;
         return;
       }
-      if (["node_modules", "target", ".git", "dist", ".conver", "archive", "backups"].includes(entry)) continue;
-      if (BACKUP_NAME.test(entry)) continue;
-      const full = path.join(directory, entry);
+      if (SKIP_DIRECTORIES.has(entry)) continue;
+      if (BACKUP_NAME_PATTERN.test(entry)) continue;
+      const full = path.join(target, entry);
       let isDirectory = false;
       try {
         isDirectory = statSync(full).isDirectory();
@@ -139,29 +172,10 @@ function searchText(
         walk(full);
         continue;
       }
-      if (!SEARCH_EXTENSIONS.has(path.extname(entry))) continue;
-      const relative = path.relative(root, full);
-      if (seen.has(relative)) continue;
-      seen.add(relative);
-      files += 1;
-      let text: string;
-      try {
-        text = readFileSync(full, "utf8");
-      } catch {
-        continue;
-      }
-      let matches = 0;
-      const lines = text.split("\n");
-      for (let index = 0; index < lines.length; index += 1) {
-        const line = lines[index] ?? "";
-        if (!line.toLowerCase().includes(needle)) continue;
-        hits.push({ file: relative, line: index + 1, text: line.trim(), definition: isDefinition(line, term) });
-        matches += 1;
-        if (matches >= MATCHES_PER_FILE || hits.length >= MAX_SEARCH_RESULTS) break;
-      }
+      scanFile(full);
     }
   };
-  for (const directory of directories) walk(directory);
+  for (const target of roots) walk(target);
   return { hits, truncated };
 }
 
@@ -232,35 +246,43 @@ function searchJson(root: string, term: string, files: readonly string[]): JsonH
 }
 
 /** The search roots for a scope: selected packages first, then shared documents. */
-// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-510|PX-522)' --for-spec --no-implementation-order`.
 function searchRoots(context: AnalyzerContext): string[] {
+  const root = context.index.root;
   const shared = [
-    path.join(context.index.root, "docs"),
-    path.join(context.index.root, "specs"),
-    path.join(context.index.root, ".claude", "scripts"),
-    path.join(context.index.root, ".claude", "commands"),
+    path.join(root, "docs"),
+    path.join(root, "specs"),
+    path.join(root, ".claude", "scripts"),
+    path.join(root, ".claude", "commands"),
   ];
   if (context.request.scope.kind === "file") {
-    return [resolveScopePath(context.index.root, context.request.scope.path), ...shared];
+    const absolute = resolveScopePath(root, context.request.scope.path);
+    const owner = packageForPath(context.index, absolute);
+    return [...new Set([absolute, ...(owner === null ? [] : [owner.directory]), ...shared])];
   }
   const packages = selectPackages(context.index, context.request.scope);
-  return [
-    ...(packages.length > 0 ? packages.map((pkg) => pkg.directory) : [context.index.root]),
-    ...shared,
-  ];
+  const packageRoots =
+    packages.length > 0
+      ? packages.map((pkg) => pkg.directory)
+      : context.request.scope.kind === "workspace"
+        ? [root]
+        : [];
+  return [...new Set([...packageRoots, ...shared])];
 }
 
 /** Search the selected scope and order definitions first. */
-// [::TICKET::] PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-510 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-510, PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-510|PX-522)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
 function searchAssets(context: AnalyzerContext, term: string): SearchResult {
-  const text = searchText(context.index.root, term, searchRoots(context));
-  const jsonFiles = context.index.analyzed
-    .map((asset) => asset.path)
-    .filter(
-      (assetPath) =>
-        assetPath.endsWith(".json") &&
-        isPathInScope(context.index, context.request.scope, assetPath),
-    );
+  const roots = searchRoots(context);
+  const text = searchText(context.index.root, term, roots);
+  const sectionHits = searchDocumentSections(context.index.root, term, roots);
+  const jsonFiles = [
+    ...new Set([
+      ...context.index.jsonAssets,
+      ...context.index.analyzed.map((asset) => asset.path).filter((assetPath) => assetPath.endsWith(".json")),
+    ]),
+  ].filter((assetPath) => isPathInScope(context.index, context.request.scope, assetPath));
   const jsonHits = searchJson(context.index.root, term, jsonFiles).sort(
     (left, right) => Number(right.exact) - Number(left.exact),
   );
@@ -273,11 +295,108 @@ function searchAssets(context: AnalyzerContext, term: string): SearchResult {
   return {
     hits: ordered,
     jsonHits,
+    sectionHits,
     truncated: text.truncated || jsonHits.length >= MAX_JSON_RESULTS,
   };
 }
 
+/** Find graph-node findings and bridge fallback status for N#### questions. */
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
+function nodeLookupFindings(context: AnalyzerContext, term: string): Finding[] {
+  const nodeId = parseNodeTerm(term);
+  if (nodeId === null) return [];
+  const findings: Finding[] = [];
+  const bridgeScript = ".claude/scripts/rfc-graph/query.js";
+  const scriptExists = existsSync(path.join(context.index.root, bridgeScript));
+  let observed = false;
+  for (const pkg of selectPackages(context.index, context.request.scope)) {
+    const artifacts = resolveCanonicalArtifacts(pkg.directory);
+    if (artifacts.graph === null) continue;
+    const hit = findGraphNode(context.index.root, artifacts.graph, nodeId);
+    if (hit !== null) {
+      observed = true;
+      findings.push(
+        createFinding(
+          `explain-${term}-node-${pkg.id}-${nodeId}`,
+          "explain",
+          "info",
+          `${hit.file}#${hit.pointer} node ${hit.id} ${hit.title} — observed in graph JSON`,
+          { evidence: [{ source: hit.file, pointer: hit.pointer, excerpt: hit.excerpt }] },
+        ),
+      );
+    }
+    if (scriptExists) {
+      const bridged = runReadOnlyBridge(context.index.root, {
+        id: "rfc-graph-query",
+        relativeScript: bridgeScript,
+        args: [
+          `--graph=${artifacts.graph}`,
+          ...(artifacts.rfc === null ? [] : [`--source=${artifacts.rfc}`]),
+          `--id=${nodeId}`,
+          "--hops=1",
+        ],
+        timeoutMs: 5_000,
+        maxOutputBytes: 64 * 1024,
+      });
+      if (bridged.ok) {
+        observed = true;
+        findings.push(
+          createFinding(
+            `explain-${term}-bridge-${pkg.id}`,
+            "explain",
+            "info",
+            `${pkg.name}: read-only rfc-graph query returned node ${nodeId} evidence`,
+            {
+              evidence: [{
+                source: path.relative(context.index.root, artifacts.graph).split(path.sep).join("/"),
+                pointer: `node:${nodeId}`,
+                command: bridged.command,
+                excerpt: bridged.stdout.trim().replace(/\s+/g, " ").slice(0, MAX_EXCERPT_CHARS),
+              }],
+            },
+          ),
+        );
+      } else {
+        findings.push(
+          createFinding(
+            `explain-${term}-bridge-unknown-${pkg.id}`,
+            "explain",
+            "warn",
+            `${pkg.name}: read-only rfc-graph bridge did not return node ${nodeId} evidence: ${bridged.reason ?? "unknown failure"}`,
+            {
+              evidence: [{
+                source: path.relative(context.index.root, artifacts.graph).split(path.sep).join("/"),
+                pointer: `node:${nodeId}`,
+                command: bridged.command,
+              }],
+            },
+          ),
+        );
+      }
+    }
+  }
+  if (!scriptExists) {
+    const firstPackage = selectPackages(context.index, context.request.scope)[0];
+    const artifacts = firstPackage === undefined ? null : resolveCanonicalArtifacts(firstPackage.directory);
+    const source =
+      artifacts?.graph === null || artifacts?.graph === undefined
+        ? bridgeScript
+        : path.relative(context.index.root, artifacts.graph).split(path.sep).join("/");
+    findings.push(
+      createFinding(
+        `explain-${term}-bridge-unavailable`,
+        "explain",
+        "info",
+        `${observed ? "read-only rfc-graph bridge is unavailable; observed node evidence comes from graph JSON only" : "read-only rfc-graph bridge is unavailable and no graph node was observed"}`,
+        { evidence: [{ source, pointer: `node:${nodeId}` }] },
+      ),
+    );
+  }
+  return findings;
+}
+
 /** Report why a package is stuck from its durable record. */
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
 export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
   const findings: Finding[] = [];
   const selected = selectPackages(context.index, context.request.scope);
@@ -442,6 +561,52 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
       ),
     );
   }
+  for (const session of context.index.sessions.slice(0, 10)) {
+    findings.push(
+      createFinding(
+        `diagnosis-session-${session.sessionId ?? path.basename(session.file)}`,
+        "diagnosis",
+        session.status === "in_progress" ? "info" : "info",
+        `session ${session.sessionId ?? path.basename(session.file)}: status=${session.status ?? "unknown"} phase=${session.phase ?? "unknown"} lastAction=${session.lastAction ?? "unknown"} lastExitReason=${session.lastExitReason ?? "unknown"}`,
+        { evidence: [{ source: session.file, pointer: "phase" }] },
+      ),
+    );
+  }
+  const cycleReportFile = path.join(context.index.root, "CYCLE-REPORT.json");
+  if (existsSync(cycleReportFile)) {
+    try {
+      const parsed = JSON.parse(readFileSync(cycleReportFile, "utf8")) as Record<string, unknown>;
+      const cycleVerdict =
+        parsed.cycleVerdict !== null && typeof parsed.cycleVerdict === "object" && !Array.isArray(parsed.cycleVerdict)
+          ? (parsed.cycleVerdict as Record<string, unknown>)
+          : null;
+      const verdict = typeof cycleVerdict?.verdict === "string" ? cycleVerdict.verdict : "unknown";
+      const components = Array.isArray(cycleVerdict?.components) ? cycleVerdict.components : [];
+      const blocked = verdict === "blocked" || verdict === "unresolved" || components.length > 0;
+      findings.push(
+        createFinding(
+          "diagnosis-cycle-report",
+          "diagnosis",
+          blocked ? "warn" : "info",
+          `CYCLE-REPORT observed: cycle verdict=${verdict} components=${components.length}; advisory observation only, verify the stage graph before healing`,
+          {
+            evidence: [{ source: "CYCLE-REPORT.json", pointer: "/cycleVerdict", command: "read-only JSON read" }],
+            obligations: ["Review CYCLE-REPORT.json and choose any repair decision explicitly"],
+          },
+        ),
+      );
+    } catch (error) {
+      findings.push(
+        createFinding(
+          "diagnosis-cycle-report-unreadable",
+          "diagnosis",
+          "warn",
+          `CYCLE-REPORT.json could not be parsed: ${error instanceof Error ? error.message : String(error)}`,
+          { evidence: [{ source: "CYCLE-REPORT.json", pointer: "/" }] },
+        ),
+      );
+    }
+  }
   if (findings.length === 0) {
     findings.push(
       createFinding("diagnosis-clean", "diagnosis", "info", "no stuck package or session was detected", { evidence: [
@@ -453,6 +618,7 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
 }
 
 /** Find where a question term is defined or used. */
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
 export function analyzeExplain(context: AnalyzerContext): Finding[] {
   const term = context.question.trim() === "" ? readScopeTerm(context) : context.question.trim();
   if (term === "") {
@@ -463,7 +629,8 @@ export function analyzeExplain(context: AnalyzerContext): Finding[] {
     ];
   }
   const result = searchAssets(context, term);
-  if (result.hits.length === 0 && result.jsonHits.length === 0) {
+  const nodeFindings = nodeLookupFindings(context, term);
+  if (result.hits.length === 0 && result.jsonHits.length === 0 && nodeFindings.length === 0) {
     return [
       createFinding(
         `explain-${term}`,
@@ -493,6 +660,16 @@ export function analyzeExplain(context: AnalyzerContext): Finding[] {
         { evidence: [{ source: hit.file, pointer: hit.pointer, excerpt: hit.excerpt }] },
       ),
     ),
+    ...result.sectionHits.map((hit, index) =>
+      createFinding(
+        `explain-${term}-section-${index + 1}`,
+        "explain",
+        "info",
+        `${hit.file}:${hit.line} section "${hit.heading}" mentions "${term}"`,
+        { evidence: [{ source: hit.file, pointer: `section:${hit.heading}`, excerpt: hit.excerpt }] },
+      ),
+    ),
+    ...nodeFindings,
   ];
   if (result.truncated) {
     findings.push(
@@ -584,6 +761,7 @@ export function analyzePlanning(context: AnalyzerContext): Finding[] {
 }
 
 /** Search JSON, Markdown, code and docs for the requested term. */
+// [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
 export function analyzeAssetQuery(context: AnalyzerContext): Finding[] {
   const term = context.question.trim();
   if (term === "") {
@@ -614,6 +792,17 @@ export function analyzeAssetQuery(context: AnalyzerContext): Finding[] {
         "info",
         `${hit.file}:${hit.line} ${hit.definition ? "defines" : "mentions"} "${term}"`,
         { evidence: [{ source: hit.file, pointer: String(hit.line), excerpt: hit.text }] },
+      ),
+    );
+  }
+  for (const [index, hit] of result.sectionHits.entries()) {
+    findings.push(
+      createFinding(
+        `asset-query-section-${index + 1}`,
+        "asset-query",
+        "info",
+        `${hit.file}:${hit.line} section "${hit.heading}" mentions "${term}"`,
+        { evidence: [{ source: hit.file, pointer: `section:${hit.heading}`, excerpt: hit.excerpt }] },
       ),
     );
   }
