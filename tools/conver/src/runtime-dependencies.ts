@@ -283,6 +283,60 @@ function satisfiesNodeVersion(current: string, range: string): boolean {
   return Number.isFinite(currentMajor) && currentMajor >= minimumMajor;
 }
 
+function buildDeclaredRuntimeEntries(
+  manifest: RuntimeManifest | null,
+  runtimeDirectory: string,
+): RuntimePackageEntry[] {
+  if (manifest === null) return [];
+  const entries: RuntimePackageEntry[] = [];
+  for (const [name, entry] of Object.entries(manifest.required)) {
+    entries.push({
+      name,
+      version: entry.version,
+      reason: entry.reason,
+      installDirectory: runtimeDirectory,
+    });
+  }
+  for (const [name, entry] of Object.entries(manifest.optional)) {
+    entries.push({
+      name,
+      version: entry.version,
+      reason: entry.reason,
+      installDirectory: runtimeDirectory,
+    });
+  }
+  return entries;
+}
+
+/**
+ * Keep every declared runtime package in one npm --no-save install command.
+ *
+ * The runtime package.json holds no dependencies, so npm builds its ideal tree
+ * from only the arguments of the current command. Installing one package then
+ * prunes another unsaved runtime package, making the startup check alternate
+ * forever between the required ACP package and optional terminal-image.
+ */
+function includeRuntimeDeclarationCompanions(
+  entries: readonly RuntimePackageEntry[],
+  declared: readonly RuntimePackageEntry[],
+  runtimeDirectory: string,
+): RuntimePackageEntry[] {
+  if (!entries.some((entry) => entry.installDirectory === runtimeDirectory)) {
+    return [...entries];
+  }
+  const result = [...entries];
+  const seen = new Set(
+    entries.map((entry) => `${entry.installDirectory}\u0000${entry.name}`),
+  );
+  for (const entry of declared) {
+    const key = `${entry.installDirectory}\u0000${entry.name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(entry);
+  }
+  return result;
+}
+
 function buildPackageEntries(
   manifest: RuntimeManifest | null,
   claudeDependencies: ClaudeDependencies | null,
@@ -434,8 +488,12 @@ export function detectMissingRuntimeDependencies(
   if (node !== null && !node.satisfied) {
     commands.push(nodeInstallCommand(environment.platform, node.range));
   }
-  commands.push(...buildPackageCommands(missingRequired, environment.platform));
-  commands.push(...buildPackageCommands(missingOptional, environment.platform));
+  const installEntries = includeRuntimeDeclarationCompanions(
+    [...missingRequired, ...missingOptional],
+    buildDeclaredRuntimeEntries(manifest, environment.runtimeDirectory),
+    environment.runtimeDirectory,
+  );
+  commands.push(...buildPackageCommands(installEntries, environment.platform));
 
   return {
     node,

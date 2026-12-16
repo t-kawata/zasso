@@ -274,6 +274,35 @@ describe("detectMissingRuntimeDependencies", () => {
     assert.match(formatRuntimeDependencyReport(report), /Missing optional:/);
   });
 
+  it("lists every runtime declaration in a runtime install command so --no-save cannot prune one", () => {
+    const fixture = createFixture();
+    fixture.files.delete(`${RUNTIME_DIR}/node_modules/terminal-image/package.json`);
+
+    const report = detectMissingRuntimeDependencies(environment(fixture));
+
+    const runtimeCommands = report.commands.filter((command) =>
+      command.includes(`cd '${RUNTIME_DIR}'`),
+    );
+    assert.strictEqual(runtimeCommands.length, 1);
+    assert.match(runtimeCommands[0]!, /'terminal-image@\^5\.0\.1'/);
+    assert.match(runtimeCommands[0]!, /'@agentclientprotocol\/claude-agent-acp@\^0\.102\.0'/);
+  });
+
+  it("combines missing required and optional runtime packages into one install command", () => {
+    const fixture = createFixture();
+    fixture.files.delete(`${RUNTIME_DIR}/node_modules/terminal-image/package.json`);
+    fixture.executables.delete(`${RUNTIME_DIR}/node_modules/.bin/claude-agent-acp`);
+
+    const report = detectMissingRuntimeDependencies(environment(fixture));
+
+    const runtimeCommands = report.commands.filter((command) =>
+      command.includes(`cd '${RUNTIME_DIR}'`),
+    );
+    assert.strictEqual(runtimeCommands.length, 1);
+    assert.match(runtimeCommands[0]!, /'terminal-image@\^5\.0\.1'/);
+    assert.match(runtimeCommands[0]!, /'@agentclientprotocol\/claude-agent-acp@\^0\.102\.0'/);
+  });
+
   it("walks up to a parent node_modules when a package resolves there", () => {
     const fixture = createFixture();
     fixture.files.delete(`${CLAUDE_DIR}/node_modules/ajv/package.json`);
