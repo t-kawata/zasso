@@ -147,6 +147,50 @@ describe("command scope (C001)", () => {
     const paths = extractPaths(createWriteCall(`${core}/src/a.rs`), scope);
     assert.ok(paths.includes(`${core}/src/a.rs`));
   });
+
+  // @verifies C003 — permission scope path resolution
+  it("resolves cd-prefixed relative write targets against the effective cwd (PX-521)", () => {
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+    const { core, store } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/plan-ticket");
+    const call = createBashCall(
+      "cd ../store && node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1",
+    );
+    const paths = extractPaths(call, scope);
+    assert.ok(paths.includes(join(store, "Tickets.json")));
+    const decision = decideToolCall(scope, call, new GrantRegistry());
+    assert.equal(decision.verdict, "reject");
+    assert.equal(decision.reason, "PROTECTED_STATE");
+  });
+
+  it("allows own-package cd-prefixed ticket writer (PX-521)", () => {
+    const { core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/plan-ticket");
+    const call = createBashCall(
+      "cd ../core && node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1",
+    );
+    assert.equal(decideToolCall(scope, call, new GrantRegistry()).verdict, "allow");
+  });
+
+  it("resolves a cd-prefixed redirection target against the effective cwd (PX-521)", () => {
+    const { core, store } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/plan-ticket");
+    const call = createBashCall("cd ../store && printf '{}' > Tickets.json");
+    const paths = extractPaths(call, scope);
+    assert.ok(paths.includes(join(store, "Tickets.json")));
+    assert.equal(decideToolCall(scope, call, new GrantRegistry()).verdict, "reject");
+  });
+
+  it("resolves multiple leading cd segments in order (PX-521)", () => {
+    const { core, store } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/plan-ticket");
+    const call = createBashCall(
+      "cd .. && cd store && node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1",
+    );
+    const paths = extractPaths(call, scope);
+    assert.ok(paths.includes(join(store, "Tickets.json")));
+    assert.equal(decideToolCall(scope, call, new GrantRegistry()).verdict, "reject");
+  });
 });
 
 // [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.

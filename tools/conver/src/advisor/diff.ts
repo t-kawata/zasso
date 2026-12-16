@@ -281,6 +281,103 @@ function restore(root: string, relative: string, content: string): void {
   writeFileAtomically(file, content);
 }
 
+/** One corrupt Tickets.json repaired from the last valid recovery source. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+export interface TicketsRepair {
+  readonly path: string;
+  readonly source: "git-head" | "restore-backup";
+  readonly backup: string | null;
+}
+
+/** Options for repairing invalid protected Tickets.json files. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+export interface RepairOptions {
+  readonly backupRoot?: string;
+  readonly nowMs?: number;
+}
+
+/** Read the committed Tickets.json blob when it is valid JSON, else null. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+function readValidHeadTickets(root: string, relative: string): string | null {
+  const content = runGitRaw(root, ["show", `HEAD:${relative}`]);
+  return isValidTicketsSnapshot(content) ? content : null;
+}
+
+/** Read the newest valid recovery copy for one relative path, else null. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+function readNewestValidRestoreBackup(root: string, relative: string): string | null {
+  const backupRoot = path.join(root, RESTORE_BACKUP_ROOT);
+  if (!existsSync(backupRoot)) return null;
+  let stamps: string[];
+  try {
+    stamps = readdirSync(backupRoot).sort().reverse();
+  } catch {
+    return null;
+  }
+  for (const stamp of stamps) {
+    const file = path.join(backupRoot, stamp, relative);
+    if (!existsSync(file)) continue;
+    try {
+      if (statSync(file).isDirectory()) continue;
+      const content = readFileSync(file, "utf8");
+      if (isValidTicketsSnapshot(content)) return content;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+/** Choose the last known-good content: committed HEAD first, then restore backups. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+function recoverTicketsContent(
+  root: string,
+  relative: string,
+): { content: string; source: TicketsRepair["source"] } | null {
+  const head = readValidHeadTickets(root, relative);
+  if (head !== null) return { content: head, source: "git-head" };
+  const backup = readNewestValidRestoreBackup(root, relative);
+  if (backup !== null) return { content: backup, source: "restore-backup" };
+  return null;
+}
+
+/**
+ * Repair invalid protected Tickets.json files before a command snapshots them.
+ *
+ * An interrupted or external writer can leave a protected Tickets.json empty
+ * between two guarded commands. The next snapshot would throw and stop the
+ * workspace, so the corrupt bytes are backed up and replaced atomically with
+ * the last valid committed or backed-up document.
+ */
+export function repairInvalidProtectedTickets(
+  root: string,
+  scope: CommandScope,
+  options: RepairOptions = {},
+): TicketsRepair[] {
+  const repairs: TicketsRepair[] = [];
+  const backupRoot = options.backupRoot
+    ?? restoreBackupRoot(root, options.nowMs ?? Date.now());
+  for (const file of collectProtectedFiles(scope)) {
+    const relative = path.relative(root, file).split(path.sep).join("/");
+    if (!isTicketsJsonPath(relative)) continue;
+    let current: string | null = null;
+    if (existsSync(file)) {
+      try {
+        current = readFileSync(file, "utf8");
+      } catch {
+        current = null;
+      }
+    }
+    if (current !== null && isValidTicketsSnapshot(current)) continue;
+    const recovery = recoverTicketsContent(root, relative);
+    if (recovery === null) continue;
+    const backup = writeRestoreBackup(root, relative, current ?? "", backupRoot);
+    restore(root, relative, recovery.content);
+    repairs.push({ path: relative, source: recovery.source, backup });
+  }
+  return repairs;
+}
+
 /** True when a path is outside every allowed write root. */
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 function isOutOfScope(root: string, absolutePath: string, scope: CommandScope): boolean {

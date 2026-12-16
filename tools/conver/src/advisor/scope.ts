@@ -188,31 +188,108 @@ function resolvePath(scope: CommandScope, value: string): string {
   return path.isAbsolute(value) ? path.resolve(value) : path.resolve(scope.packageDirectory, value);
 }
 
-/** Write targets a shell command names; reads are not included. */
-// [::TICKET::] PX-509, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-515)' --for-spec --no-implementation-order`.
-function extractCommandWriteTargets(command: string): string[] {
+/** Resolve a path token against the effective command cwd when it is relative. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+function resolvePathAgainst(cwd: string, value: string): string {
+  return path.isAbsolute(value) ? path.resolve(value) : path.resolve(cwd, value);
+}
+
+const CD_COMMAND_PATTERN = /^\s*cd\s+(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/;
+
+/** Split a shell command into top-level segments outside quotes. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+function splitShellSegments(command: string): string[] {
+  const segments: string[] = [];
+  let current = "";
+  let quote: string | null = null;
+  for (let index = 0; index < command.length; index += 1) {
+    const character = command[index];
+    if (quote !== null) {
+      current += character;
+      if (character === quote) quote = null;
+      continue;
+    }
+    if (character === '"' || character === "'") {
+      quote = character;
+      current += character;
+      continue;
+    }
+    const pair = command.slice(index, index + 2);
+    if (pair === "&&" || pair === "||") {
+      segments.push(current);
+      current = "";
+      index += 1;
+      continue;
+    }
+    if (character === ";" || character === "|") {
+      segments.push(current);
+      current = "";
+      continue;
+    }
+    current += character;
+  }
+  segments.push(current);
+  return segments;
+}
+
+/** The effective cwd after leading cd segments in one shell command. */
+export function resolveCommandCwd(command: string, packageDirectory: string): string {
+  let cwd = path.resolve(packageDirectory);
+  for (const segment of splitShellSegments(command)) {
+    const match = CD_COMMAND_PATTERN.exec(segment);
+    if (match === null) continue;
+    const directory = match[1] ?? match[2] ?? match[3] ?? "";
+    if (directory === "" || directory === "-") continue;
+    cwd = resolvePathAgainst(cwd, directory);
+  }
+  return cwd;
+}
+
+/** Write targets one shell segment names; reads are not included. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+function extractSegmentWriteTargets(segment: string): string[] {
   const targets = new Set<string>();
   const add = (value: string | undefined): void => {
     if (value === undefined || value === "" || value.startsWith("&")) return;
     targets.add(value);
   };
-  for (const match of command.matchAll(/(?:^|[^>])>{1,2}\s*([^\s;&|]+)/g)) add(match[1]);
-  for (const match of command.matchAll(/--(?:file|path|tickets|spec|target|outfile|dir)=([^\s;&|]+)/g)) {
+  for (const match of segment.matchAll(/(?:^|[^>])>{1,2}\s*([^\s;&|]+)/g)) add(match[1]);
+  for (const match of segment.matchAll(/--(?:file|path|tickets|spec|target|outfile|dir)=([^\s;&|]+)/g)) {
     add(match[1]);
   }
-  for (const match of command.matchAll(
+  for (const match of segment.matchAll(
     /(?:update-ticket|add-ticket|ensure-ticket|insert-field-template)\.js\s+([^\s;&|]+\.json)/g,
   )) {
     add(match[1]);
   }
-  for (const match of command.matchAll(/\bsplit-step\.js\s+([^\s;&|]+)/g)) {
+  for (const match of segment.matchAll(/\bsplit-step\.js\s+([^\s;&|]+)/g)) {
     add(match[1]);
   }
-  for (const match of command.matchAll(/git\s+(?:checkout|reset|clean)\b[^--]*--\s+([^\s;&|]+)/g)) {
+  for (const match of segment.matchAll(/git\s+(?:checkout|reset|clean)\b[^--]*--\s+([^\s;&|]+)/g)) {
     add(match[1]);
   }
-  for (const match of command.matchAll(/\bsed\s+-i\b[^;&|]*\s+([^\s;&|]+)$/g)) add(match[1]);
+  for (const match of segment.matchAll(/\bsed\s+-i\b[^;&|]*\s+([^\s;&|]+)$/g)) add(match[1]);
   return [...targets];
+}
+
+/** Write targets with the effective cwd of the segment that names them. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+function extractCommandWriteTargets(
+  command: string,
+  packageDirectory: string,
+): Array<{ value: string; cwd: string }> {
+  const targets: Array<{ value: string; cwd: string }> = [];
+  let cwd = path.resolve(packageDirectory);
+  for (const segment of splitShellSegments(command)) {
+    const cdMatch = CD_COMMAND_PATTERN.exec(segment);
+    if (cdMatch !== null) {
+      const directory = cdMatch[1] ?? cdMatch[2] ?? cdMatch[3] ?? "";
+      if (directory !== "" && directory !== "-") cwd = resolvePathAgainst(cwd, directory);
+      continue;
+    }
+    for (const value of extractSegmentWriteTargets(segment)) targets.push({ value, cwd });
+  }
+  return targets;
 }
 
 /** Every project path a tool call targets. */
@@ -228,7 +305,9 @@ export function extractPaths(call: ToolCallView, scope: CommandScope): string[] 
   }
   const command = readCommandText(call.rawInput);
   if (command !== null) {
-    for (const target of extractCommandWriteTargets(command)) paths.add(resolvePath(scope, target));
+    for (const target of extractCommandWriteTargets(command, scope.packageDirectory)) {
+      paths.add(resolvePathAgainst(target.cwd, target.value));
+    }
   }
   return [...paths];
 }

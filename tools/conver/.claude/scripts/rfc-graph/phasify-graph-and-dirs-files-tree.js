@@ -37,6 +37,7 @@
 const fs = require('fs');
 const path = require('path');
 const { toHomeRelative } = require('../lib/path-utils');
+const { writeTicketsJsonAtomically } = require('../tickets/lib/atomic-write.js');
 const {
   deriveGraphPathFromDoc,
   deriveDirsTreePathFromGraph,
@@ -294,7 +295,7 @@ function logVerbose(message, verbose) {
  *
  * @param {CliOptions} opts
  */
-// [::TICKET::] PX-114, PX-343, PX-356 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-114|PX-343|PX-356) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-114, PX-343, PX-356, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-114|PX-343|PX-356|PX-521)' --for-spec --no-implementation-order`.
 function runPhasify(opts) {
   logVerbose('Loading GRAPH.json...', opts.verbose);
   const graphData = JSON.parse(fs.readFileSync(opts.graphPath, 'utf8'));
@@ -480,7 +481,7 @@ function runPhasify(opts) {
   existingTickets.phases = ticketsPhases;
 
   // Write
-  fs.writeFileSync(opts.ticketsPath, JSON.stringify(existingTickets, null, 2) + '\n', 'utf8');
+  writeTicketsJsonAtomically(opts.ticketsPath, existingTickets);
   logVerbose('Tickets.json updated: ' + opts.ticketsPath, opts.verbose);
   return { valid: true, wrote: true };
 }

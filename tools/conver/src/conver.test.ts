@@ -1,3 +1,4 @@
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
@@ -283,6 +284,7 @@ mock.module("./runner.js", {
       return state.runResult;
     },
     allPackagesAreEndpoint: () => state.allPackagesEndpoint,
+    repairCorruptWorkspaceTickets: () => [],
     assertSelectedPackagesHaveTickets: () => {
       if (state.missingTicketsError !== null) throw state.missingTicketsError;
     },

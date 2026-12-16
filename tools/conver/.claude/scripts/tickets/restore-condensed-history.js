@@ -13,7 +13,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
+const { writeTemporaryThenRename, writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 
 const { ticketKeyOf } = require('./lib/ticket-identity-renumber.js');
 const { validateIdentity } = require('./lib/ticket-identity-renumber.js');
@@ -83,9 +83,9 @@ function writeJson(filePath, value) {
   writeTemporaryThenRename(filePath, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-// [::TICKET::] PX-415, PX-416, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-518)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-518, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-518|PX-521)' --for-spec --no-implementation-order`.
 function writeAtomically(filePath, content) {
-  writeTemporaryThenRename(filePath, content);
+  writeTicketsJsonAtomically(filePath, content);
 }
 
 // [::TICKET::] PX-415, PX-416 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416) --for-spec --no-implementation-order`.

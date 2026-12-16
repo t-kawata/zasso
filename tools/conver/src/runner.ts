@@ -20,8 +20,13 @@ import { isCommandRefusal } from "./stage-acceptance.js";
 import { withSession, runCommand, drainScopeJournal } from "./session.js";
 import type { RunCommandOptions, AcpSession, SessionConfig } from "./session.js";
 import { createCommandScope } from "./advisor/scope.js";
-import { restoreBackupRoot, snapshotWorkspace, verifyWorkspace } from "./advisor/diff.js";
-import type { DiffResult } from "./advisor/diff.js";
+import {
+  repairInvalidProtectedTickets,
+  restoreBackupRoot,
+  snapshotWorkspace,
+  verifyWorkspace,
+} from "./advisor/diff.js";
+import type { DiffResult, TicketsRepair } from "./advisor/diff.js";
 import { failureInputOf, resolveFailurePolicy } from "./failure-policy.js";
 import type { ScopeEvent } from "./session-ledger.js";
 import {
@@ -1239,6 +1244,24 @@ export interface GuardedCommandOutcome {
 
 export const MAX_DIRECTIVE_RETRIES = 1;
 
+/** Log each corrupt-Tickets repair so the recovery remains visible. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+function reportTicketsRepairs(repairs: readonly TicketsRepair[]): void {
+  for (const repair of repairs) {
+    const backup = repair.backup === null ? "" : ` (backup: ${repair.backup})`;
+    process.stderr.write(
+      `[tickets-io] repaired invalid ${repair.path} from ${repair.source}${backup}\n`,
+    );
+  }
+}
+
+/** Run the pre-command repair with the workspace root and a package scope. */
+export function repairCorruptWorkspaceTickets(root: string, nowMs: number): TicketsRepair[] {
+  const repairs = repairInvalidProtectedTickets(root, createCommandScope(root), { nowMs });
+  reportTicketsRepairs(repairs);
+  return repairs;
+}
+
 /** The fixed instruction appended to one repair re-run. */
 export function buildProtectedStateDirective(
   paths: readonly string[],
@@ -1292,6 +1315,7 @@ export async function runDisplayedCommand(input: DisplayedCommandInput): Promise
   const root = input.options.workspace.root;
   const scope = createCommandScope(input.pkg.directory, input.command);
   const backupRoot = restoreBackupRoot(root, input.deps.now());
+  reportTicketsRepairs(repairInvalidProtectedTickets(root, scope, { backupRoot }));
   const snapshot = snapshotWorkspace(root, scope);
   const collected: ReturnType<typeof drainScopeJournal> = [];
   let repair: GuardedCommandOutcome["repair"] = "none";
@@ -1519,6 +1543,7 @@ export async function runPackageLoop(
   process.chdir(pkg.directory);
   options.display?.onPackageStart(pkg.name);
   try {
+    repairCorruptWorkspaceTickets(options.workspace.root, deps.now());
     const initialState = readBoundaryState(pkg.directory, boundaryIoOf(deps));
     let currentData = readTicketsOrThrow(pkg.ticketsPath);
     const persistedFindAddedKeys = initialState?.find?.addedTicketKeys ?? [];
@@ -1884,6 +1909,7 @@ export async function runWorkspaceLoop(
     options.workspace.packages,
     requested,
   );
+  repairCorruptWorkspaceTickets(options.workspace.root, deps.now());
   assertSelectedPackagesHaveTickets(requestedPackages);
 
   if (requestedPackages.length > 0 && allPackagesAreEndpoint(requestedPackages, boundaryIo)) {

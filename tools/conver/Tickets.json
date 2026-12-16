@@ -83893,6 +83893,427 @@
           "rfcDiscrepancies": [],
           "completedAt": "2026-12-16",
           "reviewed_at": "2026-12-16T04:56:55.991Z"
+        },
+        {
+          "id": 521,
+          "phaseId": -1,
+          "status": "reviewed",
+          "title": "Eliminate Tickets.json corruption at write boundaries while retaining guarded auto-recovery",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-521.md",
+          "background": "### Goal\nEliminate the structural production of empty or partial Tickets.json files across the conver harness while preserving guarded auto-recovery for any corruption that is still observed before a command snapshot.\n\n### Purpose\nMake every Tickets.json write atomic, JSON-validated, and routed through a single shared writer; make protected-path permission checks resolve the effective shell working directory; and add a static scan proving no harness script bypasses the writer. Keep repairInvalidProtectedTickets so an externally or unexpectedly corrupted file is backed up and restored from git HEAD or the newest valid restore backup.\n\n### Motivation\nRecurring 0-byte crates/doors-operation/Tickets.json files stopped workspaces with WORKSPACE_BLOCKED even after PX-518 added atomic writes/transient-read retry and PX-519 narrowed the ticket-command exemption. The corruption appeared after review-ticket verification completed and before the next command's snapshot, so recovery alone is insufficient; the write paths that can truncate or replace Tickets.json non-atomically must be removed.\n\n### Constraints\nAll harness scripts remain CommonJS/ESM in their existing module systems; no new npm dependency; preserve all existing documented writer behavior and tests; no direct hand edit of protected state; changes remain backward-compatible and cross-platform (macOS, Windows, Linux) using rename-based atomic replacement in the target directory.",
+          "scope": [
+            "Modify `.claude/scripts/tickets/lib/atomic-write.js`: add and export `writeTicketsJsonAtomically(targetPath, contentOrDocument, options)` that serializes a valid object or validates bytes as non-empty JSON, uses a unique temp file in the target directory (`openSync(..., 'wx')`), fsyncs the file, renames into place, fsyncs the directory best-effort, removes the temp file on failure, and never replaces the target with invalid/empty content.",
+            "Modify `.claude/scripts/tickets/lib/condense-after-write.js`: replace `fs.copyFileSync(backupPath, ticketsPath)` restore at line 31 with `writeTicketsJsonAtomically` so a failed condensation restore cannot truncate target.",
+            "Modify `.claude/scripts/tickets/condense-tickets.js`: replace `restoreArchive` copyFileSync at line 721 with the shared atomic writer; keep archive capture/read-only copy and use atomic write for all Tickets.json writes.",
+            "Modify `.claude/scripts/tickets/normalize-ticket-ids.js`: replace restore copyFileSync at line 357 with the shared atomic writer.",
+            "Modify `.claude/scripts/tickets/restore-condensed-tickets.js`: replace local fixed-name `writeAtomically` (lines 247-251) with shared `writeTicketsJsonAtomically` including fsync and validation.",
+            "Modify `.claude/scripts/drill-rfc-down/split-step.js`: make `promoteStagingToReal(ticketsPath)` validate staging JSON and replace the real file via the shared atomic writer instead of `fs.copyFileSync(staging, tickets)` at line 246.",
+            "Modify `.claude/scripts/tickets/split-evolve.js`, `.claude/scripts/tickets/lib/reverse-split.js`, `.claude/scripts/tickets/restore-condensed-history.js`, and `.claude/scripts/tickets/add-tickets-for-phase.js` (`writeJsonAtomically`, lines 1700-1704): route every Tickets.json-targeting write through the shared atomic writer with JSON validation and fsync.",
+            "Modify `src/advisor/scope.ts`: add `resolveCommandCwd(command, packageDirectory)` and resolve relative command write targets against the effective cwd of `cd <dir> && ...` segments; reject cross-package protected Tickets.json writes while preserving own-package valid ticket-command writes. Keep `<dir>` resolution relative to current cwd and handle multiple leading `cd` segments safely.",
+            "Modify `src/advisor/diff.ts` only to keep the existing `repairInvalidProtectedTickets` auto-recovery and its tests intact; no behavior removal. Rebuild conver bundle (`VERSION.json`, `.claude/scripts/conver/conver.js`) and deploy/install copies via existing distribution flow.",
+            "Add tests under `tests/` for atomic-write failure injection, writer coverage, `cd` path resolution, and repository static scan; keep `src/advisor/diff.test.ts` and `src/failure-repair-contracts.test.ts` auto-recovery tests green.",
+            "Out of scope: external manual editors, OS/disk failure, and non-harness processes outside conver control are not prevented from truncating files; they remain covered only by pre-snapshot auto-recovery and corrupt-byte backup. No schema change to Tickets.json and no new dependency."
+          ],
+          "testUnit": [
+            "UT: [Normal] `writeTicketsJsonAtomically` serializes a valid object, writes exact pretty JSON with trailing newline, uses a same-directory temp file, fsyncs, renames atomically, and leaves no temp files.",
+            "UT: [Error] `writeTicketsJsonAtomically` rejects empty bytes and syntactically invalid JSON before opening the temp file, leaves an existing valid Tickets.json target byte-identical, and propagates the parse/validation error.",
+            "UT: [Error] injected failure at each stage (openExclusive, write, fsync, close, rename) leaves the previous Tickets.json target byte-identical, calls cleanup remove, and rethrows the original failure.",
+            "UT: [Boundary] `condense-after-write.js`, `condense-tickets.js` restoreArchive, `normalize-ticket-ids.js` restore, `restore-condensed-tickets.js`, `split-step.js` promoteStagingToReal, `split-evolve.js`, `reverse-split.js`, and `add-tickets-for-phase.js` writeTicketsJsonAtomically each call the shared writer and preserve old bytes on injected failure (boundary values: 0-byte backup/staging, invalid JSON, valid JSON).",
+            "UT: [Invariant] `resolveCommandCwd`/`extractPaths` resolves `cd crates/store && node .claude/scripts/tickets/update-ticket.js Tickets.json` to crates/store/Tickets.json; cross-package protected Tickets.json write is rejected while own-package ticket-writer command is allowed.",
+            "UT: [Invariant] static scan over `.claude/scripts/**/*.js|mjs` finds zero direct write/copy/rename calls targeting a path ending in Tickets.json outside the shared atomic writer module.",
+            "UT: [Normal] `repairInvalidProtectedTickets` still restores empty/invalid protected Tickets.json from valid git HEAD or newest valid restore backup, backs up corrupt bytes, and leaves valid files untouched.",
+            "UT: [C001] Existing valid Tickets.json target and a payload object or serialized bytes: successful write leaves exact validated JSON at target; any injected failure leaves target byte-identical; target changes only by rename of a complete validated temp file and target is never empty or partial.",
+            "UT: [C002] Harness .claude/scripts tree is scanned; static scan reports zero direct write/copy sites to Tickets.json outside the atomic writer; every restore and promotion path calls writeTicketsJsonAtomically.",
+            "UT: [C003] Tool command includes cd <dir> && node <ticket-writer> <relative tickets path>; cross-package protected Tickets.json write is rejected and own-package valid ticket writer is allowed; effective target path resolves against the command cwd, not only the package directory.",
+            "UT: [C004] Protected Tickets.json is empty or invalid before snapshot and git HEAD or restore backup is valid; corrupt bytes are backed up and file restored from recovery source and command can execute; valid Tickets.json is never replaced by empty bytes and unrecoverable corruption still fails loudly."
+          ],
+          "testIntegration": [
+            "IT: guarded command snapshot auto-recovers an empty crates/store/Tickets.json before executing `/make-ticket`, logs `[tickets-io] repaired invalid ...`, succeeds without stopping workspace, and leaves a restore-backup of the corrupt bytes (integrates src/advisor/diff.ts with src/runner.ts, PX-519/PX-521).",
+            "IT: split-step approve/staging promotion and condense restore failure end-to-end keep the previous real `Tickets.json` valid and byte-identical with no `.partial`/temp residue (integrates `.claude/scripts/drill-rfc-down/split-step.js`, `.claude/scripts/tickets/condense-tickets.js`, `.claude/scripts/tickets/lib/atomic-write.js`).",
+            "IT: permission scope end-to-end with workspace manifest and `cd crates/store && node .claude/scripts/tickets/update-ticket.js Tickets.json` rejects cross-package write and accepts own-package write (integrates src/advisor/scope.ts with session permission handler; depends on PX-519 guard semantics)."
+          ],
+          "testExceptions": [
+            "External manual editing, OS-level disk corruption, or a process outside conver/harness: we cannot test or prevent this from inside the harness, because the actor is outside the controlled process; it is an external-environment limitation and not a design defect. Alternative verification is the pre-snapshot repairInvalidProtectedTickets auto-recovery test (corrupt bytes backed up and restored from HEAD/restore-backup) plus runtime [tickets-io] repaired invalid logging."
+          ],
+          "default_files": [
+            ".claude/scripts/tickets/lib/atomic-write.js",
+            ".claude/scripts/tickets/lib/condense-after-write.js",
+            ".claude/scripts/tickets/condense-tickets.js",
+            ".claude/scripts/tickets/normalize-ticket-ids.js",
+            ".claude/scripts/tickets/restore-condensed-tickets.js",
+            ".claude/scripts/tickets/split-evolve.js",
+            ".claude/scripts/tickets/lib/reverse-split.js",
+            ".claude/scripts/tickets/add-tickets-for-phase.js",
+            ".claude/scripts/tickets/restore-condensed-history.js",
+            ".claude/scripts/drill-rfc-down/split-step.js",
+            ".claude/scripts/tickets/ticket-mutation-gate.js",
+            ".claude/scripts/tickets/rename-phases.js",
+            ".claude/scripts/tickets/merge-contracts-to-tickets.js",
+            ".claude/scripts/tickets/consolidate-phase-tickets.js",
+            ".claude/scripts/rfc-graph/write-phase-name-summary.js",
+            ".claude/scripts/rfc-graph/phasify-graph-and-dirs-files-tree.js",
+            "src/advisor/scope.ts",
+            "src/advisor/diff.ts",
+            "src/advisor/scope.test.ts",
+            "src/advisor/diff.test.ts",
+            "src/failure-repair-contracts.test.ts",
+            "tests/tickets/atomic-write.test.cjs",
+            "tests/tickets/tickets-write-boundary.test.mjs"
+          ],
+          "acceptanceCriteria": [
+            "Happy path: every harness Tickets.json writer routes through `writeTicketsJsonAtomically`; repository static scan reports zero direct write/copy/rename sites to Tickets.json outside `.claude/scripts/tickets/lib/atomic-write.js`.",
+            "Error case: invalid or empty payload and injected failures at open/write/fsync/close/rename leave the previous valid Tickets.json byte-identical with no temp file left behind.",
+            "Edge case: permission extraction honors `cd <dir> &&` relative paths and rejects cross-package protected Tickets.json writes while allowing own-package ticket-command writers; corrupted protected Tickets.json is backed up and restored from HEAD or newest valid restore backup before snapshot."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "atomic ticket write integrity",
+              "precondition": "Existing valid Tickets.json target and a payload object or serialized bytes",
+              "postcondition": "Successful write leaves exact validated JSON at target; any injected failure leaves target byte-identical",
+              "invariant": "Target changes only by rename of a complete validated temp file; target is never empty or partial"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "single writer coverage",
+              "precondition": "Harness .claude/scripts tree is scanned",
+              "postcondition": "Static scan reports zero direct write/copy sites to Tickets.json outside the atomic writer",
+              "invariant": "Every restore and promotion path calls writeTicketsJsonAtomically"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "permission scope path resolution",
+              "precondition": "Tool command includes cd <dir> && node <ticket-writer> <relative tickets path>",
+              "postcondition": "Cross-package protected Tickets.json write is rejected; own-package valid ticket writer is allowed",
+              "invariant": "Effective target path resolves against the command cwd, not only the package directory"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "guarded auto-recovery retention",
+              "precondition": "Protected Tickets.json is empty or invalid before snapshot and git HEAD or restore backup is valid",
+              "postcondition": "Corrupt bytes are backed up and file restored from recovery source; command can execute",
+              "invariant": "Valid Tickets.json is never replaced by empty bytes; unrecoverable corruption still fails loudly"
+            }
+          ],
+          "notes": "Implementation summary:\n- PX-521 implemented in tools/conver: shared writeTicketsJsonAtomically validates non-empty JSON, stages exclusive temp beside target, fsyncs, renames atomically, syncs directory, and cleans up on failure; all Tickets.json restore/promotion and direct writer paths route through it.\n- scope.ts now resolves cd-prefixed command cwd per shell segment and rejects cross-package protected Tickets.json writes; npm tsc + dist/advisor tests pass.\n- Existing repairInvalidProtectedTickets auto-recovery from git HEAD/newest valid restore backup and corrupt-byte backup remains intact.\n- Tests: new tests/tickets/atomic-write.test.cjs and tickets-write-boundary.test.mjs; scope.test.ts and diff/failure-repair tests extended. Targeted scripts: 114 pass / 0 fail; TS advisor/failure tests: 54 pass / 0 fail; make test-conver: 1043 pass / 0 fail; make check-conventions pass; make check-bundle-fresh pass; quality checks: 0 issues.\n- Bundle rebuilt v0.0.215; generated conver/advisor/scope-request artifacts refreshed.\nReview report:\n- Static quality check: passed (0 issues; redirected intentional CLI success output to process.stdout.write)\n- Translatability: no issues; named constants/helpers and verb-phrase functions in atomic-write.js and scope.ts\n- Dependencies: consistency verified; shared atomic writer used by all Tickets.json write/restore paths; static scan zero direct writers; build/test passed\n- Issues found and fixes applied: write-phase-name-summary CLI output switched from console.log to process.stdout.write; phasify-graph-and-dirs-files-tree direct Tickets write discovered by scan and routed through shared atomic writer; scope cd-aware redirection test added\n- Verification: targeted script tests 114 pass, TS diff/scope/failure tests 54 pass, make test-conver 1043 pass, check-conventions pass, quality checks 0 issues, verify-final-contracts 100% (1/1), validate-ticket-targets verifiedEmpty, reverify plan count 0, annotations and ambiguity clean for PX-521 files",
+          "invariants": "- 【Normal establishment】Before any Tickets.json write, content is valid non-empty JSON and the previous target remains intact until the final rename.\n- 【Invariant on error】Any failure in validation, temp open/write, fsync, close, or rename leaves the previous Tickets.json byte-identical and removes the temporary file.\n- 【Internal state invariant】Every harness script-path that writes or restores Tickets.json calls the single shared atomic Tickets writer; no script uses direct writeFileSync/copyFileSync/rename onto Tickets.json outside that module.\n- 【Boundary invariant】Permission resolution uses the effective shell cwd for relative paths in `cd <dir> && ...`; cross-package protected Tickets.json writes are rejected, own-package valid ticket-command writes remain allowed, and corrupt snapshot recovery never overwrites a valid file with empty bytes.",
+          "instrumentation": "- Logging: `[tickets-io] repaired invalid <relative> from <source> (backup: <path>)` on stderr for auto-recovery; atomic writer failures propagate original error after cleanup.\n- Error tracking: primary error/JS exception plus restore-backup path for corrupt bytes.\n- Health check: targeted unit/integration tests plus static scan test reports count of direct Tickets.json writes as zero; check-bundle-fresh verifies conver bundle built from source.\nStatic quality check: passed (0 issues)\nTranslatability: no issues found in PX-521 files\nTests: targeted 114 pass, TS advisor/failure 54 pass, make test-conver 1043 pass, conventions pass",
+          "investigation": "Source evidence at ~/shyme/zasso/tools/conver: `.claude/scripts/tickets/lib/atomic-write.js:52-89` implements writeTemporaryThenRename (exclusive temp + fsync + rename + cleanup) but has no JSON validation wrapper. Direct/non-atomic Tickets.json paths exist: `.claude/scripts/tickets/lib/condense-after-write.js:31` (copyFileSync backup->tickets), `.claude/scripts/tickets/condense-tickets.js:721` (restoreArchive copyFileSync), `.claude/scripts/tickets/normalize-ticket-ids.js:357` (restore copyFileSync), `.claude/scripts/tickets/restore-condensed-tickets.js:247-251` (fixed `.restore-tmp` write+rename without fsync/validation), `.claude/scripts/drill-rfc-down/split-step.js:246` (promoteStagingToReal copyFileSync) and backup copy at 331, `.claude/scripts/tickets/add-tickets-for-phase.js:1700-1704` (writeJsonAtomically uses `.partial.<pid>` without exclusive/fsync/validation). Other direct writers found by scan include `.claude/scripts/tickets/lib/reverse-split.js:933` (`writeFileSync(ticketsPath, ...)`) and split-evolve/restore-condensed-history restore paths. `src/advisor/scope.ts:187-188` resolves every relative path against `scope.packageDirectory`; `extractCommandWriteTargets` (193-216) extracts tokens from commands including `update-ticket.js`/`--tickets=`/redirections but drops the `cd <dir>` context, so `cd crates/other && node .../update-ticket.js Tickets.json` resolves to the current package and can bypass the cross-package rejection in `isDocumentedWriter` (238-259). `src/advisor/diff.ts` has uncommitted `repairInvalidProtectedTickets` (validates protected Tickets, backs up corrupt bytes, restores from valid git HEAD then newest valid restore-backup) with tests in `src/advisor/diff.test.ts` and `src/failure-repair-contracts.test.ts`; `src/atomic-write.ts` is the TypeScript conver-side atomic writer used by guard restore. Existing CommonJS tests include `tests/tickets/condense-after-write.test.cjs`, `tests/tickets/condense-tickets.test.cjs`, and `tests/drill-rfc-down/split-step-condense.test.cjs`.",
+          "boyScoutPlan": "Extract single-responsibility helpers in `.claude/scripts/tickets/lib/atomic-write.js`: `validateTicketsJsonBytes`, `temporaryPathFor`, `writeTemporaryThenRename`, and `writeTicketsJsonAtomically`; use verb phrases and named constants for temp prefix and tail newline; rename generic `bytes` to `contentBytes` where touched. In `src/advisor/scope.ts` extract `resolveCommandCwd` and `resolvePathAgainst` with named regex constants so path resolution is readable prose. Remove duplicate local atomic-write helpers in condense/normalize/restore scripts in favor of the shared writer; never swallow write/cleanup errors.",
+          "created_at": "2026-12-16",
+          "updated_at": "2026-12-16",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-16T05:15:35.639Z",
+          "planTestCode": [
+            "UT: [Normal/Error] C001 writeTicketsJsonAtomically validates payload and keeps target intact on every failure stage\n```js\nconst { writeTicketsJsonAtomically, nodeAtomicWriteIo } = require('../../.claude/scripts/tickets/lib/atomic-write.js');\nconst target = path.join(directory, 'Tickets.json');\nfs.writeFileSync(target, '{\"phases\":[]}\\n', 'utf8');\nwriteTicketsJsonAtomically(target, { phases: [] });\nassert.deepEqual(JSON.parse(fs.readFileSync(target, 'utf8')), { phases: [] });\nassert.deepEqual(fs.readdirSync(directory).filter((name) => name.includes('.tmp-')), []);\nconst before = fs.readFileSync(target, 'utf8');\nassert.throws(() => writeTicketsJsonAtomically(target, ''), /empty|JSON/i);\nassert.equal(fs.readFileSync(target, 'utf8'), before);\nconst failingIo = { ...nodeAtomicWriteIo, write: () => { throw new Error('write failed'); } };\nassert.throws(() => writeTicketsJsonAtomically(target, { phases: [] }, { io: failingIo }), /write failed/);\nassert.equal(fs.readFileSync(target, 'utf8'), before);\nassert.deepEqual(fs.readdirSync(directory).filter((name) => name.includes('.tmp-')), []);\n```",
+            "UT: [Invariant] C002 repository static scan finds zero direct Tickets.json writes outside the shared atomic writer\n```js\nconst { scanDirectTicketsWriters } = require('../support/tickets-single-writer-scan.cjs');\nconst repoRoot = path.resolve(__dirname, '../..');\nconst findings = scanDirectTicketsWriters(repoRoot);\nassert.deepEqual(findings, []);\nconst fixtureResults = scanDirectTicketsWriters(path.join(__dirname, 'fixtures', 'tickets-direct-write'));\nassert.equal(fixtureResults.length, 1);\nassert.match(fixtureResults[0].file, /direct-writer\\.js$/);\n```",
+            "UT: [Invariant] C003 scope path resolution honors cd prefix and rejects cross-package protected Tickets write\n```ts\nconst { root, core, store } = createScopeWorkspace();\nconst scope = createCommandScope(core, \"/plan-ticket\");\nconst crossPackage = createBashCall(\"cd crates/store && node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1\");\nconst resolved = extractPaths(crossPackage, scope);\nassert.ok(resolved.includes(join(store, \"Tickets.json\")));\nassert.equal(decideToolCall(scope, crossPackage, new GrantRegistry()).verdict, \"reject\");\nconst ownPackage = createBashCall(\"node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1\");\nassert.equal(decideToolCall(scope, ownPackage, new GrantRegistry()).verdict, \"allow\");\n```",
+            "UT: [Normal] C004 guarded auto-recovery restores empty protected Tickets from HEAD or newest valid backup and backs up corrupt bytes\n```ts\nconst { root, core, store } = createScopeWorkspace();\nconst valid = readFileSync(join(store, \"Tickets.json\"), \"utf8\");\nwriteFileSync(join(store, \"Tickets.json\"), \"\");\nconst repairs = repairInvalidProtectedTickets(root, createCommandScope(core, \"/make-ticket\"), { nowMs: 1700000000000 });\nassert.equal(repairs.length, 1);\nassert.equal(repairs[0].source, \"git-head\");\nassert.equal(repairs[0].backup !== null, true);\nassert.equal(readFileSync(repairs[0].backup as string, \"utf8\"), \"\");\nassert.equal(readFileSync(join(store, \"Tickets.json\"), \"utf8\"), valid);\n```"
+          ],
+          "planned_at": "2026-12-16T05:16:12.245Z",
+          "startedAt": "2026-12-16",
+          "changes": [
+            {
+              "before": "atomic-write.js only exported writeTemporaryThenRename without JSON validation",
+              "after": "exports writeTicketsJsonAtomically with non-empty JSON validation, unique temp file, fsync, atomic rename, directory fsync, and cleanup; writeTemporaryThenRename validates Tickets.json targets",
+              "description": "Single atomic Tickets.json writer and validation boundary"
+            },
+            {
+              "before": "condense-after-write/normalize-ticket-ids/condense-tickets/split-step/reverse-split/restore-condensed-history/add-tickets-for-phase/restore-condensed-tickets and related helpers used copyFileSync or local temp+rename",
+              "after": "all Tickets.json-targeting restore/promotion paths call the shared atomic writer; split-step promote validates staging JSON; static scan confirms zero direct writes",
+              "description": "Replace all direct Tickets.json writers with shared atomic writer"
+            },
+            {
+              "before": "scope.ts resolved relative command paths against packageDirectory and ignored shell cd",
+              "after": "resolveCommandCwd and per-segment resolution honor cd <dir> && chains; cross-package Tickets.json writes are rejected while own-package ticket writers remain allowed",
+              "description": "Close protected path resolution bypass"
+            },
+            {
+              "before": "no static guard or invalid-backup atomicity tests for Tickets writers",
+              "after": "added tests for validation, all-stage failure injection, cd path rejection, static single-writer scan, invalid backup/staging preservation; existing auto-recovery tests retained",
+              "description": "TDD tests for PX-521 contracts C001-C004"
+            },
+            {
+              "before": "conver bundle v0.0.214",
+              "after": "conver bundle v0.0.215 built from annotated sources; check-bundle-fresh passes",
+              "description": "Rebuild distributable conver bundle"
+            }
+          ],
+          "done_at": "2026-12-16T05:43:26.855Z",
+          "rfcDiscrepancies": [],
+          "completedAt": "2026-12-16",
+          "reviewed_at": "2026-12-16T05:45:45.479Z"
+        },
+        {
+          "id": 522,
+          "phaseId": -1,
+          "status": "planned",
+          "title": "Advisor soul and generality foundation for incomplete conver workspaces",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-522.md",
+          "background": "### Goal\nRedefine conver-project-advisor so a conver workspace is never refused because it is incomplete. Every report must state that its observations are limited to what the advisor could analyze, never present them as confirmed facts, and preserve the AI decision-maker role. It must show observed scope-limited facts, incomplete or unreadable inputs with their consequences, not-determinable items, and the maximum useful advisory checks available now.\n\n### Purpose\nLet an AI working in any conver workspace — complete workspacify, incomplete workspacify, legacy single-package, pre-manifest, or partially unreadable — receive a correct bounded briefing instead of a refusal or silent empty answer. Fix the generality failures found by the PX-520 audit so the advisor is accurate beyond the six current Rust-heavy workspaces.\n\n### Motivation\nThe PX-520 audit confirmed: no auto-discovery outside the workspace root, broken file-scope search, silent empty results for unknown packages, out-of-workspace scope escape, absolute home path leakage, generated bundle scanning with unbounded excerpts, package JSON assets invisible, fixed Rust/TS extension filters, symlink roots not canonicalized, and detection/loading criteria mismatch. README.md also states that an incomplete conver project is input, never a refusal condition.\n\n### Constraints\n- Change tools/conver only; TypeScript/Node bundled advisor; no new npm dependency; no Python.\n- Read-only by default; only --write under target .conver/advisories and the ~/.conver workspace cache may write.\n- Side-effecting conver scripts (history writers, Malfeasance initializers, SMOOTH-VERDICT writers, TEST-INDEX writers, certificate writers, assist cycle) must never be invoked by the advisor.\n- Output must be advisory: \"within the analyzed scope\", not a confirmed fact base; the AI judges and verifies before acting.\n- $HOME is always written as ~; no absolute home path may appear in stdout, Markdown, JSON sidecar or written advisories.\n- Keep CLAUDE.md External directory reference line under 400 chars and identical in both CLAUDE.md copies; put detail in SKILL.md.\n- Existing behavior that is not intentionally superseded stays backward-compatible; intentional contract updates are covered by tests.",
+          "scope": [
+            "Change path: src/advisor/workspace-detect.ts — action: modify — detail: tiered detection (complete workspacify, incomplete workspacify, legacy single-package, pre-manifest, none), symlink canonicalization mapped back to logical home, --root descendant resolution, cache merge; before: three COMPLETE manifests required and non-root returns MISSING_MANIFEST; after: any conver evidence resolves to an advisory root with tier evidence and cache fast path preserved.",
+            "Change path: src/advisor/workspace-loader.ts (new) and src/advisor/asset-index.ts — action: add/modify — detail: tolerant workspace model loader; synthesize legacy root package; map WorkspaceGateError to INCOMPLETE_MANIFEST/ORDER_MISMATCH instead of MISSING_MANIFEST; collect missing/unreadable artifacts with consequences; package metadata from tree manifest; discover jsonAssets; record session phase; replace absolute notAnalyzed/session paths with relative ones; scan contract source coverage from @verifies annotations.",
+            "Change path: src/advisor/language.ts (new) — action: add — detail: source extension registry aligned with ticket-config.js and scripts/tickets/lib/adapters, language-aware definition patterns, generated bundle/minified detection, backup-name exclusion, 1 MiB text ceiling.",
+            "Change path: src/advisor/canonical-artifacts.ts (new) — action: add — detail: resolve RFC.md or single legacy *-GRAPH.json/*-Dirs-Tree.json, SEQUENCES.json, README.md and status artifacts with package-artifacts.js semantics; ambiguity is reported as not-determinable rather than guessed.",
+            "Change path: src/advisor/command-bridge.ts (new) — action: add — detail: allowlisted read-only conver script bridge (existence/flag capability check, timeout, stdout cap, provenance command in evidence, failure recorded in unknowns, fallback to internal parser); side-effecting scripts rejected by an explicit deny list.",
+            "Change path: src/advisor/scope-closure.ts and src/advisor/analyzers/{work,quality,insight}.ts — action: modify — detail: fix file-scope search roots to read the target file and owning package; reject file scopes outside workspace; fail closed UNKNOWN_PACKAGE for package selectors; add incomplete/not-determinable findings; use language profiles and bounded excerpts; search package JSON assets via pointer.",
+            "Change path: src/advisor/render.ts — action: modify — detail: advisory-only heading/qualifier vocabulary (Observed within analyzed scope / Incomplete or unreadable / Not determinable / Advisory options and next checks / Limits), completeness and scopeLimit fields in JSON, excerpt cap and newline normalization, home-path sanitization applied to Markdown and JSON, fix --write JSON to use sanitized rendering.",
+            "Change path: src/advisor/cli.ts and src/advisor/adviser.ts — action: modify — detail: cwd-upward auto-discovery when --root omitted; --root canonical/subdir resolution; --help and --capabilities; best-effort exit 0 for incomplete workspaces; validate scopes before analysis; sanitized advisory write.",
+            "Change path: src/advisor/types.ts, src/advisor/analyzers/index.ts, src/advisor/planner.ts — action: modify — detail: ContractRecord.sourceCovered, IndexedPackage metadata, AssetIndex.jsonAssets, SessionSummary.phase, report completeness/scopeLimit metadata, new angle registration if needed.",
+            "Change path: .claude/skills/conver-project-advisor/SKILL.md and .claude/scripts/conver/advisor.js — action: modify/regenerate — detail: document the soul rule, tiered detection, incomplete-workspace advisory contract, bridge rules, new failure modes, and rebuild the advisor bundle.",
+            "Data schema change: report JSON gains completeness, scopeLimit, advisoryOnly/notDeterminable-style documentation fields additively; existing request/finding fields remain compatible.",
+            "API/CLI change: --help, --capabilities, best-effort exit 0 for incomplete workspaces (strict opt-in possible), UNKNOWN_PACKAGE and INCOMPLETE_MANIFEST error codes; existing flags retain behavior.",
+            "Non-change item: no new feature angles such as brief/preflight/impact — why excluded: PX-523 owns them on top of this foundation.",
+            "Non-change item: no edits to sibling workspaces or to command scripts — why excluded: scope is tools/conver advisor; command scripts are reused read-only via bridge semantics.",
+            "Impact: AI agents consuming advisor reports — nature: decision safety and output trust — response: advisory-only wording, explicit scope limits, unknowns and incomplete consequences in every report."
+          ],
+          "testUnit": [
+            "UT: [Normal] C001 — Starting inside a package directory with cwd auto-discovery resolves the canonical workspace root; a complete, incomplete, legacy and pre-manifest fixture each returns an advisory report instead of refusing the incomplete workspace, and the report lists observed scope-limited findings plus incomplete inputs and not-determinable consequences.",
+            "UT: [Normal] C001 — Cache hit path returns a recorded ~-relative root for every descendant with zero filesystem existence checks; symlink input resolves to the canonical ~-relative root when the target exists.",
+            "UT: [Error] C001 — Malformed JSON, missing manifests or unreadable files are recorded as incomplete/not-determinable entries with their consequences while readable packages, tickets and sources still produce findings; present but non-COMPLETE manifests report INCOMPLETE_MANIFEST.",
+            "UT: [Boundary] C001 — A partial TREE-only directory with conver evidence is resolved as incomplete rather than silently none; a directory with no conver evidence resolves to none; --root accepts a package subdirectory and resolves the containing root.",
+            "UT: [Invariant] C002 — Every Markdown and JSON report labels observations as limited to the analyzed scope, includes incomplete inputs, not-determinable consequences and advisory options, and never states advisor findings as confirmed facts or removes the AI decision-maker role.",
+            "UT: [Error] C002 — A report containing session or package paths under a home directory renders only ~-relative or workspace-relative paths in both Markdown and JSON; --write JSON uses the same sanitized rendering and no absolute home path appears.",
+            "UT: [Normal] C003 — A file scope explain query searches the target file and returns its definition/reference hit inside the workspace; validateScope accepts a workspace-relative file path.",
+            "UT: [Error] C003 — A file scope that escapes the workspace root fails INVALID_SCOPE; an unknown package selector fails UNKNOWN_PACKAGE naming candidate packages and never silently yields an empty report.",
+            "UT: [Boundary] C003 — An empty glob scope remains an explicit empty selection while package selectors fail closed; path resolution rejects ../.. and absolute external files.",
+            "UT: [Normal] C004 — Source scans include Python, Go, Java/Kotlin, Swift, C/C++, Ruby, PHP and C# extensions aligned with ticket adapters; language-aware definition detection recognizes def/func/class/struct declarations; package-level JSON assets are returned with JSON pointer evidence.",
+            "UT: [Error] C004 — Generated bundles such as .claude/scripts/conver/conver.js, minified files and dist outputs are skipped by explain/search; long source lines are reported with excerpts bounded to the cap and newlines normalized; files above the size ceiling are skipped with an explicit unknown.",
+            "UT: [Invariant] C004 — Extension sets align with conver ticket adapter targetExtensions and every excerpt length is capped; stub scans skip vendored/build directories while still finding package-language stubs.",
+            "UT: [Normal] C005 — Canonical artifact resolution finds RFC.md/RFC-GRAPH.json/RFC-Dirs-Tree.json/SEQUENCES.json and falls back to a single legacy *-GRAPH.json/*-Dirs-Tree.json candidate; ambiguous candidates are reported as not determinable.",
+            "UT: [Error] C005 — The command bridge refuses side-effecting scripts (history writers, Malfeasance initializers, verify-smooth-verdict, build-test-index, reverify-ticket, assist cycle), and when an allowlisted read-only script is missing or fails the result becomes an explicit unknown with fallback to internal parsing.",
+            "UT: [Invariant] C005 — Side-effecting scripts are never executed by the advisor and bridge provenance records the exact command; read-only runs write only .conver/advisories or ~/.conver/workspaces.json.",
+            "UT: [Contract] [C001] workspace-detection — Precondition: a directory contains complete, partial, legacy or pre-manifest conver evidence; Postcondition: the advisor resolves a canonical workspace root and emits an advisory report instead of refusing the incomplete workspace; Invariant: cached workspace roots answer descendants without filesystem existence checks and incomplete inputs are recorded as incomplete rather than dropped",
+            "UT: [Contract] [C002] advisory-output — Precondition: the advisor produces any Markdown or JSON report; Postcondition: the report labels observations as limited to the analyzed scope and lists incomplete inputs, not-determinable consequences and advisory options; Invariant: no output presents advisor findings as confirmed facts or removes the AI decision-maker role",
+            "UT: [Contract] [C003] scope-safety — Precondition: a scope selector names a file, package or glob; Postcondition: file scopes search their target inside the workspace and invalid selectors fail closed with actionable codes; Invariant: no selected path escapes the workspace root and no unknown package silently yields an empty report",
+            "UT: [Contract] [C004] source-generality — Precondition: source files in supported languages, package JSON assets and generated bundles exist; Postcondition: scans include supported languages, package JSON and bounded excerpts while skipping generated bundles; Invariant: extension sets align with conver ticket adapters and every excerpt length is capped",
+            "UT: [Contract] [C005] canonical-assets — Precondition: canonical conver artifacts or read-only command scripts exist in the target workspace; Postcondition: advisor resolves canonical artifact names and may bridge only allowlisted read-only scripts with provenance; Invariant: side-effecting scripts are never executed and failures or version gaps become explicit unknowns"
+          ],
+          "testIntegration": [
+            "IT: [Integration point] CLI main + workspace loader + renderer — verification: main --root against synthetic complete, incomplete, legacy and pre-manifest workspaces returns exit 0 with advisory output, --help/--capabilities work, and no refusal occurs for incomplete conver evidence.",
+            "IT: [Integration point] CLI main + writeReport — verification: --write creates Markdown and JSON sidecars under target .conver/advisories only, both sanitized and free of absolute home paths, while the invocation workspace and other roots remain untouched.",
+            "IT: [Prerequisites] Requires only Node test harness and synthetic temp workspaces; no external services or sibling workspaces.",
+            "IT: [Related tickets] Consumes PX-520 detection/cache contract and provides the foundation for PX-523."
+          ],
+          "default_files": [
+            "src/advisor/workspace-detect.ts",
+            "src/advisor/workspace-loader.ts",
+            "src/advisor/asset-index.ts",
+            "src/advisor/language.ts",
+            "src/advisor/canonical-artifacts.ts",
+            "src/advisor/command-bridge.ts",
+            "src/advisor/scope-closure.ts",
+            "src/advisor/analyzers/work.ts",
+            "src/advisor/analyzers/quality.ts",
+            "src/advisor/analyzers/insight.ts",
+            "src/advisor/analyzers/index.ts",
+            "src/advisor/planner.ts",
+            "src/advisor/render.ts",
+            "src/advisor/cli.ts",
+            "src/advisor/adviser.ts",
+            "src/advisor/types.ts",
+            "src/advisor/generality.test.ts",
+            "src/advisor/workspace-detect.test.ts",
+            "src/advisor/cli.test.ts",
+            "src/advisor/doc-contract.test.ts",
+            ".claude/skills/conver-project-advisor/SKILL.md",
+            ".claude/scripts/conver/advisor.js"
+          ],
+          "acceptanceCriteria": [
+            "[Happy path] A complete, incomplete, legacy or pre-manifest conver workspace yields an advisory report that states its scope limit, names observed findings, incomplete inputs with consequences, not-determinable items and maximum useful next checks.",
+            "[Error case] Missing manifests, malformed JSON, unreadable files, unknown package scopes, generated bundle files and out-of-workspace paths never crash or refuse an otherwise usable workspace; invalid selectors return named fail-closed errors.",
+            "[Edge case] Symlinked targets, absolute or .. scopes, huge minified lines, non-home paths, cache hits and advisory JSON writes behave deterministically with zero existence checks on cache hits and no leaked home paths."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "workspace-detection",
+              "precondition": "a directory contains complete, partial, legacy or pre-manifest conver evidence",
+              "postcondition": "the advisor resolves a canonical workspace root and emits an advisory report instead of refusing the incomplete workspace",
+              "invariant": "cached workspace roots answer descendants without filesystem existence checks and incomplete inputs are recorded as incomplete rather than dropped"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "advisory-output",
+              "precondition": "the advisor produces any Markdown or JSON report",
+              "postcondition": "the report labels observations as limited to the analyzed scope and lists incomplete inputs, not-determinable consequences and advisory options",
+              "invariant": "no output presents advisor findings as confirmed facts or removes the AI decision-maker role"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "scope-safety",
+              "precondition": "a scope selector names a file, package or glob",
+              "postcondition": "file scopes search their target inside the workspace and invalid selectors fail closed with actionable codes",
+              "invariant": "no selected path escapes the workspace root and no unknown package silently yields an empty report"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "source-generality",
+              "precondition": "source files in supported languages, package JSON assets and generated bundles exist",
+              "postcondition": "scans include supported languages, package JSON and bounded excerpts while skipping generated bundles",
+              "invariant": "extension sets align with conver ticket adapters and every excerpt length is capped"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "canonical-assets",
+              "precondition": "canonical conver artifacts or read-only command scripts exist in the target workspace",
+              "postcondition": "advisor resolves canonical artifact names and may bridge only allowlisted read-only scripts with provenance",
+              "invariant": "side-effecting scripts are never executed and failures or version gaps become explicit unknowns"
+            }
+          ],
+          "notes": "- Implementation steps: (1) Red tests for workspace tiers/canonical paths/scope safety/advisory wording/privacy/language-json/bridge; (2) implement language and canonical artifacts; (3) implement tolerant loader and renderer; (4) implement bridge allowlist and CLI auto-discovery/help; (5) update docs and rebuild advisor bundle; (6) full tsc + advisor tests + check-bundle-fresh.\n- Risks: existing workspace-detect test contract intentionally changes; generated bundle freshness depends on rebuild; output wording changes require doc-contract updates; avoid breaking PX-520 cache zero-check tests.\n- Caveats: read-only bridge must never execute side-effecting scripts and must record version gaps; advisory report is never a complete fact base; legacy/pre-manifest detection must use explicit markers with evidence.\n- Open items: exact completeness enum vocabulary and JSON field names are fixed by tests in this ticket; PX-523 adds new angles on top.\n- Future improvements: content-hash index cache and cross-workspace version handshake after foundation.\nLaw: not applicable — no crates/** interface path is changed.",
+          "invariants": "- 【Normal establishment】When any conver evidence exists, the advisor resolves the canonical root and emits an advisory report; an incomplete workspace is never refused and each missing or unreadable artifact is recorded with its consequence.\n- 【Invariant on error】Malformed JSON, missing manifests, unreadable files, unknown package scopes and outside-root paths never crash an otherwise usable workspace; unreadable inputs appear in incomplete/not-determinable entries and invalid selectors fail with named codes.\n- 【Internal state invariant】The workspace cache contains only sorted, deduplicated ~-relative roots under $HOME; a cache hit performs zero filesystem existence checks; read-only runs never write outside .conver/advisories and ~/.conver/workspaces.json.\n- 【Boundary invariant】All rendered Markdown/JSON and written advisories qualify findings as advisory and limited to the analyzed scope; no output presents them as confirmed facts, no absolute home path appears, and excerpts stay bounded.",
+          "testExceptions": [],
+          "instrumentation": "- Logging: report completeness and scopeLimit in JSON and Markdown; cache warnings stay on stderr as CACHE_WARNING.\n- Metrics: findings counts by severity/angle and analyzed/not_analyzed/truncated counts remain in Summary.\n- Error tracking: named error codes INVALID_SCOPE, UNKNOWN_PACKAGE, INCOMPLETE_MANIFEST, ORDER_MISMATCH, MISSING_MANIFEST and bridge unknown entries with reasons.\n- Health check: --self-check reports counts without requiring complete manifests; non-strict best-effort advice exits 0 with partial completeness.",
+          "investigation": "Source evidence in ~/shyme/zasso/tools/conver: cli.ts:253 uses process.cwd() as root (no upward discovery) and writeReport serializes raw report JSON; workspace-detect.ts:142 checks only existence of three manifests while asset-index.ts:543 wraps every readWorkspace failure as MISSING_MANIFEST; asset-index.ts:42-45 hardcode src/.claude/docs/specs and Rust/TS extensions; insight.ts:89 defines only Rust/JS/TS patterns and insight.ts:102 walk treats a file scope path as a directory; insight.ts:236 searchRoots does not restrict file scope roots to workspace; scope-closure.ts:23 has no containment check; scope-closure.ts:72 returns empty package selection silently; asset-index.ts:115/510 and session evidence expose absolute paths; render.ts:61-64 does not bound excerpts and render.ts redaction lacks home sanitization; analyzer work.ts reads sessions without phase/plan fields.\nCanonical assets exist in command internals: scripts/lib/package-artifacts.js canonical names and legacy suffix resolution; scripts/lib/path-utils.js home-relative helpers; scripts/lib/ticket-config.js targetExtensions; scripts/tickets/lib/adapters/* language support; scripts/tickets/verify-red-coverage.js scanContractCoverage @verifies grammar; scripts/tickets/show-ticket-context.js read-only renderer; scripts/tickets/check-ticket-prerequisites.js contains side-effecting run-history recording and must not be invoked; cli.ts session schema in src/conver.ts; assist.mjs cycle writes CYCLE-REPORT and must not be invoked.\nExisting tests: src/advisor/workspace-detect.test.ts asserts three-manifest subset is not a workspace (intentional contract update needed for partial evidence), src/advisor/hardening.test.ts covers scope/search/crossing/diagnosis, src/advisor/cli.test.ts covers --root/--workspace-of; doc-contract.test.ts keeps both CLAUDE.md sections identical and terse.",
+          "boyScoutPlan": "Extract language profiles, canonical artifact resolution, workspace loading and command bridging into small named modules with verb-phrase functions; replace magic extension strings and repeated failure wrapping with named constants; keep one function per responsibility; never swallow errors (record unreadable/missing with reason and consequence); update stale comments whose behavior changes; keep code comments English explaining why and constraints; add tests for every touched behavior.",
+          "created_at": "2026-12-16",
+          "updated_at": "2026-12-16",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-16T05:38:31.273Z",
+          "planTestCode": [
+            "UT: [C001] Workspace resolution, incomplete acceptance and cache fast path\n```ts\nconst home = mkdtempSync(join(tmpdir(), \"conver-px522-\"));\nconst root = createWorkspaceWithIncompleteTicketAndLegacyEvidence({ home });\nconst detected = findContainingWorkspace(join(root, \"crates\", \"core\", \"src\"), { home });\nassert.equal(detected, root);\nconst index = buildAssetIndex(root);\nassert.equal(index.qualification.completeness, \"partial\");\nassert.ok(index.incomplete.length > 0);\nlet existenceChecks = 0;\nconst exists = (target: string): boolean => { existenceChecks += 1; return existsSync(target); };\nassert.equal(findContainingWorkspace(join(root, \"crates\", \"core\", \"src\"), { home, exists }), root);\nassert.equal(existenceChecks, 0);\nconst report = runAdvisor({ angles: [\"status\"], purpose: \"report\", scope: { kind: \"workspace\" } }, { root });\nassert.equal(report.qualification?.completeness, \"partial\");\nassert.ok(report.notAnalyzed.every((entry) => typeof entry.reason === \"string\" && entry.reason.length > 0));\n```",
+            "UT: [C002] Advisory-only output contract and path sanitization\n```ts\nconst report = runAdvisor({ angles: [\"status\"], purpose: \"report\", scope: { kind: \"workspace\" } }, { root });\nconst markdown = renderMarkdown(report);\nconst json = renderJson(report);\nassert.match(markdown, /Advisory only/);\nassert.match(markdown, /limited to the analyzed scope/);\nassert.match(markdown, /Incomplete or unreadable/);\nassert.match(markdown, /Not determinable/);\nassert.ok(json.includes(\"advisoryOnly\"));\nassert.ok(json.includes(\"scopeLimit\"));\nassert.equal(markdown.includes(home), false);\nconst forbiddenHomePrefix = [\"\", \"Users\", \"\"].join(\"/\");\nassert.equal(json.includes(forbiddenHomePrefix), false);\nconst written = main([\"--root=\" + root, \"--angle=status\", \"--purpose=report\", \"--scope=workspace\", \"--write\"], { home, out: () => {} });\nassert.equal(written, 0);\nconst files = readdirSync(join(root, \".conver\", \"advisories\"));\nassert.ok(files.some((name) => name.endsWith(\".json\")));\n```",
+            "UT: [C003] Scope containment, file search and unknown package\n```ts\nconst fileReport = runAdvisor({ angles: [\"explain\"], purpose: \"understand\", scope: { kind: \"file\", path: \"crates/core/src/port.rs\" }, question: \"StorePortTx\" }, { root });\nassert.ok(fileReport.findings.some((finding) => finding.statement.includes(\"port.rs\")));\nassert.throws(\n  () => runAdvisor({ angles: [\"status\"], purpose: \"report\", scope: { kind: \"file\", path: \"../../outside\" } }, { root }),\n  (error: unknown) => error instanceof AdvisorError && error.code === \"INVALID_SCOPE\",\n);\nassert.throws(\n  () => runAdvisor({ angles: [\"status\"], purpose: \"report\", scope: { kind: \"package\", packageId: \"missing-package\" } }, { root }),\n  (error: unknown) => error instanceof AdvisorError && error.code === \"UNKNOWN_PACKAGE\",\n);\n```",
+            "UT: [C004] Language profiles, package JSON index, generated exclusion and excerpt cap\n```ts\nconst index = buildAssetIndex(root);\nassert.ok(index.stubs.some((stub) => stub.file.endsWith(\"tool.py\")));\nassert.ok(index.jsonAssets.some((asset) => asset.endsWith(\"CONTRACT-INVENTORY.json\")));\nassert.equal(isGeneratedFile(\".claude/scripts/conver/conver.js\"), true);\nassert.equal(isDefinitionLine(\"def compute_score(value):\", \"compute_score\"), true);\nconst jsonReport = runAdvisor({ angles: [\"asset-query\"], purpose: \"understand\", scope: { kind: \"package\", packageId: \"core\" }, question: \"UNIQUE_JSON_TOKEN\" }, { root });\nassert.ok(jsonReport.findings.some((finding) => finding.evidence.some((evidence) => evidence.pointer.startsWith(\"/\"))));\nconst longReport = runAdvisor({ angles: [\"explain\"], purpose: \"understand\", scope: { kind: \"workspace\" }, question: \"LONG_TOKEN\" }, { root });\nconst excerpts = longReport.findings.flatMap((finding) => finding.evidence.map((evidence) => evidence.excerpt ?? \"\"));\nassert.ok(excerpts.every((excerpt) => excerpt.length <= MAX_EXCERPT_CHARS));\n```",
+            "UT: [C005] Canonical artifacts and read-only command bridge\n```ts\nconst artifacts = resolveCanonicalArtifacts(join(root, \"crates\", \"core\"));\nassert.ok(artifacts.rfc?.endsWith(\"RFC.md\"));\nassert.equal(artifacts.ambiguities.length, 0);\nassert.equal(isSideEffectingScript(\".claude/scripts/tickets/check-ticket-prerequisites.js\"), true);\nconst denied = runReadOnlyBridge(root, {\n  id: \"check-ticket-prerequisites\",\n  relativeScript: \".claude/scripts/tickets/check-ticket-prerequisites.js\",\n  args: [],\n  timeoutMs: 1000,\n  maxOutputBytes: 4096,\n});\nassert.equal(denied.ok, false);\nassert.match(denied.reason ?? \"\", /side-effect|denied|read-only/i);\nconst fallback = runAdvisor({ angles: [\"status\"], purpose: \"report\", scope: { kind: \"workspace\" } }, { root });\nassert.ok(fallback.unknowns.length >= 0);\n```"
+          ],
+          "planned_at": "2026-12-16T05:40:40.208Z",
+          "startedAt": "2026-12-16"
+        },
+        {
+          "id": 523,
+          "phaseId": -1,
+          "status": "made",
+          "title": "Advisor AI-support capabilities on top of the advisory core",
+          "specPath": "~/shyme/zasso/tools/conver/specs/PX-523.md",
+          "background": "### Goal\nAdd read-only, evidence-backed AI support features on top of the PX-522 advisory core: brief/context, preflight/gate, all-asset search, symbol and impact analysis, diff-aware review, static build/test discovery and conver.js session/pipeline guidance. Every output remains advisory within the analyzed scope and never presents advisor observations as confirmed facts or takes judgment away from the AI.\n\n### Purpose\nReduce AI exploration, parsing and reasoning effort with deterministic bounded facts and evidence while preserving the AI decision-maker role. Mechanize discovery, indexing and checks; do not mechanize design judgment, intent inference or automatic fixes.\n\n### Motivation\nThe PX-520 audit and README five-layer review showed that the current advisor returns only ticket counts, cannot search package JSON assets reliably, has no preflight, symbol/impact, diff-aware review or static build/test discovery, and does not explain conver.js session state. Command internals already define canonical ticket, contract, artifact, test and graph semantics that the advisor must align with or bridge read-only.\n\n### Constraints\n- Depends on PX-522 foundation; additive and backward-compatible.\n- Read-only: no build/test execution, no automatic fixes, no side-effecting scripts; only allowlisted read-only bridge calls from PX-522.\n- Every report states its observations are limited to the analyzed scope; no finding may be phrased as a confirmed fact; the AI judges and verifies before acting.\n- $HOME paths use ~ only; no absolute home paths in output or written advisories.\n- Node/TypeScript existing bundle; no new npm dependency; no Python; tools/conver only.\n- Keep CLAUDE.md External directory reference line under 400 chars and identical in both copies; put detail in SKILL.md.",
+          "scope": [
+            "Change path: src/advisor/analyzers/brief.ts (new) and src/advisor/analyzers/index.ts, planner.ts, types.ts — action: add — detail: brief/context angle for ticket, package, file and symbol targets; observed ticket fields, contracts with plan/source-verified state, prerequisites evaluated read-only, canonical artifacts, distribution/formula links, default files, test plan and unknowns; every finding carries scope-limit acknowledgement.",
+            "Change path: src/advisor/analyzers/preflight.ts (new) — action: add — detail: read-only preflight/gate angle for plan/start/review readiness: ticket status, prerequisites, implementation-order blockers, open crimes/stubs, target validation, contract source verification, provenance, boundary endpoint and design-amendment queue; returns evidence, advisory options and recheck conditions; never calls writing gates.",
+            "Change path: src/advisor/analyzers/search.ts (new) and insight.ts — action: add/modify — detail: search v2 over workspace and package JSON/MD/source assets, JSON pointer hits, Markdown heading anchors, RFC NODE-ID lookup through the PX-522 read-only bridge, exact-first ranking and generated-bundle exclusion.",
+            "Change path: src/advisor/analyzers/symbols.ts (new) — action: add — detail: language-aware outline/symbol/references/impact; separates observed syntax from heuristic candidate relations; maps tests, contracts, formulas and boundary units; reports confidence and minimal scope.",
+            "Change path: src/advisor/analyzers/review.ts (new) and cli.ts — action: add/modify — detail: --diff=<base>, --staged, --unstaged flags and diff-aware review findings per package: changed files, hunks, test changes, provenance annotations, incomplete markers, secret patterns and contract/ticket references; read-only git commands only.",
+            "Change path: src/advisor/analyzers/build-test.ts (new) — action: add — detail: static discovery of build/test commands from Makefile targets, Cargo.toml, package.json scripts, pyproject.toml and go.mod; reports commands and cwd without execution; maps changed files, symbols or tickets to candidate tests with uncertainty.",
+            "Change path: src/advisor/analyzers/work.ts, insight.ts — action: modify — detail: use PX-522 session phase/plan/packageScope/batchKey/lastAction/lastExitReason and CYCLE-REPORT to explain conver.js pipeline state and likely next stage as advisory guidance, not as a scheduler verdict.",
+            "Change path: src/advisor/render.ts — action: modify — detail: render new angles with bounded findings, advisory-only qualifiers, scope limits, unknowns and evidence; keep token footprint small and sanitize output.",
+            "Change path: src/advisor/*.test.ts and new tests; .claude/skills/conver-project-advisor/SKILL.md; .claude/scripts/conver/advisor.js — action: add/modify/regenerate — detail: coverage for brief/preflight/search/symbols/review/build-test and advisory wording; document usage and read-only limits; rebuild advisor bundle.",
+            "API/CLI change: new angles brief, preflight, (search extensions to explain/asset-query), symbol/impact, review diff flags and build-test discovery; existing flags remain compatible.",
+            "Non-change item: no edits to command scripts or assist.mjs — why excluded: canonical scripts are consumed read-only through PX-522 bridge rules; assist relationship remains role-separated.",
+            "Non-change item: no content-hash index cache or cross-workspace version handshake — why excluded: deferred to a later performance ticket after behavior stabilizes.",
+            "Impact: AI agents performing implementation, review and diagnosis — nature: reduced exploration effort and safer decisions — response: evidence-backed briefings, blockers and candidates with explicit limits and unknowns."
+          ],
+          "testUnit": [
+            "UT: [Normal] C001 — brief angle for a ticket reports observed title, status, background, scope, contracts with pre/post/invariant and plan/source-verified state, prerequisites with statuses, default files, test counts and canonical artifact presence with evidence; the briefing states scope limits and unknowns and never presents observations as confirmed facts.",
+            "UT: [Normal] C001 — brief angle for a package includes tree-manifest responsibilities and metadata; for a file or symbol it reports owning package, related contracts, formulas and test candidates as advisory observations.",
+            "UT: [Error] C001 — brief for a missing ticket key or unreadable package degrades to an explicit unknown finding without refusing the workspace or inventing fields.",
+            "UT: [Invariant] C001 — brief findings carry scope-limit acknowledgement, evidence and unknowns; no output removes the AI decision-maker role or asserts advisor observations as confirmed facts.",
+            "UT: [Normal] C002 — preflight reports read-only blockers for plan/start/review including status, prerequisites, order, open crimes/stubs, target validation, source contract verification, provenance and boundary endpoint with evidence, advisory options and verification conditions.",
+            "UT: [Error] C002 — preflight never invokes writing gates or mutates workspace state; when a check input is missing or unreadable the result is an explicit unknown rather than a pass or crash.",
+            "UT: [Boundary] C002 — preflight on a clean complete package returns no blockers and records the observed evidence; on an incomplete workspace it lists what can and cannot be checked without refusing.",
+            "UT: [Invariant] C002 — preflight remains strictly read-only and never invokes writing gates or mutates workspace state.",
+            "UT: [Normal] C003 — search returns bounded exact-first hits across workspace and package JSON and Markdown assets with JSON pointers, section anchors and RFC node evidence through the read-only bridge.",
+            "UT: [Error] C003 — generated bundles, minified files and oversized assets are excluded or reported as skipped; bridge failure falls back with explicit unknowns.",
+            "UT: [Invariant] C003 — generated bundles are excluded and every excerpt remains capped while search results keep evidence pointers.",
+            "UT: [Normal] C004 — symbol/impact outputs list outline and definitions, references, related tests, contracts, formulas and boundary units with file:line evidence and minimal scope.",
+            "UT: [Error] C004 — heuristic candidate relations are distinguished from observed syntax and confidence is explicit; unresolved symbols become advisory unknowns.",
+            "UT: [Invariant] C004 — candidate relations are never presented as observed syntax and every relation names its confidence and evidence.",
+            "UT: [Normal] C005 — review reads --diff=<base>, --staged and --unstaged, attributes changed files per package, finds renamed hunks, test changes, provenance annotations, incomplete markers, secret-shaped strings and contract/ticket references; build-test extracts static manifest commands and cwd and maps changes to candidate tests without execution.",
+            "UT: [Error] C005 — invalid diff ranges or missing manifests return named errors/unknowns; no build or test command is executed and git state is never modified.",
+            "UT: [Invariant] C005 — no build or test command is executed, git state is never modified, and review output remains advisory with evidence.",
+            "UT: [Invariant] C006 — every new angle renders Markdown and JSON with the advisory scope-limit qualifier and unknowns alongside evidence; no new output claims confirmed facts or removes the AI decision-maker role."
+          ],
+          "testIntegration": [
+            "IT: [Integration point] CLI + brief/preflight/search/impact/review/build-test + synthetic multi-package workspace — verification: each angle runs through main, returns bounded Markdown and JSON, cites evidence, honors session state and keeps advisory wording.",
+            "IT: [Integration point] CLI --diff/--staged flags + git fixture — verification: read-only git analysis reports changed files per package and never alters index or worktree.",
+            "IT: [Prerequisites] Requires PX-522 foundation (advisory renderer, tolerant loader, canonical artifacts, read-only bridge).",
+            "IT: [Related tickets] Depends on PX-522; complements existing assist.mjs read-only brief/doctor/impact semantics without merging or breaking it."
+          ],
+          "default_files": [
+            "src/advisor/analyzers/brief.ts",
+            "src/advisor/analyzers/preflight.ts",
+            "src/advisor/analyzers/search.ts",
+            "src/advisor/analyzers/symbols.ts",
+            "src/advisor/analyzers/review.ts",
+            "src/advisor/analyzers/build-test.ts",
+            "src/advisor/analyzers/work.ts",
+            "src/advisor/analyzers/insight.ts",
+            "src/advisor/analyzers/quality.ts",
+            "src/advisor/analyzers/index.ts",
+            "src/advisor/planner.ts",
+            "src/advisor/types.ts",
+            "src/advisor/render.ts",
+            "src/advisor/cli.ts",
+            "src/advisor/assist.test.ts",
+            "src/advisor/advisor.test.ts",
+            "src/advisor/hardening.test.ts",
+            "src/advisor/doc-contract.test.ts",
+            ".claude/skills/conver-project-advisor/SKILL.md",
+            ".claude/scripts/conver/advisor.js"
+          ],
+          "acceptanceCriteria": [
+            "[Happy path] An AI can obtain a compact advisory briefing, preflight blockers, cross-asset search, symbol impact, diff review and static test commands from the advisor with evidence and explicit scope limits.",
+            "[Error case] Missing or unreadable inputs, bridge failures, absent tests and invalid diff flags degrade into explicit unknowns or named errors without refusing a workspace.",
+            "[Edge case] Outputs remain bounded, advisory-worded, sanitized and read-only across complete and incomplete workspaces, and no build/test command or writing gate is executed."
+          ],
+          "contracts": [
+            {
+              "id": "C001",
+              "sourceEdge": "brief-context",
+              "precondition": "a ticket, package, file or symbol target is requested in an analyzed workspace",
+              "postcondition": "the brief angle returns an advisory briefing with evidence for observed ticket fields, contracts, prerequisites, tests and canonical artifacts",
+              "invariant": "brief findings state scope limits and unknowns and never present advisor observations as confirmed facts"
+            },
+            {
+              "id": "C002",
+              "sourceEdge": "preflight",
+              "precondition": "a package or ticket scope is queried for plan, start or review readiness",
+              "postcondition": "preflight reports read-only blockers with evidence, advisory options and verification conditions",
+              "invariant": "preflight never invokes writing gates or mutates workspace state"
+            },
+            {
+              "id": "C003",
+              "sourceEdge": "search",
+              "precondition": "workspace or package assets, documents and graph nodes exist",
+              "postcondition": "search returns bounded exact-first hits with JSON pointers, section anchors or node evidence",
+              "invariant": "generated bundles are excluded and excerpts remain capped"
+            },
+            {
+              "id": "C004",
+              "sourceEdge": "symbol-impact",
+              "precondition": "source files and conver links exist in scope",
+              "postcondition": "symbol and impact outputs list observed definitions, references and related tests, contracts, formulas or boundary units as candidates with evidence",
+              "invariant": "candidate relations are distinguished from observed syntax and confidence is explicit"
+            },
+            {
+              "id": "C005",
+              "sourceEdge": "review-build-test",
+              "precondition": "a git range or working tree and build/test manifests exist",
+              "postcondition": "review and build-test angles report changed-file attribution, test changes, markers and static commands without execution",
+              "invariant": "no build or test command is executed and git state is never modified"
+            },
+            {
+              "id": "C006",
+              "sourceEdge": "advisory-autonomy",
+              "precondition": "any new angle renders Markdown or JSON output",
+              "postcondition": "every new output carries the advisory scope-limit qualifier and unknowns alongside evidence",
+              "invariant": "no new output claims confirmed facts or removes the AI decision-maker role"
+            }
+          ],
+          "notes": "- Implementation steps: (1) Red tests for brief/preflight/search/symbol/impact/review/build-test/advisory wording; (2) implement brief and preflight; (3) implement search v2 and symbol/impact; (4) implement diff review and static build/test discovery; (5) wire session/pipeline diagnosis; (6) update SKILL/bundle and run tsc, advisor tests, bundle freshness.\n- Risks: output volume can grow; keep Markdown bounded and JSON complete; bridge calls must stay read-only; avoid duplicating assist semantics that could drift.\n- Caveats: no build/test execution; candidate relations are heuristic and must be labelled; incomplete workspaces produce partial briefings with explicit limits.\n- Open items: exact output field names and ranking thresholds fixed by Red tests in this ticket.\n- Future improvements: optional content-hash index cache, cross-workspace version handshake, deeper AST adapters if needed.\nLaw: not applicable — no crates/** interface path is changed.",
+          "invariants": "- 【Normal establishment】Every new angle returns evidence-backed, scope-qualified advisory findings for the requested target and records unknowns where inputs are absent.\n- 【Invariant on error】Read-only behavior is preserved: bridge failures, invalid diff flags, absent manifests or unreadable assets become explicit unknowns or named errors without refusing the workspace.\n- 【Internal state invariant】No new angle executes build/test commands, writing gates or git mutations; only allowlisted read-only bridge calls and read-only git inspection are permitted.\n- 【Boundary invariant】Every new output states it is advisory and limited to the analyzed scope, keeps excerpts bounded and sanitized, and never presents advisor observations as confirmed facts or removes AI judgment.",
+          "testExceptions": [],
+          "instrumentation": "- Logging: report per-angle findings and unknowns through the existing Summary; keep stderr limited to named warnings and errors.\n- Metrics: findings counts by angle/severity, analyzed/not_analyzed/truncated totals and bridge fallback counts remain visible.\n- Error tracking: named errors for invalid diff flags and unknown selectors; bridge failures recorded as explicit unknown entries with command and reason.\n- Health check: each new angle degrades cleanly on incomplete workspaces and leaves workspace state unchanged.",
+          "investigation": "Advisor gaps: src/advisor/analyzers/work.ts:297 focused ticket output only reports status/title/counts; quality.ts:82 contracts only check plan-string substring; insight.ts:30-375 search uses line substring and root analyzed JSON only; no preflight, symbol, impact, diff-review or build-test analyzer exists; cli.ts parses only existing flags; work.ts:404 status uses session fields without phase/plan; render.ts caps were not aligned with new article sizes.\nReusable command assets: scripts/tickets/show-ticket-context.js exports buildTicketMarkdown and renderers for distribution/formula/prerequisites/work-share and resolves RFC/GRAPH/Dirs-Tree paths; scripts/tickets/verify-red-coverage.js exports scanContractCoverage/findTestFiles using @verifies and clause keys; scripts/rfc-graph/query.js is read-only BFS over graph nodes; scripts/lib/package-artifacts.js defines canonical artifact names and legacy suffix fallback; scripts/lib/ticket-config.js targetExtensions and scripts/tickets/lib/adapters/* enumerate language test sources; scripts/tickets/build-test-index.js defines adapters but writes TEST-INDEX.json (do not invoke writing mode); scripts/tickets/lib/test-mapping.js maps tests to tickets/contracts; scripts/conver/assist.mjs exposes read-only brief/doctor/next/triage/evidence/read-plan/test-matrix/impact/parallel/review-brief but assist cycle writes CYCLE-REPORT and must not be invoked.\nRead-only boundary: scripts/tickets/check-ticket-prerequisites.js records run history, scan-crimes.sh can initialize Malfeasance.json, verify-smooth-verdict.mjs writes SMOOTH-VERDICT.json, reverify-ticket.js writes certificates; these must be mirrored with read-only evaluation or read directly, never executed from advisor.",
+          "boyScoutPlan": "Put each new angle in its own named analyzer module with verb-phrase functions and domain names; extract shared finding/evidence helpers instead of repeating constructors; replace magic caps with named constants; distinguish observed facts from candidates with explicit types/confidence; propagate errors into unknowns rather than swallowing them; keep comments English explaining intent and constraints; update SKILL.md examples to generic placeholders.",
+          "created_at": "2026-12-16",
+          "updated_at": "2026-12-16",
+          "targetStubs": "verified_empty",
+          "targetCrimes": "verified_empty",
+          "made_at": "2026-12-16T05:39:14.367Z"
         }
       ]
     },

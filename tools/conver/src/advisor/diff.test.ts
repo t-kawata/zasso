@@ -3,11 +3,11 @@
 // diff.test.ts — C003: protected-state integrity and out-of-scope detection.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
-import { snapshotWorkspace, verifyWorkspace } from "./diff.js";
+import { repairInvalidProtectedTickets, snapshotWorkspace, verifyWorkspace } from "./diff.js";
 import { createCommandScope } from "./scope.js";
 import { createScopeWorkspace } from "./test-fixture.js";
 
@@ -300,5 +300,74 @@ describe("protected Tickets.json snapshot validation", () => {
       readFileSync(join(core, "Tickets.json"), "utf8"),
       snapshot.protectedContents["crates/core/Tickets.json"],
     );
+  });
+});
+
+describe("corrupt Tickets.json recovery before a command", () => {
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+  it("restores an empty provider Tickets.json from git HEAD and backs up the corrupt bytes", () => {
+    const { root, core, store } = createScopeWorkspace();
+    const valid = readFileSync(join(store, "Tickets.json"), "utf8");
+    writeFileSync(join(store, "Tickets.json"), "");
+    const repairs = repairInvalidProtectedTickets(root, createCommandScope(core, "/make-ticket"), {
+      nowMs: 1_700_000_000_000,
+    });
+    assert.equal(repairs.length, 1);
+    assert.equal(repairs[0].path, "crates/store/Tickets.json");
+    assert.equal(repairs[0].source, "git-head");
+    assert.ok(repairs[0].backup);
+    assert.equal(readFileSync(repairs[0].backup, "utf8"), "");
+    assert.equal(readFileSync(join(store, "Tickets.json"), "utf8"), valid);
+  });
+
+  it("falls back to the newest valid restore backup when git HEAD is also invalid", () => {
+    const { root, core, store } = createScopeWorkspace();
+    const validOlder = JSON.stringify({ phases: [{ id: 0, tickets: [{ id: 1, status: "todo" }] }] });
+    const older = join(root, ".conver", "restore-backups", "2026-12-15T00-00-00-000Z", "crates", "store");
+    const newer = join(root, ".conver", "restore-backups", "2026-12-16T00-00-00-000Z", "crates", "store");
+    mkdirSync(older, { recursive: true });
+    mkdirSync(newer, { recursive: true });
+    writeFileSync(join(older, "Tickets.json"), validOlder);
+    writeFileSync(join(newer, "Tickets.json"), "");
+    writeFileSync(join(store, "Tickets.json"), "");
+    execFileSync("git", ["add", "crates/store/Tickets.json"], { cwd: root });
+    execFileSync(
+      "git",
+      ["-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture", "commit", "-q", "-m", "corrupt"],
+      { cwd: root },
+    );
+    const repairs = repairInvalidProtectedTickets(root, createCommandScope(core, "/make-ticket"), {
+      nowMs: 1_700_000_000_000,
+    });
+    assert.equal(repairs.length, 1);
+    assert.equal(repairs[0].source, "restore-backup");
+    assert.ok(repairs[0].backup);
+    assert.equal(readFileSync(repairs[0].backup, "utf8"), "");
+    assert.equal(readFileSync(join(store, "Tickets.json"), "utf8"), validOlder);
+  });
+
+  it("leaves a corrupt Tickets.json untouched when no valid recovery source exists", () => {
+    const { root, core, store } = createScopeWorkspace();
+    writeFileSync(join(store, "Tickets.json"), "");
+    execFileSync("git", ["add", "crates/store/Tickets.json"], { cwd: root });
+    execFileSync(
+      "git",
+      ["-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture", "commit", "-q", "-m", "corrupt"],
+      { cwd: root },
+    );
+    const repairs = repairInvalidProtectedTickets(root, createCommandScope(core, "/make-ticket"), {
+      nowMs: 1_700_000_000_000,
+    });
+    assert.equal(repairs.length, 0);
+    assert.equal(readFileSync(join(store, "Tickets.json"), "utf8"), "");
+  });
+
+  it("does not touch valid Tickets.json or create a backup", () => {
+    const { root, core } = createScopeWorkspace();
+    const repairs = repairInvalidProtectedTickets(root, createCommandScope(core, "/make-ticket"), {
+      nowMs: 1_700_000_000_000,
+    });
+    assert.equal(repairs.length, 0);
+    assert.equal(existsSync(join(root, ".conver", "restore-backups", "2023-11-14T22-13-20-000Z")), false);
   });
 });

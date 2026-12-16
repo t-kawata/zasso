@@ -20,6 +20,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { writeTicketsJsonAtomically } = require('../tickets/lib/atomic-write.js');
 const {
   resolveTicketsPath,
   reportResolvedPath,
@@ -28,7 +29,7 @@ const {
 /**
  * Main entry point.
  */
-// [::TICKET::] PX-334 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-334 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-334, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-334|PX-521)' --for-spec --no-implementation-order`.
 function main() {
   const args = process.argv.slice(2);
   if (args.length < 1) {
@@ -100,8 +101,8 @@ function main() {
     phases[phaseIndex].name = name.trim();
     phases[phaseIndex].summary = summary.trim();
 
-    fs.writeFileSync(ticketsPath, JSON.stringify(ticketsData, null, 2) + '\n', 'utf8');
-    console.log(JSON.stringify({ success: true, phaseId: phaseId, name: name.trim() }));
+    writeTicketsJsonAtomically(ticketsPath, ticketsData);
+    process.stdout.write(`${JSON.stringify({ success: true, phaseId: phaseId, name: name.trim() })}\n`);
   });
 }
 

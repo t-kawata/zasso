@@ -32,6 +32,7 @@ const {
   DEFAULT_EXCLUDED_PHASES,
 } = require('./lib/ticket-identity-renumber.js');
 const { validateTickets } = require('../lib/validate-tickets.js');
+const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 const {
   writeTicketDistributionAggregate,
   refreshTicketDistributionDigests,
@@ -288,7 +289,7 @@ function rebuildDistributionAggregate(document) {
 }
 
 /** Repair one package. */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-402, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-521)' --for-spec --no-implementation-order`.
 function normalizeTickets(options = {}) {
   const ticketsPath = path.resolve(options.ticketsPath ?? 'Tickets.json');
   if (!fs.existsSync(ticketsPath)) return { ok: false, code: 'TICKETS_MISSING', detail: ticketsPath };
@@ -354,7 +355,7 @@ function normalizeTickets(options = {}) {
     ? options.verify({ ticketsPath, directory, document: candidate })
     : (options.runGates === true ? runPackageGates(directory, ticketsPath) : { ok: true });
   if (verdict !== undefined && verdict !== null && verdict.ok === false) {
-    fs.copyFileSync(archivePath, ticketsPath);
+    writeTicketsJsonAtomically(ticketsPath, fs.readFileSync(archivePath));
     return { ok: false, code: verdict.code ?? 'IDENTITY_GATE_FAILED', detail: verdict.detail, ticketsPath };
   }
 

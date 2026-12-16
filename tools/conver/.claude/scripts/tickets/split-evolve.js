@@ -25,6 +25,7 @@ const { createHash } = require('node:crypto');
 
 const { validateTickets } = require('../lib/validate-tickets');
 const { prepareOrderedDocument } = require('./lib/order-write.js');
+const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 const { buildNodeToFileMap } = require('../rfc-graph/validate-phasify.js');
 const { providerConsumerEdge } = require('../rfc-graph/lib/edge-order.js');
 const {
@@ -130,11 +131,9 @@ function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
-// [::TICKET::] PX-373 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-373 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-373, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-373|PX-521)' --for-spec --no-implementation-order`.
 function writeJsonAtomically(filePath, document) {
-  const stagedPath = `${filePath}.partial.${process.pid}`;
-  fs.writeFileSync(stagedPath, `${JSON.stringify(document, null, 2)}\n`, 'utf8');
-  fs.renameSync(stagedPath, filePath);
+  writeTicketsJsonAtomically(filePath, document);
 }
 
 // [::TICKET::] PX-373 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-373 --for-spec --no-implementation-order`.

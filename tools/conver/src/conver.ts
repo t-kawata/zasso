@@ -6,6 +6,7 @@ import {
   assertSelectedPackagesHaveTickets,
   isRecoverableError,
   retryPolicy,
+  repairCorruptWorkspaceTickets,
   retryWithBackoff,
   runForcedBoundaryCommand,
   runWorkspaceLoop,
@@ -1139,7 +1140,7 @@ interface WatcherModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493, PX-506, PX-509, PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493|PX-506|PX-509|PX-512|PX-515)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493, PX-506, PX-509, PX-512, PX-515, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493|PX-506|PX-509|PX-512|PX-515|PX-521)' --for-spec --no-implementation-order`.
 async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutcome> {
   const { cli, plan, model, display, config, packageScopeRequest, resolvedPackageScope, sessionRuntime } = input;
   const requested = packageScopeRequest.names;
@@ -1159,6 +1160,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
       ? resolveRequestedPackages(model.packages, requested)
       : [];
   if (usesImplementationGroupPlan && selectedPackages.length > 0) {
+    repairCorruptWorkspaceTickets(model.root, Date.now());
     assertSelectedPackagesHaveTickets(selectedPackages);
     if (allPackagesAreEndpoint(selectedPackages)) {
       process.stdout.write("Watcher mode: endpoint reached; exiting\n");

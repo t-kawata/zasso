@@ -7,6 +7,7 @@
 // error: the existing stage repair loop owns escalation and finally isolation.
 import { createCommandScope } from "./advisor/scope.js";
 import {
+  repairInvalidProtectedTickets,
   restoreBackupRoot,
   snapshotWorkspace,
   verifyWorkspace,
@@ -29,6 +30,7 @@ export interface StageGuardInput {
 
 /** Join the non-empty override fragments in their fixed order. */
 // [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
 function composeOverride(...fragments: Array<string | undefined>): string {
   return fragments
     .filter((fragment): fragment is string => fragment !== undefined && fragment !== "")
@@ -39,6 +41,12 @@ export async function runGuardedStageCommand(input: StageGuardInput): Promise<st
   const scope = createCommandScope(input.cwd, input.command);
   const root = scope.workspaceRoot ?? input.cwd;
   const backupRoot = restoreBackupRoot(root, input.nowMs());
+  for (const repair of repairInvalidProtectedTickets(root, scope, { backupRoot })) {
+    const backup = repair.backup === null ? "" : ` (backup: ${repair.backup})`;
+    process.stderr.write(
+      `[tickets-io] repaired invalid ${repair.path} from ${repair.source}${backup}\n`,
+    );
+  }
   const baseOverride = composeOverride(input.promptOverride, input.repairDirective);
   let previousProtectedPaths: readonly string[] = [];
 

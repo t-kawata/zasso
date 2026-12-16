@@ -1,3 +1,4 @@
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 // @verifies C001
 // @verifies C002
@@ -17,6 +18,7 @@ import { createScopeWorkspace } from "./advisor/test-fixture.js";
 import { resolveFailurePolicy } from "./failure-policy.js";
 import {
   ActionBlockedError,
+  repairCorruptWorkspaceTickets,
   runDisplayedCommand,
 } from "./runner.js";
 import type { PackageLoopDeps } from "./runner.js";
@@ -126,6 +128,41 @@ describe("tick failure routing (C002)", () => {
     assert.equal(resolveFailurePolicy({ code: "IMPLEMENTATION_NOT_SETTLED", message: "" }).wait, false);
     assert.equal(resolveFailurePolicy({ code: "STAGE_NOT_ADVANCING", message: "" }).wait, false);
     assert.equal(resolveFailurePolicy({ code: "COMMAND_TIMEOUT", message: "" }).wait, true);
+  });
+});
+
+describe("corrupt protected state before snapshot", () => {
+  it("repairs an empty protected Tickets.json before the command snapshot and still executes", async () => {
+    const { root, core, store } = createScopeWorkspace();
+    const pkg = packageOf(root, core);
+    const validStore = readFileSync(join(store, "Tickets.json"), "utf8");
+    writeFileSync(join(store, "Tickets.json"), "");
+    let executed = false;
+    const outcome = await runDisplayedCommand({
+      pkg,
+      options: optionsOf(root, pkg),
+      command: "/resolve-ticket",
+      ticketKey: null,
+      deps: depsOf(),
+      execute: async () => {
+        executed = true;
+      },
+    });
+    assert.equal(executed, true);
+    assert.equal(outcome.repair, "none");
+    assert.equal(readFileSync(join(store, "Tickets.json"), "utf8"), validStore);
+  });
+});
+
+describe("corrupt protected state before workspace reads", () => {
+  it("repairs every invalid protected Tickets.json from the workspace scope", () => {
+    const { root, store } = createScopeWorkspace();
+    const validStore = readFileSync(join(store, "Tickets.json"), "utf8");
+    writeFileSync(join(store, "Tickets.json"), "");
+    const repairs = repairCorruptWorkspaceTickets(root, NOW_MS);
+    assert.equal(repairs.length, 1);
+    assert.equal(repairs[0].path, "crates/store/Tickets.json");
+    assert.equal(readFileSync(join(store, "Tickets.json"), "utf8"), validStore);
   });
 });
 
