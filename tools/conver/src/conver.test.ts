@@ -1,3 +1,4 @@
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
 // conver.test.ts — workspace entry gate, normal mode, watcher mode and crash handlers.
 import { describe, it, mock, beforeEach } from "node:test";
@@ -607,7 +608,11 @@ mock.module("./package-selection.js", {
   },
 });
 mock.module("./tickets.js", {
-  exports: { pendingTicketsOf: () => [] },
+  exports: {
+    pendingTicketsOf: () => [],
+    readTicketsJsonWithRetry: () => ({ phases: [] }),
+    readTicketsTextWithRetry: () => '{"phases":[]}',
+  },
 });
 // The startup check is the only runtime-dependency behaviour these tests
 // exercise. The other exports exist because session.js imports them; keeping

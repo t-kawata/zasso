@@ -1,3 +1,4 @@
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // runner.ts — the strict 5-layer execution loop.
 //
 // The workspace loop walks packages in the order workspacify-order proved
@@ -64,9 +65,10 @@ import {
   packageProgress,
   pendingTicketsOf,
   phaseProgress,
+  readTicketsJsonWithRetry,
   resetFindAddedTerminalTickets,
 } from "./tickets.js";
-import type { Ticket, TicketsJson } from "./tickets.js";
+import type { Ticket, TicketsJson, TicketsReadOptions } from "./tickets.js";
 import {
   isTerminalStatus,
   REMANDED_STATUS,
@@ -472,9 +474,12 @@ function runWithSession<T>(
 }
 
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
-function readTicketsOrThrow(ticketsPath: string): TicketsJson {
+export function readTicketsOrThrow(
+  ticketsPath: string,
+  readOptions?: TicketsReadOptions,
+): TicketsJson {
   try {
-    return JSON.parse(readFileSync(ticketsPath, "utf-8")) as TicketsJson;
+    return readTicketsJsonWithRetry(ticketsPath, readOptions);
   } catch (error) {
     throw new TicketReadError(ticketsPath, error);
   }

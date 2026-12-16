@@ -1,3 +1,4 @@
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 // diff.test.ts — C003: protected-state integrity and out-of-scope detection.
 import assert from "node:assert/strict";
@@ -196,5 +197,73 @@ describe("PX-515 documented writer preservation", () => {
     assert.equal(result.violations.length, 0);
     assert.equal(readFileSync(join(root, "README.md"), "utf8"), "# Updated\n");
     assert.equal(result.restored.includes("README.md"), false);
+  });
+});
+
+// @verifies C004 — guard snapshot validates Tickets.json and never restores invalid snapshots
+describe("protected Tickets.json snapshot validation", () => {
+  it("retries a transient malformed Tickets.json read before storing the snapshot", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/resolve-ticket");
+    let attempts = 0;
+    const valid = JSON.stringify({ phases: [{ id: 0, tickets: [] }] });
+    const snapshot = snapshotWorkspace(root, scope, {
+      ticketsRead: {
+        attempts: 3,
+        delayMs: 0,
+        sleep: () => {},
+        readFile: (filePath: string) => {
+          if (!filePath.endsWith("/crates/core/Tickets.json")) return valid;
+          attempts += 1;
+          return attempts < 3 ? "" : valid;
+        },
+      },
+    });
+    assert.equal(attempts, 3);
+    assert.equal(snapshot.protectedContents["crates/core/Tickets.json"], valid);
+  });
+
+  it("refuses a malformed Tickets.json snapshot instead of storing empty bytes", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/resolve-ticket");
+    writeFileSync(join(core, "Tickets.json"), "");
+    assert.throws(
+      () => snapshotWorkspace(root, scope, {
+        ticketsRead: { attempts: 2, delayMs: 0, sleep: () => {}, readFile: () => "" },
+      }),
+      /Tickets\.json/,
+    );
+  });
+
+  it("never restores an empty snapshot over a valid Tickets.json", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/resolve-ticket");
+    const snapshot = snapshotWorkspace(root, scope);
+    const validContent = readFileSync(join(core, "Tickets.json"), "utf8");
+    const invalidSnapshot = {
+      ...snapshot,
+      protectedContents: {
+        ...snapshot.protectedContents,
+        "crates/core/Tickets.json": "",
+      },
+    };
+    assert.throws(
+      () => verifyWorkspace(invalidSnapshot, root, scope, { command: "/resolve-ticket" }),
+      /Tickets\.json/,
+    );
+    assert.equal(readFileSync(join(core, "Tickets.json"), "utf8"), validContent);
+  });
+
+  it("restores a valid snapshot atomically without leaving temporary files", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/resolve-ticket");
+    const snapshot = snapshotWorkspace(root, scope);
+    writeFileSync(join(core, "Tickets.json"), "tampered");
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/resolve-ticket" });
+    assert.ok(result.restored.includes("crates/core/Tickets.json"));
+    assert.equal(
+      readFileSync(join(core, "Tickets.json"), "utf8"),
+      snapshot.protectedContents["crates/core/Tickets.json"],
+    );
   });
 });

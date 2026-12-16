@@ -1,3 +1,4 @@
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // pipeline-snapshot.test.ts — one immutable reading of the facts a step needs.
 //
 // The reader composes the ticket set, its endpoint record, and the shared stage
@@ -15,6 +16,7 @@ import {
   PipelineSnapshotError,
   isCrystalizeArtifactFresh,
   readPipelineSnapshot,
+  readTicketsFile,
 } from "./pipeline-snapshot.js";
 import type { PipelineSnapshotIo } from "./pipeline-snapshot.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
@@ -410,5 +412,52 @@ describe("PX-515 crystalize freshness", () => {
     });
     assert.equal(snapshot.packages[0]?.crystalCompletionInstant, 1234);
     assert.equal(snapshot.packages[0]?.crystalFresh, true);
+  });
+});
+
+// @verifies C003 — bounded retry for transient empty or malformed Tickets.json
+describe("readTicketsFile retry behavior", () => {
+  it("retries a transient empty read and returns the valid snapshot", () => {
+    const directory = mkdtempSync(join(tmpdir(), "snapshot-retry-"));
+    const ticketsPath = join(directory, "Tickets.json");
+    writeFileSync(ticketsPath, "");
+    let attempts = 0;
+    const parsed = readTicketsFile(ticketsPath, {
+      attempts: 3,
+      delayMs: 0,
+      sleep: () => {},
+      readFile: () => {
+        attempts += 1;
+        return attempts < 3 ? "" : JSON.stringify(reviewedTickets());
+      },
+    });
+    assert.strictEqual(parsed?.phases.length, 1);
+    assert.strictEqual(attempts, 3);
+  });
+
+  it("throws TICKETS_UNREADABLE after bounded attempts for persistent invalid JSON", () => {
+    const directory = mkdtempSync(join(tmpdir(), "snapshot-invalid-"));
+    const ticketsPath = join(directory, "Tickets.json");
+    writeFileSync(ticketsPath, "{broken");
+    assert.throws(
+      () => readTicketsFile(ticketsPath, { attempts: 2, delayMs: 0, sleep: () => {} }),
+      (error: unknown) =>
+        error instanceof PipelineSnapshotError && error.code === "TICKETS_UNREADABLE",
+    );
+  });
+
+  it("returns null for a missing Tickets.json without retrying", () => {
+    const directory = mkdtempSync(join(tmpdir(), "snapshot-missing-"));
+    const ticketsPath = join(directory, "Tickets.json");
+    let attempts = 0;
+    const parsed = readTicketsFile(ticketsPath, {
+      sleep: () => {},
+      readFile: () => {
+        attempts += 1;
+        return "";
+      },
+    });
+    assert.strictEqual(parsed, null);
+    assert.strictEqual(attempts, 0);
   });
 });

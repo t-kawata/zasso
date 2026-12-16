@@ -1,3 +1,4 @@
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // pipeline-snapshot.ts — one immutable reading of the facts a scheduler step needs.
 //
 // The snapshot is read before every step. It carries the ticket set, its boundary
@@ -21,7 +22,8 @@ import type { BoundaryState, EndpointCondition } from "./boundary-state.js";
 import { readStageCompletionCount } from "./stage-counters.js";
 import type { StageCounterTarget } from "./stage-counters.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
-import type { TicketsJson } from "./tickets.js";
+import { readTicketsJsonWithRetry } from "./tickets.js";
+import type { TicketsJson, TicketsReadOptions } from "./tickets.js";
 import type { WorkspaceModel } from "./workspace.js";
 
 // Re-exported so the reducer and its tests read one completion vocabulary.
@@ -188,10 +190,13 @@ export class PipelineSnapshotError extends Error {
 
 /** Read one package's Tickets.json; absence is a fact, malformed JSON is an error. */
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
-function readTicketsFile(ticketsPath: string): TicketsJson | null {
+export function readTicketsFile(
+  ticketsPath: string,
+  readOptions: TicketsReadOptions = {},
+): TicketsJson | null {
   if (!existsSync(ticketsPath)) return null;
   try {
-    return JSON.parse(readFileSync(ticketsPath, "utf8")) as TicketsJson;
+    return readTicketsJsonWithRetry(ticketsPath, readOptions);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new PipelineSnapshotError("TICKETS_UNREADABLE", `${ticketsPath}: ${reason}`);

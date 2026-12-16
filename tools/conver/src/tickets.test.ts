@@ -1,3 +1,4 @@
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-439 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-439 --for-spec --no-implementation-order`.
 // tickets.test.ts — tickets.ts のユニットテスト
@@ -20,6 +21,8 @@ import {
   packageProgress,
   normalizeFindAddedTerminalTickets,
   resetFindAddedTerminalTickets,
+  readTicketsJsonWithRetry,
+  TICKETS_READ_RETRY_ATTEMPTS,
 } from "./tickets.js";
 import type { TicketsJson } from "./tickets.js";
 
@@ -788,5 +791,85 @@ describe("phaseProgress and packageProgress", () => {
       reviewed: 0,
       allTerminal: true,
     });
+  });
+});
+
+// @verifies C002 — Tickets.json writes use the shared atomic helper
+describe("atomic Tickets.json writes", () => {
+  it("clearForNextRound keeps reviewed status while writing through the atomic helper", () => {
+    const ticketsPath = writeTempTickets({
+      title: "Test",
+      round: 1,
+      phases: [{
+        id: 0,
+        name: "P0",
+        tickets: [
+          { id: 1, phaseId: 0, status: "reviewed", title: "done", forNextRound: true },
+          { id: 2, phaseId: 0, status: "todo", title: "open" },
+        ],
+      }],
+    });
+    clearForNextRound(ticketsPath);
+    const data = JSON.parse(readFileSync(ticketsPath, "utf-8"));
+    assert.strictEqual(data.phases[0].tickets[0].status, "reviewed");
+    assert.strictEqual(data.phases[0].tickets[1].status, "todo");
+  });
+});
+
+// @verifies C003 — bounded retry for transient empty or malformed Tickets.json
+describe("readTicketsJsonWithRetry", () => {
+  it("retries an empty or invalid read and returns the first valid JSON", () => {
+    const sequence = ["", "{broken", '{"phases":[{"id":0,"tickets":[]}]}'];
+    let attempts = 0;
+    const parsed = readTicketsJsonWithRetry("/tmp/Tickets.json", {
+      attempts: 3,
+      delayMs: 0,
+      sleep: () => {},
+      readFile: () => {
+        const value = sequence[attempts] ?? "";
+        attempts += 1;
+        return value;
+      },
+    });
+    assert.strictEqual(parsed.phases.length, 1);
+    assert.strictEqual(attempts, 3);
+  });
+
+  it("throws the last SyntaxError after bounded attempts for persistent corruption", () => {
+    let attempts = 0;
+    assert.throws(
+      () => readTicketsJsonWithRetry("/tmp/Tickets.json", {
+        attempts: TICKETS_READ_RETRY_ATTEMPTS,
+        delayMs: 0,
+        sleep: () => {},
+        readFile: () => {
+          attempts += 1;
+          return "{broken";
+        },
+      }),
+      SyntaxError,
+    );
+    assert.strictEqual(attempts, TICKETS_READ_RETRY_ATTEMPTS);
+  });
+
+  it("does not retry a missing file", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tickets-retry-"));
+    const missing = join(directory, "Missing.json");
+    let attempts = 0;
+    const originalRead = readFileSync;
+    try {
+      assert.throws(
+        () => readTicketsJsonWithRetry(missing, {
+          sleep: () => {},
+          readFile: (path) => {
+            attempts += 1;
+            return originalRead(path, "utf-8");
+          },
+        }),
+        (error: unknown) => error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT",
+      );
+    } finally {
+      assert.strictEqual(attempts, 1);
+    }
   });
 });

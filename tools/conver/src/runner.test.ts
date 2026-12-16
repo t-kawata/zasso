@@ -1,3 +1,4 @@
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
 // @verifies C003 — PX-449 command hooks fire before and after execution
 // runner.test.ts — strict package loop, cwd, escalation, boundaries and Slack.
@@ -15,8 +16,10 @@ import {
   SelectionBlockedError,
   buildFindCommand,
   readTicketStatus,
+  readTicketsOrThrow,
   runPackageLoop,
   runWorkspaceLoop,
+  TicketReadError,
 } from "./runner.js";
 import type { PackageLoopDeps, WorkspaceLoopOptions } from "./runner.js";
 import type { DisplayHooks } from "./runner.js";
@@ -2262,3 +2265,34 @@ describe("runPackageLoop — find-added terminal ticket normalization", () => {
   });
 });
 
+
+// @verifies C003 — readTicketsOrThrow retries transient corruption and wraps persistent failure
+describe("readTicketsOrThrow retry behavior", () => {
+  it("returns valid JSON after a transient empty read", () => {
+    const directory = mkdtempSync(join(tmpdir(), "runner-retry-"));
+    const ticketsPath = join(directory, "Tickets.json");
+    writeFileSync(ticketsPath, "");
+    let attempts = 0;
+    const parsed = readTicketsOrThrow(ticketsPath, {
+      attempts: 3,
+      delayMs: 0,
+      sleep: () => {},
+      readFile: () => {
+        attempts += 1;
+        return attempts < 3 ? "" : '{"phases":[{"id":0,"tickets":[]}]}';
+      },
+    });
+    assert.equal(parsed.phases.length, 1);
+    assert.equal(attempts, 3);
+  });
+
+  it("wraps persistent malformed JSON in TicketReadError", () => {
+    const directory = mkdtempSync(join(tmpdir(), "runner-invalid-"));
+    const ticketsPath = join(directory, "Tickets.json");
+    writeFileSync(ticketsPath, "{broken");
+    assert.throws(
+      () => readTicketsOrThrow(ticketsPath, { attempts: 2, delayMs: 0, sleep: () => {} }),
+      TicketReadError,
+    );
+  });
+});

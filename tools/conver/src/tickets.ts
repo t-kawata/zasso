@@ -8,9 +8,10 @@
 // 読み取りが主務。書き戻しは clearForNextRound と resetFindAddedTerminalTickets のみ
 // （PX-145, PX-517）。
 // [::TICKET::] PX-439 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-439 --for-spec --no-implementation-order`.
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { writeFileAtomically } from "./atomic-write.js";
 import { isTerminalStatus, ticketKeyOf } from "./ticket-status.js";
 
 /** 単一チケットの情報 */
@@ -73,6 +74,80 @@ export interface TicketsJson {
   phases: Phase[];
 }
 
+/** Bounded retry policy for a transient empty or malformed Tickets.json read. */
+export const TICKETS_READ_RETRY_ATTEMPTS = 3;
+export const TICKETS_READ_RETRY_DELAY_MS = 20;
+
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
+export interface TicketsReadOptions {
+  readonly attempts?: number;
+  readonly delayMs?: number;
+  readonly sleep?: (durationMs: number) => void;
+  readonly readFile?: (ticketsPath: string) => string;
+  readonly onRetry?: (attempt: number, attempts: number, ticketsPath: string) => void;
+}
+
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
+function sleepSynchronously(durationMs: number): void {
+  if (durationMs <= 0) return;
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, durationMs);
+}
+
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
+function parseTicketsText(ticketsText: string): TicketsJson {
+  if (ticketsText.trim().length === 0) {
+    throw new SyntaxError("Unexpected end of JSON input");
+  }
+  return JSON.parse(ticketsText) as TicketsJson;
+}
+
+/**
+ * Read valid Tickets.json text, retrying only a transient empty or malformed read.
+ *
+ * A missing or unreadable path is a fact, not a torn write, so non-SyntaxError
+ * read failures propagate immediately. Persistent corruption still throws after
+ * the bounded attempts instead of being masked.
+ */
+export function readTicketsTextWithRetry(
+  ticketsPath: string,
+  options: TicketsReadOptions = {},
+): string {
+  const attempts = Math.max(1, Math.trunc(options.attempts ?? TICKETS_READ_RETRY_ATTEMPTS));
+  const delayMs = Math.max(0, options.delayMs ?? TICKETS_READ_RETRY_DELAY_MS);
+  const sleep = options.sleep ?? sleepSynchronously;
+  const readFile = options.readFile ?? ((filePath: string) => readFileSync(filePath, "utf-8"));
+  const onRetry = options.onRetry ?? ((attempt: number, total: number) => {
+    process.stderr.write(
+      `[tickets-io] transient unreadable ${ticketsPath}; retrying (attempt ${attempt}/${total})\n`,
+    );
+  });
+
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const ticketsText = readFile(ticketsPath);
+      parseTicketsText(ticketsText);
+      return ticketsText;
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      lastError = error;
+      if (attempt < attempts) {
+        onRetry(attempt, attempts, ticketsPath);
+        sleep(delayMs);
+      }
+    }
+  }
+  throw lastError;
+}
+
+/** Parse Tickets.json with bounded retry for a transient torn read. */
+export function readTicketsJsonWithRetry(
+  ticketsPath: string,
+  options: TicketsReadOptions = {},
+): TicketsJson {
+  return parseTicketsText(readTicketsTextWithRetry(ticketsPath, options));
+}
+
 /**
  * Tickets.json を読み込み、未処理（status ≠ "reviewed"）のチケット一覧を
  * 全 phase からフラットに抽出する。
@@ -81,8 +156,7 @@ export interface TicketsJson {
  * @returns 未処理チケットの配列（空の場合は空配列）
  */
 export function loadPendingTickets(ticketsPath: string): Ticket[] {
-  const raw = readFileSync(ticketsPath, "utf-8");
-  const ticketsData: TicketsJson = JSON.parse(raw);
+  const ticketsData = readTicketsJsonWithRetry(ticketsPath);
   return pendingTicketsOf(ticketsData);
 }
 
@@ -109,8 +183,7 @@ export function pendingTicketsOf(ticketsData: TicketsJson): Ticket[] {
  * @returns 全チケットが reviewed / R<round> なら true
  */
 export function checkAllReviewed(ticketsPath: string): boolean {
-  const raw = readFileSync(ticketsPath, "utf-8");
-  const ticketsData: TicketsJson = JSON.parse(raw);
+  const ticketsData = readTicketsJsonWithRetry(ticketsPath);
 
   for (const phase of ticketsData.phases) {
     for (const ticket of phase.tickets) {
@@ -176,14 +249,14 @@ export function packageProgress(ticketsData: TicketsJson): PackageProgressSummar
  * @param ticketsPath Tickets.json のファイルパス
  */
 export function clearForNextRound(ticketsPath: string): void {
-  const ticketsData: TicketsJson = JSON.parse(readFileSync(ticketsPath, "utf-8"));
+  const ticketsData = readTicketsJsonWithRetry(ticketsPath);
   for (const phase of ticketsData.phases) {
     for (const ticket of phase.tickets) {
       delete ticket.forNextRound;
     }
   }
   // The file is committed, so every home path in it is stored in the portable form.
-  writeFileSync(ticketsPath, JSON.stringify(toHomeRelativeDeep(ticketsData), null, 2) + "\n", "utf-8");
+  writeFileAtomically(ticketsPath, JSON.stringify(toHomeRelativeDeep(ticketsData), null, 2) + "\n");
 }
 
 /** Workflow timestamps cleared when a find-added ticket is returned to todo. */
@@ -254,16 +327,10 @@ export function resetFindAddedTerminalTickets(
   ticketsPath: string,
   addedTicketKeys: readonly string[],
 ): string[] {
-  const ticketsData: TicketsJson = JSON.parse(readFileSync(ticketsPath, "utf-8"));
+  const ticketsData = readTicketsJsonWithRetry(ticketsPath);
   const normalized = normalizeFindAddedTerminalTickets(ticketsData, addedTicketKeys);
   if (normalized.resetKeys.length === 0) return [];
-  const temporaryPath = `${ticketsPath}.tmp-${process.pid}`;
-  writeFileSync(
-    temporaryPath,
-    JSON.stringify(toHomeRelativeDeep(normalized.data), null, 2) + "\n",
-    "utf-8",
-  );
-  renameSync(temporaryPath, ticketsPath);
+  writeFileAtomically(ticketsPath, JSON.stringify(toHomeRelativeDeep(normalized.data), null, 2) + "\n");
   return normalized.resetKeys;
 }
 
@@ -313,8 +380,7 @@ function toHomeRelativeDeep<T>(value: T): T {
 export function countPhasesAndTickets(
   ticketsPath: string,
 ): { phaseCount: number; ticketCount: number } {
-  const raw = readFileSync(ticketsPath, "utf-8");
-  const ticketsData: TicketsJson = JSON.parse(raw);
+  const ticketsData = readTicketsJsonWithRetry(ticketsPath);
   return {
     phaseCount: ticketsData.phases.length,
     ticketCount: ticketsData.phases.reduce(

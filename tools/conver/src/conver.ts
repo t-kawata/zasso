@@ -122,7 +122,7 @@ import {
 } from "./package-scope.js";
 import type { PackageScope, PackageScopeRequest } from "./package-scope.js";
 import { LoopStoppedError } from "./runner.js";
-import { pendingTicketsOf } from "./tickets.js";
+import { pendingTicketsOf, readTicketsJsonWithRetry } from "./tickets.js";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -220,9 +220,9 @@ export function installCrashHandlers(): void {
   });
 }
 
-// [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-518)' --for-spec --no-implementation-order`.
 function hasPendingTickets(ticketsPath: string): boolean {
-  return pendingTicketsOf(JSON.parse(readFileSync(ticketsPath, "utf-8"))).length > 0;
+  return pendingTicketsOf(readTicketsJsonWithRetry(ticketsPath)).length > 0;
 }
 
 /** Convert CLI options plus the validated model into loop options. */

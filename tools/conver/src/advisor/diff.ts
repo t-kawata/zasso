@@ -10,13 +10,14 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import path from "node:path";
 
+import { writeFileAtomically } from "../atomic-write.js";
+import { readTicketsTextWithRetry } from "../tickets.js";
+import type { TicketsReadOptions } from "../tickets.js";
 import type { CommandScope } from "./scope.js";
 
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
@@ -180,18 +181,62 @@ function collectProtectedFiles(scope: CommandScope): string[] {
   return files;
 }
 
+/** Optional read seam for deterministic Tickets.json snapshot retry tests. */
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
+export interface SnapshotOptions {
+  readonly ticketsRead?: TicketsReadOptions;
+}
+
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
+function isTicketsJsonPath(relative: string): boolean {
+  return relative === "Tickets.json" || relative.endsWith("/Tickets.json");
+}
+
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
+function snapshotTicketsText(
+  file: string,
+  relative: string,
+  options?: TicketsReadOptions,
+): string {
+  try {
+    return readTicketsTextWithRetry(file, options);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Tickets.json snapshot unreadable: ${relative}: ${reason}`);
+  }
+}
+
+// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
+function isValidTicketsSnapshot(content: string): boolean {
+  if (content.trim().length === 0) return false;
+  try {
+    JSON.parse(content);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Capture the workspace before a command runs. */
-export function snapshotWorkspace(root: string, scope: CommandScope): WorkspaceSnapshot {
+export function snapshotWorkspace(
+  root: string,
+  scope: CommandScope,
+  options: SnapshotOptions = {},
+): WorkspaceSnapshot {
   const protectedContents: Record<string, string> = {};
   const protectedIdentities: Record<string, string | null> = {};
   for (const file of collectProtectedFiles(scope)) {
-    let content: string;
-    try {
-      content = readFileSync(file, "utf8");
-    } catch {
-      continue;
-    }
     const relative = path.relative(root, file).split(path.sep).join("/");
+    let content: string;
+    if (isTicketsJsonPath(relative)) {
+      content = snapshotTicketsText(file, relative, options.ticketsRead);
+    } else {
+      try {
+        content = readFileSync(file, "utf8");
+      } catch {
+        continue;
+      }
+    }
     protectedContents[relative] = content;
     if (isHeartbeatFile(relative)) protectedIdentities[relative] = readIdentity(relative, content);
   }
@@ -213,7 +258,7 @@ export function writeRestoreBackup(
 ): string {
   const target = path.join(backupRoot, relative);
   mkdirSync(path.dirname(target), { recursive: true });
-  writeFileSync(target, content, "utf8");
+  writeFileAtomically(target, content);
   return target;
 }
 
@@ -230,12 +275,10 @@ export function classifyProvenance(
 }
 
 /** Atomically restore one protected file from the snapshot. */
-// [::TICKET::] PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-509, PX-512, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512|PX-518)' --for-spec --no-implementation-order`.
 function restore(root: string, relative: string, content: string): void {
   const file = path.join(root, relative);
-  const temporary = `${file}.restore-${process.pid}`;
-  writeFileSync(temporary, content, "utf8");
-  renameSync(temporary, file);
+  writeFileAtomically(file, content);
 }
 
 /** True when a path is outside every allowed write root. */
@@ -308,6 +351,9 @@ export function verifyWorkspace(
 
   for (const [relative, before] of Object.entries(snapshot.protectedContents)) {
     const file = path.join(root, relative);
+    if (isTicketsJsonPath(relative) && !isValidTicketsSnapshot(before)) {
+      throw new Error(`invalid Tickets.json snapshot for ${relative}`);
+    }
     const provenance = classifyProvenance(journalPaths, file);
     if (!existsSync(file)) {
       const backup = recordBackup(relative, before);
