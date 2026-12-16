@@ -343,6 +343,7 @@ export function verifyWorkspace(
   const violations: DiffViolation[] = [];
   const restored: string[] = [];
   const ticketCommand = TICKET_COMMANDS.has(options.command);
+  const packageTicketsPath = path.resolve(scope.packageDirectory, "Tickets.json");
   const journalPaths = options.journalPaths ?? [];
   const recordBackup = (relative: string, content: string): string | null =>
     options.backupRoot === undefined
@@ -365,7 +366,16 @@ export function verifyWorkspace(
     const after = readFileSync(file, "utf8");
     if (after === before) continue;
     if (relative.endsWith(".conver-history.jsonl") && after.startsWith(before)) continue;
-    if (relative.endsWith("Tickets.json") && ticketCommand) continue;
+    // A ticket command owns only its package's Tickets.json and must leave it
+    // valid JSON; a cross-package or empty write is a protected-state violation.
+    if (
+      relative.endsWith("Tickets.json")
+      && ticketCommand
+      && path.resolve(file) === packageTicketsPath
+      && isValidTicketsSnapshot(after)
+    ) {
+      continue;
+    }
     if (isHeartbeatFile(relative)) {
       const identity = readIdentity(relative, after);
       if (identity !== null && identity === snapshot.protectedIdentities[relative]) continue;

@@ -43,6 +43,41 @@ describe("post-command diff (C003)", () => {
     assert.equal(result.violations.some((violation) => violation.reason === "PROTECTED_STATE"), false);
   });
 
+  it("restores its own Tickets.json when a ticket command leaves it empty", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/plan-ticket");
+    const snapshot = snapshotWorkspace(root, scope);
+    writeFileSync(join(core, "Tickets.json"), "");
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/plan-ticket" });
+    assert.ok(
+      result.violations.some(
+        (violation) => violation.reason === "PROTECTED_STATE" && violation.path.endsWith("Tickets.json"),
+      ),
+    );
+    assert.ok(result.restored.includes("crates/core/Tickets.json"));
+    assert.equal(
+      readFileSync(join(core, "Tickets.json"), "utf8"),
+      snapshot.protectedContents["crates/core/Tickets.json"],
+    );
+  });
+
+  it("restores another package's Tickets.json changed during a ticket command", () => {
+    const { root, core, store } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/plan-ticket");
+    const snapshot = snapshotWorkspace(root, scope);
+    const storeTickets = join(store, "Tickets.json");
+    const before = readFileSync(storeTickets, "utf8");
+    writeFileSync(storeTickets, JSON.stringify({ phases: [{ id: 0, tickets: [{ id: 1, status: "made" }] }] }));
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/plan-ticket" });
+    assert.ok(
+      result.violations.some(
+        (violation) =>
+          violation.reason === "PROTECTED_STATE" && violation.path === "crates/store/Tickets.json",
+      ),
+    );
+    assert.equal(readFileSync(storeTickets, "utf8"), before);
+  });
+
   it("allows an append to .conver-history.jsonl but not a rewrite", () => {
     const { root, core } = createScopeWorkspace();
     const scope = createCommandScope(core);
