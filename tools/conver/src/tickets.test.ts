@@ -1,3 +1,4 @@
+// [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-439 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-439 --for-spec --no-implementation-order`.
 // tickets.test.ts — tickets.ts のユニットテスト
 // ビルド後、dist/ 以下の compiled JS に対して node --test で実行する
@@ -17,7 +18,10 @@ import {
   pendingTicketsOf,
   phaseProgress,
   packageProgress,
+  normalizeFindAddedTerminalTickets,
+  resetFindAddedTerminalTickets,
 } from "./tickets.js";
+import type { TicketsJson } from "./tickets.js";
 
 /** テスト用に一時ディレクトリに Tickets.json を書き込み、そのパスを返す */
 // [::TICKET::] PX-114 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-114 --for-spec --no-implementation-order`.
@@ -525,6 +529,196 @@ describe("clearForNextRound", () => {
     assert.strictEqual(data.round, 2);
     assert.strictEqual(data.phases[0].tickets[0].title, "a");
     assert.strictEqual(data.phases[0].tickets[0].status, "todo");
+  });
+});
+
+// @verifies C002
+// @verifies C004
+describe("normalizeFindAddedTerminalTickets", () => {
+  it("resets a reviewed find-added ticket to todo, clears workflow timestamps and preserves content fields", () => {
+    const contracts = [
+      { id: "C001", precondition: "p", postcondition: "q", invariant: "r" },
+    ];
+    const original = {
+      title: "fixture",
+      round: 2,
+      metadata: { source: "rfc.md", generatedAt: "2026-12-16" },
+      phases: [
+        {
+          id: 0,
+          name: "P0",
+          tickets: [
+            {
+              id: 2,
+              phaseId: 0,
+              status: "reviewed",
+              title: "added",
+              made_at: "2026-12-15T00:00:00.000Z",
+              planned_at: "2026-12-15T00:01:00.000Z",
+              done_at: "2026-12-15T00:02:00.000Z",
+              reviewed_at: "2026-12-15T00:03:00.000Z",
+              completedAt: "2026-12-15T00:04:00.000Z",
+              contracts,
+              origin: { kind: "omission", sourceTicket: "P0-1" },
+              testUnit: ["UT: keep"],
+              testIntegration: ["IT: keep"],
+              notes: "keep notes",
+              changes: [{ before: "a", after: "b" }],
+            },
+          ],
+        },
+      ],
+    };
+    const snapshot = structuredClone(original);
+
+    const result = normalizeFindAddedTerminalTickets(
+      original as unknown as TicketsJson,
+      ["P0-2"],
+    );
+
+    assert.deepStrictEqual(result.resetKeys, ["P0-2"]);
+    assert.notStrictEqual(result.data, original);
+    assert.notStrictEqual(result.data.phases[0], original.phases[0]);
+    const ticket = result.data.phases[0]?.tickets[0] as unknown as
+      | Record<string, unknown>
+      | undefined;
+    assert.ok(ticket);
+    assert.strictEqual(ticket.status, "todo");
+    for (const field of [
+      "made_at",
+      "planned_at",
+      "done_at",
+      "reviewed_at",
+      "completedAt",
+    ]) {
+      assert.strictEqual(field in ticket, false, `${field} cleared`);
+    }
+    assert.deepStrictEqual(ticket.contracts, contracts);
+    assert.deepStrictEqual(ticket.origin, {
+      kind: "omission",
+      sourceTicket: "P0-1",
+    });
+    assert.deepStrictEqual(ticket.testUnit, ["UT: keep"]);
+    assert.deepStrictEqual(ticket.testIntegration, ["IT: keep"]);
+    assert.strictEqual(ticket.notes, "keep notes");
+    assert.deepStrictEqual(ticket.changes, [{ before: "a", after: "b" }]);
+    assert.deepStrictEqual(original, snapshot);
+  });
+
+  it("resets R1/R2 additions, leaves todo additions and non-added terminal tickets alone, and is idempotent", () => {
+    const original = {
+      round: 1,
+      phases: [
+        {
+          id: 0,
+          name: "P0",
+          tickets: [
+            { id: 1, phaseId: 0, status: "reviewed", title: "original" },
+            { id: 2, phaseId: 0, status: "todo", title: "added-todo" },
+            { id: 3, phaseId: 0, status: "R1", title: "added-r1" },
+            { id: 4, phaseId: 0, status: "R2", title: "added-r2" },
+          ],
+        },
+      ],
+    };
+
+    const result = normalizeFindAddedTerminalTickets(
+      original as unknown as TicketsJson,
+      ["P0-2", "P0-3", "P0-4"],
+    );
+
+    assert.deepStrictEqual(result.resetKeys, ["P0-3", "P0-4"]);
+    assert.deepStrictEqual(
+      result.data.phases[0]?.tickets.map((ticket) => ticket.status),
+      ["reviewed", "todo", "todo", "todo"],
+    );
+    const second = normalizeFindAddedTerminalTickets(result.data, ["P0-2", "P0-3", "P0-4"]);
+    assert.deepStrictEqual(second.resetKeys, []);
+    assert.deepStrictEqual(second.data, result.data);
+  });
+
+  it("ignores unknown added keys and preserves unrelated metadata and phases", () => {
+    const original = {
+      title: "fixture",
+      round: 3,
+      metadata: { source: "rfc.md", generatedAt: "2026-12-16" },
+      phases: [
+        {
+          id: 1,
+          name: "P1",
+          tickets: [{ id: 1, phaseId: 1, status: "reviewed", title: "other" }],
+        },
+      ],
+    };
+
+    const result = normalizeFindAddedTerminalTickets(
+      original as unknown as TicketsJson,
+      ["P9-99"],
+    );
+
+    assert.deepStrictEqual(result.resetKeys, []);
+    assert.deepStrictEqual(result.data, original);
+  });
+});
+
+// @verifies C002
+// @verifies C004
+describe("resetFindAddedTerminalTickets", () => {
+  it("writes only reset terminal additions with home-relative serialization", () => {
+    const home = os.homedir();
+    const ticketsPath = writeTempTickets({
+      title: "fixture",
+      round: 1,
+      phases: [
+        {
+          id: 0,
+          name: "P0",
+          tickets: [
+            { id: 1, phaseId: 0, status: "reviewed", title: "original" },
+            {
+              id: 2,
+              phaseId: 0,
+              status: "reviewed",
+              title: "added-terminal",
+              reviewed_at: "2026-12-15T00:00:00.000Z",
+              notes: `see ${home}/shyme/zasso/x.md`,
+            },
+            { id: 3, phaseId: 0, status: "todo", title: "added-todo" },
+          ],
+        },
+      ],
+    });
+
+    const resetKeys = resetFindAddedTerminalTickets(ticketsPath, ["P0-2", "P0-3"]);
+
+    assert.deepStrictEqual(resetKeys, ["P0-2"]);
+    const data = JSON.parse(readFileSync(ticketsPath, "utf-8"));
+    const tickets = data.phases[0].tickets as Array<Record<string, unknown>>;
+    assert.strictEqual(tickets[0]?.status, "reviewed");
+    assert.strictEqual(tickets[1]?.status, "todo");
+    assert.strictEqual("reviewed_at" in (tickets[1] ?? {}), false);
+    assert.strictEqual(tickets[1]?.notes, "see ~/shyme/zasso/x.md");
+    assert.strictEqual(tickets[2]?.status, "todo");
+  });
+
+  it("leaves the file bytes unchanged when no added ticket is terminal and treats empty keys as a no-op", () => {
+    const ticketsPath = writeTempTickets({
+      title: "fixture",
+      round: 1,
+      phases: [
+        {
+          id: 0,
+          name: "P0",
+          tickets: [{ id: 2, phaseId: 0, status: "todo", title: "added" }],
+        },
+      ],
+    });
+    const before = readFileSync(ticketsPath, "utf-8");
+
+    assert.deepStrictEqual(resetFindAddedTerminalTickets(ticketsPath, ["P0-2"]), []);
+    assert.strictEqual(readFileSync(ticketsPath, "utf-8"), before);
+    assert.deepStrictEqual(resetFindAddedTerminalTickets(ticketsPath, []), []);
+    assert.strictEqual(readFileSync(ticketsPath, "utf-8"), before);
   });
 });
 

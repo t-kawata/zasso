@@ -1,3 +1,4 @@
+// [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
 'use strict';
 
 // [::TICKET::] PX-437 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-437 --for-spec --no-implementation-order`.
@@ -61,6 +62,9 @@ test('C006: report-only runs twice are byte-identical and write nothing', () => 
 
     assert.equal(first.status, 10);
     assert.equal(first.stdout, second.stdout);
+    assert.equal(first.json.handoff.expected, false);
+    assert.equal(first.json.handoff.message, null);
+    assert.doesNotMatch(first.stderr, /HANDOFF: exit 10 is expected/);
     assert.equal(fs.existsSync(path.join(cwd, 'CONTRACT-COVERAGE.json')), false);
     assert.equal(fs.existsSync(path.join(cwd, 'CONVER-FIND-REPORT.json')), false);
   } finally {
@@ -68,6 +72,7 @@ test('C006: report-only runs twice are byte-identical and write nothing', () => 
   }
 });
 
+// @verifies C001
 test('C003/C004: apply creates one phase, then a second apply creates zero tickets and zero phases', () => {
   const cwd = fixture();
   try {
@@ -75,19 +80,37 @@ test('C003/C004: apply creates one phase, then a second apply creates zero ticke
     assert.equal(first.status, 10);
     assert.equal(first.json.createdTickets, 1);
     assert.equal(first.json.phasesCreated, 1);
+    assert.ok(first.json.openTickets > 0, 'the created ticket stays open');
 
     const afterFirst = JSON.parse(fs.readFileSync(path.join(cwd, 'Tickets.json'), 'utf8'));
     const realPhases = afterFirst.phases.filter((phase) => phase.id >= 0);
     assert.equal(realPhases.length, 2);
     assert.equal(realPhases[1].id, 2);
+    assert.equal(realPhases[1].tickets[0].status, 'todo');
+    const addedKey = `P${realPhases[1].id}-${realPhases[1].tickets[0].id}`;
+    assert.equal(first.json.handoff.expected, true);
+    assert.deepEqual(first.json.handoff.addedTicketKeys, [addedKey]);
+    assert.deepEqual(first.json.handoff.openTicketKeys, [addedKey]);
+    assert.match(first.json.handoff.message, /exit 10 is expected/);
+    assert.match(first.stderr, /\[find-omissions\] HANDOFF: exit 10 is expected/);
 
     const second = run(cwd);
+    assert.equal(second.status, 10);
     assert.equal(second.json.createdTickets, 0);
     assert.equal(second.json.phasesCreated, 0);
     assert.equal(second.json.reusedTickets, 1);
+    assert.equal(second.json.handoff.expected, false);
+    assert.deepEqual(second.json.handoff.addedTicketKeys, []);
+    assert.deepEqual(second.json.handoff.openTicketKeys, [addedKey]);
+    assert.equal(second.json.handoff.message, null);
+    assert.doesNotMatch(second.stderr, /HANDOFF: exit 10 is expected/);
 
     const afterSecond = JSON.parse(fs.readFileSync(path.join(cwd, 'Tickets.json'), 'utf8'));
     assert.equal(afterSecond.phases.filter((phase) => phase.id >= 0).length, 2);
+    const reusedTicket = afterSecond.phases
+      .find((phase) => phase.id === realPhases[1].id)
+      .tickets[0];
+    assert.equal(reusedTicket.status, 'todo');
   } finally {
     fs.rmSync(cwd, { recursive: true, force: true });
   }
@@ -101,7 +124,31 @@ test('C005: a held package lock reports work and mutates nothing', () => {
 
     assert.equal(result.status, 10);
     assert.equal(result.json.code, 'LOCKED');
+    assert.equal(result.json.handoff?.expected ?? false, false);
+    assert.doesNotMatch(result.stderr, /HANDOFF: exit 10 is expected/);
     assert.equal(fs.existsSync(path.join(cwd, 'CONVER-FIND-REPORT.json')), false);
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test('handoff is not expected when pre-existing open tickets remain', () => {
+  const cwd = fixture();
+  try {
+    const ticketsPath = path.join(cwd, 'Tickets.json');
+    const document = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));
+    document.phases[0].tickets.push({ id: 2, phaseId: 1, status: 'todo', title: 'pre-existing open' });
+    fs.writeFileSync(ticketsPath, JSON.stringify(document));
+
+    const result = run(cwd);
+    assert.equal(result.status, 10);
+    assert.equal(result.json.handoff.expected, false);
+    assert.ok(result.json.handoff.addedTicketKeys.length > 0);
+    assert.ok(result.json.handoff.addedTicketKeys.every((key) => result.json.handoff.openTicketKeys.includes(key)));
+    assert.ok(result.json.handoff.openTicketKeys.includes('P1-2'));
+    assert.ok(result.json.handoff.openTicketKeys.length > result.json.handoff.addedTicketKeys.length);
+    assert.equal(result.json.handoff.message, null);
+    assert.doesNotMatch(result.stderr, /HANDOFF: exit 10 is expected/);
   } finally {
     fs.rmSync(cwd, { recursive: true, force: true });
   }
@@ -149,6 +196,9 @@ test('C006: a package with no normative source creates one repair ticket and con
     assert.equal(first.json.coverageComplete, false);
     assert.equal(first.json.blockers.length > 0, true);
     assert.equal(first.json.repairs.length > 0, true);
+    assert.equal(first.json.handoff.expected, false);
+    assert.equal(first.json.handoff.message, null);
+    assert.doesNotMatch(first.stderr, /HANDOFF: exit 10 is expected/);
 
     const afterFirst = JSON.parse(fs.readFileSync(path.join(cwd, 'Tickets.json'), 'utf8'));
     const repairTickets = afterFirst.phases.flatMap((phase) => phase.tickets).filter((ticket) => ticket.repairKey);
@@ -334,6 +384,8 @@ test('PX-444: a malformed package note is a named refusal and leaves Tickets.jso
       const result = run(cwd);
       assert.equal(result.status, 10);
       assert.equal(result.json.code, expectedCode);
+      assert.equal(result.json.handoff?.expected ?? false, false);
+      assert.doesNotMatch(result.stderr, /HANDOFF: exit 10 is expected/);
       assert.equal(fs.readFileSync(path.join(cwd, 'Tickets.json'), 'utf8'), before);
     } finally {
       fs.rmSync(cwd, { recursive: true, force: true });

@@ -1,3 +1,4 @@
+// [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
 // @verifies C003 — PX-449 command hooks fire before and after execution
 // runner.test.ts — strict package loop, cwd, escalation, boundaries and Slack.
 import { describe, it, beforeEach, afterEach } from "node:test";
@@ -1893,6 +1894,371 @@ describe("isRecoverableError timeout exclusion (PX-493)", () => {
     assert.equal(isRecoverableError(new Error("ACPセッション初期化タイムアウト")), true);
     assert.equal(isRecoverableError(new Error("ACP connection closed")), true);
     assert.equal(isRecoverableError(new Error("API Error: 429 rate_limit_error")), false);
+  });
+});
+
+// @verifies C002
+// @verifies C003
+// @verifies C004
+describe("runPackageLoop — find-added terminal ticket normalization", () => {
+  it("C002: resets a reviewed find-added ticket, records the normalized digest, and continues the loop", async () => {
+    const fixture = writeFixture(
+      tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]),
+    );
+    const recorded = emptyRecorded();
+    let findRounds = 0;
+    let addedStatusAtMake: string | undefined;
+    let storedDigestAtMake: string | null | undefined;
+    let liveDigestAtMake: string | undefined;
+    const advance = (command: string, current: Fixture): void => {
+      if (command.startsWith("/find-omissions")) {
+        findRounds++;
+        if (findRounds === 1) {
+          const data = JSON.parse(
+            readFileSync(current.ticketsPath, "utf-8"),
+          ) as TicketsJson;
+          data.phases[0]?.tickets.push({
+            id: 2,
+            phaseId: 0,
+            status: "reviewed",
+            title: "added",
+            completedAt: "2026-12-15T00:04:00.000Z",
+          });
+          writeFileSync(current.ticketsPath, JSON.stringify(data, null, 2));
+        }
+        return;
+      }
+      if (command === "/make-ticket P0-2") {
+        const state = readBoundaryState(current.directory);
+        const liveData = JSON.parse(
+          readFileSync(current.ticketsPath, "utf-8"),
+        ) as TicketsJson;
+        addedStatusAtMake = liveData.phases[0]?.tickets.find(
+          (ticket) => ticket.id === 2,
+        )?.status;
+        storedDigestAtMake = state?.ticketSetDigest;
+        liveDigestAtMake = computeTicketSetDigest(liveData);
+      }
+      advanceStatus(command, current);
+    };
+    let output = "";
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      output += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+
+    const processed = await runPackageLoop(
+      fixture.packageEntry,
+      options(),
+      deps(fixture, recorded, advance),
+    );
+
+    assert.strictEqual(processed, 2);
+    assert.strictEqual(findRounds, 2);
+    assert.strictEqual(addedStatusAtMake, "todo");
+    assert.ok(storedDigestAtMake);
+    assert.strictEqual(storedDigestAtMake, liveDigestAtMake);
+    assert.match(
+      output,
+      /\[boundary\] package=fixture find-added terminal ticket reset to todo: P0-2 \(was reviewed\)/,
+    );
+    const commands = recorded.commands.map((entry) => entry.command);
+    const makeIndex = commands.indexOf("/make-ticket P0-2");
+    assert.ok(makeIndex >= 0, `commands: ${commands.join(", ")}`);
+    assert.deepStrictEqual(commands.slice(makeIndex, makeIndex + 4), [
+      "/make-ticket P0-2",
+      "/plan-ticket P0-2",
+      "/start-ticket P0-2",
+      "/review-ticket P0-2",
+    ]);
+    const finalData = JSON.parse(
+      readFileSync(fixture.ticketsPath, "utf-8"),
+    ) as TicketsJson;
+    const finalState = readBoundaryState(fixture.directory);
+    assert.strictEqual(finalState?.find?.status, "COMPLETE");
+    assert.strictEqual(
+      finalState?.ticketSetDigest,
+      computeTicketSetDigest(finalData),
+    );
+  });
+
+  it("C002: leaves a normal todo find-added ticket unchanged and emits no reset log", async () => {
+    const fixture = writeFixture(
+      tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]),
+    );
+    const recorded = emptyRecorded();
+    let findRounds = 0;
+    let addedStatusAtMake: string | undefined;
+    const advance = (command: string, current: Fixture): void => {
+      if (command.startsWith("/find-omissions")) {
+        findRounds++;
+        if (findRounds === 1) {
+          const data = JSON.parse(
+            readFileSync(current.ticketsPath, "utf-8"),
+          ) as TicketsJson;
+          data.phases[0]?.tickets.push({
+            id: 2,
+            phaseId: 0,
+            status: "todo",
+            title: "added",
+          });
+          writeFileSync(current.ticketsPath, JSON.stringify(data, null, 2));
+        }
+        return;
+      }
+      if (command === "/make-ticket P0-2") {
+        const liveData = JSON.parse(
+          readFileSync(current.ticketsPath, "utf-8"),
+        ) as TicketsJson;
+        addedStatusAtMake = liveData.phases[0]?.tickets.find(
+          (ticket) => ticket.id === 2,
+        )?.status;
+      }
+      advanceStatus(command, current);
+    };
+    let output = "";
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      output += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+
+    const processed = await runPackageLoop(
+      fixture.packageEntry,
+      options(),
+      deps(fixture, recorded, advance),
+    );
+
+    assert.strictEqual(processed, 2);
+    assert.strictEqual(findRounds, 2);
+    assert.strictEqual(addedStatusAtMake, "todo");
+    assert.doesNotMatch(output, /find-added terminal ticket reset to todo/);
+    assert.ok(
+      recorded.commands.some((entry) => entry.command === "/make-ticket P0-2"),
+    );
+  });
+
+  it("C002: resets only the reviewed member of a mixed find addition set", async () => {
+    const fixture = writeFixture(
+      tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]),
+    );
+    const recorded = emptyRecorded();
+    let findRounds = 0;
+    let statusesAtMake: Record<number, string | undefined> = {};
+    const advance = (command: string, current: Fixture): void => {
+      if (command.startsWith("/find-omissions")) {
+        findRounds++;
+        if (findRounds === 1) {
+          const data = JSON.parse(
+            readFileSync(current.ticketsPath, "utf-8"),
+          ) as TicketsJson;
+          data.phases[0]?.tickets.push(
+            { id: 2, phaseId: 0, status: "reviewed", title: "added-reviewed" },
+            { id: 3, phaseId: 0, status: "todo", title: "added-todo" },
+          );
+          writeFileSync(current.ticketsPath, JSON.stringify(data, null, 2));
+        }
+        return;
+      }
+      if (command === "/make-ticket P0-2") {
+        const liveData = JSON.parse(
+          readFileSync(current.ticketsPath, "utf-8"),
+        ) as TicketsJson;
+        statusesAtMake = {
+          2: liveData.phases[0]?.tickets.find((ticket) => ticket.id === 2)?.status,
+          3: liveData.phases[0]?.tickets.find((ticket) => ticket.id === 3)?.status,
+        };
+      }
+      advanceStatus(command, current);
+    };
+    let output = "";
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      output += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+
+    const processed = await runPackageLoop(
+      fixture.packageEntry,
+      options(),
+      deps(fixture, recorded, advance),
+    );
+
+    assert.strictEqual(processed, 3);
+    assert.deepStrictEqual(statusesAtMake, { 2: "todo", 3: "todo" });
+    assert.match(output, /reset to todo: P0-2 \(was reviewed\)/);
+    assert.doesNotMatch(output, /reset to todo: P0-3/);
+  });
+
+  it("C002: does not normalize tickets added by a consolidate boundary", async () => {
+    const fixture = writeFixture(
+      tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]),
+    );
+    const recorded = emptyRecorded();
+    const advance = (command: string, current: Fixture): void => {
+      if (command === "/consolidate-stubs") {
+        const data = JSON.parse(
+          readFileSync(current.ticketsPath, "utf-8"),
+        ) as TicketsJson;
+        data.phases[0]?.tickets.push({
+          id: 2,
+          phaseId: 0,
+          status: "reviewed",
+          title: "consolidated",
+        });
+        writeFileSync(current.ticketsPath, JSON.stringify(data, null, 2));
+        return;
+      }
+      advanceStatus(command, current);
+    };
+    let output = "";
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      output += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+
+    await runPackageLoop(
+      fixture.packageEntry,
+      options(),
+      deps(fixture, recorded, advance),
+    );
+
+    const data = JSON.parse(
+      readFileSync(fixture.ticketsPath, "utf-8"),
+    ) as TicketsJson;
+    assert.strictEqual(
+      data.phases[0]?.tickets.find((ticket) => ticket.id === 2)?.status,
+      "reviewed",
+    );
+    assert.doesNotMatch(output, /find-added terminal ticket reset to todo: P0-2/);
+  });
+
+  it("C003: repairs a persisted damaged find boundary before endpoint and legacy adoption checks", async () => {
+    const data = tickets([
+      {
+        id: 0,
+        tickets: [
+          { id: 1, status: "reviewed" },
+          { id: 2, status: "reviewed" },
+        ],
+      },
+    ]);
+    const fixture = writeFixture(data);
+    const at = "1970-01-01T00:00:00.000Z";
+    writeBoundaryState(fixture.directory, {
+      ...endpointStateFor(data),
+      find: {
+        status: "COMPLETE",
+        startedAt: at,
+        finishedAt: at,
+        addedTicketKeys: ["P0-2"],
+      },
+    });
+    const recorded = emptyRecorded();
+    let output = "";
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      output += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+
+    const processed = await runPackageLoop(
+      fixture.packageEntry,
+      options(),
+      deps(fixture, recorded, advanceStatus),
+    );
+
+    assert.strictEqual(processed, 1);
+    assert.deepStrictEqual(
+      recorded.commands.slice(0, 4).map((entry) => entry.command),
+      [
+        "/make-ticket P0-2",
+        "/plan-ticket P0-2",
+        "/start-ticket P0-2",
+        "/review-ticket P0-2",
+      ],
+    );
+    assert.match(
+      output,
+      /\[boundary\] package=fixture find-added terminal ticket reset to todo: P0-2 \(was reviewed\)/,
+    );
+    const finalState = readBoundaryState(fixture.directory);
+    assert.strictEqual(completionSourceOf(finalState), "boundary");
+    assert.ok(recorded.commands.some((entry) => entry.command === "/find-omissions"));
+
+    const secondRecorded = emptyRecorded();
+    const secondProcessed = await runPackageLoop(
+      fixture.packageEntry,
+      options(),
+      deps(fixture, secondRecorded, advanceStatus),
+    );
+    assert.strictEqual(secondProcessed, 0);
+    assert.deepStrictEqual(secondRecorded.commands, []);
+  });
+
+  it("C003: does not log or reset non-terminal persisted find additions", async () => {
+    const data = tickets([
+      {
+        id: 0,
+        tickets: [
+          { id: 1, status: "reviewed" },
+          { id: 2, status: "todo" },
+        ],
+      },
+    ]);
+    const fixture = writeFixture(data);
+    const at = "1970-01-01T00:00:00.000Z";
+    writeBoundaryState(fixture.directory, {
+      ...endpointStateFor(data),
+      ticketSetDigest: computeTicketSetDigest(data),
+      find: {
+        status: "COMPLETE",
+        startedAt: at,
+        finishedAt: at,
+        addedTicketKeys: ["P0-2"],
+      },
+    });
+    const recorded = emptyRecorded();
+    let output = "";
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      output += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+
+    const processed = await runPackageLoop(
+      fixture.packageEntry,
+      options(),
+      deps(fixture, recorded, advanceStatus),
+    );
+
+    assert.strictEqual(processed, 1);
+    assert.ok(
+      recorded.commands.some((entry) => entry.command === "/make-ticket P0-2"),
+    );
+    assert.doesNotMatch(output, /find-added terminal ticket reset to todo/);
+  });
+
+  it("C003: leaves an endpoint package with empty find additions unchanged", async () => {
+    const data = tickets([
+      { id: 0, tickets: [{ id: 1, status: "reviewed" }] },
+    ]);
+    const fixture = writeFixture(data);
+    writeBoundaryState(fixture.directory, endpointStateFor(data));
+    const before = readFileSync(fixture.ticketsPath, "utf-8");
+    const recorded = emptyRecorded();
+    let output = "";
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      output += String(chunk);
+      return true;
+    }) as typeof process.stdout.write;
+
+    const processed = await runPackageLoop(
+      fixture.packageEntry,
+      options(),
+      deps(fixture, recorded, advanceStatus),
+    );
+
+    assert.strictEqual(processed, 0);
+    assert.deepStrictEqual(recorded.commands, []);
+    assert.strictEqual(readFileSync(fixture.ticketsPath, "utf-8"), before);
+    assert.doesNotMatch(output, /find-added terminal ticket reset to todo/);
   });
 });
 

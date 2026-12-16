@@ -64,9 +64,14 @@ import {
   packageProgress,
   pendingTicketsOf,
   phaseProgress,
+  resetFindAddedTerminalTickets,
 } from "./tickets.js";
 import type { Ticket, TicketsJson } from "./tickets.js";
-import { isTerminalStatus, REMANDED_STATUS } from "./ticket-status.js";
+import {
+  isTerminalStatus,
+  REMANDED_STATUS,
+  ticketKeyOf,
+} from "./ticket-status.js";
 import {
   deriveNextAction,
   FindRoundLimitError,
@@ -919,6 +924,27 @@ interface BoundaryRunResult {
   addedTicketKeys: string[];
 }
 
+/** Emit one deterministic line per find-added ticket reset to todo. */
+// [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
+function logFindAddedTicketResets(
+  pkg: WorkspacePackage,
+  previousData: TicketsJson,
+  resetKeys: readonly string[],
+): void {
+  if (resetKeys.length === 0) return;
+  const previousStatusByKey = new Map<string, string>();
+  for (const phase of previousData.phases) {
+    for (const ticket of phase.tickets) {
+      previousStatusByKey.set(ticketKeyOf(phase.id, ticket.id), ticket.status);
+    }
+  }
+  for (const key of resetKeys) {
+    process.stdout.write(
+      `[boundary] package=${pkg.name} find-added terminal ticket reset to todo: ${key} (was ${previousStatusByKey.get(key) ?? "unknown"})\n`,
+    );
+  }
+}
+
 /**
  * Run one boundary command and persist its lifecycle. A crash between the start
  * write and the completion write leaves IN_PROGRESS, which is never endpoint.
@@ -937,7 +963,7 @@ interface BoundaryRunInput {
   isResume?: boolean;
 }
 
-// [::TICKET::] PX-413, PX-449 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-413|PX-449) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, PX-449, PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|PX-449|PX-517)' --for-spec --no-implementation-order`.
 async function runPackageBoundary(
   input: BoundaryRunInput,
 ): Promise<BoundaryRunResult> {
@@ -955,10 +981,21 @@ async function runPackageBoundary(
     isResume: input.isResume ?? false,
   });
 
-  const afterData = readTicketsOrThrow(pkg.ticketsPath);
-  const addedTicketKeys = ticketKeysOf(afterData).filter(
+  const afterCommandData = readTicketsOrThrow(pkg.ticketsPath);
+  const addedTicketKeys = ticketKeysOf(afterCommandData).filter(
     (key) => !beforeKeys.has(key),
   );
+  let afterData = afterCommandData;
+  if (kind === "find") {
+    const resetKeys = resetFindAddedTerminalTickets(
+      pkg.ticketsPath,
+      addedTicketKeys,
+    );
+    logFindAddedTicketResets(pkg, afterCommandData, resetKeys);
+    if (resetKeys.length > 0) {
+      afterData = readTicketsOrThrow(pkg.ticketsPath);
+    }
+  }
   const completed = markBoundaryCompleted(started, kind, nowIso(deps), {
     digest: computeTicketSetDigest(afterData),
     addedTicketKeys,
@@ -1406,7 +1443,18 @@ export async function runPackageLoop(
   options.display?.onPackageStart(pkg.name);
   try {
     const initialState = readBoundaryState(pkg.directory, boundaryIoOf(deps));
-    const currentData = readTicketsOrThrow(pkg.ticketsPath);
+    let currentData = readTicketsOrThrow(pkg.ticketsPath);
+    const persistedFindAddedKeys = initialState?.find?.addedTicketKeys ?? [];
+    if (persistedFindAddedKeys.length > 0) {
+      const resetKeys = resetFindAddedTerminalTickets(
+        pkg.ticketsPath,
+        persistedFindAddedKeys,
+      );
+      if (resetKeys.length > 0) {
+        logFindAddedTicketResets(pkg, currentData, resetKeys);
+        currentData = readTicketsOrThrow(pkg.ticketsPath);
+      }
+    }
     if (isPackageEndpoint(currentData, initialState)) {
       process.stdout.write(
         `[boundary] package=${pkg.name} endpoint=true reason=digest-match\n`,

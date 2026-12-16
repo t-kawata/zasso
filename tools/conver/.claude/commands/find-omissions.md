@@ -104,7 +104,7 @@ node "$CLAUDE_DIR/scripts/tickets/apply-omission-findings.js" --cwd=. --report=O
 node "$CLAUDE_DIR/scripts/tickets/omission-detection-gate.js" --cwd=. --tickets=Tickets.json --require-converged
 ```
 
-gate exit≠0 → uncovered / notMeasured / blocked / calibration failed / convergence not reached: repair and re-run; do not proceed.
+gate exit≠0 → uncovered / notMeasured / blocked / calibration failed / convergence not reached: repair and re-run; do not proceed. The open-tickets blocker after this run created omission or repair tickets is the normal exit-10 handoff: stop and return instead of repairing.
 report-only target (any package): pass `--report-only` to the scripts named below; no file is written.
 then Step 1 unchanged.
 
@@ -127,7 +127,8 @@ node "$CLAUDE_DIR/scripts/tickets/find-omissions-run.js" --cwd=.
 
 Exit contract:
 - exit 0 — complete: remainder = 0, no expired deferral, no unclassified clause, no stale/missing/failed proof, no open ticket, no pending repair.
-- exit 10 — measured and incomplete, or a repair remains.
+- exit 10 — measured and incomplete, or a repair remains. When createdTickets > 0 or openTickets > 0 (the open-tickets blocker), exit 10 is a normal successful handoff to the implementation loop: stop and return without re-running or implementing. The created omission and repair tickets stay status todo for /make-ticket.
+- Handoff prohibition: do not change the status of any ticket added by this find (reviewed is forbidden), and do not implement or review inside /find-omissions. Repair-and-rerun applies only to repairable disposition, proof, or classification blockers; the open-tickets gate and the no-open-ticket exit-0 predicate stay unchanged.
 - A preflight or internal script error is converted to a repair item or a diagnostic repair ticket and reported as 10; it never stops the loop.
 - Completed tickets are never reopened; their status is not changed. A live open owner is reused.
 - No project-condition stop: a missing adapter, runner, inventory or proof environment follows the repair ladder and becomes an automatic repair or a deduplicated repair ticket.

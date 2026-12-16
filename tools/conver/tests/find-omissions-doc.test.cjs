@@ -1,3 +1,4 @@
+// [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-440 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-440 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-437 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-437 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-439 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-439 --for-spec --no-implementation-order`.
@@ -84,6 +85,42 @@ test("C005: the v3 command documents the disposition worklist and the single ter
   assert.ok(/predicateVersion|v3 gate/i.test(doc), "the v3 gate is named as the terminal verdict");
   assert.ok(/never requests? operator approval|no operator approval/i.test(doc), "an approval request is forbidden");
   assert.ok(/legacy .*gate.*(?:not|never) (?:completion|terminal)|not the terminal verdict/i.test(doc), "the legacy gate is not completion");
+});
+
+// @verifies C001
+test("C001: exit 10 with created or open tickets is a normal handoff and forbids self-closing", () => {
+  const v3 = doc.split("### Step 0.1–0.5")[1] ?? "";
+  assert.match(
+    doc,
+    /open-tickets blocker after this run created omission or repair tickets[^\n]*normal exit-10 handoff/,
+    "Step 0 explains the open-tickets handoff exception",
+  );
+  assert.match(
+    v3,
+    /createdTickets > 0 or openTickets > 0 \(the open-tickets blocker\)/,
+    "exit 10 names the handoff trigger",
+  );
+  assert.match(
+    v3,
+    /normal successful handoff to the implementation loop/,
+    "exit 10 is a successful handoff",
+  );
+  assert.match(
+    v3,
+    /stop and return without re-running or implementing/,
+    "the command stops instead of self-closing the gate",
+  );
+  assert.match(
+    v3,
+    /do not change the status of any ticket added by this find \(reviewed is forbidden\)/,
+    "changing added ticket status is forbidden",
+  );
+  assert.match(
+    v3,
+    /open-tickets gate and the no-open-ticket exit-0 predicate stay unchanged/,
+    "the gate and exit-0 predicate remain intact",
+  );
+  assert.match(v3, /no open ticket/, "exit-0 still requires no open ticket");
 });
 
 test("C006: the command takes no graph argument and resolves the package artifact", () => {

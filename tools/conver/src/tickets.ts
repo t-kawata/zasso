@@ -5,9 +5,10 @@
 // - loadPendingTickets: 未処理（status ≠ "reviewed"）チケットの抽出
 // - checkAllReviewed:   全チケットが reviewed 状態か判定
 //
-// 読み取りが主務。clearForNextRound のみ、runLoop 起動時の安全網として書き込みを行う（PX-145）。
+// 読み取りが主務。書き戻しは clearForNextRound と resetFindAddedTerminalTickets のみ
+// （PX-145, PX-517）。
 // [::TICKET::] PX-439 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-439 --for-spec --no-implementation-order`.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { isTerminalStatus, ticketKeyOf } from "./ticket-status.js";
@@ -183,6 +184,87 @@ export function clearForNextRound(ticketsPath: string): void {
   }
   // The file is committed, so every home path in it is stored in the portable form.
   writeFileSync(ticketsPath, JSON.stringify(toHomeRelativeDeep(ticketsData), null, 2) + "\n", "utf-8");
+}
+
+/** Workflow timestamps cleared when a find-added ticket is returned to todo. */
+const FINAL_WORKFLOW_TIMESTAMP_FIELDS = [
+  "made_at",
+  "planned_at",
+  "done_at",
+  "reviewed_at",
+  "completedAt",
+] as const;
+
+// [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
+type WorkflowTimestampField = (typeof FINAL_WORKFLOW_TIMESTAMP_FIELDS)[number];
+
+// [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
+type TicketWithWorkflowTimestamps = Ticket &
+  Partial<Record<WorkflowTimestampField, string>>;
+
+/** Result of returning terminal find-added tickets to todo. */
+// [::TICKET::] PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-517 --for-spec --no-implementation-order`.
+export interface NormalizeFindAddedTicketsResult {
+  data: TicketsJson;
+  resetKeys: string[];
+}
+
+/**
+ * Return terminal tickets added by /find-omissions to todo.
+ *
+ * A find session may mark a newly created ticket terminal before the boundary
+ * completes. The ticket still carries unfinished work, so its status and workflow
+ * timestamps are reset while every content field and non-target ticket is kept.
+ * The input document is not mutated; a second call returns no further reset keys.
+ */
+export function normalizeFindAddedTerminalTickets(
+  ticketsData: TicketsJson,
+  addedTicketKeys: readonly string[],
+): NormalizeFindAddedTicketsResult {
+  const addedKeySet = new Set(addedTicketKeys);
+  const resetKeys: string[] = [];
+  const phases = ticketsData.phases.map((phase) => ({
+    ...phase,
+    tickets: phase.tickets.map((ticket) => {
+      const key = ticketKeyOf(phase.id, ticket.id);
+      if (!addedKeySet.has(key) || !isTerminalStatus(ticket.status)) {
+        return { ...ticket };
+      }
+      resetKeys.push(key);
+      const normalizedTicket: TicketWithWorkflowTimestamps = {
+        ...ticket,
+        status: "todo",
+      };
+      for (const field of FINAL_WORKFLOW_TIMESTAMP_FIELDS) {
+        delete normalizedTicket[field];
+      }
+      return normalizedTicket;
+    }),
+  }));
+  return { data: { ...ticketsData, phases }, resetKeys };
+}
+
+/**
+ * Apply the find-added terminal-ticket normalization to Tickets.json.
+ *
+ * The file is written only when at least one added ticket was terminal. The
+ * home-relative serializer matches clearForNextRound so committed paths stay portable.
+ */
+export function resetFindAddedTerminalTickets(
+  ticketsPath: string,
+  addedTicketKeys: readonly string[],
+): string[] {
+  const ticketsData: TicketsJson = JSON.parse(readFileSync(ticketsPath, "utf-8"));
+  const normalized = normalizeFindAddedTerminalTickets(ticketsData, addedTicketKeys);
+  if (normalized.resetKeys.length === 0) return [];
+  const temporaryPath = `${ticketsPath}.tmp-${process.pid}`;
+  writeFileSync(
+    temporaryPath,
+    JSON.stringify(toHomeRelativeDeep(normalized.data), null, 2) + "\n",
+    "utf-8",
+  );
+  renameSync(temporaryPath, ticketsPath);
+  return normalized.resetKeys;
 }
 
 /**
