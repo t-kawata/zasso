@@ -184,4 +184,109 @@ describe("completion oracles", () => {
     assert.equal(verdict.accepted, false);
     assert.equal(verdict.code, "FIND_UNFINISHED");
   });
+
+  // @verifies C003
+  it("C003 accepts a clean find when the detector only sees the runner's boundary marker", () => {
+    const target = makeTarget("completion-find-boundary-");
+    mkdirSync(join(target.root, ".claude", "scripts", "tickets"), { recursive: true });
+    writeFileSync(
+      join(target.root, ".claude", "scripts", "tickets", "detect-unfinished-find.js"),
+      [
+        "const fs = require('node:fs');",
+        "const boundary = fs.existsSync('.conver-boundary.json') ? JSON.parse(fs.readFileSync('.conver-boundary.json', 'utf8')) : null;",
+        "const unfinished = Boolean(boundary && boundary.find && boundary.find.status === 'IN_PROGRESS');",
+        "process.stdout.write(JSON.stringify({ unfinished, evidence: unfinished ? [{ kind: 'boundary' }] : [] }));",
+        "process.exit(unfinished ? 10 : 0);",
+      ].join("\n"),
+    );
+    writeTickets(target.root, "reviewed");
+    writeFileSync(join(target.root, ".conver-boundary.json"), JSON.stringify({ version: 1, find: { status: "IN_PROGRESS" } }));
+    const before = captureCompletionSnapshot(target);
+    writeFileSync(join(target.root, "OMISSION-CONVERGENCE-V3.json"), JSON.stringify({ version: 1, runs: [{ at: "2026-12-16T04:08:13.735Z" }] }));
+    const after = captureCompletionSnapshot(target);
+    const verdict = createCompletionOracle({ capability: true }).judge(request("find", target, before, after));
+    assert.equal(verdict.accepted, true, `${verdict.code}: ${verdict.reason}`);
+  });
+
+  // @verifies C003
+  it("C003 still rejects find evidence beyond the boundary marker", () => {
+    const target = makeTarget("completion-find-queue-");
+    mkdirSync(join(target.root, ".claude", "scripts", "tickets"), { recursive: true });
+    writeFileSync(
+      join(target.root, ".claude", "scripts", "tickets", "detect-unfinished-find.js"),
+      [
+        "process.stdout.write(JSON.stringify({ unfinished: true, evidence: [{ kind: 'boundary' }, { kind: 'queue' }] }));",
+        "process.exit(10);",
+      ].join("\n"),
+    );
+    writeTickets(target.root, "reviewed");
+    const before = captureCompletionSnapshot(target);
+    writeFileSync(join(target.root, "OMISSION-CONVERGENCE-V3.json"), JSON.stringify({ version: 1, runs: [{ at: "2026-12-16T04:08:13.735Z" }] }));
+    const after = captureCompletionSnapshot(target);
+    const verdict = createCompletionOracle({ capability: true }).judge(request("find", target, before, after));
+    assert.equal(verdict.accepted, false);
+    assert.equal(verdict.code, "FIND_UNFINISHED");
+    assert.match(verdict.reason, /queue/);
+    assert.doesNotMatch(verdict.reason, /boundary/);
+  });
+
+  // @verifies C003
+  it("C003 rejects a find with only a boundary marker and no round proof", () => {
+    const target = makeTarget("completion-find-no-proof-");
+    mkdirSync(join(target.root, ".claude", "scripts", "tickets"), { recursive: true });
+    writeFileSync(
+      join(target.root, ".claude", "scripts", "tickets", "detect-unfinished-find.js"),
+      [
+        "process.stdout.write(JSON.stringify({ unfinished: true, evidence: [{ kind: 'boundary' }] }));",
+        "process.exit(10);",
+      ].join("\n"),
+    );
+    writeTickets(target.root, "reviewed");
+    writeFileSync(join(target.root, ".conver-boundary.json"), JSON.stringify({ version: 1, find: { status: "IN_PROGRESS" } }));
+    const before = captureCompletionSnapshot(target);
+    const after = captureCompletionSnapshot(target);
+    const verdict = createCompletionOracle({ capability: true }).judge(request("find", target, before, after));
+    assert.equal(verdict.accepted, false);
+    assert.equal(verdict.code, "ROUND_PROOF_MISSING");
+  });
+
+  // @verifies C003 C004
+  it("C003 C004 accepts a drill run that rewrites the session report under drills/ and rejects an unchanged report", () => {
+    const oracle = createCompletionOracle({ capability: true });
+    const target = makeTarget("completion-drill-session-");
+    writeFileSync(join(target.root, "Tickets.json"), JSON.stringify({
+      phases: [],
+      metadata: { resolvedPaths: { rfcPath: "RFC.md", graphPath: "RFC-GRAPH.json", dirsTreePath: "RFC-Dirs-Tree.json" } },
+    }));
+    mkdirSync(join(target.root, "drills"), { recursive: true });
+    const before = captureCompletionSnapshot(target);
+    writeFileSync(join(target.root, "drills", "DRILL-REPORT.json"), JSON.stringify({ state: "COMPLETE", generatedAt: "2026-12-16T04:00:00.000Z" }));
+    const accepted = oracle.judge(request("drill", target, before, captureCompletionSnapshot(target)));
+    assert.equal(accepted.accepted, true, `${accepted.code}: ${accepted.reason}`);
+
+    const unchangedBefore = captureCompletionSnapshot(target);
+    const unchanged = oracle.judge(request("drill", target, unchangedBefore, captureCompletionSnapshot(target)));
+    assert.equal(unchanged.accepted, false);
+    assert.equal(unchanged.code, "ROUND_PROOF_MISSING");
+  });
+
+  // @verifies C003 C004
+  it("C003 C004 resolves the drill session report from metadata.source when resolvedPaths is absent", () => {
+    const oracle = createCompletionOracle({ capability: true });
+    const target = makeTarget("completion-drill-source-");
+    mkdirSync(join(target.root, "nested"), { recursive: true });
+    writeFileSync(join(target.root, "nested", "RFC.md"), "# rfc\n");
+    writeFileSync(join(target.root, "Tickets.json"), JSON.stringify({
+      phases: [],
+      metadata: { source: "nested/RFC.md" },
+    }));
+    mkdirSync(join(target.root, "nested", "drills"), { recursive: true });
+    const before = captureCompletionSnapshot(target);
+    writeFileSync(
+      join(target.root, "nested", "drills", "DRILL-REPORT.json"),
+      JSON.stringify({ state: "COMPLETE", generatedAt: "2026-12-16T04:00:00.000Z" }),
+    );
+    const accepted = oracle.judge(request("drill", target, before, captureCompletionSnapshot(target)));
+    assert.equal(accepted.accepted, true, `${accepted.code}: ${accepted.reason}`);
+  });
 });

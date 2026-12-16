@@ -6,6 +6,7 @@
 // their previous behavior as an accepted, unverified verdict.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { readStageAcceptance } from "./stage-acceptance.js";
@@ -42,6 +43,18 @@ export interface CommandCompletionOracle {
   judge(request: CompletionRequest): CompletionVerdict;
   capabilityOf(command: CompletionCommand, target: CompletionTarget): "present" | "absent";
   listCapabilities(target: CompletionTarget): ReadonlyArray<{ command: CompletionCommand; available: boolean }>;
+}
+
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
+interface TicketsMetadataShape {
+  readonly metadata?: {
+    readonly resolvedPaths?: {
+      readonly rfcPath?: unknown;
+      readonly graphPath?: unknown;
+      readonly dirsTreePath?: unknown;
+    };
+    readonly source?: unknown;
+  };
 }
 
 const GATE_TIMEOUT_MS = 30_000;
@@ -249,6 +262,7 @@ function readReceipts(target: CompletionTarget): Readonly<Record<string, string 
     resolveFinishAt,
     v3Runs,
     grillGeneration,
+    drillReportDigest: fileDigest(resolveDrillReportPath(target)),
   };
 }
 
@@ -476,17 +490,34 @@ function findVerdict(request: CompletionRequest, deps: CompletionOracleDeps): Co
   if (result.exitCode !== 0 && result.exitCode !== 10) {
     return rejectVerdict("FIND_DETECTOR_ERROR", `detector exited ${String(result.exitCode)}: ${result.stderr}`);
   }
-  let unfinished = result.exitCode === 10;
-  try {
-    const parsed = JSON.parse(result.stdout) as { unfinished?: boolean; evidence?: Array<{ kind?: string }> };
-    if (parsed.unfinished === true) unfinished = true;
-    if (unfinished) {
-      const kinds = (parsed.evidence ?? []).map((entry) => String(entry.kind ?? "")).filter((kind) => kind !== "");
-      return rejectVerdict("FIND_UNFINISHED", `detector reports unfinished find: ${kinds.join(", ") || "unknown evidence"}`);
-    }
-  } catch {
-    if (result.stdout.trim() !== "") {
+  let parsed: { unfinished?: boolean; evidence?: Array<{ kind?: string }> } = { unfinished: false, evidence: [] };
+  if (result.stdout.trim() !== "") {
+    let candidate: unknown;
+    try {
+      candidate = JSON.parse(result.stdout);
+    } catch {
       return rejectVerdict("FIND_DETECTOR_INVALID", "detector output is not valid JSON");
+    }
+    if (candidate === null || typeof candidate !== "object" || Array.isArray(candidate)) {
+      return rejectVerdict("FIND_DETECTOR_INVALID", "detector output is not a JSON object");
+    }
+    parsed = candidate as { unfinished?: boolean; evidence?: Array<{ kind?: string }> };
+  }
+  const detectorUnfinished = result.exitCode === 10 || parsed.unfinished === true;
+  if (detectorUnfinished) {
+    const evidence = Array.isArray(parsed.evidence) ? parsed.evidence : [];
+    const evidenceKinds = evidence
+      .map((entry) => (entry !== null && typeof entry === "object" ? String(entry.kind ?? "") : ""))
+      .filter((kind) => kind !== "");
+    // The runner writes find.status=IN_PROGRESS before this invocation and
+    // writes COMPLETE only after the oracle accepts. A boundary marker is this
+    // round's own lifecycle record, never evidence of an earlier interrupted run.
+    const blockingKinds = evidenceKinds.filter((kind) => kind !== "boundary");
+    if (blockingKinds.length > 0) {
+      return rejectVerdict("FIND_UNFINISHED", `detector reports unfinished find: ${blockingKinds.join(", ")}`);
+    }
+    if (evidenceKinds.length === 0) {
+      return rejectVerdict("FIND_UNFINISHED", "detector reports unfinished find: unknown evidence");
     }
   }
   const beforeRuns = Number(request.before.receipts?.v3Runs ?? 0);
@@ -550,8 +581,81 @@ function crystalizeVerdict(request: CompletionRequest, deps: CompletionOracleDep
 }
 
 // [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
+function expandHomeRelative(filePath: string): string {
+  const home = homedir();
+  if (home === "") return filePath;
+  if (filePath === "~") return home;
+  if (filePath.startsWith("~/")) return path.resolve(home, filePath.slice(2));
+  return filePath;
+}
+
+/** Mirror preflight's relative metadata source lookup, including upward search. */
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
+function resolveMetadataSourcePath(rawSource: string, ticketsDirectory: string): string {
+  const expanded = expandHomeRelative(rawSource);
+  if (path.isAbsolute(expanded)) return path.resolve(expanded);
+  const viaTicketsDirectory = path.resolve(ticketsDirectory, expanded);
+  if (existsSync(viaTicketsDirectory)) return viaTicketsDirectory;
+  let base = path.dirname(ticketsDirectory);
+  while (base !== path.dirname(base)) {
+    const candidate = path.resolve(base, expanded);
+    if (existsSync(candidate)) return candidate;
+    base = path.dirname(base);
+  }
+  return viaTicketsDirectory;
+}
+
+/**
+ * Derive where `/drill-rfc-down` writes its session report.
+ *
+ * The command binds `$SESSION_DIR` from Tickets.json metadata in preflight
+ * (`<rfcDir>/drills`); the oracle must read the same path or a completed run
+ * is rejected as missing.
+ */
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
+function metadataDrillReportPath(startDirectory: string): string | null {
+  const ticketsPath = path.join(startDirectory, "Tickets.json");
+  if (!existsSync(ticketsPath)) return null;
+  let parsed: TicketsMetadataShape;
+  try {
+    parsed = JSON.parse(readFileSync(ticketsPath, "utf8")) as TicketsMetadataShape;
+  } catch {
+    return null;
+  }
+  const resolvedPaths = parsed.metadata?.resolvedPaths;
+  if (
+    resolvedPaths !== undefined &&
+    typeof resolvedPaths.rfcPath === "string" &&
+    typeof resolvedPaths.graphPath === "string" &&
+    typeof resolvedPaths.dirsTreePath === "string" &&
+    resolvedPaths.rfcPath !== "" &&
+    resolvedPaths.graphPath !== "" &&
+    resolvedPaths.dirsTreePath !== ""
+  ) {
+    const rfcPath = path.resolve(startDirectory, expandHomeRelative(resolvedPaths.rfcPath));
+    return path.join(path.dirname(rfcPath), "drills", "DRILL-REPORT.json");
+  }
+  const rawSource = parsed.metadata?.source;
+  if (typeof rawSource === "string" && rawSource !== "") {
+    const sourcePath = resolveMetadataSourcePath(rawSource, startDirectory);
+    return path.join(path.dirname(sourcePath), "drills", "DRILL-REPORT.json");
+  }
+  return null;
+}
+
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
+function resolveDrillReportPath(target: CompletionTarget): string {
+  const startDirectory = targetStartDirectory(target);
+  const metadataReport = metadataDrillReportPath(startDirectory);
+  if (metadataReport !== null) return metadataReport;
+  const sessionReport = path.join(startDirectory, "drills", "DRILL-REPORT.json");
+  if (existsSync(sessionReport)) return sessionReport;
+  return path.join(startDirectory, "DRILL-REPORT.json");
+}
+
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
 function drillVerdict(request: CompletionRequest, deps: CompletionOracleDeps): CompletionVerdict {
-  const reportPath = path.join(targetStartDirectory(request.target), "DRILL-REPORT.json");
+  const reportPath = resolveDrillReportPath(request.target);
   if (!existsSync(reportPath)) return rejectVerdict("DRILL_REPORT_MISSING", reportPath);
   let parsed: Record<string, unknown>;
   try {
@@ -563,8 +667,15 @@ function drillVerdict(request: CompletionRequest, deps: CompletionOracleDeps): C
   if (state !== "COMPLETE") {
     return rejectVerdict("DRILL_NOT_COMPLETE", `DRILL-REPORT.json state is ${state || "absent"}`);
   }
+  // Step 5 rewrites DRILL-REPORT.json on every run, so an unchanged digest
+  // means this invocation stopped before its terminal step.
+  const beforeDigest = request.before.receipts?.drillReportDigest;
+  const afterDigest = request.after.receipts?.drillReportDigest;
+  if (typeof beforeDigest !== "string" || typeof afterDigest !== "string" || beforeDigest === afterDigest) {
+    return rejectVerdict("ROUND_PROOF_MISSING", "drill report was not rewritten during this invocation");
+  }
   void deps;
-  return hasRoundProof(request) ? ACCEPTED : rejectVerdict("ROUND_PROOF_MISSING", "drill report predates this invocation");
+  return ACCEPTED;
 }
 
 // [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.

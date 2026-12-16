@@ -117,6 +117,32 @@ describe("forced boundary completion verification", () => {
   });
 
   // @verifies C003
+  it("C003 accepts one clean find attempt whose boundary record is IN_PROGRESS while judging", async () => {
+    const setup = fixture("reviewed");
+    mkdirSync(join(setup.root, ".claude", "scripts", "tickets"), { recursive: true });
+    writeFileSync(
+      join(setup.root, ".claude", "scripts", "tickets", "detect-unfinished-find.js"),
+      [
+        "const fs = require('node:fs');",
+        "const boundary = fs.existsSync('.conver-boundary.json') ? JSON.parse(fs.readFileSync('.conver-boundary.json', 'utf8')) : null;",
+        "const unfinished = Boolean(boundary && boundary.find && boundary.find.status === 'IN_PROGRESS');",
+        "process.stdout.write(JSON.stringify({ unfinished, evidence: unfinished ? [{ kind: 'boundary' }] : [] }));",
+        "process.exit(unfinished ? 10 : 0);",
+      ].join("\n"),
+    );
+    const commands: Array<{ command: string; escalationLevel: number }> = [];
+    await runForcedBoundaryCommand(setup.pkg, setup.options, "find", 1, {
+      ...deps(setup.root, commands, () => {
+        writeFileSync(join(setup.root, "OMISSION-CONVERGENCE-V3.json"), JSON.stringify({ version: 1, runs: [{ at: "2026-12-16T04:08:13.735Z" }] }));
+      }, async () => ({ unfinished: false, evidence: [] })),
+      escalationTracker: new StageEscalationTracker(),
+    });
+    assert.equal(commands.length, 1);
+    assert.equal(commands[0]?.escalationLevel, 0);
+    assert.equal(readBoundaryState(setup.pkg.directory)?.find?.status, "COMPLETE");
+  });
+
+  // @verifies C003
   it("C003 consolidates only when the gate oracle accepts", async () => {
     const setup = fixture();
     const commands: Array<{ command: string; escalationLevel: number }> = [];
