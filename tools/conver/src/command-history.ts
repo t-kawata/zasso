@@ -111,6 +111,47 @@ export const ESCALATION_MESSAGES: readonly [string, string, string] = Object.fre
     "exist, and emit the required status transition immediately.",
 ]);
 
+/**
+ * Package-scoped escalation texts for commands that own a package boundary or
+ * stage terminal condition rather than one ticket status. They keep the same
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
+ * three-step strength without claiming a ticket status transition.
+ */
+export const PACKAGE_ESCALATION_MESSAGES: readonly [string, string, string] = Object.freeze([
+  "The same package-scoped command has already been sent and the package's " +
+    "terminal condition has not been reached. Complete the work across packages " +
+    "whenever doing so is required to prevent omissions, contradictions, " +
+    "deficiencies, or hazards involving other packages, or any possibility of them. " +
+    "The design and information required for accurate and safe work already exist " +
+    "in full. Never ask a human for a judgment. Do not address or consult a human; " +
+    "decide everything yourself and finish this package command now.",
+  "This is a repeated execution of a package-scoped command. You must not stop, " +
+    "defer, or ask a human. Cross-package work is mandatory wherever any omission, " +
+    "contradiction, deficiency, or hazard could arise. All necessary design and " +
+    "information already exist. Decide and complete the command now, and reach " +
+    "this package's terminal completion condition.",
+  "FINAL ATTEMPT. If this package-scoped command does not reach its terminal " +
+    "completion condition after this execution, conver will stop and report the " +
+    "failure. Do not ask a human. Do not defer. Complete the work across packages " +
+    "wherever required, using the design and information that already exist, and " +
+    "reach the package's terminal completion condition immediately.",
+]);
+
+/** Commands whose completion unit is a package, not one ticket. */
+const PACKAGE_SCOPED_COMMANDS: ReadonlySet<string> = new Set([
+  "/consolidate-stubs",
+  "/find-omissions",
+  "/crystalize-readme",
+  "/drill-rfc-down",
+]);
+
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
+/** Select the escalation message set for the command's completion unit. */
+export function escalationMessagesForCommand(command: string): readonly [string, string, string] {
+  const firstToken = command.trim().split(/\s+/, 1)[0] ?? "";
+  return PACKAGE_SCOPED_COMMANDS.has(firstToken) ? PACKAGE_ESCALATION_MESSAGES : ESCALATION_MESSAGES;
+}
+
 /** The location and reason recorded when the loop must stop. */
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
@@ -222,7 +263,7 @@ export function composePrompt(
       ? withReference
       : `${withReference}\n\n${promptOverride}`;
   if (escalationLevel === 0) return withOverride;
-  return `${withOverride}\n\n${ESCALATION_MESSAGES[escalationLevel - 1]}`;
+  return `${withOverride}\n\n${escalationMessagesForCommand(command)[escalationLevel - 1]}`;
 }
 
 /**

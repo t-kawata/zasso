@@ -87,6 +87,17 @@ import {
 } from "./next-action.js";
 import type { CommandName, NextAction, PackageProgress } from "./next-action.js";
 import { stageForCommand } from "./stage-plan.js";
+import { defaultEscalationTracker } from "./command-completion.js";
+import { boundaryIdentity, escalationExhaustedReason } from "./command-completion.js";
+import type {
+  CompletionCommand,
+  CompletionRequest,
+  CompletionTarget,
+  EscalationDecision,
+} from "./command-completion.js";
+import type { CommandCompletionOracle, CompletionOracleDeps } from "./command-completion-oracles.js";
+import { captureCompletionSnapshot, defaultCompletionOracle } from "./command-completion-oracles.js";
+import type { StageEscalationTracker } from "./command-completion.js";
 import type { StageName } from "./stage-plan.js";
 import {
   commandHistory,
@@ -172,7 +183,7 @@ export type DetectUnfinishedFind = (
 ) => Promise<UnfinishedFindReport>;
 
 /** Session and notification seams, injected by tests. */
-// [::TICKET::] PX-403, PX-404, PX-413, P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413|P28-1) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-413, P28-1, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-413|P28-1|PX-524)' --for-spec --no-implementation-order`.
 export interface PackageLoopDeps {
   withSession: typeof withSession;
   runCommand: typeof runCommand;
@@ -186,6 +197,10 @@ export interface PackageLoopDeps {
   detectUnfinishedFind?: DetectUnfinishedFind;
   /** Optional file-system seam for deterministic boundary-state failures. */
   boundaryStateIo?: BoundaryStateIo;
+  /** Optional completion oracle seam; the default is the read-only registry. */
+  completionOracle?: CommandCompletionOracle;
+  /** Optional escalation tracker seam; the default is process-wide. */
+  escalationTracker?: StageEscalationTracker;
   /**
    * Runs the reflection command in its own session rooted at the workspace.
    * Undefined disables the boundary (test seams and non-pushing runs).
@@ -798,7 +813,52 @@ async function runPickupBeforePush(
   });
 }
 
-// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509|PX-512)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
+function completionTargetForPackage(
+  pkg: WorkspacePackage,
+  options: WorkspaceLoopOptions,
+  round: number,
+): CompletionTarget {
+  return {
+    root: options.workspace.root,
+    packagePath: pkg.path,
+    directory: pkg.directory,
+    packageId: pkg.id,
+    cwd: pkg.directory,
+    round,
+  };
+}
+
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
+function completionOracleOf(deps: PackageLoopDeps): CommandCompletionOracle {
+  return deps.completionOracle ?? defaultCompletionOracle;
+}
+
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
+function escalationTrackerOf(deps: PackageLoopDeps): StageEscalationTracker {
+  return deps.escalationTracker ?? defaultEscalationTracker;
+}
+
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
+function throwEscalationExhausted(
+  command: string,
+  pkgId: string,
+  directory: string,
+  verdictReason: string,
+  attempts: number,
+): never {
+  const reason = escalationExhaustedReason(command, verdictReason, attempts);
+  throw new LoopRepairError(buildDiagnostic({
+    code: "ESCALATION_EXHAUSTED",
+    problem: `${command} command remained incomplete after ${attempts} attempts in ${directory}`,
+    cause: reason.cause,
+    why: reason.why,
+    remedy: reason.remedy,
+    recheck: reason.recheck,
+  }), null, pkgId, null);
+}
+
+// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509, PX-512, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509|PX-512|PX-524)' --for-spec --no-implementation-order`.
 async function runResolve(
   pkg: WorkspacePackage,
   options: WorkspaceLoopOptions,
@@ -811,20 +871,40 @@ async function runResolve(
   // key, not a path, and the package loop has no single ticket to attribute. The
   // session already runs in the package directory, so the command takes no
   // argument and the display shows no ticket key.
-  printCommandHeader("/resolve-ticket");
-  await runDisplayedCommand({
-    pkg,
-    options,
-    command: "/resolve-ticket",
-    ticketKey: null,
-    deps,
-    execute: (directive) =>
-      runWithDeps(pkg, config, deps, async (session) => {
-        await deps.runCommand(session, "/resolve-ticket", directive === undefined
-          ? resolveOptions
-          : { ...resolveOptions, promptOverride: directive });
-      }, options.watcherConfig),
-  });
+  const oracle = completionOracleOf(deps);
+  const tracker = escalationTrackerOf(deps);
+  const identity = boundaryIdentity("resolve", pkg.id);
+  const target = completionTargetForPackage(pkg, options, 0);
+  let escalationLevel = 0;
+  for (;;) {
+    printCommandHeader("/resolve-ticket");
+    const before = captureCompletionSnapshot(target);
+    await runDisplayedCommand({
+      pkg,
+      options,
+      command: "/resolve-ticket",
+      ticketKey: null,
+      deps,
+      execute: (directive) =>
+        runWithDeps(pkg, config, deps, async (session) => {
+          await deps.runCommand(session, "/resolve-ticket", {
+            ...resolveOptions,
+            escalationLevel,
+            isResume: escalationLevel > 0,
+            ...(directive === undefined ? {} : { promptOverride: directive }),
+          });
+        }, options.watcherConfig),
+    });
+    const after = captureCompletionSnapshot(target);
+    const request: CompletionRequest = { command: "resolve", target, before, after };
+    const verdict = oracle.judge(request);
+    const decision = tracker.decide(identity, verdict);
+    if (decision.kind === "accepted") break;
+    if (decision.kind === "stop") {
+      throwEscalationExhausted("/resolve-ticket", pkg.id, pkg.directory, verdict.reason, decision.attempts);
+    }
+    escalationLevel = (decision as Extract<EscalationDecision, { kind: "resend" }>).escalationLevel;
+  }
   process.stdout.write("\n>>> ✅ resolve 完了\n");
 
   if (options.pushEnabled) {
@@ -874,6 +954,7 @@ function runWithDeps<T>(
   );
 }
 
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
 interface BoundaryCommandInput {
   pkg: WorkspacePackage;
   command: string;
@@ -881,14 +962,17 @@ interface BoundaryCommandInput {
   deps: PackageLoopDeps;
   ticketKey: string | null;
   isResume: boolean;
+  escalationLevel?: number;
 }
 
-// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509, PX-512, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509|PX-512|PX-519)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-449, PX-466, P28-1, PX-509, PX-512, PX-519, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-449|PX-466|P28-1|PX-509|PX-512|PX-519|PX-524)' --for-spec --no-implementation-order`.
 async function runBoundary(input: BoundaryCommandInput): Promise<string> {
   const { pkg, command, options, deps, ticketKey, isResume } = input;
+  const escalationLevel = input.escalationLevel ?? 0;
   const runOptions = {
     ...toRunCommandOptions(options, pkg, command),
-    isResume,
+    escalationLevel,
+    isResume: isResume || escalationLevel > 0,
   };
   // The resume directive is a prompt suffix, not a command name; keep both the
   // console header and the NOW row to the first line.
@@ -971,7 +1055,7 @@ function isBoundaryRefusal(response: string): boolean {
   return isCommandRefusal(response) || BOUNDARY_REFUSAL_VERDICT.test(response);
 }
 
-// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-519, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-519|PX-524)' --for-spec --no-implementation-order`.
 interface BoundaryRunInput {
   pkg: WorkspacePackage;
   kind: "consolidate" | "find";
@@ -985,9 +1069,11 @@ interface BoundaryRunInput {
   isResume?: boolean;
   /** Enforce refusal-token failure only on explicit forced boundary rounds. */
   enforceRefusal?: boolean;
+  /** Round number for relative stage execution; 0 for ordinary boundary runs. */
+  round?: number;
 }
 
-// [::TICKET::] PX-413, PX-449, PX-517, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|PX-449|PX-517|PX-519)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, PX-449, PX-517, PX-519, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|PX-449|PX-517|PX-519|PX-524)' --for-spec --no-implementation-order`.
 async function runPackageBoundary(
   input: BoundaryRunInput,
 ): Promise<BoundaryRunResult> {
@@ -996,23 +1082,44 @@ async function runPackageBoundary(
   persistBoundaryState(pkg, started, deps);
 
   const beforeKeys = new Set(ticketKeysOf(readTicketsOrThrow(pkg.ticketsPath)));
-  const response = await runBoundary({
-    pkg,
-    command,
-    options,
-    deps,
-    ticketKey: input.ticketKey ?? null,
-    isResume: input.isResume ?? false,
-  });
-  if (input.enforceRefusal === true && isBoundaryRefusal(response)) {
-    throw new LoopRepairError(buildDiagnostic({
-      code: "STAGE_COMMAND_REFUSED",
-      problem: `stage ${kind} command refused in ${pkg.directory}`,
-      cause: "the command contract rejected the invocation",
-      why: "a refused boundary command did not establish the package boundary",
-      remedy: `read the refusal and repair the ${kind} input before rerunning`,
-      recheck: `the ${kind} command completes without a refusal token`,
-    }), null, pkg.id, null);
+  const oracle = completionOracleOf(deps);
+  const tracker = escalationTrackerOf(deps);
+  const identity = boundaryIdentity(kind, pkg.id);
+  const target = completionTargetForPackage(pkg, options, input.round ?? 0);
+  let escalationLevel = 0;
+  let lastVerdictReason = "completion oracle rejected the boundary command";
+  for (;;) {
+    const before = captureCompletionSnapshot(target);
+    const attemptCommand = kind === "find" && escalationLevel > 0 ? buildFindCommand(true) : command;
+    const response = await runBoundary({
+      pkg,
+      command: attemptCommand,
+      options,
+      deps,
+      ticketKey: input.ticketKey ?? null,
+      isResume: input.isResume ?? false,
+      escalationLevel,
+    });
+    if (input.enforceRefusal === true && isBoundaryRefusal(response)) {
+      throw new LoopRepairError(buildDiagnostic({
+        code: "STAGE_COMMAND_REFUSED",
+        problem: `stage ${kind} command refused in ${pkg.directory}`,
+        cause: "the command contract rejected the invocation",
+        why: "a refused boundary command did not establish the package boundary",
+        remedy: `read the refusal and repair the ${kind} input before rerunning`,
+        recheck: `the ${kind} command completes without a refusal token`,
+      }), null, pkg.id, null);
+    }
+    const after = captureCompletionSnapshot(target);
+    const request: CompletionRequest = { command: kind, target, before, after };
+    const verdict = oracle.judge(request);
+    lastVerdictReason = verdict.reason;
+    const decision = tracker.decide(identity, verdict);
+    if (decision.kind === "accepted") break;
+    if (decision.kind === "stop") {
+      throwEscalationExhausted(command.split("\n")[0] ?? kind, pkg.id, pkg.directory, lastVerdictReason, decision.attempts);
+    }
+    escalationLevel = decision.escalationLevel;
   }
 
   const afterCommandData = readTicketsOrThrow(pkg.ticketsPath);
@@ -1085,7 +1192,7 @@ async function notifyFindUnfinished(
  * One find boundary request: the package, the loop context, the durable state
  * and whether this run resumes an interrupted find.
  */
-// [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-519, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-519|PX-524)' --for-spec --no-implementation-order`.
 interface FindBoundaryRequest {
   pkg: WorkspacePackage;
   options: WorkspaceLoopOptions;
@@ -1094,6 +1201,7 @@ interface FindBoundaryRequest {
   resume: boolean;
   ticketKey: string | null;
   enforceRefusal?: boolean;
+  round?: number;
 }
 
 /**
@@ -1102,7 +1210,7 @@ interface FindBoundaryRequest {
  * the package directory, so conver never injects a path.
  */
 // [::TICKET::] P27-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-2 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-439, PX-449, P28-1, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-439|PX-449|P28-1|PX-519)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-439, PX-449, P28-1, PX-519, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-439|PX-449|P28-1|PX-519|PX-524)' --for-spec --no-implementation-order`.
 async function runFindBoundary(request: FindBoundaryRequest): Promise<BoundaryRunResult> {
   const { pkg, options, deps, state, resume, ticketKey } = request;
   await waitForWindowOf(deps)(options.watcherConfig);
@@ -1118,6 +1226,7 @@ async function runFindBoundary(request: FindBoundaryRequest): Promise<BoundaryRu
     ticketKey,
     isResume: resume,
     ...(request.enforceRefusal === true ? { enforceRefusal: true } : {}),
+    ...(request.round === undefined ? {} : { round: request.round }),
   });
 }
 
@@ -1149,6 +1258,7 @@ export async function runForcedBoundaryCommand(
       deps,
       state: initialState,
       enforceRefusal: true,
+      round,
     });
     return;
   }
@@ -1162,6 +1272,7 @@ export async function runForcedBoundaryCommand(
     resume: report.unfinished,
     ticketKey: null,
     enforceRefusal: true,
+    round,
   });
   await notifyBoundaryComplete(options, pkg, found.state, found.addedTicketKeys, deps);
 }

@@ -74,8 +74,9 @@ const STUB_MARKER_IN_QUOTES = /['"`][^'"`]*\[::STUB::\][^'"`]*['"`]/;
 const STUB_MARKER_STANDALONE = /^(?:\[::STUB::\]|(?:\/\/\/?|\/\*+|\*|#|--|;|<!--)[ \t]*\[::STUB::\])/;
 const STUB_MARKER_INLINE = /(?:\/\/\/?|\/\*+|\*|#|--|;|<!--)[ \t]*\[::STUB::\]/;
 
-/** True for an actual [::STUB::] annotation, not a quoted reference or prose mention. */
+/** True for an actual stub annotation marker, not a quoted reference or prose mention. */
 export function isStubMarkerLine(line: string, allowInline = true): boolean {
+// [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
   if (!line.includes("[::STUB::]")) return false;
   if (STUB_MARKER_IN_QUOTES.test(line)) return false;
   const trimmed = line.trimStart();

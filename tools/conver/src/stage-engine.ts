@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 import { SPLIT_STATUS_SUFFIX } from "../.claude/scripts/workspacify-order/lib/counters.mjs";
-import { formatDiagnostic } from "./error.js";
+import { buildDiagnostic, formatDiagnostic } from "./error.js";
 import type { Diagnostic, FailureClass } from "./error.js";
 import {
   acceptanceDiagnostic,
@@ -29,6 +29,7 @@ import {
   EDUCE_FIXED_SPEC_OVERRIDE,
   EXPLAIN_OVERRIDE,
   GRILL_OVERRIDE,
+  MAX_ESCALATIONS,
 } from "./command-history.js";
 import {
   advanceAfterImplementation,
@@ -67,6 +68,10 @@ import type { PackageScope, PackageScopeRequest } from "./package-scope.js";
 import { readStageProgress } from "./stage-progress.js";
 import type { StageProgressInput } from "./stage-progress.js";
 import { EMPTY_FAMILY_INDEX, renderPackageReference } from "./package-relationship.js";
+import { defaultEscalationTracker, stageIdentity } from "./command-completion.js";
+import type { CompletionRequest, CompletionTarget, CompletionVerdict, EscalationDecision, StageEscalationTracker } from "./command-completion.js";
+import type { CommandCompletionOracle } from "./command-completion-oracles.js";
+import { captureCompletionSnapshot, defaultCompletionOracle } from "./command-completion-oracles.js";
 import type { WorkspaceModel, WorkspacePackage } from "./workspace.js";
 
 const IMPLEMENTATION_STAGE_SET = new Set<StageName>(IMPLEMENTATION_STAGES);
@@ -131,7 +136,7 @@ export interface StageRunRecord {
   packageId: string | null;
 }
 
-// [::TICKET::] PX-466, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-466|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-466, PX-484, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-466|PX-484|PX-524)' --for-spec --no-implementation-order`.
 export interface StageCommandInput {
   cwd: string;
   command: string;
@@ -142,6 +147,8 @@ export interface StageCommandInput {
   packageReference?: string;
   /** The repair instruction appended after a REPAIRABLE failure. */
   repairDirective?: string;
+  /** Escalation level appended by composePrompt (0 = first send). */
+  escalationLevel?: number;
   /** True for the second and later rounds of a stage. */
   isResume?: boolean;
 }
@@ -168,7 +175,7 @@ export interface StageCheckInput {
   lastCommandResponse?: string;
 }
 
-// [::TICKET::] PX-455, PX-469, PX-475, PX-478, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-475|PX-478|PX-519)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-475, PX-478, PX-519, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-475|PX-478|PX-519|PX-524)' --for-spec --no-implementation-order`.
 export interface StageEngineDeps {
   /** One command execution seam; the production adapter uses withSession/runCommand. */
   runStageCommand: StageCommandRunner;
@@ -202,6 +209,10 @@ export interface StageEngineDeps {
   assertAcceptance?: (input: StageCheckInput) => void;
   /** Optional progress reader; omitted means the real artifact/counter reader runs. */
   readProgress?: (input: StageProgressInput) => string;
+  /** Optional completion oracle seam; the default is the read-only registry. */
+  completionOracle?: CommandCompletionOracle;
+  /** Optional escalation tracker seam; the default is process-wide. */
+  escalationTracker?: StageEscalationTracker;
   /**
    * Enforce the evidence-freshness check. Defaults to true in production; a
    * test double that does not write files sets it false.
@@ -745,7 +756,7 @@ function stageActionSignature(action: {
   return `${action.layer}:${action.stage}:${action.packageId ?? ""}:${action.round}`;
 }
 
-// [::TICKET::] PX-455, PX-469, PX-475, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-475|PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-475, PX-478, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-475|PX-478|PX-524)' --for-spec --no-implementation-order`.
 interface StageActionInput {
   action: Extract<PipelineAction, { kind: "stage" }>;
   workspace: WorkspaceModel;
@@ -763,6 +774,8 @@ interface StageActionInput {
   checkEvidence: boolean;
   readProgress?: (input: StageProgressInput) => string;
   onRelativeProgress?: (record: RelativeProgressRecord) => void;
+  completionOracle?: CommandCompletionOracle;
+  escalationTracker?: StageEscalationTracker;
 }
 
 /** Attach the stage action to a StageEngineError exactly once. */
@@ -819,7 +832,7 @@ export function buildRepairDirective(stage: StageName, diagnostic: Diagnostic): 
   ].join("\n");
 }
 
-// [::TICKET::] PX-455, PX-466, PX-469, PX-475, PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466|PX-469|PX-475|PX-478|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-466, PX-469, PX-475, PX-478, PX-484, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-466|PX-469|PX-475|PX-478|PX-484|PX-524)' --for-spec --no-implementation-order`.
 async function runStageAction(input: StageActionInput): Promise<StageActionOutcome> {
   const { action } = input;
   const definition = stageDefinition(action.stage);
@@ -869,86 +882,155 @@ async function runStageAction(input: StageActionInput): Promise<StageActionOutco
     throw annotated;
   }
   const evidenceBefore = digestStageEvidence(action.stage, cwd, pkg);
+  const oracle = input.completionOracle ?? defaultCompletionOracle;
+  const tracker = input.escalationTracker ?? defaultEscalationTracker;
+  const identity = stageIdentity(action.stage, action.packageId, action.round);
+  const target: CompletionTarget = {
+    root: input.workspace.root,
+    ...(pkg === null ? {} : { packagePath: pkg.path, directory: pkg.directory }),
+    packageId: action.packageId,
+    cwd,
+    round: action.round,
+  };
   let repairDirective: string | undefined;
-  for (let repairAttempt = 0; repairAttempt <= MAX_STAGE_REPAIRS; repairAttempt += 1) {
-  let lastCommandResponse = "";
-  for (const command of definition.commands) {
-    const packageReference = renderPackageReference({
-      command,
-      cwd,
-      workspaceRoot: input.workspace.root,
-      pkg,
-      familyIndex: input.workspace.familyIndex ?? EMPTY_FAMILY_INDEX,
-    });
-    // A workspace-scoped stage has no package row to name, so the workspace
-    // itself owns the command on the NOW row.
-    const packageName = pkg?.name ?? input.workspace.name;
-    input.onCommandStart?.({ packageName, command });
-    try {
-      const response = await input.runStageCommand({
-        cwd,
+  let escalationLevel = 0;
+  let repairAttempt = 0;
+  for (;;) {
+    let lastCommandResponse = "";
+    const snapshotBefore = captureCompletionSnapshot(target);
+    for (const command of definition.commands) {
+      const packageReference = renderPackageReference({
         command,
-        stage: action.stage,
-        round: action.round,
-        packageId: action.packageId,
-        promptOverride: promptOverrideFor(action.stage),
-        ...(repairDirective === undefined ? {} : { repairDirective }),
-        isResume: action.round > 1,
-        ...(packageReference === undefined ? {} : { packageReference }),
+        cwd,
+        workspaceRoot: input.workspace.root,
+        pkg,
+        familyIndex: input.workspace.familyIndex ?? EMPTY_FAMILY_INDEX,
       });
-      if (typeof response === "string") lastCommandResponse = response;
-    } finally {
-      input.onCommandEnd?.();
+      // A workspace-scoped stage has no package row to name, so the workspace
+      // itself owns the command on the NOW row.
+      const packageName = pkg?.name ?? input.workspace.name;
+      input.onCommandStart?.({ packageName, command });
+      try {
+        const response = await input.runStageCommand({
+          cwd,
+          command,
+          stage: action.stage,
+          round: action.round,
+          packageId: action.packageId,
+          promptOverride: promptOverrideFor(action.stage),
+          ...(repairDirective === undefined ? {} : { repairDirective }),
+          escalationLevel,
+          isResume: action.round > 1 || escalationLevel > 0,
+          ...(packageReference === undefined ? {} : { packageReference }),
+        });
+        if (typeof response === "string") lastCommandResponse = response;
+      } finally {
+        input.onCommandEnd?.();
+      }
     }
-  }
-  try {
-    if (input.checkEvidence) {
-      assertStageEvidenceAdvanced(
-        action.stage,
+    try {
+      if (input.checkEvidence) {
+        assertStageEvidenceAdvanced(
+          action.stage,
+          cwd,
+          pkg,
+          evidenceBefore,
+          lastCommandResponse,
+        );
+      }
+      input.checkArtifact({
+        stage: action.stage,
         cwd,
         pkg,
-        evidenceBefore,
+        workspace: input.workspace,
         lastCommandResponse,
-      );
+      });
+      input.checkAcceptance({
+        stage: action.stage,
+        cwd,
+        pkg,
+        workspace: input.workspace,
+        lastCommandResponse,
+      });
+    } catch (error) {
+      const annotated = annotateStageError(error, action, cwd);
+      if (!isRepairableFailure(annotated)) throw annotated;
+      process.stdout.write(`${formatDiagnostic(annotated.diagnostic)}\n`);
+      const verdict: CompletionVerdict = {
+        accepted: false,
+        verified: true,
+        code: annotated.diagnostic.code,
+        reason: annotated.diagnostic.problem,
+        diagnostic: annotated.diagnostic,
+      };
+      const decision = tracker.decide(identity, verdict);
+      if (decision.kind === "stop") {
+        const diagnostic = buildDiagnostic({
+          code: "ESCALATION_EXHAUSTED",
+          problem: `stage ${action.stage} remained incomplete after ${decision.attempts} attempts: ${verdict.code}`,
+          cause: verdict.reason,
+          why: "a fourth consecutive incomplete send cannot converge and must not advance the pipeline",
+          remedy: `inspect the ${action.stage} result, repair its input, and rerun the stage`,
+          recheck: `the completion oracle accepts ${action.stage} within ${MAX_ESCALATIONS + 1} attempts`,
+        });
+        process.stdout.write(`${formatDiagnostic(diagnostic)}\n`);
+        return { outcome: "repair-required", diagnostic };
+      }
+      if (repairAttempt === MAX_STAGE_REPAIRS) {
+        return { outcome: "repair-required", diagnostic: annotated.diagnostic };
+      }
+      repairAttempt += 1;
+      if (decision.kind === "resend") escalationLevel = decision.escalationLevel;
+      repairDirective = buildRepairDirective(action.stage, annotated.diagnostic);
+      continue;
     }
-    input.checkArtifact({
-      stage: action.stage,
-      cwd,
-      pkg,
-      workspace: input.workspace,
-      lastCommandResponse,
-    });
-    input.checkAcceptance({
-      stage: action.stage,
-      cwd,
-      pkg,
-      workspace: input.workspace,
-      lastCommandResponse,
-    });
-  } catch (error) {
-    const annotated = annotateStageError(error, action, cwd);
-    if (!isRepairableFailure(annotated)) throw annotated;
-    process.stdout.write(`${formatDiagnostic(annotated.diagnostic)}\n`);
-    if (repairAttempt === MAX_STAGE_REPAIRS) {
-      return { outcome: "repair-required", diagnostic: annotated.diagnostic };
+    const snapshotAfter = captureCompletionSnapshot(target);
+    const request: CompletionRequest = {
+      command: action.stage,
+      target,
+      before: snapshotBefore,
+      after: snapshotAfter,
+    };
+    const verdict = oracle.judge(request);
+    const decision: EscalationDecision = tracker.decide(identity, verdict);
+    if (decision.kind === "accepted") {
+      input.onStageEnd?.(record);
+      if (progressBefore !== null) {
+        const progressAfter = input.readProgress?.(progressInput) ?? null;
+        input.onRelativeProgress?.({
+          stage: action.stage,
+          packageId: action.packageId,
+          round: action.round,
+          changed: progressBefore !== progressAfter,
+        });
+      }
+      return { outcome: "completed" };
     }
-    repairDirective = buildRepairDirective(action.stage, annotated.diagnostic);
-    continue;
+    if (decision.kind === "stop") {
+      const diagnostic = buildDiagnostic({
+        code: "ESCALATION_EXHAUSTED",
+        problem: `stage ${action.stage} remained incomplete after ${decision.attempts} attempts: ${verdict.code}`,
+        cause: verdict.reason,
+        why: "a fourth consecutive incomplete send cannot converge and must not advance the pipeline",
+        remedy: `inspect the ${action.stage} result, repair its input, and rerun the stage`,
+        recheck: `the completion oracle accepts ${action.stage} within ${MAX_ESCALATIONS + 1} attempts`,
+      });
+      process.stdout.write(`${formatDiagnostic(diagnostic)}\n`);
+      return { outcome: "repair-required", diagnostic };
+    }
+    escalationLevel = decision.escalationLevel;
+    repairDirective = buildRepairDirective(
+      action.stage,
+      buildDiagnostic({
+        code: verdict.code,
+        problem: `stage ${action.stage} did not reach its terminal state: ${verdict.reason}`,
+        cause: verdict.reason,
+        why: "conver must resend an incomplete stage before advancing",
+        remedy: `complete ${action.stage} and its declared terminal state`,
+        recheck: `the completion oracle accepts ${action.stage}`,
+      }),
+    );
   }
-  input.onStageEnd?.(record);
-
-  if (progressBefore !== null) {
-    const progressAfter = input.readProgress?.(progressInput) ?? null;
-    input.onRelativeProgress?.({
-      stage: action.stage,
-      packageId: action.packageId,
-      round: action.round,
-      changed: progressBefore !== progressAfter,
-    });
-  }
-  return { outcome: "completed" };
-  }
-  return { outcome: "repair-required", diagnostic: evidenceDiagnostic(action.stage, "repair loop exhausted") };
 }
 
 /**
@@ -1241,6 +1323,8 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         checkEvidence: input.deps.checkEvidence !== false,
         readProgress,
         onRelativeProgress: input.onRelativeProgress,
+        completionOracle: input.deps.completionOracle,
+        escalationTracker: input.deps.escalationTracker,
       });
       if (actionOutcome.outcome === "repair-required") {
         // The repair loop already spent its re-invocations. Record the action

@@ -386,7 +386,7 @@ function resolveInitialPipelineState(
   return serializePipelineState(adopted);
 }
 
-// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475, P28-1, PX-478, PX-484, PX-493, PX-512, PX-515, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475|P28-1|PX-478|PX-484|PX-493|PX-512|PX-515|PX-519)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-456, PX-466, PX-469, PX-474, PX-475, P28-1, PX-478, PX-484, PX-493, PX-512, PX-515, PX-519, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-455|PX-456|PX-466|PX-469|PX-474|PX-475|P28-1|PX-478|PX-484|PX-493|PX-512|PX-515|PX-519|PX-524)' --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   const {
     cli,
@@ -421,6 +421,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
     packageReference?: string,
     isResume = false,
     repairDirective?: string,
+    escalationLevel = 0,
   ): Promise<string> =>
     runGuardedStageCommand({
       cwd,
@@ -445,7 +446,8 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
                 ...runOptions,
                 ...(effectiveOverride === "" ? {} : { promptOverride: effectiveOverride }),
                 packageReference,
-                isResume: isResume || attempt > 1,
+                escalationLevel,
+                isResume: isResume || attempt > 1 || escalationLevel > 0,
               });
             }, { command });
           },
@@ -469,6 +471,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
         input.packageReference,
         input.isResume,
         input.repairDirective,
+        input.escalationLevel ?? 0,
       ),
     runImplementationLoop: (options) => runWorkspaceLoop(options),
     runBoundaryStage: ({ pkg, stage, round, options }) =>
