@@ -1,11 +1,11 @@
 {
   "schema": "conver-usage-ledger-v1",
   "machines": {
-    "ToshiminoMacBook-Pro-2.local:/Users/kawata/.claude": {
-      "configDir": "/Users/kawata/.claude",
+    "ToshiminoMacBook-Pro-2.local:~/.claude": {
+      "configDir": "~/.claude",
       "models": ["<synthetic>","deepseek-flash","muse-ember-1.1"],
       "files": {
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/0088e76d-a322-4221-945f-db8db2d7a24b.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/0088e76d-a322-4221-945f-db8db2d7a24b.jsonl": {
           "size": 2935746,
           "mtimeMs": 1794789285764.7292,
           "ino": 173384555,
@@ -138,7 +138,7 @@
             ["fdd599f9-4401-4714-8976-995e1e09ce1e",1794659856028,1,432,223872,884]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/035cac81-3cfe-4057-8e0c-fc891b8aecc9.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/035cac81-3cfe-4057-8e0c-fc891b8aecc9.jsonl": {
           "size": 2646988,
           "mtimeMs": 1796868337192.8616,
           "ino": 177174399,
@@ -203,7 +203,7 @@
             ["fc5a7671-59e6-4f44-99e7-bf55895d0e62",1796007733943,1,2558,131456,1675]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/04b514d9-dfa3-4590-bd40-558c96407269.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/04b514d9-dfa3-4590-bd40-558c96407269.jsonl": {
           "size": 1988121,
           "mtimeMs": 1796868302877.0525,
           "ino": 177957348,
@@ -283,7 +283,7 @@
             ["fe6afbd7-3c93-490f-8c66-cdef0324c358",1796171508180,1,240,123392,87]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/05116c3c-be90-4456-b157-458c0dc7162d.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/05116c3c-be90-4456-b157-458c0dc7162d.jsonl": {
           "size": 7350204,
           "mtimeMs": 1796000054179.712,
           "ino": 176952041,
@@ -672,7 +672,7 @@
             ["ff6ec371-8d4a-452d-ab1b-9d367043c8cf",1795765977206,1,149,389248,422]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/0a8740ae-5b09-4a43-8d92-0d7eeaa9e5f1.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/0a8740ae-5b09-4a43-8d92-0d7eeaa9e5f1.jsonl": {
           "size": 6053659,
           "mtimeMs": 1796868336557.5178,
           "ino": 177863619,
@@ -940,7 +940,7 @@
             ["fd46b9a8-c879-4d3f-88b1-d3ee8ef7a11a",1796092855750,1,11672,69888,378]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/0c1c75ed-60a0-4479-ac90-79420cfe9990.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/0c1c75ed-60a0-4479-ac90-79420cfe9990.jsonl": {
           "size": 5260452,
           "mtimeMs": 1796871172515.1277,
           "ino": 180193363,
@@ -1202,7 +1202,7 @@
             ["msg_6b1a140251135de87d014507",1796871172492,2,3258,371700,401]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/102d0810-3db3-4754-ace1-c7ecc1eabe1a.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/102d0810-3db3-4754-ace1-c7ecc1eabe1a.jsonl": {
           "size": 1126071,
           "mtimeMs": 1796868336530.311,
           "ino": 177729955,
@@ -1217,7 +1217,7 @@
             ["f81c0652-f797-4537-a413-3489b517490d",1796024905602,1,541,72320,100]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/1230aea4-8ab5-4f46-9f20-4ee600c88276.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/1230aea4-8ab5-4f46-9f20-4ee600c88276.jsonl": {
           "size": 3605890,
           "mtimeMs": 1794985317437.103,
           "ino": 173999000,
@@ -1361,7 +1361,7 @@
             ["fe1f6496-d0c9-4645-a33b-ef68495bf07a",1794894376326,1,171,236800,395]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/13d1f2f0-3f82-41fe-9cbb-c459e02d811c.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/13d1f2f0-3f82-41fe-9cbb-c459e02d811c.jsonl": {
           "size": 40070139,
           "mtimeMs": 1796000069125.5776,
           "ino": 175084261,
@@ -3047,7 +3047,7 @@
             ["ffdbb234-9697-4e16-93d3-9948ac70425e",1795747015547,1,727,217856,569]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/150ecacd-4e38-4479-85d4-395ad69a59c2.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/150ecacd-4e38-4479-85d4-395ad69a59c2.jsonl": {
           "size": 2680543,
           "mtimeMs": 1796868337271.9802,
           "ino": 177258123,
@@ -3140,7 +3140,7 @@
             ["f9914824-eab9-45ae-bb0f-2a43cc0b3411",1796009667682,1,1618,98176,123]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/168f1c96-f490-4d71-8aa7-ad061cead2a2.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/168f1c96-f490-4d71-8aa7-ad061cead2a2.jsonl": {
           "size": 4204734,
           "mtimeMs": 1796868250587.1187,
           "ino": 178969515,
@@ -3345,7 +3345,7 @@
             ["fc0869c1-5353-465b-8d09-2cb0e689bd7d",1796431442378,1,1314,148480,1076]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/16be0147-707e-4109-82a2-ec4ef31dd40b.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/16be0147-707e-4109-82a2-ec4ef31dd40b.jsonl": {
           "size": 5180506,
           "mtimeMs": 1796868267565.2292,
           "ino": 178374270,
@@ -3736,7 +3736,7 @@
             ["ffa0a683-8db3-457b-9528-2203c1d900d6",1796361119159,1,151,172160,327]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/18a24683-07a2-41e2-ae4a-c383b6e589ad.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/18a24683-07a2-41e2-ae4a-c383b6e589ad.jsonl": {
           "size": 1306522,
           "mtimeMs": 1794789330784.1484,
           "ino": 168767413,
@@ -3764,7 +3764,7 @@
             ["eb182d1a-6f17-4fa4-bab3-99841be7efd4",1794295172901,1,4140,67840,317]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/18c0eb60-043d-4474-b263-bb5f0fec7513.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/18c0eb60-043d-4474-b263-bb5f0fec7513.jsonl": {
           "size": 27199068,
           "mtimeMs": 1794976834987.7039,
           "ino": 173810355,
@@ -4961,7 +4961,7 @@
             ["ffd6e815-7cc6-4767-9fea-d0410ce5df93",1794897258973,1,156,366080,457]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/1bac91f8-6817-47f5-91b6-d839f6b7f255.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/1bac91f8-6817-47f5-91b6-d839f6b7f255.jsonl": {
           "size": 14433670,
           "mtimeMs": 1796868336434.2734,
           "ino": 177278857,
@@ -5503,7 +5503,7 @@
             ["fff4b6e2-d359-4ba0-a9cc-683e6685a516",1796012353188,1,226,427008,193]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/1cdd486f-adc4-48c1-ab9d-28e4ed08eada.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/1cdd486f-adc4-48c1-ab9d-28e4ed08eada.jsonl": {
           "size": 8161966,
           "mtimeMs": 1796868222920.109,
           "ino": 180000429,
@@ -5825,7 +5825,7 @@
             ["fff2c8f8-94f4-4adb-a765-f3ca42f960fd",1796717770312,1,3100,525696,338]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/21d26b28-bb00-4580-af42-3eff127c7b46.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/21d26b28-bb00-4580-af42-3eff127c7b46.jsonl": {
           "size": 5499371,
           "mtimeMs": 1795761496359.3481,
           "ino": 174291497,
@@ -6040,7 +6040,7 @@
             ["ff01ac8a-0a52-4018-8161-c297c4afef50",1794977036996,1,193,102144,501]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/24b6b0b9-a7e7-4f7e-bdea-31188dd982c1.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/24b6b0b9-a7e7-4f7e-bdea-31188dd982c1.jsonl": {
           "size": 6485646,
           "mtimeMs": 1796868336628.778,
           "ino": 177681056,
@@ -6310,7 +6310,7 @@
             ["ffe0664a-0316-43f9-ad65-e8e5044f6279",1796021974160,1,253,424064,145]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/24d8c5b7-141f-4a20-ba8a-265d0ad53e9a.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/24d8c5b7-141f-4a20-ba8a-265d0ad53e9a.jsonl": {
           "size": 27113170,
           "mtimeMs": 1794808662301.4849,
           "ino": 173553856,
@@ -7126,7 +7126,7 @@
             ["ff812331-eba3-4785-8f0f-338dd0abf64f",1794807243983,1,157,348672,192]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/263e079e-ae85-40e7-8192-625de1ba534e.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/263e079e-ae85-40e7-8192-625de1ba534e.jsonl": {
           "size": 2452834,
           "mtimeMs": 1796868333595.7603,
           "ino": 177453419,
@@ -7211,7 +7211,7 @@
             ["fac27663-b539-46a8-9bb5-b779bb3b5e82",1796019393385,1,160,176768,450]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/2a238d54-c9ab-4248-bf4c-f6baea443b9d.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/2a238d54-c9ab-4248-bf4c-f6baea443b9d.jsonl": {
           "size": 4697329,
           "mtimeMs": 1796868335993.22,
           "ino": 178062066,
@@ -7398,7 +7398,7 @@
             ["ff55c093-7253-49dd-ba48-3564eef3fee0",1796191995637,1,783,162816,475]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/2ec9b55c-a7d7-446d-ae66-cc19599b278d.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/2ec9b55c-a7d7-446d-ae66-cc19599b278d.jsonl": {
           "size": 3761640,
           "mtimeMs": 1796868336901.6724,
           "ino": 177813709,
@@ -7538,7 +7538,7 @@
             ["ffa49010-0e5e-4d7b-badf-87c919fa36b4",1796040845101,1,245,246528,130]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/30043eb5-1cde-498f-8bad-75ea017f2fb1.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/30043eb5-1cde-498f-8bad-75ea017f2fb1.jsonl": {
           "size": 14558396,
           "mtimeMs": 1794998739978.5183,
           "ino": 174306010,
@@ -8087,7 +8087,7 @@
             ["ff9e8906-7d6c-4279-8598-a398fdba1b24",1794983042136,1,290,673920,295]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/331f7e5e-10d8-4843-9b8b-1e6e594fd416.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/331f7e5e-10d8-4843-9b8b-1e6e594fd416.jsonl": {
           "size": 1666471,
           "mtimeMs": 1795084958688.272,
           "ino": 174594016,
@@ -8127,7 +8127,7 @@
             ["e0ad80dc-ba8c-4fd6-8368-65b8ae48ee46",1795042231410,1,207,116352,2287]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/335ababf-8a65-4b3b-b97d-ce1ce42bfdb7.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/335ababf-8a65-4b3b-b97d-ce1ce42bfdb7.jsonl": {
           "size": 7378063,
           "mtimeMs": 1796868334011.7344,
           "ino": 177959083,
@@ -8492,7 +8492,7 @@
             ["fe4026f2-4eb7-4ab8-ad2d-0cbfa160909e",1796174259380,1,503,459904,825]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/36428778-ccb1-47d0-97ba-cb3e77a3f18d.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/36428778-ccb1-47d0-97ba-cb3e77a3f18d.jsonl": {
           "size": 3610210,
           "mtimeMs": 1796868182594.0403,
           "ino": 180142515,
@@ -8734,7 +8734,7 @@
             ["ff0353ee-7900-46ef-b59f-d1554640117d",1796804900770,1,235,287360,642]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/370bfe19-43a3-4f1d-b7e2-9daf770c86d0.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/370bfe19-43a3-4f1d-b7e2-9daf770c86d0.jsonl": {
           "size": 2569173,
           "mtimeMs": 1796868336082.939,
           "ino": 177900719,
@@ -8831,7 +8831,7 @@
             ["feab4251-2e58-42f4-b442-7cc5974b4cc9",1796107763127,1,148,188928,437]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3998bd33-9ca4-4443-bc0a-4c71e0dd8454.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3998bd33-9ca4-4443-bc0a-4c71e0dd8454.jsonl": {
           "size": 1473361,
           "mtimeMs": 1796868334875.9382,
           "ino": 177855347,
@@ -8858,7 +8858,7 @@
             ["fc8524e7-aca6-4956-aef1-b73b9bad78ca",1796088847581,1,166,98432,800]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3a8204a1-1ba1-46ff-aabe-59f22df72ab4.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3a8204a1-1ba1-46ff-aabe-59f22df72ab4.jsonl": {
           "size": 4799378,
           "mtimeMs": 1796868241346.9312,
           "ino": 179671845,
@@ -9071,7 +9071,7 @@
             ["ffbcf5fd-962b-45df-b49f-149132c13b3c",1796695014652,1,191,154496,359]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3bdd01d9-e587-4200-8cc9-e7bdd45c1744.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3bdd01d9-e587-4200-8cc9-e7bdd45c1744.jsonl": {
           "size": 4239872,
           "mtimeMs": 1794789330497.8892,
           "ino": 168835074,
@@ -9244,7 +9244,7 @@
             ["fe963546-b99c-446c-ad11-902792edb8f4",1794365719282,1,210,269568,1183]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3df54181-83da-4d0e-90af-fa16be29e0e1.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3df54181-83da-4d0e-90af-fa16be29e0e1.jsonl": {
           "size": 1212850,
           "mtimeMs": 1795760526743.748,
           "ino": 176759970,
@@ -9271,7 +9271,7 @@
             ["fae3fa6c-37b2-4a88-a834-aa4737bd0945",1795756701992,1,6893,69760,550]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3f931d57-6f9b-433c-b52c-b6841aecfc38.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3f931d57-6f9b-433c-b52c-b6841aecfc38.jsonl": {
           "size": 783831,
           "mtimeMs": 1794789330380.3894,
           "ino": 168829347,
@@ -9279,7 +9279,7 @@
             ["8d45999b-76e8-4b0d-97a2-745ea33e26c4",1794364408493,0,0,0,0]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3fea6dac-8c9f-47e3-8997-36fd960a19df.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/3fea6dac-8c9f-47e3-8997-36fd960a19df.jsonl": {
           "size": 31476312,
           "mtimeMs": 1794789330772.1628,
           "ino": 168855950,
@@ -10621,7 +10621,7 @@
             ["ffd746b7-81a4-49f6-9bc4-d1389c4dc3e7",1794381134430,1,244,435456,510]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/4534ac78-58a2-417f-b05b-ca4245c6ada2.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/4534ac78-58a2-417f-b05b-ca4245c6ada2.jsonl": {
           "size": 2361144,
           "mtimeMs": 1796868337105.9268,
           "ino": 178056935,
@@ -10679,7 +10679,7 @@
             ["f46017b2-8780-463e-b778-c3910f4e9908",1796186814887,1,795,140928,215]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/497fe642-9736-4b9c-87ce-f8835e0904ef.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/497fe642-9736-4b9c-87ce-f8835e0904ef.jsonl": {
           "size": 2172364,
           "mtimeMs": 1795668694237.5535,
           "ino": 174746564,
@@ -10767,7 +10767,7 @@
             ["fa09f582-30a6-4eee-a8c5-508e7857c7d7",1795097596615,1,510,78208,1472]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/49dad59a-a7e1-4b72-a91c-a988c199a97e.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/49dad59a-a7e1-4b72-a91c-a988c199a97e.jsonl": {
           "size": 4004398,
           "mtimeMs": 1794295938428.3955,
           "ino": 167272057,
@@ -10942,7 +10942,7 @@
             ["fdbba489-0fb6-4e27-a325-6b47e3d1302a",1793831788239,1,272,296576,459]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/4c57ce23-2ea4-445b-98a5-7a6339486496.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/4c57ce23-2ea4-445b-98a5-7a6339486496.jsonl": {
           "size": 5964357,
           "mtimeMs": 1794789330688.2295,
           "ino": 168764450,
@@ -11158,7 +11158,7 @@
             ["ff0ce3d6-78d4-440f-a8ba-b06cfd64336f",1794295538449,1,142,350080,2692]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/4f843dab-e9fc-4871-bfdd-7ced0d382ac1.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/4f843dab-e9fc-4871-bfdd-7ced0d382ac1.jsonl": {
           "size": 9082940,
           "mtimeMs": 1794295216275.6306,
           "ino": 168731121,
@@ -11475,7 +11475,7 @@
             ["ff078b66-b06e-4f1f-9e8c-df3f049d2fa4",1794293379308,1,171,652288,106]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/4fc90638-23ce-4da0-b124-908dc1178d1d.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/4fc90638-23ce-4da0-b124-908dc1178d1d.jsonl": {
           "size": 3183838,
           "mtimeMs": 1795672261187.0933,
           "ino": 174776128,
@@ -11611,7 +11611,7 @@
             ["ff354a4d-dc4f-4fb8-bdef-292e5c1a4c11",1795141414410,1,577,166400,517]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/54a45fcb-c682-45d6-a928-582b8689f57a.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/54a45fcb-c682-45d6-a928-582b8689f57a.jsonl": {
           "size": 2278118,
           "mtimeMs": 1794789301625.9175,
           "ino": 173182744,
@@ -11720,7 +11720,7 @@
             ["ffbe2ff8-ce96-4521-87af-75bcdacccb1e",1794658063994,1,683,158976,330]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/5596f81c-114d-4ba5-ab6a-072d6770720d.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/5596f81c-114d-4ba5-ab6a-072d6770720d.jsonl": {
           "size": 6412957,
           "mtimeMs": 1796868336396.5222,
           "ino": 177393155,
@@ -11887,7 +11887,7 @@
             ["fe69a5df-3011-46ac-a876-2da7ccd142b2",1796017897547,1,4624,331264,532]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/5f9da661-87f4-48f5-9c29-526b60856426.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/5f9da661-87f4-48f5-9c29-526b60856426.jsonl": {
           "size": 1315242,
           "mtimeMs": 1794789285109.1282,
           "ino": 173430906,
@@ -11920,7 +11920,7 @@
             ["ff54418d-e03b-4212-bdba-d712dd1709f9",1794663229493,1,1075,102912,697]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/5fc32c93-f1c9-4317-8db8-a2a0edcff0ef.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/5fc32c93-f1c9-4317-8db8-a2a0edcff0ef.jsonl": {
           "size": 1444504,
           "mtimeMs": 1796868333255.3696,
           "ino": 178065581,
@@ -11941,7 +11941,7 @@
             ["ff342271-817d-43a8-9a7b-785b8dbcd0c1",1796193406522,1,162,102272,201]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/60ca865c-74fb-4f6e-9bd3-bc88c7490d97.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/60ca865c-74fb-4f6e-9bd3-bc88c7490d97.jsonl": {
           "size": 1534300,
           "mtimeMs": 1795757027012.5085,
           "ino": 176735849,
@@ -11986,7 +11986,7 @@
             ["fbef8705-e0d0-43fe-aea0-f767f11d06c6",1795753784722,1,676,116736,375]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/63f8c3ce-d344-4ac2-9c17-3e70afce170f.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/63f8c3ce-d344-4ac2-9c17-3e70afce170f.jsonl": {
           "size": 5102407,
           "mtimeMs": 1796868247079.6135,
           "ino": 179199424,
@@ -12201,7 +12201,7 @@
             ["ff4e6185-5590-4376-832d-d265e50a1826",1796434385428,1,402,88448,1258]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/64271260-b3e8-42a3-9877-79ee78ed64d8.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/64271260-b3e8-42a3-9877-79ee78ed64d8.jsonl": {
           "size": 1221297,
           "mtimeMs": 1795054675203.122,
           "ino": 174578631,
@@ -12219,7 +12219,7 @@
             ["f7a68141-ebe3-4f9f-bb9c-12dc2a6a7181",1795003720872,1,1121,70912,542]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/66abc482-4148-4147-af87-8d7f0a038804.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/66abc482-4148-4147-af87-8d7f0a038804.jsonl": {
           "size": 30337853,
           "mtimeMs": 1794789305239.4866,
           "ino": 169524296,
@@ -13430,7 +13430,7 @@
             ["ff6ee058-d739-48ee-bb6b-0fd5b1a0b9bf",1794536361575,1,300,216320,3315]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/671c5f00-8c1a-4fd3-8860-1274072b1b69.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/671c5f00-8c1a-4fd3-8860-1274072b1b69.jsonl": {
           "size": 3780002,
           "mtimeMs": 1796868266719,
           "ino": 178348738,
@@ -13582,7 +13582,7 @@
             ["ffbe9eb8-91a2-49d5-a51e-49836898f390",1796356332379,1,873,96896,2344]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/67de5d89-9a6b-4015-bc4c-7b784edf8e89.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/67de5d89-9a6b-4015-bc4c-7b784edf8e89.jsonl": {
           "size": 5855954,
           "mtimeMs": 1795674396335.4219,
           "ino": 174108152,
@@ -13833,7 +13833,7 @@
             ["fd53d238-1b2e-4100-89e2-97872db42acb",1794926457057,1,3820,263680,1759]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/699ca3f9-638e-4ee9-ac7d-d66cb1c0dfe9.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/699ca3f9-638e-4ee9-ac7d-d66cb1c0dfe9.jsonl": {
           "size": 2588203,
           "mtimeMs": 1796868334696.6904,
           "ino": 177422277,
@@ -13942,7 +13942,7 @@
             ["fee7b59a-12ca-4520-a090-6a438aa01472",1796016801187,1,1116,169856,175]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/69b6567a-f75d-46ec-b21d-ecb48f029341.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/69b6567a-f75d-46ec-b21d-ecb48f029341.jsonl": {
           "size": 66537609,
           "mtimeMs": 1794789301276.8853,
           "ino": 169703642,
@@ -17059,7 +17059,7 @@
             ["fff2c7f7-03b2-456b-a5f9-048e35b21fe9",1794558465153,1,192,606592,403]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/6c1fc062-e7b7-4f36-bbb5-b0782bfe1348.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/6c1fc062-e7b7-4f36-bbb5-b0782bfe1348.jsonl": {
           "size": 3409726,
           "mtimeMs": 1796874118835.1406,
           "ino": 180205584,
@@ -17186,7 +17186,7 @@
             ["msg_6b1a1f8337d3891995494870",1796874118726,2,2534,269812,1259]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/6f03b7cc-6b59-4e04-8732-1d1379d8efda.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/6f03b7cc-6b59-4e04-8732-1d1379d8efda.jsonl": {
           "size": 4910788,
           "mtimeMs": 1796868333185.7178,
           "ino": 178071386,
@@ -17320,7 +17320,7 @@
             ["ffa8a9ca-b32d-4fd1-bf06-b2ddb38bc866",1796195573760,1,5434,304000,276]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/730f1587-7ae3-4ac8-92a5-0b9dce45ef67.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/730f1587-7ae3-4ac8-92a5-0b9dce45ef67.jsonl": {
           "size": 10551472,
           "mtimeMs": 1796868336777.872,
           "ino": 177727507,
@@ -17675,7 +17675,7 @@
             ["fec82e44-6ae7-4488-9565-c69f17e43570",1796026415833,1,204,560512,335]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/770c518d-86b0-4a8b-a5c1-2ff3fbcd344d.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/770c518d-86b0-4a8b-a5c1-2ff3fbcd344d.jsonl": {
           "size": 1470946,
           "mtimeMs": 1796868335890.2637,
           "ino": 178246847,
@@ -17704,7 +17704,7 @@
             ["ef9aa980-2603-4db4-8492-261dba4cf851",1796270132388,1,5383,92672,1071]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/7b564393-d14e-4710-bde2-afdd0199f53b.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/7b564393-d14e-4710-bde2-afdd0199f53b.jsonl": {
           "size": 10260606,
           "mtimeMs": 1796868230856.5422,
           "ino": 179472878,
@@ -18149,7 +18149,7 @@
             ["ffd68a35-0132-4731-9e58-662d035afa9b",1796693340369,1,236,299264,148]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/83887d2a-68f8-4204-a316-78c61134b709.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/83887d2a-68f8-4204-a316-78c61134b709.jsonl": {
           "size": 5758498,
           "mtimeMs": 1795763154298.4133,
           "ino": 176815509,
@@ -18372,7 +18372,7 @@
             ["fe303860-f6f1-43c0-9226-e0149014f137",1795759573886,1,164,373504,268]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8549a64f-11c9-4405-8bf8-a2fab9dd7a86.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8549a64f-11c9-4405-8bf8-a2fab9dd7a86.jsonl": {
           "size": 3709108,
           "mtimeMs": 1795003677958.7178,
           "ino": 174410050,
@@ -18495,7 +18495,7 @@
             ["fff73a0f-5d6b-44ff-8b60-5302d859bdeb",1794985618054,1,3302,178944,5919]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8580fb62-cece-4faa-848f-ba1b6e561878.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8580fb62-cece-4faa-848f-ba1b6e561878.jsonl": {
           "size": 15274624,
           "mtimeMs": 1795097534007.4688,
           "ino": 174691748,
@@ -18968,7 +18968,7 @@
             ["ff7512e6-52d9-444f-a3c4-79bd4dbfffd0",1795076395151,1,281,465792,292]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8a7800ac-0c46-46e5-ad2e-2e3b41bd1d40.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8a7800ac-0c46-46e5-ad2e-2e3b41bd1d40.jsonl": {
           "size": 7924618,
           "mtimeMs": 1794295943388.249,
           "ino": 166952893,
@@ -19234,7 +19234,7 @@
             ["fff6fa1e-af3d-420b-b188-8b1818241001",1793771084791,1,236,171008,247]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8b9ffe74-ffa4-46fe-9674-f0bd497bd8f8.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8b9ffe74-ffa4-46fe-9674-f0bd497bd8f8.jsonl": {
           "size": 4209970,
           "mtimeMs": 1796000077653.342,
           "ino": 173777661,
@@ -19413,7 +19413,7 @@
             ["ff9856ee-e321-4ee7-ad96-aef96c3a47fe",1794814120203,1,1699,218496,6978]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8da6fae6-36f8-46bb-b169-e4c9abe53963.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8da6fae6-36f8-46bb-b169-e4c9abe53963.jsonl": {
           "size": 5253574,
           "mtimeMs": 1796868235961.2375,
           "ino": 179828703,
@@ -19678,7 +19678,7 @@
             ["fffdaea2-294a-4527-b969-43c720dcc48a",1796697715713,1,1246,465152,2142]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8eac936e-0f58-4e24-8bae-9be47f67b075.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/8eac936e-0f58-4e24-8bae-9be47f67b075.jsonl": {
           "size": 2868307,
           "mtimeMs": 1796868336705.609,
           "ino": 177076326,
@@ -19799,7 +19799,7 @@
             ["ff2ef722-b805-4dda-863d-517e7998d10b",1796000462954,1,431,215936,138]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/92511766-6abe-4e00-afe1-cf2b810ad2f0.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/92511766-6abe-4e00-afe1-cf2b810ad2f0.jsonl": {
           "size": 8340228,
           "mtimeMs": 1794789330564.339,
           "ino": 168938933,
@@ -20155,7 +20155,7 @@
             ["fbb983fa-bee6-4603-9637-66742bff649f",1794446882502,1,1693,124800,105]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/92c7836a-103e-4809-b61d-c30075238e80.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/92c7836a-103e-4809-b61d-c30075238e80.jsonl": {
           "size": 10706074,
           "mtimeMs": 1796868336808.0913,
           "ino": 177984731,
@@ -20652,7 +20652,7 @@
             ["ffaf91ee-25bb-4035-b13d-44c6b9fbd0b2",1796178527243,1,1752,730752,122]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/92e220e1-9062-4344-8b58-c89f5625f4d1.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/92e220e1-9062-4344-8b58-c89f5625f4d1.jsonl": {
           "size": 9692641,
           "mtimeMs": 1794980135976.8435,
           "ino": 174129484,
@@ -21073,7 +21073,7 @@
             ["ffb98f65-718f-4ef5-bf4d-dd1544e33c04",1794965990939,1,1012,237184,1344]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/93d4e0c7-6af2-423e-a300-123bec1f0dfa.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/93d4e0c7-6af2-423e-a300-123bec1f0dfa.jsonl": {
           "size": 6577945,
           "mtimeMs": 1796868337087.8242,
           "ino": 178172957,
@@ -21383,7 +21383,7 @@
             ["ffbccbc1-642b-4ea9-a1fd-cb2ae54f8dfd",1796266330271,1,883,291712,2826]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/94bde949-9db1-438a-84cf-98c93d30e8ca.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/94bde949-9db1-438a-84cf-98c93d30e8ca.jsonl": {
           "size": 11357627,
           "mtimeMs": 1796868336449.283,
           "ino": 178112148,
@@ -21918,7 +21918,7 @@
             ["fed4cbdc-9ca2-4cf5-b8d9-3292a45ddb30",1796260048168,1,178,597632,372]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/957a5b56-8d5f-4719-9316-0b771d48826c.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/957a5b56-8d5f-4719-9316-0b771d48826c.jsonl": {
           "size": 8972285,
           "mtimeMs": 1794789317467.288,
           "ino": 169517532,
@@ -22452,7 +22452,7 @@
             ["ffdbf41c-52e5-4e93-9c4f-02b92c6edc09",1794536409959,1,246,647040,307]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/98014f73-5467-4201-8298-3e655873a8ba.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/98014f73-5467-4201-8298-3e655873a8ba.jsonl": {
           "size": 791927,
           "mtimeMs": 1794789330523.253,
           "ino": 168834595,
@@ -22460,7 +22460,7 @@
             ["e379d0a7-fb6b-4399-855d-ddfff6e6945e",1794364624146,0,0,0,0]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/9bf38481-9c03-4633-bb78-33da6ee26a07.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/9bf38481-9c03-4633-bb78-33da6ee26a07.jsonl": {
           "size": 1837124,
           "mtimeMs": 1796868201280.524,
           "ino": 180052671,
@@ -22528,7 +22528,7 @@
             ["fa0428b8-a780-428c-8d2c-c2c12cb52da4",1796783157884,1,977,80896,169]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/9fa56a01-6991-465a-b9c4-bffcc0ce5968.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/9fa56a01-6991-465a-b9c4-bffcc0ce5968.jsonl": {
           "size": 1122772,
           "mtimeMs": 1794789303546.9392,
           "ino": 172291043,
@@ -22547,7 +22547,7 @@
             ["f30db4c9-76e9-498d-8b8e-25dc51737093",1794619299378,1,660,76544,515]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/a4c6bc70-70a0-4ce0-ad05-79d0609dafb6.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/a4c6bc70-70a0-4ce0-ad05-79d0609dafb6.jsonl": {
           "size": 8309071,
           "mtimeMs": 1794289087369.9531,
           "ino": 168676048,
@@ -22964,7 +22964,7 @@
             ["ff73561d-538a-49a3-aff4-3ac8f9ce44ae",1794280237982,1,215,205440,276]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/a4c6bc70-70a0-4ce0-ad05-79d0609dafb6/subagents/agent-a84914f77865ce689.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/a4c6bc70-70a0-4ce0-ad05-79d0609dafb6/subagents/agent-a84914f77865ce689.jsonl": {
           "size": 1640431,
           "mtimeMs": 1794282418221.092,
           "ino": 168683721,
@@ -23000,7 +23000,7 @@
             ["fd760087-be6c-4736-b434-84ae24b75b96",1794282340957,1,1992,136064,222]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/a53ce7b2-a185-4b29-bba3-44f7c5bb1416.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/a53ce7b2-a185-4b29-bba3-44f7c5bb1416.jsonl": {
           "size": 4480453,
           "mtimeMs": 1794789324922.127,
           "ino": 169510687,
@@ -23181,7 +23181,7 @@
             ["ff09108c-f3c2-4938-a8cf-3fe016089f80",1794532606111,1,3280,235008,191]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/a856e52b-78f3-4138-aa46-946a97bf7475.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/a856e52b-78f3-4138-aa46-946a97bf7475.jsonl": {
           "size": 13154720,
           "mtimeMs": 1794965165556.9658,
           "ino": 173846858,
@@ -23685,7 +23685,7 @@
             ["ffe2d809-24a4-444f-922a-7bb211e5d2dd",1794891905885,1,412,530560,272]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/ac876ed4-232e-44d5-b041-549e52476f36.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/ac876ed4-232e-44d5-b041-549e52476f36.jsonl": {
           "size": 986436,
           "mtimeMs": 1796868254395.1445,
           "ino": 178902978,
@@ -23704,7 +23704,7 @@
             ["f56b1c91-b2ae-4336-9843-6b3f6ce1635d",1796369596823,1,551,72576,566]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/ad158770-4bae-42e5-9be0-0c4efbe4be46.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/ad158770-4bae-42e5-9be0-0c4efbe4be46.jsonl": {
           "size": 5126979,
           "mtimeMs": 1795756273649.4348,
           "ino": 175052553,
@@ -23954,7 +23954,7 @@
             ["ffb2af2b-d917-44e4-b625-b2ddaebbc373",1795671341928,1,157,231168,4179]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/b0867d27-5938-4ab6-9960-6443349007fb.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/b0867d27-5938-4ab6-9960-6443349007fb.jsonl": {
           "size": 3011271,
           "mtimeMs": 1796872312049.9485,
           "ino": 180204213,
@@ -24063,7 +24063,7 @@
             ["msg_6b1a1872a948b38359cd4485",1796872312033,2,1217,233076,1270]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/b3a06a5a-77d5-4563-8d43-c511e8393180.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/b3a06a5a-77d5-4563-8d43-c511e8393180.jsonl": {
           "size": 4281409,
           "mtimeMs": 1795058226150.1184,
           "ino": 174609366,
@@ -24242,7 +24242,7 @@
             ["ffa4a7c3-9f58-48b9-b1c2-02e1c4f89faf",1795054882650,1,183,121472,412]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/bb4e92dc-aa13-4b40-a281-560c1f22b6cd.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/bb4e92dc-aa13-4b40-a281-560c1f22b6cd.jsonl": {
           "size": 1480912,
           "mtimeMs": 1794789328099.204,
           "ino": 169485094,
@@ -24279,7 +24279,7 @@
             ["f429d10e-2c1f-48c0-b75e-57fcdf20979e",1794531108382,1,194,123136,674]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/bd904b35-de55-4c38-a729-f7eb7033fa5e.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/bd904b35-de55-4c38-a729-f7eb7033fa5e.jsonl": {
           "size": 1363896,
           "mtimeMs": 1796868336406.8818,
           "ino": 178048852,
@@ -24301,7 +24301,7 @@
             ["f36fd8a2-cb1e-4dd2-b2d5-63b6bcd05b5c",1796180551351,1,269,79232,488]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c05aa3ea-fcb1-43e3-9a5b-356f3b0d06dc.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c05aa3ea-fcb1-43e3-9a5b-356f3b0d06dc.jsonl": {
           "size": 4129296,
           "mtimeMs": 1794789311332.943,
           "ino": 172280144,
@@ -24491,7 +24491,7 @@
             ["fede1897-cbe3-4a0e-84e4-0516f852e1de",1794616990880,1,3728,85504,584]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c5480d37-973f-48df-b5c9-33213d151f7c.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c5480d37-973f-48df-b5c9-33213d151f7c.jsonl": {
           "size": 3559332,
           "mtimeMs": 1794789305201.6426,
           "ino": 173090686,
@@ -24677,7 +24677,7 @@
             ["ffc0189f-9719-4f78-8844-2e5b19c39029",1794654634111,1,365,300416,1174]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c68d94f7-305e-4a09-af63-8dccf1b8801f.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c68d94f7-305e-4a09-af63-8dccf1b8801f.jsonl": {
           "size": 3203804,
           "mtimeMs": 1796868335864.109,
           "ino": 177894549,
@@ -24795,7 +24795,7 @@
             ["fe23b541-ccde-479a-b518-c608734c30f2",1796105405075,1,289,173568,425]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c7045ac6-8a53-4bb5-9168-1e9208e1a847.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c7045ac6-8a53-4bb5-9168-1e9208e1a847.jsonl": {
           "size": 1155712,
           "mtimeMs": 1796868336256.1545,
           "ino": 178054684,
@@ -24815,7 +24815,7 @@
             ["efa9cf14-9bfc-4468-9f52-4b269218fb2e",1796182979820,1,212,86784,201]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c7b5f9bf-7f85-4d22-b52e-3b2b87e666e2.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c7b5f9bf-7f85-4d22-b52e-3b2b87e666e2.jsonl": {
           "size": 1024592,
           "mtimeMs": 1795753556792.296,
           "ino": 175064045,
@@ -24830,7 +24830,7 @@
             ["ed8b37aa-3f9a-48c2-a3f6-d81f2b596a5c",1795672329047,1,69321,0,158]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c894209e-38d9-4134-98a5-5ac5af726db3.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/c894209e-38d9-4134-98a5-5ac5af726db3.jsonl": {
           "size": 1225191,
           "mtimeMs": 1796868248891.8,
           "ino": 179194362,
@@ -24850,7 +24850,7 @@
             ["f486c9a4-f094-4696-b462-83afb852870b",1796433871740,1,169,101376,1834]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/cf837aa7-c893-4677-a37f-b49df183076f.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/cf837aa7-c893-4677-a37f-b49df183076f.jsonl": {
           "size": 2713516,
           "mtimeMs": 1796000048446.2898,
           "ino": 176921991,
@@ -24931,7 +24931,7 @@
             ["fe38b93a-7e2f-4ba2-b10f-a43684f1c528",1795760829736,1,200,194176,973]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/d2915735-d7f3-44d3-a6b7-e10b80202427.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/d2915735-d7f3-44d3-a6b7-e10b80202427.jsonl": {
           "size": 5527297,
           "mtimeMs": 1796868336741.967,
           "ino": 177139140,
@@ -25197,7 +25197,7 @@
             ["fb6e8a04-03a3-46d2-9c46-103cc5adb9d7",1796007300089,1,140,257664,184]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/d360214f-cce0-4155-93d4-3ed55ed9c092.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/d360214f-cce0-4155-93d4-3ed55ed9c092.jsonl": {
           "size": 8224712,
           "mtimeMs": 1796868336584.3904,
           "ino": 177832173,
@@ -25600,7 +25600,7 @@
             ["fff13bf4-ec96-4572-b769-503deccf61ed",1796086120006,1,1956,140288,1837]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/d6a59088-b7de-4a6b-92c2-cabfb7684d1b.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/d6a59088-b7de-4a6b-92c2-cabfb7684d1b.jsonl": {
           "size": 7001245,
           "mtimeMs": 1796868244648.3965,
           "ino": 179345141,
@@ -25903,7 +25903,7 @@
             ["fff76cb4-f037-41b5-9365-9a6c48f0f732",1796632324224,1,143,611584,1386]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/d933a48e-cf61-4330-bb1d-19008c088893.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/d933a48e-cf61-4330-bb1d-19008c088893.jsonl": {
           "size": 6067534,
           "mtimeMs": 1796868272014,
           "ino": 178248693,
@@ -26083,7 +26083,7 @@
             ["fc6c4760-ca00-4588-bcb7-564642808cb2",1796271976009,1,735,273024,861]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/e23ce9df-58bf-40de-85e1-7abd0e0f8162.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/e23ce9df-58bf-40de-85e1-7abd0e0f8162.jsonl": {
           "size": 7789369,
           "mtimeMs": 1796868335565.4844,
           "ino": 178263532,
@@ -26440,7 +26440,7 @@
             ["ff72f3c9-409a-4e10-a737-1c2a93d9e2b9",1796282065865,1,146,418304,412]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/e2a1a99e-3fc0-4b5a-bf22-d37f1465c1d7.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/e2a1a99e-3fc0-4b5a-bf22-d37f1465c1d7.jsonl": {
           "size": 11505601,
           "mtimeMs": 1794295932445.5347,
           "ino": 167691713,
@@ -26888,7 +26888,7 @@
             ["fec1d594-f3aa-4dcb-bdfd-524d79eaac07",1793928537616,1,196,249472,89]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/e466c31b-91c4-4e9a-a1a6-85f059bdc6ba.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/e466c31b-91c4-4e9a-a1a6-85f059bdc6ba.jsonl": {
           "size": 12318545,
           "mtimeMs": 1796868335228.0017,
           "ino": 178141058,
@@ -27312,7 +27312,7 @@
             ["ff4ea232-35b1-418d-8d76-9b9e71e23a3e",1796262700208,1,761,191744,2331]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/e6bbae16-033a-4096-8606-21706de196d3.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/e6bbae16-033a-4096-8606-21706de196d3.jsonl": {
           "size": 10805955,
           "mtimeMs": 1795003989633.5208,
           "ino": 174558515,
@@ -27770,7 +27770,7 @@
             ["fe686fae-36a8-43c6-9b6a-a5c5ffcba925",1795001619979,1,137,416000,232]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/e9422ba4-f551-4657-a007-89b346bcd445.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/e9422ba4-f551-4657-a007-89b346bcd445.jsonl": {
           "size": 1851428,
           "mtimeMs": 1796868332531.8733,
           "ino": 178050549,
@@ -27845,14 +27845,14 @@
             ["f7a6f72c-d785-433d-b6d1-ca658b84bd0c",1796181297011,1,135,140288,136]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/eabe56ef-cafe-45d6-b020-95ae704b897b.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/eabe56ef-cafe-45d6-b020-95ae704b897b.jsonl": {
           "size": 787183,
           "mtimeMs": 1794789325286.0806,
           "ino": 169510315,
           "records": [
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/ec3fa637-2676-4cf3-8b49-bd7d7cf7306e.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/ec3fa637-2676-4cf3-8b49-bd7d7cf7306e.jsonl": {
           "size": 25516090,
           "mtimeMs": 1794789330798.0881,
           "ino": 168656033,
@@ -28870,7 +28870,7 @@
             ["ffe1ac33-64e0-4e32-9fc4-e3b38bdf35e3",1794288510201,1,231,602880,1411]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/ecb834f3-4513-4821-8cf1-7a329e75f8d2.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/ecb834f3-4513-4821-8cf1-7a329e75f8d2.jsonl": {
           "size": 17495250,
           "mtimeMs": 1796868336886.7898,
           "ino": 177108592,
@@ -29557,7 +29557,7 @@
             ["fffa618e-8b44-4316-aa8e-cf1f439bbb05",1796006917513,1,182,385664,549]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/f1ba00c1-b511-4e2c-a80a-c5d1d6771d7c.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/f1ba00c1-b511-4e2c-a80a-c5d1d6771d7c.jsonl": {
           "size": 6740813,
           "mtimeMs": 1794789328932.889,
           "ino": 169471439,
@@ -29795,7 +29795,7 @@
             ["ff993abf-f2ea-4326-ab48-a96adbff4561",1794530448435,1,230,523904,333]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/f215287c-235f-42a3-ae88-efd67b6ac4b7.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/f215287c-235f-42a3-ae88-efd67b6ac4b7.jsonl": {
           "size": 5078000,
           "mtimeMs": 1796000070477.6145,
           "ino": 176927775,
@@ -30067,7 +30067,7 @@
             ["ff0ad035-cd54-481d-893f-7c02559c904f",1795763000657,1,698,401152,603]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/f74c3368-4148-4da0-98ca-9424f78667ec.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/f74c3368-4148-4da0-98ca-9424f78667ec.jsonl": {
           "size": 4637313,
           "mtimeMs": 1794924242638.5842,
           "ino": 173534742,
@@ -30238,7 +30238,7 @@
             ["fd91c73c-d5b3-449e-8b84-70d3179474c8",1794790411263,1,138,327040,185]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/f7be44cf-b45e-4faa-a20e-a7dba7551df5.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/f7be44cf-b45e-4faa-a20e-a7dba7551df5.jsonl": {
           "size": 12281989,
           "mtimeMs": 1794295951251.4343,
           "ino": 166879769,
@@ -30682,7 +30682,7 @@
             ["fff89e57-6489-4057-b363-980a1b9a7776",1793768519918,1,214,294400,213]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/f8b950cc-27a1-4adc-9a3d-2e285ec16567.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/f8b950cc-27a1-4adc-9a3d-2e285ec16567.jsonl": {
           "size": 2268964,
           "mtimeMs": 1795140448102.4817,
           "ino": 174723788,
@@ -30795,7 +30795,7 @@
             ["ff5ab6df-cd44-4c61-b77f-6aab306f3cf7",1795085094529,1,767,100608,162]
           ]
         },
-        "/Users/kawata/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/fc58650d-eec5-4bec-a4ef-83297226aa4f.jsonl": {
+        "~/.claude/projects/-Users-kawata-shyme-zasso-tools-conver/fc58650d-eec5-4bec-a4ef-83297226aa4f.jsonl": {
           "size": 783029,
           "mtimeMs": 1794789330867.5005,
           "ino": 168829267,

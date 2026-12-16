@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/rtx`
+- Repository: `~/shyme/rtx`
 - Package path: `crates/rtx-sdk-rust`
 - Role: Rust SDK surface used by the loom binding
 - RFC: `crates/rtx-sdk-rust/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md`
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md`
 requires the loom binding to reach the amended rtx operation, identity and event
 contracts in process. Relevant sections:
 - Part 11.3

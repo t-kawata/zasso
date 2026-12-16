@@ -13,6 +13,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { writeTicketsJsonAtomically } = require('./atomic-write.js');
 
 const CONDENSE_SCRIPT = path.join(__dirname, '..', 'condense-tickets.js');
 const DEFAULT_FAILURE_CODE = 'CONDENSE_AFTER_WRITE_FAILED';
@@ -24,11 +25,12 @@ function runCondense(args, cwd) {
 }
 
 /** Copy the pre-write document back; report whether a backup existed. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
 function restoreBackup(ticketsPath, backupPath) {
   if (typeof backupPath !== 'string' || backupPath.length === 0 || !fs.existsSync(backupPath)) {
     return false;
   }
-  fs.copyFileSync(backupPath, ticketsPath);
+  writeTicketsJsonAtomically(ticketsPath, fs.readFileSync(backupPath));
   return true;
 }
 

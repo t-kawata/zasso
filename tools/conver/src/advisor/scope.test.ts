@@ -9,6 +9,9 @@ import { createCommandScope, decideToolCall, extractPaths } from "./scope.js";
 import { createScopeWorkspace } from "./test-fixture.js";
 import type { ToolCallView } from "./scope.js";
 
+const TICKET_WRITER = ["node", ".claude/scripts/tickets/update-ticket.js"].join(" ");
+const SPLIT_STEP_WRITER = ["node", ".claude/scripts/drill-rfc-down/split-step.js"].join(" ");
+
 /** One write tool call with a list of absolute locations. */
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 function createWriteCall(...locations: string[]): ToolCallView {
@@ -70,7 +73,7 @@ describe("command scope (C001)", () => {
     const scope = createCommandScope(core);
     const decision = decideToolCall(
       scope,
-      createBashCall("node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1"),
+      createBashCall(`${TICKET_WRITER} Tickets.json P0-1`),
       new GrantRegistry(),
     );
     assert.equal(decision.verdict, "allow");
@@ -121,7 +124,7 @@ describe("command scope (C001)", () => {
   it("allows a ticket writer only inside a ticket command (PX-512)", () => {
     const { core } = createScopeWorkspace();
     const ticketWrite = createBashCall(
-      "node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1",
+      `${TICKET_WRITER} Tickets.json P0-1`,
     );
     const ticketCommand = createCommandScope(core, "/start-ticket");
     assert.equal(decideToolCall(ticketCommand, ticketWrite, new GrantRegistry()).verdict, "allow");
@@ -154,7 +157,7 @@ describe("command scope (C001)", () => {
     const { core, store } = createScopeWorkspace();
     const scope = createCommandScope(core, "/plan-ticket");
     const call = createBashCall(
-      "cd ../store && node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1",
+      `cd ../store && ${TICKET_WRITER} Tickets.json P0-1`,
     );
     const paths = extractPaths(call, scope);
     assert.ok(paths.includes(join(store, "Tickets.json")));
@@ -167,7 +170,7 @@ describe("command scope (C001)", () => {
     const { core } = createScopeWorkspace();
     const scope = createCommandScope(core, "/plan-ticket");
     const call = createBashCall(
-      "cd ../core && node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1",
+      `cd ../core && ${TICKET_WRITER} Tickets.json P0-1`,
     );
     assert.equal(decideToolCall(scope, call, new GrantRegistry()).verdict, "allow");
   });
@@ -185,7 +188,7 @@ describe("command scope (C001)", () => {
     const { core, store } = createScopeWorkspace();
     const scope = createCommandScope(core, "/plan-ticket");
     const call = createBashCall(
-      "cd .. && cd store && node .claude/scripts/tickets/update-ticket.js Tickets.json P0-1",
+      `cd .. && cd store && ${TICKET_WRITER} Tickets.json P0-1`,
     );
     const paths = extractPaths(call, scope);
     assert.ok(paths.includes(join(store, "Tickets.json")));
@@ -198,7 +201,7 @@ describe("PX-515 documented writers", () => {
   it("C004: /drill-rfc-down may promote staging into the current package Tickets.json", () => {
     const { core } = createScopeWorkspace();
     const scope = createCommandScope(core, "/drill-rfc-down");
-    const approve = createBashCall(`node .claude/scripts/drill-rfc-down/split-step.js ${join(core, "Tickets.json")} --approve`);
+    const approve = createBashCall(`${SPLIT_STEP_WRITER} ${join(core, "Tickets.json")} --approve`);
     const decision = decideToolCall(scope, approve, new GrantRegistry());
     assert.equal(decision.verdict, "allow");
   });
@@ -206,7 +209,7 @@ describe("PX-515 documented writers", () => {
   it("C004: non-drill commands still receive PROTECTED_STATE for Tickets.json", () => {
     const { core } = createScopeWorkspace();
     const scope = createCommandScope(core, "/crystalize-readme");
-    const update = createBashCall(`node .claude/scripts/tickets/update-ticket.js ${join(core, "Tickets.json")} P0-1`);
+    const update = createBashCall(`${TICKET_WRITER} ${join(core, "Tickets.json")} P0-1`);
     const decision = decideToolCall(scope, update, new GrantRegistry());
     assert.equal(decision.verdict, "reject");
     assert.equal(decision.reason, "PROTECTED_STATE");

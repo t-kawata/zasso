@@ -20,7 +20,7 @@ function finding({ code, anchor, cause, fix, candidates = undefined }) {
     cause,
     fix,
     ...(candidates ? { candidates } : {}),
-    rerun: 'node .claude/scripts/workspacify-expand/run.mjs plan',
+    rerun: 'node "$(git rev-parse --show-toplevel)/.claude/scripts/workspacify-expand/run.mjs plan',
   };
 }
 

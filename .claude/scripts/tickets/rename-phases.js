@@ -24,6 +24,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 
 // ============================================================
 // Pure function
@@ -96,11 +97,9 @@ function renamePhases(ticketsData, renames) {
  * @param {string} data — Content to write
  */
 // [::TICKET::] PX-110: rename-phases.js. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-110 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-110 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-110 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-110, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-110|PX-521)' --for-spec --no-implementation-order`.
 function atomicWrite(targetPath, data) {
-  var tmpPath = targetPath + '.tmp.' + process.pid;
-  fs.writeFileSync(tmpPath, data, 'utf8');
-  fs.renameSync(tmpPath, targetPath);
+  writeTicketsJsonAtomically(targetPath, data);
 }
 
 // ============================================================

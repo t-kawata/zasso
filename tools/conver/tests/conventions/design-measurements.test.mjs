@@ -177,7 +177,7 @@ test('§5.3 lists every section the command file carries', () => {
  * about a live instrument is a page that goes stale the moment the instrument changes —
  * and the stale number reads exactly like a current one.
  */
-const EDUCE_DESIGN_TEXT = readFileSync(join(PROJECT_ROOT, 'docs', 'EDUCE-SEQUENCES-DESIGN.md'), 'utf8');
+const EDUCE_DESIGN_TEXT = readFileSync(join(PROJECT_ROOT, 'docs', 'archive', 'EDUCE-SEQUENCES-DESIGN.md'), 'utf8');
 const EDUCE_CORPUS = join(PROJECT_ROOT, 'tests', 'educe-sequences', 'fixtures', 'gaia');
 const EDUCE_GOLDEN_ARTIFACT = join(PROJECT_ROOT, 'tests', 'educe-sequences', 'fixtures', 'spec', 'SYSTEM-DESIGN-sequences.json');
 

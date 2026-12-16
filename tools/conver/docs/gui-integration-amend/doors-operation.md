@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/doors`
+- Repository: `~/shyme/doors`
 - Package path: `crates/doors-operation`
 - Role: 105-operation descriptor metadata and event catalog
 - RFC: `crates/doors-operation/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
 stable in-process contract for the service-layer application. Relevant sections:
 - Part 5.2
 - Part 12.1

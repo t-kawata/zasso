@@ -6,7 +6,17 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
-GATE: node .claude/scripts/conver/assist.mjs cycle --stage=workspacify --mode=${CONVER_CYCLE_GUARD:-off}
+## Path anchor
+
+Once:
+
+```bash
+printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"
+```
+
+→ `CLAUDE_DIR`. Reuse literal in every later block. No second `git rev-parse`; never assume cwd = repo root.
+
+GATE: node "$CLAUDE_DIR/scripts/conver/assist.mjs" cycle --stage=workspacify --mode=${CONVER_CYCLE_GUARD:-off}
 
 > **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
 > Free-form text after the first newline is input to incorporate — never a reason to reject.
@@ -27,16 +37,6 @@ Not interface-only. Nine-role completion = one caller, not definition. Intake ne
 ## Guarantee
 
 `apply` exit 0 ⇔ all eight readiness rows `READY` + transaction committed. Blocked row → zero bytes written. `APPLIED` → spec, manifest, allocate decisions, every `RFC-SEED.md`, allocate manifest, tree decisions (when present), extension plan, readiness receipt derived from one request and committed together. Readiness sandbox proves real allocate `extend`, byte-exact spec reconstruction, seed rendering, seed source-hash binding.
-
-## Path anchor
-
-Once:
-
-```bash
-printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"
-```
-
-→ `CLAUDE_DIR`. Reuse literal in every later block. No second `git rev-parse`; never assume cwd = repo root.
 
 ## Language Protocol
 

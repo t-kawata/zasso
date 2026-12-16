@@ -57,7 +57,7 @@ function blockedRow(command, result) {
     file: result.file ?? null,
     cause: result.cause ?? 'probe failed without a cause',
     fix: result.fix ?? 'inspect the named artifact and rerun preflight',
-    rerun: result.rerun ?? 'node .claude/scripts/workspacify-expand/run.mjs preflight',
+    rerun: result.rerun ?? 'node "$(git rev-parse --show-toplevel)/.claude/scripts/workspacify-expand/run.mjs preflight',
   };
 }
 

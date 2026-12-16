@@ -32,7 +32,7 @@ function buildFinding(code, field, cause, action, verify) {
     field,
     cause,
     action,
-    verify: verify || 'node .claude/scripts/pickup-conver-update-candidates/cli.js list --workspace .',
+    verify: verify || 'node "$(git rev-parse --show-toplevel)/.claude/scripts/pickup-conver-update-candidates/cli.js list --workspace .',
   };
 }
 
@@ -122,7 +122,7 @@ function validateAdaptation(candidate) {
     'adaptationPlan',
     'generalization=adapt requires a concrete adaptation plan',
     `Describe how project-specific residue is removed in adaptationPlan, then rerun create with --candidate=<file>.`,
-    'node .claude/scripts/pickup-conver-update-candidates/cli.js create --candidate=<file>'
+    'node "$(git rev-parse --show-toplevel)/.claude/scripts/pickup-conver-update-candidates/cli.js create --candidate=<file>'
   )];
 }
 

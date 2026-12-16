@@ -50,12 +50,19 @@ export function recordRepairDecision({ workspaceRoot, decision }) {
 
 /** The existing writers a repair must use, in order. */
 // [::TICKET::] PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-506)' --for-spec --no-implementation-order`.
-function repairCommands(workspaceRoot) {
+function repairInvocations(workspaceRoot) {
   const ticketsPath = join(workspaceRoot, 'Tickets.json');
+  const ticketScript = (name) => join(workspaceRoot, '.claude', 'scripts', 'tickets', name);
   return [
-    `node .claude/scripts/tickets/split-evolve.js --tickets=${ticketsPath} --apply`,
-    `node .claude/scripts/tickets/condense-tickets.js --tickets=${ticketsPath} --apply`,
+    { script: ticketScript('split-evolve.js'), args: [`--tickets=${ticketsPath}`, '--apply'] },
+    { script: ticketScript('condense-tickets.js'), args: [`--tickets=${ticketsPath}`, '--apply'] },
   ];
+}
+
+/** The commands a dry repair reports, one per writer. */
+// [::TICKET::] PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-506)' --for-spec --no-implementation-order`.
+function repairCommands(invocations) {
+  return invocations.map(({ script, args }) => `node "${script}" ${args.join(' ')}`);
 }
 
 /** Apply a recorded repair through split-evolve and condense. */
@@ -63,19 +70,20 @@ export function applyRepair({ workspaceRoot, decision, dryRun = true }) {
   if (decision === null || typeof decision !== 'object' || !Array.isArray(decision.cut?.remove)) {
     throw new Error('repair decision requires a cut with a remove array');
   }
-  const commands = repairCommands(workspaceRoot);
+  const invocations = repairInvocations(workspaceRoot);
+  const commands = repairCommands(invocations);
   if (dryRun) {
     return { writer: 'split-evolve', commands, applied: false, results: [] };
   }
 
   const results = [];
-  for (const command of commands) {
-    const tokens = command.split(' ');
-    const result = spawnSync(process.execPath, tokens.slice(1), {
+  for (let index = 0; index < invocations.length; index += 1) {
+    const invocation = invocations[index];
+    const result = spawnSync(process.execPath, [invocation.script, ...invocation.args], {
       cwd: workspaceRoot,
       encoding: 'utf8',
     });
-    results.push({ command, status: result.status, stderr: result.stderr });
+    results.push({ command: commands[index], status: result.status, stderr: result.stderr });
     if (result.status !== 0) {
       return { writer: 'split-evolve', commands, applied: false, results };
     }

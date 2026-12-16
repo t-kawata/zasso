@@ -15,6 +15,16 @@ import { endpointReason } from "./work.js";
 const MAX_LISTED_CONTRACTS = 20;
 const MAX_DETAILED_CONTRACTS = 5;
 
+/** Readable package file path for evidence. */
+function packageAssetPath(
+  index: AnalyzerContext["index"],
+  pkg: IndexedPackage,
+  asset: string,
+): string {
+  const directory = relativePackagePath(index, pkg);
+  return directory === "." ? asset : `${directory}/${asset}`;
+}
+
 /** One finding with the common shape. */
 // [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
 function createFinding(
@@ -97,10 +107,12 @@ export function analyzeContract(context: AnalyzerContext): Finding[] {
     if (first === undefined) continue;
     const uncovered = group.filter((contract) => !contract.covered);
     const sourceUncovered = group.filter((contract) => !contract.sourceCovered);
-    const status = ticketStatus(
-      context.index.packages.find((pkg) => pkg.id === first.packageId),
-      first.ticketKey,
-    );
+    const packageOwner = context.index.packages.find((pkg) => pkg.id === first.packageId);
+    const packageDirectory =
+      packageOwner === undefined ? first.packageId : relativePackagePath(context.index, packageOwner);
+    const ticketsSource =
+      packageDirectory === "." ? "Tickets.json" : `${packageDirectory}/Tickets.json`;
+    const status = ticketStatus(packageOwner, first.ticketKey);
     const terminal = status === null || isTerminalStatus(status);
     findings.push(
       createFinding(
@@ -122,7 +134,7 @@ export function analyzeContract(context: AnalyzerContext): Finding[] {
                 .map((contract) => contract.id)
                 .join(", ")}${uncovered.length > MAX_LISTED_CONTRACTS ? ", …" : ""}`
             : ""),
-        { evidence: [{ source: `${first.packageId}/Tickets.json`, pointer: `${first.ticketKey}.contracts` }], obligations: [
+        { evidence: [{ source: ticketsSource, pointer: `${first.ticketKey}.contracts` }], obligations: [
           ...uncovered.map((contract) => `Add a test entry that names ${first.ticketKey}/${contract.id}`),
           ...(terminal
             ? sourceUncovered.map((contract) => `Consider adding an @verifies ${contract.id} annotation in a test file for ${first.ticketKey}`)
@@ -138,7 +150,7 @@ export function analyzeContract(context: AnalyzerContext): Finding[] {
             "contract",
             "warn",
             `${first.ticketKey}/${contract.id}: pre="${contract.precondition}" post="${contract.postcondition}" inv="${contract.invariant}"`,
-            { evidence: [{ source: `${first.packageId}/Tickets.json`, pointer: `${first.ticketKey}.contracts.${contract.id}` }], obligations: [`Add a test that asserts ${contract.id}`] },
+            { evidence: [{ source: ticketsSource, pointer: `${first.ticketKey}.contracts.${contract.id}` }], obligations: [`Add a test that asserts ${contract.id}`] },
           ),
         );
       }
@@ -296,13 +308,13 @@ export function analyzeAudit(context: AnalyzerContext): Finding[] {
     if (pkg.tickets === null) {
       findings.push(
         createFinding(`audit-tickets-${pkg.id}`, "audit", "violation", `${pkg.name}: Tickets.json is missing or unreadable`, { evidence: [
-          { source: pkg.path, pointer: "Tickets.json" },
+          { source: packageAssetPath(context.index, pkg, "Tickets.json"), pointer: "/" },
         ] }),
       );
     } else if (pkg.pending === 0 && pkg.boundary === null) {
       findings.push(
         createFinding(`audit-boundary-${pkg.id}`, "audit", "warn", `${pkg.name}: terminal ticket set has no boundary record`, { evidence: [
-          { source: pkg.path, pointer: ".conver-boundary.json" },
+          { source: packageAssetPath(context.index, pkg, ".conver-boundary.json"), pointer: "reviewedSinceResolve" },
         ] }),
       );
     }
@@ -337,7 +349,7 @@ export function analyzeAudit(context: AnalyzerContext): Finding[] {
           "audit",
           "warn",
           `${pkg.name}: terminal ticket set is not an endpoint — ${endpointReason(pkg)}`,
-          { evidence: [{ source: pkg.path, pointer: ".conver-boundary.json" }] },
+          { evidence: [{ source: packageAssetPath(context.index, pkg, ".conver-boundary.json"), pointer: "reviewedSinceResolve" }] },
         ),
       );
     }

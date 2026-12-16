@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { SOURCE_EXTENSIONS } from "../language.js";
+import { SOURCE_EXTENSIONS, isStubMarkerLine } from "../language.js";
 import { isPathInScope, packageForPath } from "../scope-closure.js";
 import type { AnalyzerContext, Finding } from "../types.js";
 
@@ -61,7 +61,7 @@ function createFinding(
 function incompleteMarkerIn(line: string): string | null {
   const match = line.match(INCOMPLETE_MARKER);
   if (match !== null) return match[0];
-  return line.includes("[::STUB::]") ? "[::STUB::]" : null;
+  return isStubMarkerLine(line) ? "[::STUB::]" : null;
 }
 
 /** Parse `git diff --name-status` output into changed entries. */
@@ -105,6 +105,7 @@ function collectChangedEntries(context: AnalyzerContext): DiffCollection {
       cwd: context.index.root,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 64 * 1024 * 1024,
     });
     return { entries: parseNameStatus(stdout), command };
   } catch (error) {
@@ -182,22 +183,24 @@ export function analyzeReview(context: AnalyzerContext): Finding[] {
     const packageLabel = packageOwner?.name ?? "workspace";
     if (/(^|\/)(test|tests)\/|\.(test|spec)\.|_test\./i.test(relative)) testFiles.push(relative);
     const lines = text.split("\n");
-    for (let index = 0; index < lines.length; index += 1) {
-      const line = lines[index] ?? "";
-      const pattern = incompleteMarkerIn(line);
-      if (pattern !== null) {
-        findings.push(
-          createFinding(
-            `review-${relative}-${index + 1}`,
-            "warn",
-            `${relative}:${index + 1} [${packageLabel}] contains ${pattern}`,
-            {
-              evidence: [{ source: relative, pointer: String(index + 1), excerpt: line.trim() }],
-              obligations: ["Resolve the incomplete implementation or add a [::STUB::] marker"],
-            },
-          ),
-        );
-        break;
+    if (SOURCE_EXTENSIONS.has(path.extname(relative).toLowerCase())) {
+      for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index] ?? "";
+        const pattern = incompleteMarkerIn(line);
+        if (pattern !== null) {
+          findings.push(
+            createFinding(
+              `review-${relative}-${index + 1}`,
+              "warn",
+              `${relative}:${index + 1} [${packageLabel}] contains ${pattern}`,
+              {
+                evidence: [{ source: relative, pointer: String(index + 1), excerpt: line.trim() }],
+                obligations: ["Resolve the incomplete implementation or add a [::STUB::] marker"],
+              },
+            ),
+          );
+          break;
+        }
       }
     }
     for (const [name, pattern] of SECRET_PATTERNS) {

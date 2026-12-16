@@ -265,3 +265,5 @@ node .claude/scripts/conver/advisor.js --preset=crossing --from=<pkg> --to=<pkg>
 ```
 
 Auto-discovers workspace; evidence `file:line`/JSON pointer; redacts secrets; `--write` → `.conver/advisories/` only. Contract/angles/purposes: `.claude/skills/conver-project-advisor/SKILL.md`.
+
+External directory reference: check `node .claude/scripts/conver/advisor.js --workspace-of=<dir>` first; cached `~/...` workspace roots skip all checks, obvious non-workspace prefixes skip, home paths use `~` only. If conver: use `--root=<root>` (own adviser primary) or peer `<root>/.claude/scripts/conver/advisor.js`; consult its adviser before exploring.

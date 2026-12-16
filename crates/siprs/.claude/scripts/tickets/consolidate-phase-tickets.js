@@ -39,6 +39,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { loadGraphEdgesFromTickets } = require('./generate-related-ticket-ids.js');
+const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 const {
   remapLiveReferences,
   remapImplementerIds,
@@ -590,12 +591,9 @@ function checkStatusFile(statusPath) {
  * @param {string} targetPath — path to the target file
  * @param {object} document — JSON document to write
  */
-// [::TICKET::] PX-356 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-356 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-356, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-356|PX-521)' --for-spec --no-implementation-order`.
 function atomicWriteJson(targetPath, document) {
-  const stagedPath = targetPath + '.tmp.' + process.pid;
-  const jsonContent = JSON.stringify(document, null, 2) + '\n';
-  fs.writeFileSync(stagedPath, jsonContent, 'utf8');
-  fs.renameSync(stagedPath, targetPath);
+  writeTicketsJsonAtomically(targetPath, document);
 }
 
 // ============================================================

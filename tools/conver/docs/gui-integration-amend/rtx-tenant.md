@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/rtx`
+- Repository: `~/shyme/rtx`
 - Package path: `crates/rtx-tenant`
 - Role: legal entity and organizational unit controller references
 - RFC: `crates/rtx-tenant/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires legal entities and
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires legal entities and
 organizational units to carry a gaia-bound controller reference and to preserve
 tenant isolation. Relevant sections:
 - Part 3.2

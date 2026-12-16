@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/rtx`
+- Repository: `~/shyme/rtx`
 - Package path: `crates/rtx-core`
 - Role: composition with shared store and event bus
 - RFC: `crates/rtx-core/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
 stable in-process contract for the service-layer application. Relevant sections:
 - Part 11.4
 - Part 17.7

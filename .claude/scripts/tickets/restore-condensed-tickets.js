@@ -22,6 +22,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { ticketKeyOf } = require('./lib/ticket-partition.js');
+const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 
 const ARCHIVE_PREFIX = 'Tickets.pre-condense-';
 const EXCLUDED_DIRECTORIES = Object.freeze(['.git', 'node_modules', 'fixtures']);
@@ -242,27 +243,19 @@ function findRestoreCandidate(ticketsPath) {
   return fallback ?? { ok: false, code: 'RESTORE_ARCHIVE_MISSING', detail: absorbedKeys.join(', ') };
 }
 
-/** Atomically replace the ticket file with the archive bytes. */
-// [::TICKET::] PX-396 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-396 --for-spec --no-implementation-order`.
-function writeAtomically(targetPath, bytes) {
-  const temporary = `${targetPath}.restore-tmp`;
-  fs.writeFileSync(temporary, bytes);
-  fs.renameSync(temporary, targetPath);
-}
-
 /**
  * Restore one package.
  *
  * @param {{ ticketsPath: string, apply?: boolean }} options
  * @returns {object}
  */
-// [::TICKET::] PX-396 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-396 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-396, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-396|PX-521)' --for-spec --no-implementation-order`.
 function restoreCondensedTickets(options) {
   const candidate = findRestoreCandidate(options.ticketsPath);
   if (!candidate.ok) return candidate;
   if (candidate.skipped === 'no-condensed') return { ...candidate, applied: false };
   if (options.apply === true) {
-    writeAtomically(options.ticketsPath, fs.readFileSync(candidate.archivePath));
+    writeTicketsJsonAtomically(options.ticketsPath, fs.readFileSync(candidate.archivePath));
   }
   return { ...candidate, applied: options.apply === true };
 }

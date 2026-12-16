@@ -10,6 +10,7 @@ import { isPackageEndpoint } from "../boundary-state.js";
 import { createAnalyzerRegistry, runAnalyzers } from "./analyzers/index.js";
 import { endpointReason } from "./analyzers/work.js";
 import { formulaDisplayTarget, formulaTargetPaths } from "./formula.js";
+import { DEFAULT_ADVISOR_COMMAND } from "./invocation.js";
 import {
   isPathWithin,
   packageForPath,
@@ -113,15 +114,30 @@ function crossingFinding(
   statement: string,
   pointer: string,
   obligations: string[] = [],
+  source = "crossing",
 ): Finding {
   return {
     id,
     angle: "crossing",
     severity,
     statement,
-    evidence: [{ source: "crossing", pointer }],
+    evidence: [{ source, pointer }],
     obligations,
   };
+}
+
+/** Readable boundary file source for one package. */
+function boundarySource(index: AssetIndex, pkg: IndexedPackage): string {
+  const directory = relativePackagePath(index, pkg);
+  return directory === "." ? ".conver-boundary.json" : `${directory}/.conver-boundary.json`;
+}
+
+/** Readable Tickets.json source for one package id. */
+function ticketsSource(index: AssetIndex, packageId: string): string {
+  const pkg = index.packages.find((candidate) => candidate.id === packageId);
+  if (pkg === undefined) return `${packageId}/Tickets.json`;
+  const directory = relativePackagePath(index, pkg);
+  return directory === "." ? "Tickets.json" : `${directory}/Tickets.json`;
 }
 
 /** The unknown-package violation, kept in one place. */
@@ -138,7 +154,11 @@ function unknownPackageFinding(request: CrossingRequest): Finding {
 }
 
 /** Build the crossing advisory report. */
-export function runCrossing(request: CrossingRequest, index: AssetIndex): AdvisoryReport {
+export function runCrossing(
+  request: CrossingRequest,
+  index: AssetIndex,
+  invocation: string = DEFAULT_ADVISOR_COMMAND,
+): AdvisoryReport {
   const from = findPackage(index, request.from);
   const to = findPackage(index, request.to);
   const findings: Finding[] = [];
@@ -171,7 +191,9 @@ export function runCrossing(request: CrossingRequest, index: AssetIndex): Adviso
             ? ` — ${endpointReason(from)}`
             : ""
         }`,
-        `${relativePackagePath(index, from)}/.conver-boundary.json`,
+        "reviewedSinceResolve",
+        [],
+        boundarySource(index, from),
       ),
       crossingFinding(
         "crossing-target",
@@ -181,7 +203,9 @@ export function runCrossing(request: CrossingRequest, index: AssetIndex): Adviso
             ? ` — ${endpointReason(to)}`
             : ""
         }`,
-        `${relativePackagePath(index, to)}/.conver-boundary.json`,
+        "reviewedSinceResolve",
+        [],
+        boundarySource(index, to),
       ),
     );
     for (const unit of units.slice(0, MAX_RELATED_UNITS)) {
@@ -190,8 +214,9 @@ export function runCrossing(request: CrossingRequest, index: AssetIndex): Adviso
           `crossing-unit-${unit.unitId}`,
           "info",
           `${unit.packageId} ${unit.direction ?? "relates"} ${unit.subject ?? unit.unitId} to ${unit.counterpart ?? "?"} (${unit.unitId})`,
-          `${unit.packageId}/Tickets.json#${unit.ticketKey}.distribution.${unit.unitId}`,
+          `${unit.ticketKey}.distribution.${unit.unitId}`,
           [`Deliver ${unit.subject ?? unit.unitId} to ${unit.counterpart ?? "the counterpart"}`],
+          ticketsSource(index, unit.packageId),
         ),
       );
     }
@@ -201,8 +226,9 @@ export function runCrossing(request: CrossingRequest, index: AssetIndex): Adviso
           `crossing-formula-${formula.id}`,
           "warn",
           `${formula.packageId} declares formula ${formula.id} implemented at ${formulaDisplayTarget(formula)}`,
-          `${formula.packageId}/Tickets.json#${formula.ticketKey}.formulaObligations.${formula.id}`,
+          `${formula.ticketKey}.formulaObligations.${formula.id}`,
           [`Realize or verify ${formula.id} at ${formulaDisplayTarget(formula)} without redefining it`],
+          ticketsSource(index, formula.packageId),
         ),
       );
     }
@@ -261,7 +287,7 @@ export function runCrossing(request: CrossingRequest, index: AssetIndex): Adviso
     verdict,
     unknowns,
     reproductions: [
-      `node advisor.js --preset=crossing --from="${request.from}" --to="${request.to}" --reason="${request.reason}"` +
+      `${invocation} --preset=crossing --from="${request.from}" --to="${request.to}" --reason="${request.reason}"` +
         request.evidence.map((entry) => ` --evidence="${entry}"`).join("") +
         (request.files ?? []).map((file) => ` --files="${file}"`).join(""),
     ],

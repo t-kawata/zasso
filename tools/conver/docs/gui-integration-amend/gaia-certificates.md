@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/gaia`
+- Repository: `~/shyme/gaia`
 - Package path: `crates/protocol/gaia-certificates`
 - Role: proof and certificate verification for application identity binding
 - RFC: `crates/protocol/gaia-certificates/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md`
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md`
 requires the application binder to verify a gaia proof, DeviceIncarnation and
 revocation state in process. Relevant sections:
 - Part 3.2

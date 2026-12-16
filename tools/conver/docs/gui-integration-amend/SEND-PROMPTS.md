@@ -16,7 +16,7 @@
 ### 1. gaia-operation
 
 ```text
-cd /Users/kawata/shyme/gaia/crates/protocol/gaia-operation
+cd ~/shyme/gaia/crates/protocol/gaia-operation
 /amend-rfc-up ~/shyme/gaia/docs/amend-rfc-up/gaia-operation.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -36,7 +36,7 @@ cd /Users/kawata/shyme/gaia/crates/protocol/gaia-operation
 ### 2. gaia-ports
 
 ```text
-cd /Users/kawata/shyme/gaia/crates/ports/gaia-ports
+cd ~/shyme/gaia/crates/ports/gaia-ports
 /amend-rfc-up ~/shyme/gaia/docs/amend-rfc-up/gaia-ports.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -56,7 +56,7 @@ cd /Users/kawata/shyme/gaia/crates/ports/gaia-ports
 ### 3. gaia-soul
 
 ```text
-cd /Users/kawata/shyme/gaia/crates/protocol/gaia-soul
+cd ~/shyme/gaia/crates/protocol/gaia-soul
 /amend-rfc-up ~/shyme/gaia/docs/amend-rfc-up/gaia-soul.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -76,7 +76,7 @@ cd /Users/kawata/shyme/gaia/crates/protocol/gaia-soul
 ### 4. gaia-certificates
 
 ```text
-cd /Users/kawata/shyme/gaia/crates/protocol/gaia-certificates
+cd ~/shyme/gaia/crates/protocol/gaia-certificates
 /amend-rfc-up ~/shyme/gaia/docs/amend-rfc-up/gaia-certificates.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -96,7 +96,7 @@ cd /Users/kawata/shyme/gaia/crates/protocol/gaia-certificates
 ### 5. crystal-operation
 
 ```text
-cd /Users/kawata/shyme/crystal/crates/crystal-operation
+cd ~/shyme/crystal/crates/crystal-operation
 /amend-rfc-up ~/shyme/crystal/docs/amend-rfc-up/crystal-operation.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -116,7 +116,7 @@ cd /Users/kawata/shyme/crystal/crates/crystal-operation
 ### 6. doors-operation
 
 ```text
-cd /Users/kawata/shyme/doors/crates/doors-operation
+cd ~/shyme/doors/crates/doors-operation
 /amend-rfc-up ~/shyme/doors/docs/amend-rfc-up/doors-operation.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -136,7 +136,7 @@ cd /Users/kawata/shyme/doors/crates/doors-operation
 ### 7. doors-store-port
 
 ```text
-cd /Users/kawata/shyme/doors/crates/doors-store-port
+cd ~/shyme/doors/crates/doors-store-port
 /amend-rfc-up ~/shyme/doors/docs/amend-rfc-up/doors-store-port.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -156,7 +156,7 @@ cd /Users/kawata/shyme/doors/crates/doors-store-port
 ### 8. rtx-contract
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-contract
+cd ~/shyme/rtx/crates/rtx-contract
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-contract.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -176,7 +176,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-contract
 ### 9. rtx-operation
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-operation
+cd ~/shyme/rtx/crates/rtx-operation
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-operation.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -196,7 +196,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-operation
 ### 10. rtx-identity
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-identity
+cd ~/shyme/rtx/crates/rtx-identity
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-identity.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -216,7 +216,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-identity
 ### 11. rtx-tenant
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-tenant
+cd ~/shyme/rtx/crates/rtx-tenant
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-tenant.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -236,7 +236,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-tenant
 ### 12. rtx-store-port
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-store-port
+cd ~/shyme/rtx/crates/rtx-store-port
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-store-port.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -256,7 +256,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-store-port
 ### 13. loom-operation
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-operation
+cd ~/shyme/loom/crates/loom-operation
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-operation.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -276,7 +276,7 @@ cd /Users/kawata/shyme/loom/crates/loom-operation
 ### 14. loom-store
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-store
+cd ~/shyme/loom/crates/loom-store
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-store.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -296,7 +296,7 @@ cd /Users/kawata/shyme/loom/crates/loom-store
 ### 15. loom-identity
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-identity
+cd ~/shyme/loom/crates/loom-identity
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-identity.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -318,7 +318,7 @@ cd /Users/kawata/shyme/loom/crates/loom-identity
 ### 16. gaia-core
 
 ```text
-cd /Users/kawata/shyme/gaia/crates/core/gaia-core
+cd ~/shyme/gaia/crates/core/gaia-core
 /amend-rfc-up ~/shyme/gaia/docs/amend-rfc-up/gaia-core.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -338,7 +338,7 @@ cd /Users/kawata/shyme/gaia/crates/core/gaia-core
 ### 17. crystal-core
 
 ```text
-cd /Users/kawata/shyme/crystal/crates/crystal-core
+cd ~/shyme/crystal/crates/crystal-core
 /amend-rfc-up ~/shyme/crystal/docs/amend-rfc-up/crystal-core.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -358,7 +358,7 @@ cd /Users/kawata/shyme/crystal/crates/crystal-core
 ### 18. crystal-bootstrap
 
 ```text
-cd /Users/kawata/shyme/crystal/crates/crystal-bootstrap
+cd ~/shyme/crystal/crates/crystal-bootstrap
 /amend-rfc-up ~/shyme/crystal/docs/amend-rfc-up/crystal-bootstrap.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -378,7 +378,7 @@ cd /Users/kawata/shyme/crystal/crates/crystal-bootstrap
 ### 19. doors-store-sqlite
 
 ```text
-cd /Users/kawata/shyme/doors/crates/doors-store-sqlite
+cd ~/shyme/doors/crates/doors-store-sqlite
 /amend-rfc-up ~/shyme/doors/docs/amend-rfc-up/doors-store-sqlite.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -398,7 +398,7 @@ cd /Users/kawata/shyme/doors/crates/doors-store-sqlite
 ### 20. doors-store-postgres
 
 ```text
-cd /Users/kawata/shyme/doors/crates/doors-store-postgres
+cd ~/shyme/doors/crates/doors-store-postgres
 /amend-rfc-up ~/shyme/doors/docs/amend-rfc-up/doors-store-postgres.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -418,7 +418,7 @@ cd /Users/kawata/shyme/doors/crates/doors-store-postgres
 ### 21. doors-store-mysql
 
 ```text
-cd /Users/kawata/shyme/doors/crates/doors-store-mysql
+cd ~/shyme/doors/crates/doors-store-mysql
 /amend-rfc-up ~/shyme/doors/docs/amend-rfc-up/doors-store-mysql.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -438,7 +438,7 @@ cd /Users/kawata/shyme/doors/crates/doors-store-mysql
 ### 22. doors-core
 
 ```text
-cd /Users/kawata/shyme/doors/crates/doors-core
+cd ~/shyme/doors/crates/doors-core
 /amend-rfc-up ~/shyme/doors/docs/amend-rfc-up/doors-core.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -458,7 +458,7 @@ cd /Users/kawata/shyme/doors/crates/doors-core
 ### 23. rtx-store-seaorm
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-store-seaorm
+cd ~/shyme/rtx/crates/rtx-store-seaorm
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-store-seaorm.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -478,7 +478,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-store-seaorm
 ### 24. rtx-store-sqlite
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-store-sqlite
+cd ~/shyme/rtx/crates/rtx-store-sqlite
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-store-sqlite.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -498,7 +498,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-store-sqlite
 ### 25. rtx-store-postgres
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-store-postgres
+cd ~/shyme/rtx/crates/rtx-store-postgres
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-store-postgres.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -518,7 +518,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-store-postgres
 ### 26. rtx-store-mysql
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-store-mysql
+cd ~/shyme/rtx/crates/rtx-store-mysql
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-store-mysql.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -538,7 +538,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-store-mysql
 ### 27. rtx-eventbus
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-eventbus
+cd ~/shyme/rtx/crates/rtx-eventbus
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-eventbus.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -558,7 +558,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-eventbus
 ### 28. rtx-core
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-core
+cd ~/shyme/rtx/crates/rtx-core
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-core.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -578,7 +578,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-core
 ### 29. rtx-sdk-rust
 
 ```text
-cd /Users/kawata/shyme/rtx/crates/rtx-sdk-rust
+cd ~/shyme/rtx/crates/rtx-sdk-rust
 /amend-rfc-up ~/shyme/rtx/docs/amend-rfc-up/rtx-sdk-rust.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -598,7 +598,7 @@ cd /Users/kawata/shyme/rtx/crates/rtx-sdk-rust
 ### 30. loom-upstream-contract
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-upstream-contract
+cd ~/shyme/loom/crates/loom-upstream-contract
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-upstream-contract.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -618,7 +618,7 @@ cd /Users/kawata/shyme/loom/crates/loom-upstream-contract
 ### 31. loom-store-seaorm-shared
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-store-seaorm-shared
+cd ~/shyme/loom/crates/loom-store-seaorm-shared
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-store-seaorm-shared.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -638,7 +638,7 @@ cd /Users/kawata/shyme/loom/crates/loom-store-seaorm-shared
 ### 32. loom-sqlite
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-sqlite
+cd ~/shyme/loom/crates/loom-sqlite
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-sqlite.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -658,7 +658,7 @@ cd /Users/kawata/shyme/loom/crates/loom-sqlite
 ### 33. loom-postgres
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-postgres
+cd ~/shyme/loom/crates/loom-postgres
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-postgres.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -678,7 +678,7 @@ cd /Users/kawata/shyme/loom/crates/loom-postgres
 ### 34. loom-mysql
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-mysql
+cd ~/shyme/loom/crates/loom-mysql
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-mysql.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -698,7 +698,7 @@ cd /Users/kawata/shyme/loom/crates/loom-mysql
 ### 35. loom-core
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-core
+cd ~/shyme/loom/crates/loom-core
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-core.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -720,7 +720,7 @@ cd /Users/kawata/shyme/loom/crates/loom-core
 ### 36. loom-binding-gaia
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-binding-gaia
+cd ~/shyme/loom/crates/loom-binding-gaia
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-binding-gaia.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -740,7 +740,7 @@ cd /Users/kawata/shyme/loom/crates/loom-binding-gaia
 ### 37. loom-binding-crystal
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-binding-crystal
+cd ~/shyme/loom/crates/loom-binding-crystal
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-binding-crystal.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -760,7 +760,7 @@ cd /Users/kawata/shyme/loom/crates/loom-binding-crystal
 ### 38. loom-binding-rtx
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-binding-rtx
+cd ~/shyme/loom/crates/loom-binding-rtx
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-binding-rtx.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.
@@ -780,7 +780,7 @@ cd /Users/kawata/shyme/loom/crates/loom-binding-rtx
 ### 39. loom-binding-doors
 
 ```text
-cd /Users/kawata/shyme/loom/crates/loom-binding-doors
+cd ~/shyme/loom/crates/loom-binding-doors
 /amend-rfc-up ~/shyme/loom/docs/amend-rfc-up/loom-binding-doors.md
 
 1. Read this material and the referenced GUI specification sections before changing anything.

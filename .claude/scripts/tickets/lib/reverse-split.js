@@ -34,6 +34,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { writeTicketsJsonAtomically } = require('./atomic-write.js');
 
 const {
   GATE_IDS,
@@ -922,7 +923,7 @@ function renderMappingReport(plan) {
 }
 
 /** Write the ticket set, the report and the oracle candidate the caller asked for. */
-// [::TICKET::] P22-16 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P22-16 --for-spec --no-implementation-order`.
+// [::TICKET::] P22-16, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(P22-16|PX-521)' --for-spec --no-implementation-order`.
 function writeReverseSplit(plan, { outDir = null, candidatePath = null } = {}) {
   const written = [];
 
@@ -930,7 +931,7 @@ function writeReverseSplit(plan, { outDir = null, candidatePath = null } = {}) {
     fs.mkdirSync(outDir, { recursive: true });
 
     const ticketsPath = path.join(outDir, TICKETS_FILE_NAME);
-    fs.writeFileSync(ticketsPath, `${JSON.stringify(serializeTicketSet(plan), null, 2)}\n`, 'utf8');
+    writeTicketsJsonAtomically(ticketsPath, serializeTicketSet(plan));
     written.push(ticketsPath);
 
     const reportPath = path.join(outDir, REPORT_FILE_NAME);

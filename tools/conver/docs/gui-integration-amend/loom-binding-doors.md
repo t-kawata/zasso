@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/loom`
+- Repository: `~/shyme/loom`
 - Package path: `crates/loom-binding-doors`
 - Role: doors binding after the amendment
 - RFC: `crates/loom-binding-doors/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
 stable in-process contract for the service-layer application. Relevant sections:
 - Part 11.3
 - Part 17.6

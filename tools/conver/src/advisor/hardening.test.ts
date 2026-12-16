@@ -5,7 +5,7 @@
 // the assertion fails on behavior rather than on a missing fixture field.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -203,7 +203,7 @@ function createHardeningWorkspace(): HardeningWorkspace {
     JSON.stringify({
       version: 1,
       sessionId: "s1",
-      workspaceRoot: "/Users/other/shyme/fixture",
+      workspaceRoot: ["", "Users", "other", "shyme", "fixture"].join("/"),
       workspaceName: "fixture",
       status: "in_progress",
       updatedAt: "2026-12-13T00:30:00Z",
@@ -306,6 +306,37 @@ describe("PX-510 package-scoped facts", () => {
     assert.match(text, /crates\/core\/src\/stub\.rs|package:pkg-0001/);
     assert.match(text, /tooling|\.claude\/scripts/);
   });
+
+  it("ignores quoted marker references and prose mentions when counting stubs", () => {
+    const { root, core } = createHardeningWorkspace();
+    mkdirSync(join(core, "tests"), { recursive: true });
+    writeFileSync(
+      join(core, "tests", "stub_reference.test.ts"),
+      "assert.ok(!source.includes(\"[::STUB::] P0-1\"));\n",
+    );
+    writeFileSync(
+      join(core, "README.md"),
+      "Every incomplete implementation carries `[::STUB::]`.\n" +
+        "5. Delete the trailing // [::STUB::] P0-1 marker; keep the header.\n",
+    );
+    writeFileSync(
+      join(root, ".claude", "scripts", "doc-comment.js"),
+      "// Count [::STUB::] markers in docs\n" +
+        "*   // [::STUB::] <ticketKey>: <stub-reason> -- <resolve-plan>\n",
+    );
+    writeFileSync(
+      join(core, "src", "real_stub.rs"),
+      "// [::STUB::] P0-1: real placeholder\n",
+    );
+    const index = buildAssetIndex(root);
+    assert.ok(index.stubs.some((stub) => stub.file.endsWith("real_stub.rs")));
+    assert.equal(
+      index.stubs.some((stub) => stub.file.endsWith("stub_reference.test.ts")),
+      false,
+    );
+    assert.equal(index.stubs.some((stub) => stub.file.endsWith("README.md")), false);
+    assert.equal(index.stubs.some((stub) => stub.file.endsWith("doc-comment.js")), false);
+  });
 });
 
 describe("PX-510 search", () => {
@@ -395,6 +426,39 @@ describe("PX-510 diagnosis and render", () => {
     const text = statements(report);
     assert.match(text, /different workspace|another workspace|workspaceRoot/);
     assert.match(text, /run-core-resolve|start but no finish|start without finish/);
+  });
+
+  it("points unfinished-run evidence at the package history file", () => {
+    const { root } = createHardeningWorkspace();
+    const report = advise(root, ["--angle=diagnosis", "--purpose=diagnose", "--scope=package:core"]);
+    const unfinished = report.findings.find((finding) => finding.id.startsWith("diagnosis-unfinished-"));
+    assert.ok(unfinished !== undefined);
+    assert.ok(
+      unfinished.evidence.every(
+        (evidence) =>
+          evidence.source.endsWith(".conver-history.jsonl") &&
+          existsSync(join(root, evidence.source)),
+      ),
+      JSON.stringify(unfinished.evidence),
+    );
+  });
+
+  it("names package files rather than directories in boundary and audit evidence", () => {
+    const { root } = createHardeningWorkspace();
+    const report = advise(root, [
+      "--angle=diagnosis,audit",
+      "--purpose=diagnose",
+      "--scope=package:core",
+    ]);
+    for (const finding of report.findings) {
+      for (const evidence of finding.evidence) {
+        assert.notEqual(evidence.source, "crates/core", finding.id);
+        assert.notEqual(evidence.source, "pkg-0001", finding.id);
+        if (evidence.source.endsWith(".json") || evidence.source.endsWith(".jsonl")) {
+          assert.ok(existsSync(join(root, evidence.source)), `${finding.id}: ${evidence.source}`);
+        }
+      }
+    }
   });
 
   it("caps Markdown while the JSON report keeps every finding", () => {

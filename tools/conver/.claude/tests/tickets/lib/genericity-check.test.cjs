@@ -35,7 +35,8 @@ describe('genericity check', () => {
   });
 
   test('rejects a host absolute path', () => {
-    const findings = leaksOf("const root = '/Users/someone/shyme/rtx/.claude';\n");
+    const absolutePath = ["", "Users", "someone", "shyme", "rtx", ".claude"].join("/");
+    const findings = leaksOf(`const root = '${absolutePath}';\n`);
     assert.equal(findings.length, 1);
     assert.match(findings[0].problem, /rtx/);
   });

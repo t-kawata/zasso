@@ -29,6 +29,7 @@ const fs = require("fs");
 const path = require("path");
 const { bulkAddTickets } = require("./bulk-add-tickets.js");
 const { prepareOrderedDocument } = require("./lib/order-write.js");
+const { writeTicketsJsonAtomically } = require("./lib/atomic-write.js");
 const { buildNodeToFileMap } = require("../rfc-graph/validate-phasify.js");
 const { isUnitId, writeUnitIdsToTicket } = require("../rfc-graph/lib/unit-ids.mjs");
 const { ticketIdentity, ticketIdentityOf } = require("./lib/ticket-identity.js");
@@ -1697,10 +1698,9 @@ function refreshTicketDistributionDigests(phases) {
 }
 
 /** Write a JSON document by staging it beside its target and renaming it into place. */
+// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
 function writeJsonAtomically(filePath, document) {
-  const staged = `${filePath}.partial.${process.pid}`;
-  fs.writeFileSync(staged, JSON.stringify(document, null, 2) + '\n', 'utf8');
-  fs.renameSync(staged, filePath);
+  writeTicketsJsonAtomically(filePath, document);
 }
 
 module.exports = {

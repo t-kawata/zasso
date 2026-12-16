@@ -23,6 +23,7 @@ const { diffFindings } = require('../lib/finding-delta.js');
 const { STAGE_STATUS_FILES, digestFile } = require('../rfc-graph/lib/stage-receipt.js');
 const { ticketIdentity } = require('./lib/ticket-identity.js');
 const { pruneEmptyPhases, findEmptyPhases } = require('./lib/phase-consolidation.js');
+const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 const { writeTicketDistributionAggregate } = require('./add-tickets-for-phase.js');
 
 const MUTATION_CODES = Object.freeze({
@@ -94,11 +95,9 @@ function createMutationFinding(code, subject, message) {
 }
 
 /** Write bytes through a temporary file, then rename. */
-// [::TICKET::] PX-378 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-378 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-378, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-378|PX-521)' --for-spec --no-implementation-order`.
 function atomicWrite(filePath, contents) {
-  const temporaryPath = `${filePath}.tmp.${process.pid}.${Date.now()}`;
-  fs.writeFileSync(temporaryPath, contents);
-  fs.renameSync(temporaryPath, filePath);
+  writeTicketsJsonAtomically(filePath, contents);
 }
 
 /** The bytes and digest of the current Tickets.json. */

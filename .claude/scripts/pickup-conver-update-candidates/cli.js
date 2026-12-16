@@ -92,7 +92,7 @@ function createCandidate(options) {
       code: 'ERROR:candidate-unreadable',
       cause: 'The candidate JSON could not be read: ' + error.message,
       action: 'Write a valid JSON file and rerun create with --candidate=<file>.',
-      verify: 'node .claude/scripts/pickup-conver-update-candidates/cli.js create --candidate=<file>',
+      verify: 'node "$(git rev-parse --show-toplevel)/.claude/scripts/pickup-conver-update-candidates/cli.js create --candidate=<file>',
     };
   }
 
@@ -194,7 +194,7 @@ function updateCandidate({ workspace = process.cwd(), id, patch, claudeDir }) {
       code: 'ERROR:field-not-updatable',
       cause: 'These fields cannot be updated: ' + rejected.join(', '),
       action: 'Remove the field from the patch and rerun update with --patch=<file>.',
-      verify: 'node .claude/scripts/pickup-conver-update-candidates/cli.js show --id=' + id,
+      verify: 'node "$(git rev-parse --show-toplevel)/.claude/scripts/pickup-conver-update-candidates/cli.js show --id=' + id,
     };
   }
 
@@ -312,7 +312,7 @@ function dispatch(command, options, workspace, claudeDir) {
         code: 'ERROR:unknown-subcommand',
         cause: 'Unknown subcommand: ' + String(command),
         action: 'Use scan, schema, create, list, show, update, delete, or render with --workspace <dir>.',
-        verify: 'node .claude/scripts/pickup-conver-update-candidates/cli.js schema',
+        verify: 'node "$(git rev-parse --show-toplevel)/.claude/scripts/pickup-conver-update-candidates/cli.js schema',
       };
   }
 }
@@ -329,7 +329,7 @@ function printFinding(raw, workspace) {
       ...(raw.field ? { field: raw.field } : {}),
       cause: raw.cause || 'The command failed without a cause',
       action: raw.action || 'Rerun the command with --workspace <dir> after inspecting the input.',
-      verify: raw.verify || 'node .claude/scripts/pickup-conver-update-candidates/cli.js list --workspace ' + workspace,
+      verify: raw.verify || 'node "$(git rev-parse --show-toplevel)/.claude/scripts/pickup-conver-update-candidates/cli.js list --workspace ' + workspace,
       route: 'in-drill',
     });
     process.stderr.write(renderFinding(finding) + '\n\n');
@@ -429,7 +429,7 @@ function main(argv) {
       code: error.code || 'ERROR:unexpected',
       cause: error.message,
       action: 'Inspect the workspace and rerun the command with --workspace <dir>.',
-      verify: 'node .claude/scripts/pickup-conver-update-candidates/cli.js list --workspace ' + workspace,
+      verify: 'node "$(git rev-parse --show-toplevel)/.claude/scripts/pickup-conver-update-candidates/cli.js list --workspace ' + workspace,
     };
   }
 

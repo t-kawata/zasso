@@ -1,6 +1,7 @@
 // adviser.ts — the generic entry point that plans, analyzes and reports.
 import { createAnalyzerRegistry, runAnalyzers } from "./analyzers/index.js";
 import { buildAssetIndex } from "./asset-index.js";
+import { DEFAULT_ADVISOR_COMMAND } from "./invocation.js";
 import { planQuery } from "./planner.js";
 import { validateScope } from "./scope-closure.js";
 import type { AdvisorRequest, AdvisoryReport, AssetIndex, DiffRequest, Scope } from "./types.js";
@@ -9,6 +10,7 @@ import type { AdvisorRequest, AdvisoryReport, AssetIndex, DiffRequest, Scope } f
 export interface RunAdvisorOptions {
   readonly root?: string;
   readonly index?: AssetIndex;
+  readonly invocation?: string;
 }
 
 /** Render a scope selector in the CLI grammar. */
@@ -39,7 +41,10 @@ export function runAdvisor(request: AdvisorRequest, options: RunAdvisorOptions =
   validateScope(index, request.scope);
   const plan = planQuery(request, index);
   const registry = createAnalyzerRegistry();
-  const selected = registry.filter((analyzer) => plan.analyzers.includes(analyzer.angle));
+  const selected = plan.analyzers.flatMap((angle) => {
+    const analyzer = registry.find((candidate) => candidate.angle === angle);
+    return analyzer === undefined ? [] : [analyzer];
+  });
   const findings = runAnalyzers(selected, {
     index,
     request,
@@ -60,7 +65,7 @@ export function runAdvisor(request: AdvisorRequest, options: RunAdvisorOptions =
     minimalScope: plan.expandedScope,
     unknowns,
     reproductions: [
-      `node dist/advisor.js --angle=${angleArgument} --purpose=${request.purpose} --scope=${formatScopeArgument(request.scope)}${formatDiffArgument(request.diff)}`,
+      `${options.invocation ?? DEFAULT_ADVISOR_COMMAND} --angle=${angleArgument} --purpose=${request.purpose} --scope=${formatScopeArgument(request.scope)}${formatDiffArgument(request.diff)}`,
     ],
     confidence: index.notAnalyzed.length === 0 && index.truncations.length === 0 ? "deterministic" : "high",
     qualification: index.qualification,

@@ -44,6 +44,7 @@ const require = createRequire(import.meta.url);
 const ANALYZER = path.join(SCRIPT_DIR, 'split-delta-analyzer.js');
 const { validateTickets } = require(path.resolve(SCRIPT_DIR, '../lib/validate-tickets.js'));
 const { condenseAfterWrite } = require(path.resolve(SCRIPT_DIR, '../tickets/lib/condense-after-write.js'));
+const { writeTicketsJsonAtomically } = require(path.resolve(SCRIPT_DIR, '../tickets/lib/atomic-write.js'));
 
 /** Spawn a node script and return the result. */
 // [::TICKET::] PX-162, PX-165, PX-166, PX-167, PX-168, PX-169 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-162|PX-165|PX-166|PX-167|PX-168|PX-169) --for-spec --no-implementation-order`.
@@ -241,9 +242,9 @@ function verifyStagingTickets(ticketsPath) {
  * With `keepStaging`, the staging design survives until the post-promote
  * condensation succeeds; a refused condensation leaves it available for repair.
  */
-// [::TICKET::] PX-165, PX-166, PX-167, PX-168, PX-169 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-165|PX-166|PX-167|PX-168|PX-169) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-165, PX-166, PX-167, PX-168, PX-169, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-165|PX-166|PX-167|PX-168|PX-169|PX-521)' --for-spec --no-implementation-order`.
 function promoteStagingToReal(ticketsPath, { keepStaging = false } = {}) {
-  fs.copyFileSync(stagingPathOf(ticketsPath), ticketsPath);
+  writeTicketsJsonAtomically(ticketsPath, fs.readFileSync(stagingPathOf(ticketsPath)));
   if (!keepStaging) fs.rmSync(stagingPathOf(ticketsPath), { force: true });
 }
 
@@ -360,4 +361,4 @@ if (isMainModule) {
   main();
 }
 
-export { formatTicketsDeltaReport, deriveTicketsDelta, stagingPathOf, candidatesPathOf, deltaPathOf, removeCandidates, main };
+export { formatTicketsDeltaReport, deriveTicketsDelta, stagingPathOf, candidatesPathOf, deltaPathOf, removeCandidates, promoteStagingToReal, main };

@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/rtx`
+- Repository: `~/shyme/rtx`
 - Package path: `crates/rtx-identity`
 - Role: business principal binding to a gaia subject
 - RFC: `crates/rtx-identity/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires rtx principals to
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires rtx principals to
 carry a gaia-bound subject reference and to fail closed on a stale lease or trust
 epoch. Relevant sections:
 - Part 3.2

@@ -15,7 +15,7 @@ import {
   isGeneratedFile,
   isSourceFile,
 } from "../language.js";
-import { formatScope, selectPackages } from "../scope-closure.js";
+import { formatScope, relativePackagePath, selectPackages } from "../scope-closure.js";
 import type { AnalyzerContext, Finding } from "../types.js";
 
 const MAX_SOURCE_FILES = 5_000;
@@ -27,6 +27,16 @@ const MAX_IMPACT_FINDINGS = 80;
 interface DefinitionMatch {
   readonly name: string;
   readonly kind: string;
+}
+
+/** Readable Tickets.json path for one package id. */
+function ticketsSource(
+  index: AnalyzerContext["index"],
+  packageId: string,
+  pkg: AnalyzerContext["index"]["packages"][number] | undefined,
+): string {
+  const directory = pkg === undefined ? packageId : relativePackagePath(index, pkg);
+  return directory === "." || directory === "" ? "Tickets.json" : `${directory}/Tickets.json`;
 }
 
 /** One finding with the common shape. */
@@ -168,16 +178,20 @@ function readSource(root: string, relative: string): string | null {
 export function analyzeOutline(context: AnalyzerContext): Finding[] {
   const files = collectSourceFiles(context);
   const findings: Finding[] = [];
+  let truncated = false;
   for (const relative of files) {
-    if (findings.length >= MAX_OUTLINE_FINDINGS) break;
+    if (truncated) break;
     const text = readSource(context.index.root, relative);
     if (text === null) continue;
     const lines = text.split("\n");
     for (let index = 0; index < lines.length; index += 1) {
-      if (findings.length >= MAX_OUTLINE_FINDINGS) break;
       const line = lines[index] ?? "";
       const definition = parseDefinition(line);
       if (definition === null) continue;
+      if (findings.length >= MAX_OUTLINE_FINDINGS) {
+        truncated = true;
+        break;
+      }
       const excerpt = line.trim().replace(/\s+/g, " ").slice(0, MAX_EXCERPT_CHARS);
       findings.push(
         createFinding(
@@ -189,6 +203,17 @@ export function analyzeOutline(context: AnalyzerContext): Finding[] {
         ),
       );
     }
+  }
+  if (truncated) {
+    findings.push(
+      createFinding(
+        "outline-truncated",
+        "outline",
+        "warn",
+        `outline stopped at ${MAX_OUTLINE_FINDINGS} findings; later definitions are not determinable until --scope is narrowed`,
+        { evidence: [{ source: "advisor", pointer: "outline cap" }] },
+      ),
+    );
   }
   if (findings.length === 0) {
     findings.push(
@@ -235,15 +260,19 @@ export function analyzeReferences(context: AnalyzerContext): Finding[] {
   }
   const word = new RegExp(`\\b${escapeRegExp(term)}\\b`);
   const findings: Finding[] = [];
+  let truncated = false;
   for (const relative of files) {
-    if (findings.length >= MAX_SYMBOL_FINDINGS) break;
+    if (truncated) break;
     const text = readSource(context.index.root, relative);
     if (text === null) continue;
     const lines = text.split("\n");
     for (let index = 0; index < lines.length; index += 1) {
-      if (findings.length >= MAX_SYMBOL_FINDINGS) break;
       const line = lines[index] ?? "";
       if (!word.test(line) && !line.includes(term)) continue;
+      if (findings.length >= MAX_SYMBOL_FINDINGS) {
+        truncated = true;
+        break;
+      }
       const definition = isDefinitionLine(line, term) || parseDefinition(line)?.name === term;
       const excerpt = line.trim().replace(/\s+/g, " ").slice(0, MAX_EXCERPT_CHARS);
       findings.push(
@@ -256,6 +285,17 @@ export function analyzeReferences(context: AnalyzerContext): Finding[] {
         ),
       );
     }
+  }
+  if (truncated) {
+    findings.push(
+      createFinding(
+        "references-truncated",
+        "references",
+        "warn",
+        `references stopped at ${MAX_SYMBOL_FINDINGS} findings; later matches are not determinable until --scope is narrowed`,
+        { evidence: [{ source: "advisor", pointer: "references cap" }] },
+      ),
+    );
   }
   if (findings.length === 0) {
     findings.push(
@@ -298,19 +338,27 @@ export function analyzeImpact(context: AnalyzerContext): Finding[] {
   const files = collectSourceFiles(context);
   const findings: Finding[] = [];
   const word = new RegExp(`\\b${escapeRegExp(term)}\\b`);
+  let truncated = false;
   const push = (finding: Finding): void => {
-    if (findings.length < MAX_IMPACT_FINDINGS) findings.push(finding);
+    if (findings.length < MAX_IMPACT_FINDINGS) {
+      findings.push(finding);
+    } else {
+      truncated = true;
+    }
   };
 
   for (const relative of files) {
-    if (findings.length >= MAX_IMPACT_FINDINGS) break;
+    if (truncated) break;
     const text = readSource(context.index.root, relative);
     if (text === null) continue;
     const lines = text.split("\n");
     for (let index = 0; index < lines.length; index += 1) {
-      if (findings.length >= MAX_IMPACT_FINDINGS) break;
       const line = lines[index] ?? "";
       if (!word.test(line) && !line.includes(term)) continue;
+      if (findings.length >= MAX_IMPACT_FINDINGS) {
+        truncated = true;
+        break;
+      }
       const isTestFile = /(^|\/)(test|tests)\/|\.(test|spec)\.|_test\./i.test(relative);
       const excerpt = line.trim().replace(/\s+/g, " ").slice(0, MAX_EXCERPT_CHARS);
       push(
@@ -331,12 +379,11 @@ export function analyzeImpact(context: AnalyzerContext): Finding[] {
   const selectedPackageIds = new Set(selectPackages(context.index, context.request.scope).map((pkg) => pkg.id));
   const scopeIsWorkspace = context.request.scope.kind === "workspace";
   for (const contract of context.index.contracts) {
-    if (findings.length >= MAX_IMPACT_FINDINGS) break;
     if (!scopeIsWorkspace && !selectedPackageIds.has(contract.packageId)) continue;
     const haystack = `${contract.id} ${contract.precondition} ${contract.postcondition} ${contract.invariant}`.toLowerCase();
     if (!haystack.includes(term.toLowerCase())) continue;
     const pkg = context.index.packages.find((candidate) => candidate.id === contract.packageId);
-    const source = `${pkg?.path ?? contract.packageId}/Tickets.json`;
+    const source = ticketsSource(context.index, contract.packageId, pkg);
     push(
       createFinding(
         `impact-contract-${contract.packageId}-${contract.ticketKey}-${contract.id}`,
@@ -348,7 +395,6 @@ export function analyzeImpact(context: AnalyzerContext): Finding[] {
     );
   }
   for (const formula of context.index.formulas) {
-    if (findings.length >= MAX_IMPACT_FINDINGS) break;
     if (!scopeIsWorkspace && !selectedPackageIds.has(formula.packageId)) continue;
     const haystack = `${formula.id} ${formula.body} ${formula.implementationPath} ${formula.implementationSymbol}`.toLowerCase();
     if (!haystack.includes(term.toLowerCase())) continue;
@@ -359,22 +405,33 @@ export function analyzeImpact(context: AnalyzerContext): Finding[] {
         "impact",
         "info",
         `candidate formula (confidence=candidate/high): ${formula.id} targets ${formula.implementationSymbol || formula.implementationPath}`,
-        { evidence: [{ source: `${pkg?.path ?? formula.packageId}/Tickets.json`, pointer: `${formula.ticketKey}.formulaObligations.${formula.id}` }] },
+        { evidence: [{ source: ticketsSource(context.index, formula.packageId, pkg), pointer: `${formula.ticketKey}.formulaObligations.${formula.id}` }] },
       ),
     );
   }
   for (const unit of context.index.boundaryUnits) {
-    if (findings.length >= MAX_IMPACT_FINDINGS) break;
     if (!scopeIsWorkspace && !selectedPackageIds.has(unit.packageId)) continue;
     const haystack = `${unit.unitId} ${unit.subject ?? ""} ${unit.counterpart ?? ""} ${unit.paths.join(" ")}`.toLowerCase();
     if (!haystack.includes(term.toLowerCase())) continue;
+    const unitPkg = context.index.packages.find((candidate) => candidate.id === unit.packageId);
     push(
       createFinding(
         `impact-boundary-${unit.packageId}-${unit.unitId}`,
         "impact",
         "info",
         `candidate boundary unit (confidence=candidate/high): ${unit.unitId} mentions ${term}`,
-        { evidence: [{ source: `${unit.packageId}/Tickets.json`, pointer: `${unit.ticketKey}.distribution.${unit.unitId}` }] },
+        { evidence: [{ source: ticketsSource(context.index, unit.packageId, unitPkg), pointer: `${unit.ticketKey}.distribution.${unit.unitId}` }] },
+      ),
+    );
+  }
+  if (truncated) {
+    findings.push(
+      createFinding(
+        "impact-truncated",
+        "impact",
+        "warn",
+        `impact stopped at ${MAX_IMPACT_FINDINGS} findings; remaining candidates are not determinable until --scope or --question is narrowed`,
+        { evidence: [{ source: "advisor", pointer: "impact cap" }] },
       ),
     );
   }

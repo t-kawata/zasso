@@ -13,6 +13,7 @@ MUST run uninterrupted, non-interactively through the final Step. DO NOT ask, co
 Decide from code, types, tests, docs, and local conventions; choose minimal, backward-compatible, reversible changes.
 STOP only on final-Step completion or an unresolvable external blocker.
 OUT: final report only — outcome, artifacts, validation, assumptions, external blockers, risks.
+Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation.
 
 # /crystalize-readme
 

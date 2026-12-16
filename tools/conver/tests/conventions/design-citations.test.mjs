@@ -65,7 +65,7 @@ const ANCHORED_CITATIONS = Object.freeze([
   { asWritten: 'allocate-manifest.mjs:44', path: '.claude/scripts/workspacify-allocate/lib/allocate-manifest.mjs', line: 44, token: 'SEED_FILE_NAME' },
   { asWritten: 'workspacify-allocate/lib/reverse-mode.mjs:212', path: '.claude/scripts/workspacify-allocate/lib/reverse-mode.mjs', line: 212, token: 'seed-bearing package(s) holds exactly one' },
   { asWritten: 'seed-render.mjs:76', path: '.claude/scripts/workspacify-allocate/lib/seed-render.mjs', line: 76, token: 'SEED_TITLE_PREFIX}${pkg.name}' },
-  { asWritten: '.claude/commands/split-to-tickets.md:84', path: '.claude/commands/split-to-tickets.md', line: 98, token: 'docs/Tickets.json' },
+  { asWritten: '.claude/commands/split-to-tickets.md:87', path: '.claude/commands/split-to-tickets.md', line: 87, token: 'docs/Tickets.json' },
   { asWritten: "`ROOT_PACKAGE_PATH = '.'` (line 69)", path: '.claude/scripts/workspacify-tree/lib/structure-parity.mjs', line: 69, token: "ROOT_PACKAGE_PATH = '.'" },
   { asWritten: 'lines 126-131', path: '.claude/scripts/workspacify-tree/lib/structure-parity.mjs', line: 131, token: 'ROOT_PACKAGE_PATH : relativeDir' },
   { asWritten: 'line 172', path: '.claude/scripts/workspacify-tree/lib/structure-parity.mjs', line: 172, token: 'function packageOwnsPath' },
@@ -203,7 +203,7 @@ test('every cited line is inside its file', () => {
  * two questions are asked of it as of the first document, because a design document
  * that is not held to its subject is a page about nothing in particular.
  */
-const EDUCE_DESIGN_PATH = join(PROJECT_ROOT, 'docs', 'EDUCE-SEQUENCES-DESIGN.md');
+const EDUCE_DESIGN_PATH = join(PROJECT_ROOT, 'docs', 'archive', 'EDUCE-SEQUENCES-DESIGN.md');
 const EDUCE_DESIGN_TEXT = readFileSync(EDUCE_DESIGN_PATH, 'utf8').replace(/[–—]/g, '-');
 
 // [::TICKET::] PX-242 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-242 --for-spec --no-implementation-order`.

@@ -35,8 +35,8 @@ Tokens: `<dir>... [from=YYYY-MM-DD] [to=YYYY-MM-DD]`.
 
 ```bash
 D_ABS="$(cd "<dir>" && pwd)"
-CLAUDE_DIR="$D_ABS/.claude"
-CLI="$CLAUDE_DIR/scripts/pickup-conver-update-candidates/cli.js"
+TARGET_CLAUDE_DIR="$D_ABS/.claude"
+CLI="$TARGET_CLAUDE_DIR/scripts/pickup-conver-update-candidates/cli.js"
 LEDGER="$D_ABS/CONVER-UPDATE-CANDIDATES.json"
 MARKDOWN="$D_ABS/CONVER-UPDATE-CANDIDATES.md"
 ```

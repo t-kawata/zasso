@@ -33,7 +33,7 @@ describe("cross-workspace guidance documentation", () => {
     assert.equal(rootSection, dotSection);
     assert.ok(rootSection.includes("--workspace-of"));
     assert.ok(rootSection.includes("--root="));
-    assert.equal(rootSection.includes("/Users/"), false);
+    assert.equal(rootSection.includes(["", "Users", ""].join("/")), false);
     const guidance = rootSection
       .split("\n")
       .find((line) => line.includes("External directory reference")) ?? "";

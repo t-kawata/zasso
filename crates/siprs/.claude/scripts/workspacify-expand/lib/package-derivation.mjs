@@ -16,7 +16,7 @@ import { appendTreeChild } from './tree-edit.mjs';
 // [::TICKET::] PX-463 changes.
 // [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
 function finding({ code, field, cause, fix }) {
-  return { code, field, cause, fix, rerun: 'node .claude/scripts/workspacify-expand/run.mjs plan' };
+  return { code, field, cause, fix, rerun: 'node "$(git rev-parse --show-toplevel)/.claude/scripts/workspacify-expand/run.mjs plan' };
 }
 
 // [::TICKET::] PX-463 changes.

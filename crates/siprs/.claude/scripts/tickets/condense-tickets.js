@@ -13,6 +13,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 const { spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 
@@ -715,10 +716,10 @@ function resolveScriptRoot(relative) {
 }
 
 /** Undo a failed apply from the archive. */
-// [::TICKET::] PX-394 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-394 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-394, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-394|PX-521)' --for-spec --no-implementation-order`.
 function restoreArchive(archivePath, ticketsPath) {
   if (!fs.existsSync(archivePath)) return;
-  fs.copyFileSync(archivePath, ticketsPath);
+  writeTicketsJsonAtomically(ticketsPath, fs.readFileSync(archivePath));
 }
 
 /** The ticket-set digest conver records at the package boundary. */

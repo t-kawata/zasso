@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/rtx`
+- Repository: `~/shyme/rtx`
 - Package path: `crates/rtx-contract`
 - Role: descriptor contract fields
 - RFC: `crates/rtx-contract/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
 stable in-process contract for the service-layer application. Relevant sections:
 - Part 5.2
 - Part 12.1

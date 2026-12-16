@@ -86,12 +86,13 @@ const DISTINCTIVE_IDENTIFIERS = Object.freeze([
 /**
  * The tool's bare name, which is two letters and therefore a weak signal.
  *
- * It is searched everywhere except the two places where it was measured to be
+ * It is searched everywhere except the places where it was measured to be
  * something else. In other people's trees it matches a base64 fragment (`"Zg=="`, a
- * test vector in pjsip's encryption test); in the committed conver bundle it matches a
- * minifier's local variable (`zg=Eh(...)`, in the built output of `src/entry.ts`).
- * Both are withdrawn by path rather than by guesswork, and the bundle needs no scan of
- * its own: this scan reads the source it is built from.
+ * test vector in pjsip's encryption test); in committed bundles it matches minifier
+ * locals (`zg=Eh(...)` in the conver bundle, `zg`/`Zg` in the vendored YAML parser of
+ * the seaorm-okf skill bundle). Those are withdrawn by path rather than by guesswork,
+ * and the bundles need no scan of their own: this scan reads the sources they are
+ * built from.
  */
 const BARE_NAME = /\bzg\b/i;
 
@@ -105,12 +106,21 @@ const THIRD_PARTY_TREE = /\/(vendor|third_party|node_modules)\//;
  * `bundle-freshness.test.mjs` reads the same two constants to prove the artefact is
  * what the entry point builds, so a second spelling here would be a second thing to
  * drift from the build it describes.
+ *
+ * Skill distribution bundles are esbuild output too, and their vendored parser
+ * contains minified `zg`/`Zg` locals; the authored `okf-core` sources are scanned.
  */
 const BUNDLE_BASENAME = basename(COMMITTED_BUNDLE_PATH);
 const INSTALLED_BUNDLE_DIRECTORY = 'scripts/conver';
+const SKILL_BUNDLE_PREFIX = '.claude/skills/';
+const SKILL_BUNDLE_NESTED_SUFFIX = '/.claude/skills/';
+const SKILL_BUNDLE_PATH = '/dist/skill.mjs';
 
 const isGeneratedBundle = (path) =>
-  path === COMMITTED_BUNDLE_PATH || path.endsWith(`/${INSTALLED_BUNDLE_DIRECTORY}/${BUNDLE_BASENAME}`);
+  path === COMMITTED_BUNDLE_PATH
+  || path.endsWith(`/${INSTALLED_BUNDLE_DIRECTORY}/${BUNDLE_BASENAME}`)
+  || ((path.startsWith(SKILL_BUNDLE_PREFIX) || path.includes(SKILL_BUNDLE_NESTED_SUFFIX))
+    && path.endsWith(SKILL_BUNDLE_PATH));
 
 /**
  * The records that keep their text: what past tickets did, not what to do now.
@@ -356,7 +366,12 @@ test('the two measured false positives are withdrawn, and only where they were m
   );
 
   // A minifier's local variable, in the built artefact of a source this scan reads.
-  for (const path of [COMMITTED_BUNDLE_PATH, 'crates/siprs/.claude/scripts/conver/conver.js']) {
+  for (const path of [
+    COMMITTED_BUNDLE_PATH,
+    'crates/siprs/.claude/scripts/conver/conver.js',
+    '.claude/skills/seaorm-okf/dist/skill.mjs',
+    'crates/siprs/.claude/skills/seaorm-okf/dist/skill.mjs',
+  ]) {
     assert.deepEqual(findIdentifiers('_d=Ft.ticketCount-Lt.ticketCount,zg=Eh(e.ticketsPath);\n', path), []);
     assert.deepEqual(
       findIdentifiers('const notes = "zvec-grep";\n', path),

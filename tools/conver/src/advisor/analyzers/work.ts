@@ -16,10 +16,15 @@ import type { Finding, AnalyzerContext, IndexedPackage, Scope } from "../types.j
 const DEFAULT_RESOLVE_EVERY = 3;
 const MAX_LISTED_TICKETS = 20;
 
-/** Evidence pointer for a package's durable files. */
+/** Evidence for a package's durable file, with an optional #pointer fragment. */
 // [::TICKET::] PX-508, PX-509, PX-510 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-508|PX-509|PX-510)' --for-spec --no-implementation-order`.
-function evidenceForPackage(pkg: IndexedPackage, pointer: string): { source: string; pointer: string } {
-  return { source: pkg.path, pointer };
+function evidenceForPackage(pkg: IndexedPackage, reference: string): { source: string; pointer: string } {
+  const hash = reference.indexOf("#");
+  const asset = hash === -1 ? reference : reference.slice(0, hash);
+  const pointer = hash === -1 ? "/" : reference.slice(hash + 1);
+  const directory = pkg.path.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
+  const source = directory === "" || directory === "." ? asset : `${directory}/${asset}`;
+  return { source, pointer };
 }
 
 /** The packages a scope selects; an unknown package is an empty selection. */

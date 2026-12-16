@@ -286,6 +286,22 @@ function searchAssets(context: AnalyzerContext, term: string): SearchResult {
   const jsonHits = searchJson(context.index.root, term, jsonFiles).sort(
     (left, right) => Number(right.exact) - Number(left.exact),
   );
+  if (context.request.scope.kind === "file") {
+    const target = path
+      .relative(context.index.root, resolveScopePath(context.index.root, context.request.scope.path))
+      .split(path.sep)
+      .join("/");
+    const ordered = [
+      ...text.hits.filter((hit) => hit.file === target),
+      ...text.hits.filter((hit) => hit.file !== target),
+    ];
+    return {
+      hits: ordered,
+      jsonHits,
+      sectionHits,
+      truncated: text.truncated || jsonHits.length >= MAX_JSON_RESULTS,
+    };
+  }
   const ordered = [
     ...text.hits.filter((hit) => hit.definition && isSourceFile(hit.file)),
     ...text.hits.filter((hit) => hit.definition && !isSourceFile(hit.file)),
@@ -401,6 +417,10 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
   const findings: Finding[] = [];
   const selected = selectPackages(context.index, context.request.scope);
   const selectedIds = new Set(selected.map((pkg) => pkg.id));
+  const boundarySource = (pkg: (typeof selected)[number]): string => {
+    const directory = relativePackagePath(context.index, pkg);
+    return directory === "." ? ".conver-boundary.json" : `${directory}/.conver-boundary.json`;
+  };
   for (const pkg of selected) {
     const boundary = pkg.boundary;
     if (boundary === null) {
@@ -410,7 +430,7 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
           "diagnosis",
           "warn",
           `${pkg.name}: no boundary state; the next command will adopt or start the boundary`,
-          { evidence: [{ source: pkg.path, pointer: ".conver-boundary.json" }] },
+          { evidence: [{ source: boundarySource(pkg), pointer: "/" }] },
         ),
       );
     } else {
@@ -421,7 +441,7 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
             "diagnosis",
             "warn",
             `${pkg.name}: pending resolve (reviewedSinceResolve=${boundary.reviewedSinceResolve}) blocks the boundary`,
-            { evidence: [{ source: pkg.path, pointer: ".conver-boundary.json#reviewedSinceResolve" }], obligations: ["Complete /resolve-ticket before consolidate and find"] },
+            { evidence: [{ source: boundarySource(pkg), pointer: "reviewedSinceResolve" }], obligations: ["Complete /resolve-ticket before consolidate and find"] },
           ),
         );
       }
@@ -432,7 +452,7 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
             "diagnosis",
             "violation",
             `${pkg.name}: consolidate is IN_PROGRESS; the previous run did not finish`,
-            { evidence: [{ source: pkg.path, pointer: ".conver-boundary.json#consolidate" }], obligations: ["Rerun consolidate or repair the boundary state"] },
+            { evidence: [{ source: boundarySource(pkg), pointer: "consolidate" }], obligations: ["Rerun consolidate or repair the boundary state"] },
           ),
         );
       }
@@ -443,7 +463,7 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
             "diagnosis",
             "violation",
             `${pkg.name}: find is IN_PROGRESS; the previous run did not finish`,
-            { evidence: [{ source: pkg.path, pointer: ".conver-boundary.json#find" }], obligations: ["Rerun find or repair the boundary state"] },
+            { evidence: [{ source: boundarySource(pkg), pointer: "find" }], obligations: ["Rerun find or repair the boundary state"] },
           ),
         );
       }
@@ -465,7 +485,7 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
           "diagnosis",
           "warn",
           `${pkg.name}: terminal ticket set is not an endpoint — ${endpointReason(pkg)}`,
-          { evidence: [{ source: pkg.path, pointer: ".conver-boundary.json" }], obligations: ["Complete the missing boundary command before moving to the next package"] },
+          { evidence: [{ source: boundarySource(pkg), pointer: "reviewedSinceResolve" }], obligations: ["Complete the missing boundary command before moving to the next package"] },
         ),
       );
     }
@@ -502,13 +522,23 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
     }
   }
   for (const [command, unfinished] of unfinishedByCommand) {
+    const packageOwner =
+      unfinished.record.packageId === null
+        ? undefined
+        : context.index.packages.find((pkg) => pkg.id === unfinished.record.packageId);
+    const historyDirectory =
+      packageOwner === undefined ? "." : relativePackagePath(context.index, packageOwner);
+    const historySource =
+      historyDirectory === "."
+        ? ".conver-history.jsonl"
+        : `${historyDirectory}/.conver-history.jsonl`;
     findings.push(
       createFinding(
         `diagnosis-unfinished-${command}`,
         "diagnosis",
         "warn",
         `the last ${command} run has a start but no finish (latest ${unfinished.record.at}; ${unfinished.count} unfinished run(s))`,
-        { evidence: [{ source: unfinished.record.packageId ?? "workspace", pointer: unfinished.record.at }], obligations: ["Rerun the command and capture the failure"] },
+        { evidence: [{ source: historySource, pointer: unfinished.record.at }], obligations: ["Rerun the command and capture the failure"] },
       ),
     );
   }

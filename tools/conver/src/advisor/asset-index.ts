@@ -25,6 +25,7 @@ import {
   SEARCH_EXTENSIONS,
   SKIP_DIRECTORIES,
   isGeneratedFile,
+  isStubMarkerLine,
 } from "./language.js";
 import { isPathWithin } from "./scope-closure.js";
 import { loadWorkspaceModel } from "./workspace-loader.js";
@@ -269,10 +270,11 @@ function readStubs(
         continue;
       }
       const classification = classifyStub(root, full, packages);
+      const isDocument = path.extname(full).toLowerCase() === ".md";
       const lines = text.split("\n");
       for (let index = 0; index < lines.length; index += 1) {
         const line = lines[index];
-        if (line !== undefined && line.includes("[::STUB::]")) {
+        if (line !== undefined && isStubMarkerLine(line, !isDocument)) {
           stubs.push({
             file: path.relative(root, full),
             line: index + 1,
@@ -310,7 +312,11 @@ function readCrimes(root: string, notAnalyzed: NotAnalyzedAsset[]): CrimeRecord[
   if (!existsSync(file)) return [];
   const parsed = readJsonFile(file);
   if (!parsed.ok) {
-    notAnalyzed.push({ path: file, reason: parsed.reason });
+    notAnalyzed.push({
+      path: path.relative(root, file).split(path.sep).join("/"),
+      reason: parsed.reason,
+      consequence: "open crime records cannot be determined",
+    });
     return [];
   }
   const records = (parsed.value as Record<string, unknown>).records;
@@ -364,6 +370,7 @@ function readGit(root: string): { head: string; changedFiles: string[] } {
         cwd: root,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],
+        maxBuffer: 64 * 1024 * 1024,
       },
     );
     const entries = status.split("\0").filter((entry) => entry !== "");

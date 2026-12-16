@@ -171,9 +171,11 @@ Every report is advisory and contains:
 - `Confidence` — `deterministic`, `high`, `medium` or `low`
 
 Markdown caps analyzed assets, findings per severity, evidence rows and obligations with an
-explicit `… and N more` line; `--json` is the complete scoped record. Secrets are redacted
-and home paths are rendered as `~`. No claim is emitted without evidence, and no finding is
-presented as a confirmed fact.
+explicit `… and N more` line; `--json` carries every record produced by the selected
+analyzers. Analyzer scan caps (`outline`, `references`, `impact`) emit a warning finding
+that names the cap and advises narrowing `--scope`; narrow the scope to recover the
+remaining records. Secrets are redacted and home paths are rendered as `~`. No claim is
+emitted without evidence, and no finding is presented as a confirmed fact.
 
 AI-support angles (all advisory and scope-limited):
 

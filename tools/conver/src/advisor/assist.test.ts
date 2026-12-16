@@ -290,6 +290,47 @@ describe("symbols and impact (C004)", () => {
     assert.ok(impact.findings.every((finding) => finding.evidence.length > 0));
     assert.ok(impact.findings.some((finding) => /candidate|no /i.test(finding.statement)));
   });
+
+  it("leads file-scope explain with hits from the target document", () => {
+    const root = createAssistWorkspace();
+    writeFileSync(join(root, "crates/core/NOTE.md"), "SELECTOR_TOKEN target note\n");
+    writeFileSync(join(root, "crates/core/src/a.ts"), "// SELECTOR_TOKEN source mention\n");
+    const report = adviseAngle(root, "explain", {
+      scope: { kind: "file", path: "crates/core/NOTE.md" },
+      question: "SELECTOR_TOKEN",
+    });
+    assert.ok(report.findings.length > 0);
+    assert.equal(report.findings[0]?.evidence[0]?.source, "crates/core/NOTE.md");
+  });
+
+  it("labels outline, references and impact output when a scan cap stops the list", () => {
+    const root = createAssistWorkspace();
+    const definitions = Array.from({ length: 170 }, (_, index) => `fn symbol_${index}() {}`);
+    const references = Array.from(
+      { length: 120 },
+      (_, index) => `// OVERFLOW_TOKEN line ${index}`,
+    );
+    writeFileSync(
+      join(root, "crates/core/src/many.rs"),
+      `${definitions.join("\n")}\n${references.join("\n")}\n`,
+    );
+    const scope = { kind: "file" as const, path: "crates/core/src/many.rs" };
+    const outline = adviseAngle(root, "outline", { scope });
+    assert.ok(outline.findings.some((finding) => finding.id === "outline-truncated" && finding.severity === "warn"));
+    const refs = adviseAngle(root, "references", { scope, question: "OVERFLOW_TOKEN" });
+    assert.ok(refs.findings.some((finding) => finding.id === "references-truncated" && finding.severity === "warn"));
+    for (let index = 0; index < 90; index += 1) {
+      writeFileSync(
+        join(root, `crates/core/src/impact_${index}.ts`),
+        `// OVERFLOW_TOKEN impact file ${index}\n`,
+      );
+    }
+    const impact = adviseAngle(root, "impact", {
+      scope: { kind: "package", packageId: "core" },
+      question: "OVERFLOW_TOKEN",
+    });
+    assert.ok(impact.findings.some((finding) => finding.id === "impact-truncated" && finding.severity === "warn"));
+  });
 });
 
 // @verifies C005
@@ -414,6 +455,27 @@ describe("diff review and build/test discovery (C005)", () => {
     assert.ok(report.findings.every((finding) => finding.evidence.length > 0));
     assert.ok(report.findings.some((finding) => /diff|git|unknown/i.test(finding.statement)));
   });
+
+  it("does not report incomplete markers from documentation or ticket JSON", () => {
+    const root = createAssistWorkspace();
+    writeFileSync(
+      join(root, "crates/core/src/notes.md"),
+      "LONG_TOKEN checklist: No occurrences of " + ["TO", "DO"].join("") + "\n",
+    );
+    writeFileSync(
+      join(root, "crates/core/notes.json"),
+      JSON.stringify({ note: ["TO", "DO"].join("") + " later" }),
+    );
+    const report = adviseAngle(root, "review", {
+      purpose: "review",
+      scope: { kind: "workspace" },
+    });
+    const reviewFindings = report.findings.filter((finding) => finding.angle === "review");
+    for (const finding of reviewFindings) {
+      assert.equal(finding.statement.includes("notes.md"), false, finding.statement);
+      assert.equal(finding.statement.includes("notes.json"), false, finding.statement);
+    }
+  });
 });
 
 // @verifies C006
@@ -473,6 +535,70 @@ describe("advisory autonomy across new angles (C006)", () => {
     const text = report.findings.map((finding) => finding.statement).join("\n");
     assert.match(text, /phase=implement/);
     assert.match(text, /CYCLE-REPORT|cycle/i);
+  });
+});
+
+describe("advisory usability on real-shaped workspaces", () => {
+  it("leads with the requested angle before dependency angles", () => {
+    const root = createAssistWorkspace();
+    const brief = adviseAngle(root, "brief", {
+      purpose: "implement",
+      scope: { kind: "package", packageId: "core" },
+    });
+    assert.equal(brief.findings[0]?.angle, "brief");
+    const impact = adviseAngle(root, "impact", {
+      purpose: "understand",
+      scope: { kind: "package", packageId: "core" },
+      question: "StorePortTx",
+    });
+    assert.equal(impact.findings[0]?.angle, "impact");
+    const review = adviseAngle(root, "review", {
+      purpose: "review",
+      scope: { kind: "workspace" },
+    });
+    assert.equal(review.findings[0]?.angle, "review");
+  });
+
+  it("reproduction commands name an executable advisor entrypoint", () => {
+    const root = createAssistWorkspace();
+    const report = adviseAngle(root, "status", {
+      purpose: "report",
+      scope: { kind: "workspace" },
+    });
+    assert.ok(report.reproductions.length > 0);
+    for (const command of report.reproductions) {
+      assert.match(command, /^node /);
+      assert.doesNotMatch(command, /dist\/advisor\.js/);
+      assert.doesNotMatch(command, /^node advisor\.js/);
+      assert.match(command, /\.claude\/scripts\/conver\/advisor\.js/);
+    }
+  });
+
+  it("names real package files in contract and ticket evidence", () => {
+    const root = createAssistWorkspace();
+    const contract = adviseAngle(root, "contract", {
+      purpose: "review",
+      scope: { kind: "package", packageId: "core" },
+    });
+    const contractSources = contract.findings.flatMap((finding) =>
+      finding.evidence.map((evidence) => evidence.source),
+    );
+    assert.ok(
+      contractSources.includes("crates/core/Tickets.json"),
+      contractSources.join("\n"),
+    );
+    assert.ok(
+      contractSources.every((source) => !source.startsWith("pkg-")),
+      contractSources.join("\n"),
+    );
+    const ticket = adviseAngle(root, "ticket", {
+      purpose: "implement",
+      scope: { kind: "package", packageId: "core" },
+      question: "P0-1",
+    });
+    const ticketFinding = ticket.findings.find((finding) => finding.id.startsWith("ticket-"));
+    assert.ok(ticketFinding !== undefined);
+    assert.equal(ticketFinding.evidence[0]?.source, "crates/core/Tickets.json");
   });
 });
 

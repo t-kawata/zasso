@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 
 import { classifyUnsafePath, isPathContained } from '../../workspacify-allocate/lib/path-safety.mjs';
 
-const RERUN = 'node .claude/scripts/workspacify-expand/run.mjs plan';
+const RERUN = 'node "$(git rev-parse --show-toplevel)/.claude/scripts/workspacify-expand/run.mjs plan';
 
 // [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
 function finding(input) {

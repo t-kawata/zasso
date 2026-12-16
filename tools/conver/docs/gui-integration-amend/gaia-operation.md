@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/gaia`
+- Repository: `~/shyme/gaia`
 - Package path: `crates/protocol/gaia-operation`
 - Role: operation catalog and descriptor metadata
 - RFC: `crates/protocol/gaia-operation/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
 stable in-process contract for the service-layer application. Relevant sections:
 - Part 5.2
 - Part 12.1

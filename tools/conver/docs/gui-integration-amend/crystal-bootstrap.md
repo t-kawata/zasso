@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/crystal`
+- Repository: `~/shyme/crystal`
 - Package path: `crates/crystal-bootstrap`
 - Role: composition with shared store and event sink
 - RFC: `crates/crystal-bootstrap/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
 stable in-process contract for the service-layer application. Relevant sections:
 - Part 11.4
 - Part 17.7

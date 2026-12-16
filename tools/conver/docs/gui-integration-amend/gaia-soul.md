@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/gaia`
+- Repository: `~/shyme/gaia`
 - Package path: `crates/protocol/gaia-soul`
 - Role: Soul, Body, incarnation, lease and trust-epoch reference types
 - RFC: `crates/protocol/gaia-soul/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md`
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md`
 requires a stable in-process identity reference for the application binder. Relevant sections:
 - Part 3.2
 - Part 17.6

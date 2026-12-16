@@ -31,7 +31,7 @@ const PROJECT_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const SPEC_PATH = join(PROJECT_ROOT, 'tests/educe-sequences/fixtures/spec/SYSTEM-DESIGN.md');
 const GOLDEN_PATH = join(PROJECT_ROOT, 'tests/educe-sequences/fixtures/spec/SYSTEM-DESIGN-sequences.json');
 const RUN_INPUT_PATH = join(PROJECT_ROOT, 'tests/educe-sequences/fixtures/spec/ledger.run.json');
-const DESIGN_DOC = join(PROJECT_ROOT, 'docs/EDUCE-SEQUENCES-DESIGN.md');
+const DESIGN_DOC = join(PROJECT_ROOT, 'docs/archive/EDUCE-SEQUENCES-DESIGN.md');
 const PHASE = join(PROJECT_ROOT, '.claude/scripts/educe-sequences/rail/phase.mjs');
 const RUN_RAIL = join(PROJECT_ROOT, '.claude/scripts/educe-sequences/rail/run.mjs');
 

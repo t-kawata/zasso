@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/loom`
+- Repository: `~/shyme/loom`
 - Package path: `crates/loom-upstream-contract`
 - Role: upstream-neutral DTOs for the loom binding crates
 - RFC: `crates/loom-upstream-contract/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md`
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md`
 requires the loom bindings to carry the amended gaia, crystal, rtx and doors
 references and event metadata without duplicating upstream contracts. Relevant
 sections:

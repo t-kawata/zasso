@@ -55,7 +55,11 @@ export const NOT_A_REPOSITORY = 'not-a-repository';
  */
 // [::TICKET::] PX-205, PX-206, PX-207 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-205|PX-206|PX-207) --for-spec --no-implementation-order`.
 function runGit(projectRoot, args) {
-  const result = spawnSync('git', args, { cwd: projectRoot, encoding: 'utf8' });
+  const result = spawnSync('git', args, {
+    cwd: projectRoot,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
   return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 }
 

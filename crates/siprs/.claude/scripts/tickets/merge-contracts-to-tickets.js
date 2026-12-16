@@ -19,6 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const { toHomeRelativeDeep } = require('../lib/path-utils.js');
+const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 const { isRepairContract } = require('./lib/repair-contracts.mjs');
 const { isUnitId } = require('../rfc-graph/lib/unit-ids.mjs');
 const {
@@ -92,12 +93,10 @@ function registryContracts(registryPath) {
  * The trailing newline matches the JSON files this repository checks in, so a
  * rehydration does not turn a semantic change into a whole-file end-of-file diff.
  */
-// [::TICKET::] PX-68, PX-69, PX-70, PX-71, PX-314, PX-431 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-68|PX-69|PX-70|PX-71|PX-314|PX-431) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-68, PX-69, PX-70, PX-71, PX-314, PX-431, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-68|PX-69|PX-70|PX-71|PX-314|PX-431|PX-521)' --for-spec --no-implementation-order`.
 function atomicWrite(targetPath, serializedTickets) {
-  const tmpPath = targetPath + '.tmp.' + process.pid;
   const serializedWithNewline = serializedTickets.replace(/\n+$/, '') + '\n';
-  fs.writeFileSync(tmpPath, serializedWithNewline, 'utf8');
-  fs.renameSync(tmpPath, targetPath);
+  writeTicketsJsonAtomically(targetPath, serializedWithNewline);
 }
 
 /**

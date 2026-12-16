@@ -56,7 +56,7 @@ function argumentsOf(prompt, command) {
 describe("argument contract", () => {
   it("states the identical rule once in every command", () => {
     const files = commandFiles();
-    assert.equal(files.length, 32);
+    assert.equal(files.length, 33);
     for (const file of files) {
       const text = readFileSync(join(COMMAND_DIR, file), "utf8");
       assert.equal(text.split(RULE).length - 1, 1, file);

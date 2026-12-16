@@ -70,6 +70,20 @@ export const BACKUP_NAME_PATTERN =
 /** A 1 MiB ceiling for a single text asset; larger files are reported as skipped. */
 export const MAX_TEXT_FILE_BYTES = 1024 * 1024;
 
+const STUB_MARKER_IN_QUOTES = /['"`][^'"`]*\[::STUB::\][^'"`]*['"`]/;
+const STUB_MARKER_STANDALONE = /^(?:\[::STUB::\]|(?:\/\/\/?|\/\*+|\*|#|--|;|<!--)[ \t]*\[::STUB::\])/;
+const STUB_MARKER_INLINE = /(?:\/\/\/?|\/\*+|\*|#|--|;|<!--)[ \t]*\[::STUB::\]/;
+
+/** True for an actual [::STUB::] annotation, not a quoted reference or prose mention. */
+export function isStubMarkerLine(line: string, allowInline = true): boolean {
+  if (!line.includes("[::STUB::]")) return false;
+  if (STUB_MARKER_IN_QUOTES.test(line)) return false;
+  const trimmed = line.trimStart();
+  if (STUB_MARKER_STANDALONE.test(trimmed)) return true;
+  if (/^(?:\/\/\/?|\/\*+|\*|#|--|;|<!--)/.test(trimmed)) return false;
+  return allowInline && STUB_MARKER_INLINE.test(line);
+}
+
 /** Longest excerpt kept in a finding; Markdown and JSON share this bound. */
 export const MAX_EXCERPT_CHARS = 240;
 

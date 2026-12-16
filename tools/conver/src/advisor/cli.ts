@@ -10,6 +10,7 @@ import path from "node:path";
 import { runAdvisor } from "./adviser.js";
 import { buildAssetIndex } from "./asset-index.js";
 import { runCrossing } from "./crossing.js";
+import { DEFAULT_ADVISOR_COMMAND } from "./invocation.js";
 import { SUPPORTED_ANGLES, SUPPORTED_PURPOSES } from "./planner.js";
 import { renderJson, renderMarkdown, sanitizeOutputText } from "./render.js";
 import type { AdvisorRequest, AdvisoryReport, Angle, CrossingRequest, Purpose, Scope } from "./types.js";
@@ -42,16 +43,17 @@ export interface CliOptions {
 // [::TICKET::] PX-522 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-522 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-523 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-523 --for-spec --no-implementation-order`.
 function helpText(): string {
+  const command = 'node "$(git rev-parse --show-toplevel)/.claude/scripts/conver/advisor.js"';
   return [
     "# conver-project-advisor",
     "",
     "Usage:",
-    "  node .claude/scripts/conver/advisor.js --angle=<angle[,angle]> --purpose=<purpose> --scope=<scope> [--question=<text>] [--diff=<base>|--staged|--unstaged] [--json] [--write] [--root=<dir>]",
-    "  node .claude/scripts/conver/advisor.js --preset=crossing --from=<pkg> --to=<pkg> --reason=<text> [--evidence=<fact>] [--files=<path>] [--root=<dir>]",
-    "  node .claude/scripts/conver/advisor.js --workspace-of=<dir> [--json]",
-    "  node .claude/scripts/conver/advisor.js --self-check [--root=<dir>]",
-    "  node .claude/scripts/conver/advisor.js --help",
-    "  node .claude/scripts/conver/advisor.js --capabilities",
+    `  ${command} --angle=<angle[,angle]> --purpose=<purpose> --scope=<scope> [--question=<text>] [--diff=<base>|--staged|--unstaged] [--json] [--write] [--root=<dir>]`,
+    `  ${command} --preset=crossing --from=<pkg> --to=<pkg> --reason=<text> [--evidence=<fact>] [--files=<path>] [--root=<dir>]`,
+    `  ${command} --workspace-of=<dir> [--json]`,
+    `  ${command} --self-check [--root=<dir>]`,
+    `  ${command} --help`,
+    `  ${command} --capabilities`,
     "",
     `Angles: ${SUPPORTED_ANGLES.join(", ")}`,
     `Purposes: ${SUPPORTED_PURPOSES.join(", ")}`,
@@ -328,11 +330,22 @@ function attachRootReproduction<T extends { readonly reproductions: readonly str
   };
 }
 
+/** The command a reader can run to regenerate this report. */
+function invokedAdvisorCommand(home: string): string {
+  const entry = process.argv[1] ?? "";
+  const basename = path.basename(entry);
+  if (basename === "advisor.js" || basename === "advisor-entry.js") {
+    return `node ${sanitizeOutputText(entry, home)}`;
+  }
+  return DEFAULT_ADVISOR_COMMAND;
+}
+
 /** Run the parsed request and write its report. */
 export function main(argv: readonly string[], options: CliOptions = {}): number {
   const out = options.out ?? ((text: string) => process.stdout.write(text));
   const err = options.err ?? ((text: string) => process.stderr.write(text));
   const home = path.resolve(options.home ?? homedir());
+  const invocation = invokedAdvisorCommand(home);
   const detectIo: WorkspaceDetectIo = {
     home,
     ...(options.exists === undefined ? {} : { exists: options.exists }),
@@ -390,14 +403,20 @@ export function main(argv: readonly string[], options: CliOptions = {}): number 
     }
     if (parsed.kind === "crossing") {
       const index = buildAssetIndex(root);
-      const crossingReport = attachRootReproduction(runCrossing(parsed.crossing, index), displayRoot);
+      const crossingReport = attachRootReproduction(
+        runCrossing(parsed.crossing, index, invocation),
+        displayRoot,
+      );
       const report: AdvisoryReport = { ...crossingReport, qualification: index.qualification };
       const text = argv.includes("--json") ? renderJson(report) : renderMarkdown(report);
       out(text);
       if (argv.includes("--write")) writeReport(root, text, report);
       return 0;
     }
-    const report = attachRootReproduction(runAdvisor(parsed.request, { root }), displayRoot);
+    const report = attachRootReproduction(
+      runAdvisor(parsed.request, { root, invocation }),
+      displayRoot,
+    );
     const text = parsed.request.json === true ? renderJson(report) : renderMarkdown(report);
     out(text);
     if (parsed.request.write === true) writeReport(root, text, report);

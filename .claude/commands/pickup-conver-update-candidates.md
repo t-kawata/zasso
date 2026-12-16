@@ -23,7 +23,7 @@ Role: scan local `.claude` diff vs upstream. Judge every hunk. Persist qualifyin
 printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"
 ```
 
-Record as `CLAUDE_DIR`. Set `WORKSPACE=$(git rev-parse --show-toplevel)`. Reuse both literals; never re-run.
+Record as `CLAUDE_DIR`. Set `WORKSPACE="${CLAUDE_DIR%/.claude}"`. Reuse both literals; never re-run.
 
 ## Language Protocol
 

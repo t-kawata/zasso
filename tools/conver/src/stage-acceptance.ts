@@ -300,7 +300,7 @@ export function acceptanceDiagnostic(
   const statusScript = statusScriptFor(stage);
   const resetRemedy = firstPending === undefined || statusScript === ""
     ? `rerun ${commandForStage(stage)}`
-    : `run node .claude/scripts/rfc-graph/${statusScript} reset-to-step ${firstPending}, complete the named steps, then rerun ${commandForStage(stage)}`;
+    : `run node "$(git rev-parse --show-toplevel)/.claude/scripts/rfc-graph/${statusScript}" reset-to-step ${firstPending}, complete the named steps, then rerun ${commandForStage(stage)}`;
   return buildDiagnostic({
     code,
     problem: `stage ${stage} ended without reaching its terminal state: ${reason}`,

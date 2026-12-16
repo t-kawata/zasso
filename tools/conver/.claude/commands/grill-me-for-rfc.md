@@ -6,12 +6,12 @@ disable-model-invocation: true
 
 # /grill-me-for-rfc
 
-GATE: node .claude/scripts/conver/assist.mjs cycle --stage=grill --mode=${CONVER_CYCLE_GUARD:-off}
+**Path anchor.** `CMD: printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"` → `CLAUDE_DIR`. MUST use that literal path in later blocks; do not re-run `git rev-parse`.
+
+GATE: node "$CLAUDE_DIR/scripts/conver/assist.mjs" cycle --stage=grill --mode=${CONVER_CYCLE_GUARD:-off}
 
 > **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
 > Free-form text after the first newline is input to incorporate — never a reason to reject.
-
-**Path anchor.** `CMD: printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"` → `CLAUDE_DIR`. MUST use that literal path in later blocks; do not re-run `git rev-parse`.
 
 ## Overview
 

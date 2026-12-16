@@ -6,7 +6,9 @@ disable-model-invocation: true
 
 # CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION
 
-GATE: node .claude/scripts/conver/assist.mjs cycle --stage=graphify --mode=${CONVER_CYCLE_GUARD:-off}
+**Path anchor.** `CMD: printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"` → `CLAUDE_DIR`. MUST use that literal path in later blocks; do not re-run `git rev-parse`.
+
+GATE: node "$CLAUDE_DIR/scripts/conver/assist.mjs" cycle --stage=graphify --mode=${CONVER_CYCLE_GUARD:-off}
 
 > **Argument rule:** Arguments = space-separated tokens on this command's own line only; a newline ends them.
 > Free-form text after the first newline is input to incorporate — never a reason to reject.
@@ -32,8 +34,6 @@ Invariants:
 - all headingRefs resolve before Step 4 PASS.
 - source edit: Step 0 heading dedup; Step 1 may add `###` only to split >100-line sections without content change/loss.
 - Step 4/5 deficiency → reinforce from Step 1.
-
-**Path anchor.** `CMD: printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"` → `CLAUDE_DIR`. MUST use that literal path in later blocks; do not re-run `git rev-parse`.
 
 ## Language Protocol
 

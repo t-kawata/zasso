@@ -13,7 +13,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 
 import { sha256Hex } from '../../workspacify-tree/lib/hash.mjs';
 
-const RERUN = 'node .claude/scripts/workspacify-expand/run.mjs material <paths...>';
+const RERUN = 'node "$(git rev-parse --show-toplevel)/.claude/scripts/workspacify-expand/run.mjs material <paths...>';
 
 // [::TICKET::] PX-463 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-463 --for-spec --no-implementation-order`.
 function finding(input) {

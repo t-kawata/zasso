@@ -2,7 +2,7 @@
 
 ## Package
 
-- Repository: `/Users/kawata/shyme/gaia`
+- Repository: `~/shyme/gaia`
 - Package path: `crates/ports/gaia-ports`
 - Role: shared store and event source ports
 - RFC: `crates/ports/gaia-ports/RFC.md`
@@ -10,7 +10,7 @@
 
 ## Why
 
-The application specification `/Users/kawata/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
+The application specification `~/shyme/zasso/tools/conver/docs/ai_gui_en_exact.md` requires this package to expose a
 stable in-process contract for the service-layer application. Relevant sections:
 - Part 11.4
 - Part 17.2
