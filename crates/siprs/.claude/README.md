@@ -170,7 +170,7 @@ conver の最高法規は「red 無き green は違反」と定めますが、**
 
 **refine は過去の記述を再利用します。** 証拠ダイジェストが変わらない完成済みセクションはバイト単位で保持し、証拠が変わったセクションと RESIDUE セクションだけを再評価します。実装の完全性が絶対の前提であり、契約文書の存在だけを理由にセクションを書くことはありません。
 
-**保護状態と文書化ライタ**: `/crystalize-readme` はワークスペースルートの `README.md` を更新でき、`/drill-rfc-down` は staging からの `Tickets.json` 昇格を保持します。これらはコマンド固有・スコープ付きの文書化ライタとして許可され、他のコマンドによる保護状態の改変や範囲外パスの復元は従来どおり拒否されます。
+**保護状態と文書化ライタ**: `/crystalize-readme` はワークスペースルートの `README.md` を更新でき、`/drill-rfc-down` は staging からの `Tickets.json` 昇格を保持します。これらはコマンド固有・スコープ付きの文書化ライタとして許可され、他のコマンドによる保護状態の改変や範囲外パスの復元は従来どおり拒否されます。Bash コマンドの相対パスは `cd <dir> && ...` を含む各セグメントの実効 cwd で解決されるため、cd を挟んだ他パッケージの `Tickets.json` 書き込みも拒否されます。`Tickets.json` の書き込みは共有ライタ `lib/atomic-write.js` に集約され、空・不正 JSON で既存ファイルを置き換えません。
 
 **RESIDUE とは**: 「なぜ書けないか」のメモではなく、**「README と examples の実装を完全にするための実装チケットの素材」**です。危険・欠落・矛盾・不備の具体的な証拠と、実装を補強するための設計が、README 内の `<::README-RESIDUE::>`（または examples 用の `<::EXAMPLES-RESIDUE::>`）マーカーと共に厳密に記述されます。RESIDUE は後に `/drill-rfc-down` によってチケット化されます。
 
@@ -425,6 +425,13 @@ material（0個以上のファイル/ディレクトリ）をもとに、RFC 設
 
 **4コマンド共通の前提ゲート** — `/make-ticket`・`/plan-ticket`・`/start-ticket`・`/review-ticket` は、それぞれの冒頭で `check-ticket-prerequisites.js` を実行します。チケットが `prerequisites` を持つ場合、前提チケットが `done` か `reviewed` に達していなければ `PREREQUISITE_NOT_DONE` / `PREREQUISITE_TICKET_MISSING` / `PREREQUISITE_TICKETS_MISSING` で停止します。ゲートはグラフ・成果物・契約レジストリ・tree manifest から前提集合を再導出して `ticket.prerequisites` と突き合わせるため、フィールドを手で書き換えても `PREREQUISITE_SET_MISMATCH` / `PREREQUISITE_NOT_BEFORE` で拒否されます。`prerequisites` を持たないチケット（Case B や分割前のチケット）は `skipped:no-prerequisites`、まだ存在しないチケットは `skipped:ticket-not-found` で従来どおり進みます。
 
+#### `Tickets.json` の書き込み境界と自動復旧
+
+- **単一ライタ**: `Tickets.json` を書くすべてのスクリプトは `.claude/scripts/tickets/lib/atomic-write.js` の `writeTicketsJsonAtomically`（および Tickets 対象を同じ経路へ通す `writeTemporaryThenRename`）を使用します。対象と同じディレクトリに `openSync(..., "wx")` で一意な一時ファイルを作成し、非空の妥当な JSON を検証してから fsync・rename・ディレクトリ fsync（ベストエフォート）の順で置き換え、失敗時は一時ファイルを削除します。空・不正 JSON が既存ファイルを置き換えることはありません。
+- **直接書き込みの禁止**: コピー・復元・昇格による `Tickets.json` の直接書き込みは禁止され、静的スキャンテストが共有ライタ以外の書き込みを検出します。破損したバックアップや staging を書き戻そうとした場合も検証で拒否され、対象ファイルは保持されます。
+- **cd を考慮した保護パス判定**: 保護パスへの書き込み許可は、Bash コマンドの相対パスを `cd <dir> && ...` を含む各セグメントの実効 cwd に対して解決して判定します。他パッケージの `Tickets.json` を書き換えるコマンドは cd を先頭に付けても拒否され、自パッケージの文書化ライタは従来どおり許可されます。
+- **検知時の自動復旧**: コマンド実行前のスナップショット検証で保護対象の `Tickets.json` が空または不正 JSON と判定された場合、破損バイトを `.conver/restore-backups/<stamp>/...` へ退避し、妥当な `git HEAD` の内容を優先して復元し、HEAD が使えない場合は最新の妥当な restore-backup から復元します。復元時は `[tickets-io] repaired invalid <path> from <source>` を出力します。通常のコマンド実行・パッケージ/ワークスペースループ・保護付きステージ・watcher の全経路で働き、有効な復元元が無い場合は停止します。
+
 #### `/make-ticket <P{phaseID}-{ticketID}>`
 
 実装仕様書（spec）を作成・詳細化します。status を `made` に遷移します。
@@ -651,6 +658,76 @@ node .claude/skills/<name>-okf/dist/skill.mjs required --entry <concept-id>
 #### `/amend-rfc-up [<material file|directory>...]`
 
 正典が揃ったパッケージへ、**既に決まった変更**を証跡付きで適用します。自由記述の指示を差分に分解し、RFC の `## Design Amendments` への追記、GRAPH・Dirs-Tree・Tickets の再導出、規則・義務・surface の網羅台帳、workspace 横断 impact の検証までを非対話で実行します。質問はせず、決定できない点は「最小・後方互換・可逆」で埋めます。`materialized-fresh` / `materialized-stale` のみ対象で、`standalone` / `partial` は `/grill-me-for-rfc` へ誘導します。終端は `DESIGN_AMENDED` / `NO_CHANGE` / `BLOCKED`。drill との使い分けは「[/drill-rfc-down — 進化の扉](#drill-rfc-down--進化の扉)」の「amend-rfc-up と drill-rfc-down」を参照。
+
+---
+
+## conver-project-advisor — 読み取り専用の助言 CLI
+
+`.claude/skills/conver-project-advisor/SKILL.md` と `.claude/scripts/conver/advisor.js` は、conver の JSON・Markdown・コード・git・履歴を根拠付きで読み、指定した angle・purpose・scope で助言を返す読み取り専用 CLI です。出力はすべて **advisory only** であり、確定した事実ではありません。AI は助言を受け取り、自ら検証・判断して行動します。不完全な workspace も入力として扱い、マニフェストや `Tickets.json` の欠落で拒否せず、読めた範囲・読めなかった範囲とその帰結を明示します。
+
+### 使い方
+
+```bash
+node .claude/scripts/conver/advisor.js \
+  --angle=<angle[,angle]> \
+  --purpose=<purpose> \
+  --scope=<workspace|package:<id-or-name>|file:<path>|glob:<pattern>> \
+  [--question=<text>] [--json] [--write] [--root=<dir>]
+
+node .claude/scripts/conver/advisor.js \
+  --preset=crossing --from=<package> --to=<package> \
+  --reason="..." --evidence=<fact> [--evidence=<fact>] \
+  [--files=<declared-write-path>]
+```
+
+`--angle` を省略すると `--purpose` が最小の angle 集合を選びます。サポート外の名前は候補一覧を出して fail closed します。空の selector は `INVALID_SCOPE`、未知のパッケージは `UNKNOWN_PACKAGE`、未知のフラグは `INVALID_ARGUMENT` です。
+
+### Angle / Purpose / Scope
+
+- **Angles (19)**: `next-action` / `order` / `ticket` / `contract` / `omission` / `review` / `diagnosis` / `status` / `explain` / `planning` / `audit` / `asset-query` / `brief` / `preflight` / `outline` / `references` / `impact` / `build-test` / `crossing`
+- **Purposes (11)**: `understand` / `implement` / `plan` / `review` / `diagnose` / `decide` / `justify-crossing` / `split` / `resume` / `audit` / `report`
+- **Scopes**: `workspace` / `package:<id-or-name>` / `file:<path>` / `glob:<pattern>`
+
+AI 支援用の angle はすべて advisory かつ scope 限定です。`brief` はチケット／パッケージの観測フィールド、`preflight` は plan/start/review 前の読み取り専用事前検査、`outline` / `references` / `impact` は定義・参照・候補テストや契約／数式／境界単位／パッケージの探索、`build-test` は Make・Cargo・npm・pytest・Go のコマンド候補の静的発見、`review` は差分のパッケージ帰属・不完全マーカー・来歴欠落・秘密情報らしき文字列・テスト変更を報告します。いずれもコマンドを実行せず、ファイルを変更しません。
+
+### Cross-Workspace
+
+```bash
+node .claude/scripts/conver/advisor.js --workspace-of=<dir>
+node .claude/scripts/conver/advisor.js --workspace-of=<dir> --json
+node .claude/scripts/conver/advisor.js --root=<workspace> \
+  --angle=order,ticket,contract --purpose=plan --scope=workspace
+```
+
+`--workspace-of` はディレクトリから conver workspace を上方探索し、`workspace=<~path>` または `workspace=none` を返します。JSON は `{"contained":true|false,"workspace":"~path"|null}` です。キャッシュ `~/.conver/workspaces.json` には workspace ルートだけを `~/` 形式でソート・重複排除して保存し、`$HOME` の絶対パスは拒否して無視します。既知の workspace 配下はファイルシステム検査なしでキャッシュを返し、システムディレクトリや `~/Library` などの明らかな非 workspace 接頭辞は探索せず `none` を返します。`$HOME` 外のパスは探索するがキャッシュしません。`--root` はサブディレクトリも受け付け、`~` を展開し、non-workspace は `MISSING_MANIFEST` (exit 2) で失敗します。別 workspace では自 skill の `--root` が primary で、peer workspace の `advisor.js` は version 差が必要な場合の secondary 経路です。
+
+### Crossing Preset
+
+`--preset=crossing` は同じエンジンの一粒として、パッケージ間の書き込み・参照判断を返します。判定は `ALLOW` / `ALLOW_WITH_OBLIGATIONS` / `SPLIT_RECOMMENDED` / `DENY_PROTECTED_STATE` です。`--evidence` は事実であり、`Tickets.json` の引用だけでは拒否しません。`--files` で書き込み対象を宣言し、その中の `.conver/` 配下、`Tickets.json`、`.conver-history.jsonl`、`.conver-boundary.json`、`Malfeasance.json` は hard deny です。distribution unit の `counterpart` と数式義務の `implementation.path` / `implementation.symbol` を読み、実際の境界と cross-package target を名指しします。未知のパッケージは許可されず、状態を変更せずブロックもしません。
+
+### 出力契約と読み取り専用境界
+
+レポートは `Summary` / `Analyzed` / `Not analyzed — incomplete or unreadable inputs` / `Findings` / `Obligations — advisory options and next checks` / `Minimal scope` / `Not determinable from analyzed inputs` / `Unknowns` / `Reproduction` / `Confidence` を含みます。Markdown は analyzed asset・重大度ごとの finding・evidence 行・obligation を `… and N more` 行付きで上限表示し、`--json` は選択 analyzer が出した全レコードを含みます。`outline` / `references` / `impact` のスキャン上限に達した場合は上限名と `--scope` を狭める助言を示す warning finding を出します。秘密情報は伏字化され、home path は `~` で描画されます。evidence のない主張は出力せず、finding を確定事実として提示しません。
+
+読み取り専用の境界は厳格です。`--write` は対象ルートの `.conver/advisories/` への Markdown/JSON 記録だけを行い、workspace 検出はキャッシュ `~/.conver/workspaces.json` だけを書きます。副作用のあるスクリプト（履歴ライタ、Malfeasance 初期化、verdict/INDEX/certificate ライタ、`assist.mjs cycle` など）は実行しません。許可された読み取り専用スクリプトの bridge 呼び出しだけが可能で、そのコマンドと失敗も unknown として記録されます。
+
+### フラグと失敗モード
+
+| フラグ | 意味 |
+|---|---|
+| `--angle` | コンマ区切りの angle（複数指定可） |
+| `--purpose` | angle 省略時の選択、または意図の明示 |
+| `--scope` | 解析対象（`workspace` / `package:` / `file:` / `glob:`） |
+| `--question` | `explain` / `asset-query` への自然言語質問。`P<n>-<id>` / `PX-<id>` は `ticket` / `contract` を焦点化 |
+| `--root` | 対象 workspace ルートまたは配下ディレクトリ |
+| `--diff=<base>` / `--staged` / `--unstaged` | `review` の比較対象（併用不可の組み合わせあり） |
+| `--workspace-of=<dir>` | workspace 検出（`--json` のみ併用可） |
+| `--json` | 境界なしの JSON sidecar を出力 |
+| `--write` | 対象 `.conver/advisories/` へ記録 |
+| `--self-check` | package・ticket・contract・boundary-unit・formula・stub・完全性カウントを表示 |
+| `--capabilities` | angle / purpose / scope / schema version の機械可読マニフェストを表示 |
+
+主な失敗モードは `MISSING_MANIFEST`（conver workspace の証拠なし。不完全 workspace のマニフェスト欠落では発火しない）、`UNSUPPORTED_ANGLE` / `UNSUPPORTED_PURPOSE`（候補一覧を表示し analyzer を実行しない）、`ANALYZER_FAILED`（失敗 analyzer 以外は結果を返す）、`INVALID_SCOPE` / `UNKNOWN_PACKAGE` / `INVALID_ARGUMENT`（対象を実行せず停止）、`CACHE_WARNING`（キャッシュ異常時は stderr 警告のうえ上方探索へフォールバック）、`truncated=1`（読み取りやスキャンが途中で停止し、該当レポートの `Unknowns` に上限を明示）です。詳細な契約は `.claude/skills/conver-project-advisor/SKILL.md` を参照してください。
 
 ---
 
@@ -1259,6 +1336,10 @@ EXPLAIN-RFC-SEED.md（説明・日本語・AI と人間の共著）
 
 ## スクリプトリファレンス
 
+### 助言・調査（`.claude/scripts/conver/`）
+
+`advisor.js`（読み取り専用の助言 CLI。詳細は「conver-project-advisor — 読み取り専用の助言 CLI」節）/ `scope-request.js`（scope 要求の解決）/ `assist.mjs`（読み取り専用 assist 層。`brief` / `doctor` / `next` / `triage` / `evidence` / `read-plan` / `test-matrix` / `impact` / `parallel` / `review-brief` と追記専用の `decide` / `lessons`）。`advisor.js` は `src/advisor/` からバンドルされ、`--root`・`--workspace-of`・`--preset=crossing`・`--self-check`・`--json`・`--write` を備えます。
+
 ### 適合ループ（workspacify）
 
 | 段階 | 実行体が担うこと |
@@ -1303,7 +1384,7 @@ graphify の見出し抽出と Step 0 の重複解消は、コードフェンス
 | consolidate | `batch-update-stub.js` / `batch-create-resolving-tickets.js` / `consolidate-stubs-gate.sh` / `require-consolidated-manifest.js` / `preflight-stub-cleanup.js` / `validate-no-external-excuses.js` / `clean-consolidation-artifacts.js` |
 | find | `get-next-check-target-ticket.js` / `add-omission-ticket.js` / `create-tmp-omissions.js` / `validate-graph-arg.js` / `phasify-omissions.js` |
 | 犯罪・スタブ | `scan-crimes.sh` / `malfeasance-create.js` / `malfeasance-update.js` / `insert-stub.js` / `scan-incomplete-implementations.js` / `ensure-malfeasance.js` |
-| 品質・検証 | `review/run-quality-checks.js` / `review/find-all-stubs.js` / `review/generate-report.js` / `lib/validate-tickets.js` / `lib/validate-omissions.js` |
+| 品質・検証 | `review/run-quality-checks.js` / `review/find-all-stubs.js` / `review/generate-report.js` / `lib/validate-tickets.js` / `lib/validate-omissions.js` / `lib/atomic-write.js`（`Tickets.json` の共有原子的ライタ） |
 
 ### 出荷ループ（`.claude/scripts/crystalize-readme/`）
 
