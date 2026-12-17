@@ -1,8 +1,10 @@
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // repair-policy.test.ts — failure classification, fingerprints and no-progress guard.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -62,12 +64,17 @@ describe("classifyFailureForRepair", () => {
       "ORDER_CROSSING",
       "STALE",
       "MISSING_RUNTIME_DEPENDENCY",
+      "SESSION_LOCKED",
+      "LOCK_WRITE_FAILED",
     ]) {
       const classification = classifyFailureForRepair({ code, message: "stop" });
       assert.equal(classification.kind, "stop", code);
       assert.equal(classification.retryable, false, code);
     }
-    assert.equal(classifyFailureForRepair({ code: "UNKNOWN_CODE", message: "x" }).kind, "stop");
+    const unknown = classifyFailureForRepair({ code: "UNKNOWN_CODE", message: "x" });
+    assert.equal(unknown.kind, "ai");
+    assert.equal(unknown.retryable, true);
+    assert.equal(unknown.repairId, null);
   });
 });
 
@@ -117,6 +124,50 @@ describe("RepairProgressGuard", () => {
       assert.equal(computeRepairStateDigest(root), changed);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // @verifies C006
+  it("C006 ignores observation history, detects staged changes, and digests large non-git trees deterministically", () => {
+    const root = mkdtempSync(join(tmpdir(), "conver-repair-digest-git-"));
+    const big = mkdtempSync(join(tmpdir(), "conver-repair-digest-nongit-"));
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: root });
+      writeFileSync(join(root, "tracked.txt"), "one\n");
+      execFileSync("git", ["add", "."], { cwd: root });
+      execFileSync(
+        "git",
+        ["-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture", "commit", "-qm", "seed"],
+        { cwd: root },
+      );
+      const base = computeRepairStateDigest(root);
+      appendFileSync(join(root, ".conver-history.jsonl"), '{"v":1}\n');
+      appendFileSync(join(root, ".conver-history.backfill.jsonl"), '{"v":1}\n');
+      assert.equal(computeRepairStateDigest(root), base);
+
+      writeFileSync(join(root, "tracked.txt"), "two\n");
+      const modified = computeRepairStateDigest(root);
+      assert.notEqual(modified, base);
+      execFileSync("git", ["add", "tracked.txt"], { cwd: root });
+      const staged = computeRepairStateDigest(root);
+      assert.notEqual(staged, base);
+      assert.equal(staged, modified);
+      mkdirSync(join(root, ".conver"), { recursive: true });
+      writeFileSync(join(root, ".conver", "state.json"), "tick");
+      assert.equal(computeRepairStateDigest(root), staged);
+
+      for (let index = 0; index < 2100; index += 1) {
+        const directory = join(big, `d${index % 10}`);
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(join(directory, `f${String(index).padStart(4, "0")}.txt`), String(index));
+      }
+      const deterministic = computeRepairStateDigest(big);
+      assert.equal(computeRepairStateDigest(big), deterministic);
+      writeFileSync(join(big, "d9", "f2099.txt"), "changed");
+      assert.notEqual(computeRepairStateDigest(big), deterministic);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(big, { recursive: true, force: true });
     }
   });
 

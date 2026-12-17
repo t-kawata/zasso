@@ -1,3 +1,4 @@
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 // locks.test.ts — session and workspace locks with stale reclamation.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -5,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_LOCK_STALE_MS,
   acquireLock,
+  acquireLockWithRetry,
   acquireSessionLock,
   acquireWorkspaceLock,
   releaseLock,
@@ -178,5 +180,30 @@ describe("touchLock", () => {
     const written = JSON.parse(io.files.get(handle.file) ?? "{}");
     assert.equal(written.heartbeatAt, new Date(NOW.getTime() + 60_000).toISOString());
     assert.equal(written.pid, 100);
+  });
+});
+
+// @verifies C003
+describe("acquireLockWithRetry", () => {
+  it("C003 retries a live lock with bounded backoff and never deletes it", async () => {
+    const io = memoryIo();
+    const file = "/ws/.conver/sessions/live.lock";
+    const record = JSON.stringify({
+      pid: 999,
+      startedAt: NOW.toISOString(),
+      heartbeatAt: NOW.toISOString(),
+    });
+    io.files.set(file, record);
+    let sleeps = 0;
+    await assert.rejects(
+      () => acquireLockWithRetry(
+        file,
+        { pid: 100, now: () => NOW, isAlive: () => true, io },
+        { maxAttempts: 2, baseDelayMs: 0, sleep: async () => { sleeps += 1; } },
+      ),
+      (error: unknown) => (error as { code?: string }).code === "SESSION_LOCKED",
+    );
+    assert.equal(sleeps, 1);
+    assert.equal(io.files.get(file), record);
   });
 });

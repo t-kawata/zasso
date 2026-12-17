@@ -1,3 +1,4 @@
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
@@ -146,6 +147,50 @@ describe("post-command diff (C003)", () => {
     const invalidJson = verifyWorkspace(snapshot, root, scope, { command: "/explain-seed", backupRoot });
     assert.ok(invalidJson.violations.some((violation) => violation.reason === "PROTECTED_STATE"));
     assert.equal(existsSync(history), false);
+  });
+
+  // @verifies C002
+  it("C002 allows newly created own-package Tickets.json only for a ticket-writing command with valid JSON", () => {
+    const { root, core, store } = createScopeWorkspace();
+    const ownTickets = join(core, "Tickets.json");
+    const storeTickets = join(store, "Tickets.json");
+    rmSync(ownTickets);
+
+    const ownScope = createCommandScope(core, "/split-to-tickets");
+    const ownSnapshot = snapshotWorkspace(root, ownScope);
+    writeFileSync(ownTickets, JSON.stringify({ round: 1, phases: [] }));
+    const ownResult = verifyWorkspace(ownSnapshot, root, ownScope, { command: "/split-to-tickets" });
+    assert.equal(ownResult.violations.some((violation) => violation.reason === "PROTECTED_STATE"), false);
+    assert.equal(existsSync(ownTickets), true);
+
+    rmSync(ownTickets);
+    rmSync(storeTickets);
+    const crossScope = createCommandScope(core, "/split-to-tickets");
+    const crossSnapshot = snapshotWorkspace(root, crossScope);
+    writeFileSync(storeTickets, JSON.stringify({ round: 1, phases: [] }));
+    const crossResult = verifyWorkspace(crossSnapshot, root, crossScope, { command: "/split-to-tickets" });
+    assert.ok(crossResult.violations.some(
+      (violation) => violation.reason === "PROTECTED_STATE" && violation.path === "crates/store/Tickets.json",
+    ));
+    assert.equal(existsSync(storeTickets), false);
+
+    const nonTicketScope = createCommandScope(core, "/resolve-ticket");
+    const nonTicketSnapshot = snapshotWorkspace(root, nonTicketScope);
+    writeFileSync(ownTickets, JSON.stringify({ round: 1, phases: [] }));
+    const nonTicketResult = verifyWorkspace(nonTicketSnapshot, root, nonTicketScope, { command: "/resolve-ticket" });
+    assert.ok(nonTicketResult.violations.some(
+      (violation) => violation.reason === "PROTECTED_STATE" && violation.path.endsWith("Tickets.json"),
+    ));
+    assert.equal(existsSync(ownTickets), false);
+
+    const invalidScope = createCommandScope(core, "/split-to-tickets");
+    const invalidSnapshot = snapshotWorkspace(root, invalidScope);
+    writeFileSync(ownTickets, "{invalid");
+    const invalidResult = verifyWorkspace(invalidSnapshot, root, invalidScope, { command: "/split-to-tickets" });
+    assert.ok(invalidResult.violations.some(
+      (violation) => violation.reason === "PROTECTED_STATE" && violation.path.endsWith("Tickets.json"),
+    ));
+    assert.equal(existsSync(ownTickets), false);
   });
 
   it("names a new out-of-scope file", () => {

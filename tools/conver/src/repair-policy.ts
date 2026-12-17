@@ -30,8 +30,6 @@ export const MECHANICAL_REPAIR_BY_CODE: Readonly<Record<string, string>> = Objec
   TICKETS_UNREADABLE: "repair-corrupt-tickets",
   TICKET_READ_ERROR: "repair-corrupt-tickets",
   STALE_LOCK: "reclaim-stale-locks",
-  SESSION_LOCKED: "reclaim-stale-locks",
-  LOCK_WRITE_FAILED: "reclaim-stale-locks",
 });
 
 /** Incompletion codes that require the AI command with a diagnostic directive. */
@@ -61,7 +59,8 @@ export const STOP_REPAIR_CODES: ReadonlySet<string> = new Set([
   "STALE",
   "MISSING_RUNTIME_DEPENDENCY",
   "WATCHDOG_IDLE_TIMEOUT",
-  "HARNESS_DRIFT",
+  "SESSION_LOCKED",
+  "LOCK_WRITE_FAILED",
 ]);
 
 const SEMANTIC_ARTIFACT_SUFFIXES = ["-GRAPH.json", "-Dirs-Tree.json"] as const;
@@ -85,7 +84,15 @@ export function isSemanticArtifactPath(artifactPath: string | null | undefined):
 export function classifyFailureForRepair(input: RepairFailureInput): RepairClassification {
   const code = input.code.trim();
   const mechanicalId = MECHANICAL_REPAIR_BY_CODE[code];
-  if (mechanicalId !== undefined && !isSemanticArtifactPath(input.artifactPath)) {
+  if (mechanicalId !== undefined) {
+    if (isSemanticArtifactPath(input.artifactPath)) {
+      return {
+        kind: "stop",
+        repairId: null,
+        retryable: false,
+        reason: "semantic artifacts are not mechanically repaired",
+      };
+    }
     return {
       kind: "mechanical",
       repairId: mechanicalId,
@@ -98,18 +105,22 @@ export function classifyFailureForRepair(input: RepairFailureInput): RepairClass
       kind: "ai",
       repairId: null,
       retryable: true,
-      reason: isSemanticArtifactPath(input.artifactPath)
-        ? "semantic artifacts are repaired only by the AI command"
-        : `AI repair for ${code}`,
+      reason: `AI repair for ${code}`,
+    };
+  }
+  if (STOP_REPAIR_CODES.has(code)) {
+    return {
+      kind: "stop",
+      repairId: null,
+      retryable: false,
+      reason: `non-repairable condition ${code}`,
     };
   }
   return {
-    kind: "stop",
+    kind: "ai",
     repairId: null,
-    retryable: false,
-    reason: STOP_REPAIR_CODES.has(code)
-      ? `non-repairable condition ${code}`
-      : `unknown failure code ${code}`,
+    retryable: true,
+    reason: `bounded AI repair for unclassified failure ${code || "unknown"}`,
   };
 }
 
@@ -190,9 +201,20 @@ const DIGEST_EXCLUDED_DIRECTORIES: ReadonlySet<string> = new Set([
   "target",
   "dist",
 ]);
-const DIGEST_MAX_FILES = 2000;
+const DIGEST_HISTORY_NAMES: ReadonlySet<string> = new Set([
+  ".conver-history.jsonl",
+  ".conver-history.backfill.jsonl",
+]);
 const DIGEST_GIT_TIMEOUT_MS = 5000;
 const DIGEST_GIT_MAX_BUFFER_BYTES = 8 * 1024 * 1024;
+const DIGEST_MAX_HASHED_BYTES = 64 * 1024 * 1024;
+
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
+function isDigestIgnoredPath(relative: string): boolean {
+  const normalized = relative.split(path.sep).join("/");
+  if (normalized === ".conver" || normalized.startsWith(".conver/")) return true;
+  return DIGEST_HISTORY_NAMES.has(path.posix.basename(normalized));
+}
 
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 function hashPathContent(hash: ReturnType<typeof createHash>, root: string, relative: string): void {
@@ -210,16 +232,10 @@ function hashPathContent(hash: ReturnType<typeof createHash>, root: string, rela
   hash.update("\0");
 }
 
-// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
-function gitChangeListing(root: string): string[] | null {
+// [::TICKET::] PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528)' --for-spec --no-implementation-order`.
+function listGitChangedPaths(root: string): string[] | null {
   try {
-    const head = execFileSync("git", ["rev-parse", "HEAD"], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: DIGEST_GIT_TIMEOUT_MS,
-    }).trim();
-    const listing = execFileSync(
+    const modified = execFileSync(
       "git",
       ["ls-files", "--modified", "--others", "--exclude-standard", "-z"],
       {
@@ -230,27 +246,52 @@ function gitChangeListing(root: string): string[] | null {
         maxBuffer: DIGEST_GIT_MAX_BUFFER_BYTES,
       },
     );
-    const paths = listing
-      .split("\0")
-      .filter((entry) => entry.length > 0 && !entry.startsWith(".conver/"))
-      .sort();
+    const staged = execFileSync("git", ["diff", "--cached", "--name-only", "-z"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: DIGEST_GIT_TIMEOUT_MS,
+      maxBuffer: DIGEST_GIT_MAX_BUFFER_BYTES,
+    });
+    const paths = new Set<string>();
+    for (const listing of [modified, staged]) {
+      for (const entry of listing.split("\0")) {
+        if (entry.length > 0 && !isDigestIgnoredPath(entry)) paths.add(entry);
+      }
+    }
+    return [...paths].sort();
+  } catch {
+    return null;
+  }
+}
+
+// [::TICKET::] PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528)' --for-spec --no-implementation-order`.
+function gitChangeListing(root: string): string[] | null {
+  try {
+    const head = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: DIGEST_GIT_TIMEOUT_MS,
+    }).trim();
+    const paths = listGitChangedPaths(root);
+    if (paths === null) return null;
     return [head, ...paths];
   } catch {
     return null;
   }
 }
 
-// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528)' --for-spec --no-implementation-order`.
 function collectWorkspaceFiles(root: string, directory: string, files: string[]): void {
-  if (files.length >= DIGEST_MAX_FILES) return;
   let entries;
   try {
-    entries = readdirSync(directory, { withFileTypes: true });
+    entries = readdirSync(directory, { withFileTypes: true }).sort((left, right) =>
+      left.name.localeCompare(right.name));
   } catch {
     return;
   }
   for (const entry of entries) {
-    if (files.length >= DIGEST_MAX_FILES) return;
     if (DIGEST_EXCLUDED_DIRECTORIES.has(entry.name)) continue;
     const absolute = path.join(directory, entry.name);
     if (entry.isDirectory()) {
@@ -259,6 +300,33 @@ function collectWorkspaceFiles(root: string, directory: string, files: string[])
       files.push(path.relative(root, absolute).split(path.sep).join("/"));
     }
   }
+}
+
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
+function hashNonGitFile(
+  hash: ReturnType<typeof createHash>,
+  root: string,
+  relative: string,
+  remainingBytes: number,
+): number {
+  hash.update(relative);
+  hash.update("\0");
+  try {
+    const file = path.join(root, relative);
+    const stats = statSync(file);
+    hash.update(`${stats.size}:${stats.mtimeMs}`);
+    hash.update("\0");
+    if (stats.size <= remainingBytes) {
+      hash.update(readFileSync(file));
+      hash.update("\0");
+      return remainingBytes - stats.size;
+    }
+    hash.update("content-skipped");
+  } catch {
+    hash.update("unreadable");
+  }
+  hash.update("\0");
+  return remainingBytes;
 }
 
 /**
@@ -290,6 +358,10 @@ export function computeRepairStateDigest(root: string): string {
   }
   const files: string[] = [];
   collectWorkspaceFiles(root, root, files);
-  for (const file of files.sort()) hashPathContent(hash, root, file);
+  const relevantFiles = [...files].sort().filter((file) => !isDigestIgnoredPath(file));
+  let remainingBytes = DIGEST_MAX_HASHED_BYTES;
+  for (const file of relevantFiles) {
+    remainingBytes = hashNonGitFile(hash, root, file, remainingBytes);
+  }
   return `sha256:${hash.digest("hex")}`;
 }

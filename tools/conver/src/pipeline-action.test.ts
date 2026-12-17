@@ -1,3 +1,4 @@
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
@@ -1450,4 +1451,47 @@ describe("downstream relative rounds", () => {
     });
   });
 
+});
+
+// @verifies C004
+describe("blocked package containment", () => {
+  it("C004 skips the blocked package in later upstream stages and prevents implement delegation", () => {
+    const selected = plan(["explain", 1], ["grill", 1], ["graphify", 1], ["make", 1]);
+    const packages = [
+      createPackage("pkg-a", {
+        counts: new Map([["explain", 0], ["grill", 0], ["graphify", 0]]),
+      }),
+      createPackage("pkg-b", {
+        counts: new Map([["explain", 0], ["grill", 0], ["graphify", 0]]),
+      }),
+    ];
+    const blockedSnapshot: PipelineSnapshot = {
+      ...createSnapshot(packages, selected),
+      blockedActions: new Set(["explain:pkg-a"]),
+    };
+    const first = deriveNextPipelineStep(blockedSnapshot, state());
+    assert.equal(first.action.kind, "stage");
+    if (first.action.kind === "stage") {
+      assert.equal(first.action.stage, "explain");
+      assert.equal(first.action.packageId, "pkg-b");
+    }
+
+    const pkgBDone = [
+      createPackage("pkg-a", {
+        counts: new Map([["explain", 0], ["grill", 0], ["graphify", 0]]),
+      }),
+      createPackage("pkg-b", {
+        counts: new Map([["explain", 1], ["grill", 1], ["graphify", 1]]),
+      }),
+    ];
+    const stillBlocked: PipelineSnapshot = {
+      ...createSnapshot(pkgBDone, selected),
+      blockedActions: new Set(["explain:pkg-a"]),
+    };
+    const step = deriveNextPipelineStep(stillBlocked, state());
+    assert.equal(step.action.kind, "complete");
+    if (step.action.kind === "complete") {
+      assert.equal(step.action.reason, "repair-required");
+    }
+  });
 });

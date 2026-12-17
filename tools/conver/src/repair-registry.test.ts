@@ -1,3 +1,4 @@
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // repair-registry.test.ts — whitelisted mechanical repair inspect/backup/apply/verify/rollback.
 import { describe, it } from "node:test";
@@ -99,32 +100,129 @@ describe("mechanical repair registry", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  // @verifies C001
-  it("C001 reclaims a stale session lock when the workspace lock is absent", () => {
+  // @verifies C003
+  it("C003 reclaims only the explicit stale lock path and keeps live or unrelated session locks", () => {
     const root = mkdtempSync(join(tmpdir(), "conver-repair-session-lock-"));
-    const sessionLock = join(root, ".conver", "sessions", "s-1.lock");
-    mkdirSync(join(root, ".conver", "sessions"), { recursive: true });
-    writeFileSync(sessionLock, JSON.stringify({
-      pid: 424242,
+    const sessions = join(root, ".conver", "sessions");
+    mkdirSync(sessions, { recursive: true });
+    const workspaceLock = join(root, ".conver", "workspace.lock");
+    const sessionLock = join(sessions, "s-1.lock");
+    const unrelatedLock = join(sessions, "other.lock");
+    const liveLock = join(sessions, "live.lock");
+    const staleRecord = (pid: number) => JSON.stringify({
+      pid,
       startedAt: "2026-12-17T00:00:00.000Z",
       heartbeatAt: "2026-12-17T00:01:00.000Z",
+    });
+    writeFileSync(workspaceLock, staleRecord(424242));
+    writeFileSync(sessionLock, staleRecord(424243));
+    writeFileSync(unrelatedLock, staleRecord(424244));
+    writeFileSync(liveLock, JSON.stringify({
+      pid: process.pid,
+      startedAt: new Date().toISOString(),
+      heartbeatAt: new Date().toISOString(),
     }));
-    const backupRoot = join(root, ".conver", "restore-backups", "session-lock-probe");
-    const result = createDefaultRepairRegistry().run(
-      { code: "SESSION_LOCKED", message: "session lock held" },
-      {
-        root,
-        packageDirectory: root,
-        backupRoot,
-        nowMs: Date.parse("2026-12-17T00:30:00.000Z"),
-        isAlive: () => false,
-      },
+    const backupRoot = join(root, ".conver", "restore-backups", "lock-probe");
+    const registry = createDefaultRepairRegistry();
+    const context = {
+      root,
+      packageDirectory: root,
+      backupRoot,
+      nowMs: Date.parse("2026-12-17T00:30:00.000Z"),
+      isAlive: (pid: number) => pid === process.pid,
+    };
+    const live = registry.run({ code: "STALE_LOCK", message: "live" }, { ...context, lockPath: liveLock });
+    assert.equal(live.applied, false);
+    assert.equal(existsSync(liveLock), true);
+    const reclaimed = registry.run(
+      { code: "STALE_LOCK", message: "session stale" },
+      { ...context, lockPath: sessionLock },
     );
-    assert.equal(result.ok, true);
-    assert.equal(result.applied, true);
+    assert.equal(reclaimed.ok, true);
+    assert.equal(reclaimed.applied, true);
     assert.equal(existsSync(sessionLock), false);
-    assert.ok(result.backupPath !== null && existsSync(result.backupPath));
+    assert.ok(reclaimed.backupPath !== null && existsSync(reclaimed.backupPath));
+    assert.equal(existsSync(unrelatedLock), true);
+    assert.equal(existsSync(workspaceLock), true);
+    const unregistered = registry.run(
+      { code: "SESSION_LOCKED", message: "live holder" },
+      { ...context, lockPath: liveLock },
+    );
+    assert.equal(unregistered.applied, false);
+    assert.equal(existsSync(liveLock), true);
     rmSync(root, { recursive: true, force: true });
+  });
+
+  // @verifies C001
+  it("C001 recovers a Tickets.json larger than one megabyte from git HEAD and contains apply exceptions", () => {
+    const root = mkdtempSync(join(tmpdir(), "conver-repair-large-"));
+    try {
+      const pkgDir = join(root, "crates", "a");
+      mkdirSync(pkgDir, { recursive: true });
+      const ticketsPath = join(pkgDir, "Tickets.json");
+      const validLarge = JSON.stringify({
+        round: 1,
+        phases: [],
+        metadata: { padding: "x".repeat(1_200_000) },
+      });
+      execFileSync("git", ["init", "-q"], { cwd: root });
+      writeFileSync(ticketsPath, validLarge);
+      execFileSync("git", ["add", "."], { cwd: root });
+      execFileSync(
+        "git",
+        ["-c", "user.email=fixture@example.invalid", "-c", "user.name=fixture", "commit", "-qm", "seed"],
+        { cwd: root },
+      );
+      writeFileSync(ticketsPath, "{not json");
+      const backupRoot = join(root, ".conver", "restore-backups", "large-probe");
+      const registry = createDefaultRepairRegistry();
+      const failure = { code: "TICKETS_UNREADABLE", message: "malformed large Tickets.json" };
+      assert.equal(registry.inspect(failure, { root, packageDirectory: pkgDir }).applicable, true);
+      const result = registry.run(failure, { root, packageDirectory: pkgDir, backupRoot, nowMs: Date.now() });
+      assert.equal(result.ok, true);
+      assert.equal(result.applied, true);
+      assert.ok(Array.isArray(JSON.parse(readFileSync(ticketsPath, "utf8")).phases));
+      assert.equal(readFileSync(result.backupPath!, "utf8"), "{not json");
+      assert.equal(registry.run(failure, { root, packageDirectory: pkgDir, backupRoot }).applied, false);
+      const throwing = createMechanicalRepair({
+        id: "px528-throwing-apply",
+        failureCodes: ["TICKETS_UNREADABLE"],
+        targetPath: () => ticketsPath,
+        inspect: () => ({ applicable: true, reason: "throw probe" }),
+        apply: () => { throw new Error("EACCES"); },
+        verify: () => ({ ok: true, reason: "never" }),
+      });
+      writeFileSync(ticketsPath, "original-bytes");
+      const contained = throwing.run({ root, packageDirectory: pkgDir, backupRoot });
+      assert.equal(contained.ok, false);
+      assert.equal(contained.applied, false);
+      assert.equal(readFileSync(ticketsPath, "utf8"), "original-bytes");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // @verifies C001
+  it("C001 rejects schema-invalid recovery sources without overwriting unrecoverable data", () => {
+    const root = mkdtempSync(join(tmpdir(), "conver-repair-schema-"));
+    try {
+      const pkgDir = join(root, "crates", "a");
+      const backupDir = join(root, ".conver", "restore-backups", "2026-12-17T00-00-00-000Z", "crates", "a");
+      mkdirSync(pkgDir, { recursive: true });
+      mkdirSync(backupDir, { recursive: true });
+      const ticketsPath = join(pkgDir, "Tickets.json");
+      writeFileSync(ticketsPath, "{not json");
+      writeFileSync(join(backupDir, "Tickets.json"), "{}");
+      const registry = createDefaultRepairRegistry();
+      const inspection = registry.inspect(
+        { code: "TICKETS_UNREADABLE", message: "invalid schema source" },
+        { root, packageDirectory: pkgDir },
+      );
+      assert.equal(inspection.applicable, false);
+      assert.equal(readFileSync(ticketsPath, "utf8"), "{not json");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   // @verifies C001

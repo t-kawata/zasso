@@ -11,15 +11,17 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { writeFileAtomically } from "./atomic-write.js";
+import { isValidTicketsDocument, recoverTicketsContent } from "./advisor/diff.js";
 import { DEFAULT_LOCK_STALE_MS } from "./locks.js";
 
-// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528)' --for-spec --no-implementation-order`.
 export interface RepairContext {
   readonly root: string;
   readonly packageDirectory: string;
   readonly backupRoot?: string;
   readonly nowMs?: number;
   readonly artifactPath?: string | null;
+  readonly lockPath?: string | null;
   readonly isAlive?: (pid: number) => boolean;
 }
 
@@ -118,41 +120,63 @@ export function createMechanicalRepair(definition: MechanicalRepairDefinition): 
         backupPath: null,
       };
     }
-    const existed = existsSync(target);
-    const before = existed ? readFileSync(target) : null;
     const backupRoot = context.backupRoot
       ?? path.join(context.root, ".conver", "restore-backups", `mechanical-${definition.id}`);
-    const backupPath = before !== null
-      ? writeRepairBackup(context.root, target, backupRoot, before)
-      : null;
-    const application = apply(context);
-    if (!application.changed) {
+    let before: Buffer | null = null;
+    let snapshotCaptured = false;
+    let backupPath: string | null = null;
+    try {
+      const existed = existsSync(target);
+      before = existed ? readFileSync(target) : null;
+      snapshotCaptured = true;
+      backupPath = before !== null
+        ? writeRepairBackup(context.root, target, backupRoot, before)
+        : null;
+      const application = apply(context);
+      if (!application.changed) {
+        return {
+          ok: true,
+          applied: false,
+          repairId: definition.id,
+          reason: application.description,
+          backupPath,
+        };
+      }
+      const verification = verify(context);
+      if (!verification.ok) {
+        restoreBytes(target, before);
+        return {
+          ok: false,
+          applied: false,
+          repairId: definition.id,
+          reason: `verification failed: ${verification.reason}`,
+          backupPath,
+        };
+      }
       return {
         ok: true,
-        applied: false,
+        applied: true,
         repairId: definition.id,
         reason: application.description,
         backupPath,
       };
-    }
-    const verification = verify(context);
-    if (!verification.ok) {
-      restoreBytes(target, before);
+    } catch (error) {
+      if (snapshotCaptured) {
+        try {
+          restoreBytes(target, before);
+        } catch {
+          // Best-effort rollback; the structured failure still reaches the caller.
+        }
+      }
+      const message = error instanceof Error ? error.message : String(error);
       return {
         ok: false,
         applied: false,
         repairId: definition.id,
-        reason: `verification failed: ${verification.reason}`,
+        reason: `repair failed: ${message}`,
         backupPath,
       };
     }
-    return {
-      ok: true,
-      applied: true,
-      repairId: definition.id,
-      reason: application.description,
-      backupPath,
-    };
   };
   return {
     id: definition.id,
@@ -164,51 +188,17 @@ export function createMechanicalRepair(definition: MechanicalRepairDefinition): 
   };
 }
 
-// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
-function isValidTicketsText(content: string): boolean {
-  if (content.trim() === "") return false;
-  try {
-    JSON.parse(content);
-    return true;
-  } catch {
-    return false;
-  }
+// [::TICKET::] PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528)' --for-spec --no-implementation-order`.
+function ticketsRelativePath(root: string, target: string): string {
+  return path.relative(root, target).split(path.sep).join("/");
 }
 
-// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
-function selectRecoveryTicketsText(root: string, target: string): string | null {
-  const relative = path.relative(root, target).split(path.sep).join("/");
-  try {
-    const fromHead = execFileSync("git", ["show", `HEAD:${relative}`], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    if (isValidTicketsText(fromHead)) return fromHead;
-  } catch {
-    // No committed source; inspect restore backups next.
-  }
-  const backupRoot = path.join(root, ".conver", "restore-backups");
-  if (!existsSync(backupRoot)) return null;
-  const candidates = readdirSync(backupRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort()
-    .reverse();
-  for (const candidate of candidates) {
-    const file = path.join(backupRoot, candidate, relative);
-    if (!existsSync(file)) continue;
-    try {
-      const content = readFileSync(file, "utf8");
-      if (isValidTicketsText(content)) return content;
-    } catch {
-      // Unreadable backup is not a recovery source.
-    }
-  }
-  return null;
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
+function recoverySourceFor(root: string, target: string): string | null {
+  return recoverTicketsContent(root, ticketsRelativePath(root, target))?.content ?? null;
 }
 
-// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 function createCorruptTicketsRepair(): MechanicalRepair {
   const ticketsPathOf = (context: RepairContext): string => path.join(context.packageDirectory, "Tickets.json");
   return createMechanicalRepair({
@@ -219,20 +209,20 @@ function createCorruptTicketsRepair(): MechanicalRepair {
       const target = ticketsPathOf(context);
       if (existsSync(target)) {
         try {
-          if (isValidTicketsText(readFileSync(target, "utf8"))) {
+          if (isValidTicketsDocument(readFileSync(target, "utf8"))) {
             return { applicable: false, reason: "Tickets.json is valid" };
           }
         } catch {
           // Unreadable target is a corruption candidate.
         }
       }
-      return selectRecoveryTicketsText(context.root, target) === null
+      return recoverySourceFor(context.root, target) === null
         ? { applicable: false, reason: "no valid recovery source for Tickets.json" }
         : { applicable: true, reason: "Tickets.json is corrupt or empty with a valid recovery source" };
     },
     apply: (context) => {
       const target = ticketsPathOf(context);
-      const recovered = selectRecoveryTicketsText(context.root, target);
+      const recovered = recoverySourceFor(context.root, target);
       if (recovered === null) return { changed: false, description: "no recovery source" };
       writeFileAtomically(target, recovered);
       return { changed: true, description: "restored Tickets.json from verified recovery source" };
@@ -240,8 +230,8 @@ function createCorruptTicketsRepair(): MechanicalRepair {
     verify: (context) => {
       const target = ticketsPathOf(context);
       if (!existsSync(target)) return { ok: false, reason: "Tickets.json is absent after repair" };
-      return isValidTicketsText(readFileSync(target, "utf8"))
-        ? { ok: true, reason: "Tickets.json parses as valid JSON" }
+      return isValidTicketsDocument(readFileSync(target, "utf8"))
+        ? { ok: true, reason: "Tickets.json parses as a valid document" }
         : { ok: false, reason: "Tickets.json is still invalid" };
     },
   });
@@ -293,27 +283,19 @@ function lockIsStale(record: LockRecordShape, context: RepairContext): boolean {
   return nowMs - heartbeatMs > DEFAULT_LOCK_STALE_MS;
 }
 
-// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
-function lockCandidatePaths(root: string): string[] {
-  const candidates = [path.join(root, ".conver", "workspace.lock")];
-  const sessionsDirectory = path.join(root, ".conver", "sessions");
-  if (existsSync(sessionsDirectory)) {
-    try {
-      for (const name of readdirSync(sessionsDirectory).sort()) {
-        if (name.endsWith(".lock")) candidates.push(path.join(sessionsDirectory, name));
-      }
-    } catch {
-      // An unreadable sessions directory leaves the workspace lock as the only candidate.
-    }
+// [::TICKET::] PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528)' --for-spec --no-implementation-order`.
+function lockCandidatePaths(context: RepairContext): string[] {
+  if (typeof context.lockPath === "string" && context.lockPath.trim() !== "") {
+    return [context.lockPath];
   }
-  return candidates;
+  return [path.join(context.root, ".conver", "workspace.lock")];
 }
 
-// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528)' --for-spec --no-implementation-order`.
 function findReclaimableLock(
   context: RepairContext,
 ): { readonly path: string; readonly reason: string } | null {
-  for (const target of lockCandidatePaths(context.root)) {
+  for (const target of lockCandidatePaths(context)) {
     if (!existsSync(target)) continue;
     const record = readLockRecord(target);
     if (record === null) return { path: target, reason: `lock record is unreadable: ${target}` };
@@ -324,7 +306,7 @@ function findReclaimableLock(
   return null;
 }
 
-// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528)' --for-spec --no-implementation-order`.
 function createStaleLockRepair(): MechanicalRepair {
   let selectedTarget: string | null = null;
   const targetPathOf = (context: RepairContext): string | null => {
@@ -333,7 +315,7 @@ function createStaleLockRepair(): MechanicalRepair {
   };
   return createMechanicalRepair({
     id: "reclaim-stale-locks",
-    failureCodes: ["STALE_LOCK", "SESSION_LOCKED", "LOCK_WRITE_FAILED"],
+    failureCodes: ["STALE_LOCK"],
     targetPath: targetPathOf,
     inspect: (context) => {
       const candidate = findReclaimableLock(context);

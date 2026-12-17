@@ -1,3 +1,4 @@
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
@@ -100,6 +101,15 @@ const state: {
     round: number;
     code: string;
     evidence: string;
+    diagnostic?: {
+      code: string;
+      problem: string;
+      cause: string;
+      why: string;
+      remedy: string;
+      recheck: string;
+      evidence: string;
+    };
   }>;
   stageRepairDirectives: Array<string | undefined>;
   stageError: Error | null;
@@ -1246,7 +1256,7 @@ describe("main", () => {
   });
   // @verifies C003
   // @verifies C004
-  it("C003 C004 carries the blocked diagnostic code into repair classification and stops unknown codes", async () => {
+  it("C003 C004 carries the blocked diagnostic code into repair classification and stops explicit stop codes", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
     state.cli.tasks = "smooth";
@@ -1255,8 +1265,8 @@ describe("main", () => {
       stage: "smooth",
       packageId: null,
       round: 1,
-      code: "UNKNOWN_DIAGNOSTIC",
-      evidence: "unknown failure",
+      code: "SELECTION_BLOCKED",
+      evidence: "selection blocked",
     }];
     const stdout = captureStream(process.stdout);
     const running = main();
@@ -1274,7 +1284,7 @@ describe("main", () => {
     assert.deepStrictEqual(state.exitCalls, [1]);
     assert.ok(
       stdout.chunks.join("").includes(
-        "[repair] code=UNKNOWN_DIAGNOSTIC classification=stop repair=- attempt=1 result=stopped",
+        "[repair] code=SELECTION_BLOCKED classification=stop repair=- attempt=1 result=stopped",
       ),
     );
   });
@@ -2344,4 +2354,111 @@ describe("watcher session", () => {
     assert.equal(state.stagePlans.length, 1);
     assert.deepEqual(state.stageInitialPipeline, state.sessionPipeline);
   });
+
+  // @verifies C005
+  it("C005 classifies an unknown readable failure code as bounded AI repair instead of stopping immediately", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "smooth";
+    state.stageOutcome = "repair-required";
+    state.stageBlockedRecords = [{
+      stage: "smooth",
+      packageId: null,
+      round: 1,
+      code: "UNKNOWN_DIAGNOSTIC",
+      evidence: "unknown failure",
+    }];
+    const stdout = captureStream(process.stdout);
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.strictEqual(state.schedulerStopped, false);
+      assert.deepStrictEqual(state.exitCalls, []);
+    } finally {
+      state.termination.resolve();
+      stdout.restore();
+      await running;
+    }
+    assert.ok(stdout.chunks.join("").includes(
+      "[repair] code=UNKNOWN_DIAGNOSTIC classification=ai repair=- attempt=1 result=no-op",
+    ));
+  });
+
+  // @verifies C005
+  it("C005 carries the full diagnostic through StopDetail into the next repair directive", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "smooth";
+    state.stageOutcome = "repair-required";
+    state.stageBlockedRecords = [{
+      stage: "smooth",
+      packageId: null,
+      round: 1,
+      code: "ESCALATION_EXHAUSTED",
+      evidence: "smooth failed",
+      diagnostic: {
+        code: "ESCALATION_EXHAUSTED",
+        problem: "smooth failed",
+        cause: "missing status",
+        why: "acceptance needs status",
+        remedy: "repair status",
+        recheck: "status done",
+        evidence: "",
+      },
+    }];
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const realNow = Date.now;
+      Date.now = () => realNow() + 10 * 60_000;
+      state.stageOutcome = "workspace-complete";
+      state.stageBlockedRecords = [];
+      try {
+        state.callback?.();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      } finally {
+        Date.now = realNow;
+      }
+    } finally {
+      state.termination.resolve();
+      await running;
+    }
+    const directive = state.stageRepairDirectives[1];
+    assert.ok(directive?.includes("Problem: smooth failed"));
+    assert.ok(directive?.includes("Cause: missing status"));
+    assert.ok(directive?.includes("Why: acceptance needs status"));
+    assert.ok(directive?.includes("Remedy: repair status"));
+    assert.ok(directive?.includes("Recheck: status done"));
+  });
+
+  // @verifies C007
+  it("C007 turns an unrepairable PipelineSnapshotError into a bounded once repair attempt and explicit stop", async () => {
+    mockExit();
+    const { PipelineSnapshotError } = await import("./pipeline-snapshot.js");
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "smooth";
+    state.watcherRunMode = "once";
+    state.watcherRepairMaxRetries = 0;
+    state.stageError = new PipelineSnapshotError(
+      "TICKETS_UNREADABLE",
+      "corrupt Tickets.json",
+      "/ws/crates/a/Tickets.json",
+    );
+    const stdout = captureStream(process.stdout);
+    try {
+      await main();
+    } finally {
+      stdout.restore();
+    }
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    assert.ok(stdout.chunks.join("").includes("[repair] code=TICKETS_UNREADABLE"));
+  });
+
 });

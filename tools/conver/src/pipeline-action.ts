@@ -128,7 +128,7 @@ export interface EndpointIssue {
   readonly route: "implement" | "resolve" | "consolidate" | "find" | "adopt";
 }
 
-// [::TICKET::] PX-455, PX-469, PX-474, PX-526, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-474|PX-526|PX-527)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-474, PX-526, PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-474|PX-526|PX-527|PX-528)' --for-spec --no-implementation-order`.
 export type PipelineActionErrorCode =
   | "IMPLEMENTATION_NOT_SETTLED"
   | "INVALID_TICKET_STATUS"
@@ -161,6 +161,19 @@ function indexSelectionsByName(plan: StagePlan): Map<StageName, StageSelection> 
 // [::TICKET::] PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-469 --for-spec --no-implementation-order`.
 function owesSeed(pkg: PipelinePackageSnapshot): boolean {
   return pkg.seedRequired !== false;
+}
+
+/** Package ids with any blocked upstream action key (`stage:packageId`). */
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
+function blockedPackageIds(snapshot: PipelineSnapshot): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const key of snapshot.blockedActions ?? []) {
+    const separator = key.indexOf(":");
+    if (separator === -1) continue;
+    const packageId = key.slice(separator + 1);
+    if (packageId !== "") ids.add(packageId);
+  }
+  return ids;
 }
 
 /** The targets a relative stage must execute, in implementation order. */
@@ -565,7 +578,7 @@ function hasDownstreamRelativeSelection(plan: StagePlan): boolean {
   );
 }
 
-// [::TICKET::] PX-455, PX-469, PX-474, PX-526, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-474|PX-526|PX-527)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-474, PX-526, PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-474|PX-526|PX-527|PX-528)' --for-spec --no-implementation-order`.
 function deriveUpstreamAction(
   snapshot: PipelineSnapshot,
   selections: ReadonlyMap<StageName, StageSelection>,
@@ -582,6 +595,7 @@ function deriveUpstreamAction(
   const packageStageSelected = UPSTREAM_STAGE_NAMES.some((stage) =>
     selections.has(stage) && stageDefinition(stage).scope === "package",
   );
+  const blockedPackages = blockedPackageIds(snapshot);
   const workspacifySelection = selections.get("workspacify");
   const workspacifyOwesRun = workspacifySelection !== undefined
     && decideStageRun({
@@ -628,6 +642,7 @@ function deriveUpstreamAction(
 
       for (const pkg of snapshot.packages) {
         if ((stage === "explain" || stage === "grill") && !owesSeed(pkg)) continue;
+        if (blockedPackages.has(pkg.id)) continue;
         if (snapshot.blockedActions?.has(`${stage}:${pkg.id}`)) continue;
         const count = pkg.counts.get(stage) ?? null;
         if (decideStageRun({ count, target: round }) === "run") {
@@ -938,6 +953,9 @@ export function deriveNextPipelineStep(
         skipped: upstream.skipped,
         ...(upstream.relative === undefined ? {} : { relative: upstream.relative }),
       };
+    }
+    if ((snapshot.blockedActions?.size ?? 0) > 0) {
+      return complete("repair-required", state, [...upstream.skipped]);
     }
     const forcedBoundary = deriveForcedBoundaryAction(
       snapshot,

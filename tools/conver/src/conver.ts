@@ -29,7 +29,7 @@ import {
 import type { StageName, StagePlan } from "./stage-plan.js";
 import { StageEngineError, classifyFailure, runStagePlan } from "./stage-engine.js";
 import { adoptLegacyPipelineState, serializePipelineState } from "./pipeline-action.js";
-import { readPipelineSnapshot } from "./pipeline-snapshot.js";
+import { PipelineSnapshotError, readPipelineSnapshot } from "./pipeline-snapshot.js";
 import { buildDiagnostic, formatDiagnostic, LoopRepairError } from "./error.js";
 import { detectHarnessDrift } from "./harness-drift.js";
 import { failureInputOf, resolveFailurePolicy } from "./failure-policy.js";
@@ -401,7 +401,7 @@ function refreshWatcherWorkspace(root: string, plan: StagePlan): WorkspaceModel 
   return readInitialWorkspaceForPlan(root, plan);
 }
 
-// [::TICKET::] PX-526, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-526|PX-527)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-526, PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-526|PX-527|PX-528)' --for-spec --no-implementation-order`.
 async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   const {
     cli,
@@ -549,37 +549,75 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
   // plan that starts at workspacify is one call like every other plan.
   const driftBefore = detectHarnessDrift({ root: initialModel.root });
   const initialPipelineState = resolveInitialPipelineState(sessionRuntime, initialModel, plan, cli);
-  const reason = await runStagePlan({
-    plan,
-    workspace: initialModel,
-    options: buildLoopOptions(cli, initialModel, display, watcherConfig),
-    deps,
-    packageScopeRequest,
-    ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
-    allowWorkspaceScope: cli.allowWorkspaceScope === true,
-    ...(input.initialRepairDirective === undefined
-      ? {}
-      : { initialRepairDirective: input.initialRepairDirective }),
-    ...(sessionRuntime === undefined
-      ? {}
-      : {
-          initialRelativeProgress: toRelativeProgress(sessionRuntime.record),
-          ...(initialPipelineState === undefined ? {} : { initialPipelineState }),
-          onActionCommitted: (record: ActionCommitRecord) =>
-            handleActionCommit(sessionRuntime, cli, record),
-        }),
-    onPipelineBlocked: (entries) => {
-      blocked = entries;
-    },
-    onStageBlocked: (record) => {
-      stageBlocked = [...stageBlocked, record];
-      process.stdout.write(
-        `[stage-blocked] stage=${record.stage} package=${record.packageId ?? "-"} ` +
-          `round=${record.round} code=${record.code} (${record.evidence})\n`,
-      );
-    },
-    ...stageHooks,
-  });
+  let reason: PipelineCompletionReason;
+  try {
+    reason = await runStagePlan({
+      plan,
+      workspace: initialModel,
+      options: buildLoopOptions(cli, initialModel, display, watcherConfig),
+      deps,
+      packageScopeRequest,
+      ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
+      allowWorkspaceScope: cli.allowWorkspaceScope === true,
+      ...(input.initialRepairDirective === undefined
+        ? {}
+        : { initialRepairDirective: input.initialRepairDirective }),
+      ...(sessionRuntime === undefined
+        ? {}
+        : {
+            initialRelativeProgress: toRelativeProgress(sessionRuntime.record),
+            ...(initialPipelineState === undefined ? {} : { initialPipelineState }),
+            onActionCommitted: (record: ActionCommitRecord) =>
+              handleActionCommit(sessionRuntime, cli, record),
+          }),
+      onPipelineBlocked: (entries) => {
+        blocked = entries;
+      },
+      onStageBlocked: (record) => {
+        stageBlocked = [...stageBlocked, record];
+        process.stdout.write(
+          `[stage-blocked] stage=${record.stage} package=${record.packageId ?? "-"} ` +
+            `round=${record.round} code=${record.code} (${record.evidence})\n`,
+        );
+      },
+      ...stageHooks,
+    });
+  } catch (error) {
+    if (error instanceof PipelineSnapshotError && error.code === "TICKETS_UNREADABLE") {
+      const diagnostic = buildDiagnostic({
+        code: error.code,
+        problem: error.message,
+        cause: "Tickets.json is unreadable and no mechanical recovery source is available",
+        why: "the pipeline snapshot cannot be derived from unreadable ticket state",
+        remedy: "restore a valid Tickets.json from git or a restore backup, or rerun the documented producer command",
+        recheck: "Tickets.json parses with a phases array and the snapshot read succeeds",
+        evidence: error.ticketsPath ?? "",
+      });
+      const packageEntry = error.ticketsPath === undefined
+        ? undefined
+        : initialModel.packages.find((pkg) => pkg.ticketsPath === error.ticketsPath);
+      const snapshotStep = lastPipelineStep as PipelineStepRecord | null;
+      return {
+        reason: "repair-required",
+        detail: {
+          code: error.code,
+          stage: snapshotStep?.stage ?? null,
+          packageId: packageEntry?.id ?? null,
+          packageName: packageEntry?.name ?? null,
+          ticketKey: null,
+          command: snapshotStep?.command ?? null,
+          round: snapshotStep?.round ?? null,
+          reason: diagnostic.problem,
+          remedy: diagnostic.remedy,
+          diagnostic,
+        },
+      };
+    }
+    if (error instanceof StageEngineError && classifyFailure(error, { kind: "stage" }) === "REPAIRABLE") {
+      return { reason: "repair-required", detail: stopDetailFromStageError(error) };
+    }
+    throw error;
+  }
   // A pre-existing local harness edit is the operator's work, not this run's.
   // Only a path that became dirty during the run is attributed to the run.
   const driftAfter = detectHarnessDrift({ root: initialModel.root });
@@ -621,7 +659,11 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
                 .map((entry) => `${entry.packageId ?? "-"}:${entry.code}`)
                 .join(", ")}`
             : "an endpoint is still not READY after implementation settled",
-          remedy: "inspect the named action; the repair restored state instead of inventing it",
+          remedy: stageBlocked[0]?.diagnostic?.remedy
+            ?? "inspect the named action; the repair restored state instead of inventing it",
+          ...(stageBlocked[0]?.diagnostic === undefined
+            ? {}
+            : { diagnostic: stageBlocked[0].diagnostic }),
         }
       : reason === "implementation-stopped"
       ? {
@@ -716,7 +758,7 @@ function stopDetailFromContext(context: StopContext): StopDetail {
 }
 
 /** Build the shared stop detail from a fatal stage error. */
-// [::TICKET::] PX-478, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478, PX-484, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-478|PX-484|PX-528)' --for-spec --no-implementation-order`.
 function stopDetailFromStageError(error: StageEngineError): StopDetail {
   return {
     code: error.code,
@@ -728,6 +770,7 @@ function stopDetailFromStageError(error: StageEngineError): StopDetail {
     round: error.detail?.round ?? null,
     reason: error.message,
     remedy: error.diagnostic?.remedy ?? null,
+    ...(error.diagnostic === undefined ? {} : { diagnostic: error.diagnostic }),
   };
 }
 
@@ -751,15 +794,28 @@ function internalFailureRemedy(code: string): string {
 }
 
 /** Build the repair directive carried from one failed repair cycle to the next attempt. */
-// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528)' --for-spec --no-implementation-order`.
 function repairDirectiveFromStopDetail(detail: StopDetail | undefined): string | null {
   if (detail === undefined) return null;
-  return [
-    "# Stage repair",
-    `Problem: ${detail.reason}`,
-    `Remedy: ${detail.remedy ?? "inspect the diagnostic and repair the reported state"}`,
-    "Apply the remedy now, then re-check before reporting completion.",
-  ].join("\n");
+  const diagnostic = detail.diagnostic;
+  const lines = ["# Stage repair"];
+  if (diagnostic === undefined) {
+    lines.push(
+      `Problem: ${detail.reason}`,
+      `Remedy: ${detail.remedy ?? "inspect the diagnostic and repair the reported state"}`,
+    );
+  } else {
+    lines.push(
+      `Code: ${diagnostic.code}`,
+      `Problem: ${diagnostic.problem}`,
+      `Cause: ${diagnostic.cause}`,
+      `Why: ${diagnostic.why}`,
+      `Remedy: ${diagnostic.remedy}`,
+      `Recheck: ${diagnostic.recheck}`,
+    );
+  }
+  lines.push("Apply the remedy now, then re-check before reporting completion.");
+  return lines.join("\n");
 }
 
 /** Format a persisted detail as one console line. */
@@ -809,7 +865,7 @@ interface WatcherOnceInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-470, PX-474, PX-478, PX-484, PX-493, PX-526, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-470|PX-474|PX-478|PX-484|PX-493|PX-526|PX-527)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-470, PX-474, PX-478, PX-484, PX-493, PX-526, PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-470|PX-474|PX-478|PX-484|PX-493|PX-526|PX-527|PX-528)' --for-spec --no-implementation-order`.
 async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutcome> {
   const {
     cli,
@@ -862,6 +918,28 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
     });
     let repairRetries = 0;
     let onceRepairDirective: string | undefined = restoredDirective ?? undefined;
+    const persistOnceRepair = (
+      attempts: number,
+      fingerprint: string | null,
+      detail: StopDetail | undefined,
+    ): void => {
+      if (sessionRuntime === undefined) return;
+      try {
+        sessionRuntime.persist({
+          ...sessionRuntime.record,
+          repair: {
+            attempts,
+            fingerprint,
+            lastDirective: repairDirectiveFromStopDetail(detail),
+          },
+          updatedAt: new Date().toISOString(),
+        });
+      } catch (error) {
+        process.stderr.write(
+          `[watcher] failed to persist once repair state: ${error instanceof Error ? error.message : String(error)}\n`,
+        );
+      }
+    };
     const onceResilience = resolveWatcherResilienceConfig(config);
     const onceMaxRepairRetries = config.repairMaxRetries !== undefined
       ? onceResilience.repairMaxRetries
@@ -884,6 +962,7 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
           attempt: repairRetries + 1,
           result: "stopped",
         })}\n`);
+        persistOnceRepair(repairRetries + 1, null, detail);
         if (detail !== undefined) process.stderr.write(`${formatStopDetail(detail, model.name)}\n`);
         return { outcome: "stopped", ...(detail === undefined ? {} : { detail }) };
       }
@@ -905,6 +984,7 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
         process.stderr.write(
           "Watcher mode: once repair required; retry limit reached\n",
         );
+        persistOnceRepair(repairRetries, fingerprint, detail);
         return {
           outcome: "stopped",
           detail: {
@@ -917,6 +997,7 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
             round: detail?.round ?? null,
             reason: detail?.reason ?? "repair-required persisted across retries",
             remedy: "inspect the diagnostic above, repair the reported state, then rerun with the same session id",
+            ...(detail?.diagnostic === undefined ? {} : { diagnostic: detail.diagnostic }),
           },
         };
       }
@@ -940,6 +1021,7 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
           remedy: "inspect why repeated repair left the workspace unchanged, then rerun with the same session id",
         };
         process.stderr.write(`${formatStopDetail(noProgress, model.name)}\n`);
+        persistOnceRepair(repairRetries, fingerprint, detail);
         return { outcome: "stopped", detail: noProgress };
       }
       process.stdout.write(`${formatRepairAuditLine({
@@ -949,6 +1031,7 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
         attempt: repairRetries,
         result: "no-op",
       })}\n`);
+      persistOnceRepair(repairRetries, fingerprint, detail);
       const repairDelayMs = computeOnceRepairDelayMs(repairRetries, Math.random());
       process.stdout.write("Watcher mode: once repair required; retrying the plan\n");
       await new Promise((resolve) => setTimeout(resolve, repairDelayMs));
@@ -966,6 +1049,9 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
         ...(onceRepairDirective === undefined ? {} : { initialRepairDirective: onceRepairDirective }),
         ...(sessionRuntime === undefined ? {} : { sessionRuntime }),
       });
+    }
+    if (sessionRuntime?.record.repair !== undefined) {
+      persistOnceRepair(0, null, undefined);
     }
     process.stdout.write(`Watcher mode: once completed reason=${outcome.reason}\n`);
     return {
@@ -1026,6 +1112,28 @@ interface OpenWatcherSessionInput {
 
 /** Acquire the workspace and session locks, then create or resume the record. */
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+const WATCHER_LOCK_MAX_ATTEMPTS = 3;
+const WATCHER_LOCK_BASE_DELAY_MS = 1_000;
+
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Acquire the workspace and session locks with bounded backoff on contention. */
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
+async function openWatcherSessionWithRetry(input: OpenWatcherSessionInput): Promise<WatcherSessionRuntime> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return openWatcherSession(input);
+    } catch (error) {
+      if (!(error instanceof LockError) || attempt >= WATCHER_LOCK_MAX_ATTEMPTS) throw error;
+      await delayMs(WATCHER_LOCK_BASE_DELAY_MS * 2 ** (attempt - 1));
+    }
+  }
+}
+
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 function openWatcherSession(input: OpenWatcherSessionInput): WatcherSessionRuntime {
   const sessionId = canonicalizeSessionId(input.sessionId);
   const lockOptions: LockOptions = {
@@ -1244,7 +1352,7 @@ interface WatcherModeInput {
   readonly sessionRuntime?: SessionRuntime;
 }
 
-// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493, PX-506, PX-509, PX-512, PX-515, PX-521, PX-526, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493|PX-506|PX-509|PX-512|PX-515|PX-521|PX-526|PX-527)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-472, PX-474, PX-475, PX-478, PX-484, PX-493, PX-506, PX-509, PX-512, PX-515, PX-521, PX-526, PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-472|PX-474|PX-475|PX-478|PX-484|PX-493|PX-506|PX-509|PX-512|PX-515|PX-521|PX-526|PX-527|PX-528)' --for-spec --no-implementation-order`.
 async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutcome> {
   const { cli, plan, model, display, config, packageScopeRequest, resolvedPackageScope, sessionRuntime } = input;
   const requested = packageScopeRequest.names;
@@ -1458,6 +1566,11 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
         result: outcome,
       })}\n`);
     };
+    if (classification.kind === "stop") {
+      auditResult("stopped");
+      stopForRepair(failureCode, detail);
+      return;
+    }
     if (repairState.attempts > maxRepairRetries) {
       auditResult("stopped");
       stopForRepair("REPAIR_REQUIRED_EXHAUSTED", detail);
@@ -1723,9 +1836,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
             process.stdout.write(
               `${diagnostic === undefined ? err.message : formatDiagnostic(diagnostic)}\n`,
             );
-            recordTickFailure(err);
-            // The next tick re-derives the same action: a repairable failure
-            // never stops the scheduler.
+            recordRepairOutcome(stopDetailFromStageError(err));
           } else {
             const detail = stopDetailFromStageError(err);
             process.stderr.write(`Watcher stopped: ${formatStopDetail(detail, model.name)}\n`);
@@ -1898,7 +2009,7 @@ export async function main(): Promise<void> {
   let volatileSession: SessionRuntime | undefined;
   try {
     if (options.watcherConfig !== undefined) {
-      watcherSession = openWatcherSession({
+      watcherSession = await openWatcherSessionWithRetry({
         root: model.root,
         workspaceName: model.name,
         sessionId: options.sessionId ?? "",

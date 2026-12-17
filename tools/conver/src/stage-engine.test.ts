@@ -1,3 +1,4 @@
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 // stage-engine.test.ts — the five-loop scheduler: cwd, counters, barriers, cycle.
 //
@@ -2572,6 +2573,113 @@ describe("runStagePlan — downstream relative forced rounds", () => {
       });
       assert.equal(JSON.parse(readFileSync(ticketsPath, "utf8")).phases.length, 0);
       assert.ok(fake.records.some((record) => record.stage === "graphify" && record.packageId === "pkg-a"));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+
+  // @verifies C004
+  // @verifies C005
+  it("C004 C005 blocks one package across later stages, preserves other package progress, and carries the full diagnostic", async () => {
+    const state = createFakeState();
+    const blocked: Array<{
+      packageId: string | null;
+      diagnostic?: {
+        code: string;
+        problem: string;
+        cause: string;
+        why: string;
+        remedy: string;
+        recheck: string;
+      };
+    }> = [];
+    const diagnostic = buildDiagnostic({
+      code: "STAGE_NOT_ACCEPTED",
+      problem: "pkg-a explain failed",
+      cause: "missing seed result",
+      why: "the next stage needs the completed explanation",
+      remedy: "repair the seed explanation and rerun",
+      recheck: "explain acceptance passes",
+    });
+    const fake = createFakeDeps(state, {
+      assertAcceptance: (input: StageCheckInput) => {
+        if (input.stage === "explain" && input.pkg?.id === "pkg-a") {
+          throw new StageEngineError(
+            "STAGE_NOT_ACCEPTED",
+            "pkg-a explain failed",
+            undefined,
+            diagnostic,
+            "REPAIRABLE",
+          );
+        }
+      },
+    });
+    const reason = await runStagePlan({
+      plan: parseStagePlan("explain,grill,smooth,graphify,boundify,split,make"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onStageBlocked: (record) => blocked.push(record),
+    });
+    assert.equal(reason, "repair-required");
+    assert.equal(fake.calls.includes("loop"), false);
+    assert.equal(fake.records.some((record) =>
+      record.packageId === "pkg-a" && record.stage !== "explain"), false);
+    assert.ok(fake.records.some((record) => record.stage === "explain" && record.packageId === "pkg-b"));
+    assert.ok(fake.records.some((record) => record.stage === "grill" && record.packageId === "pkg-b"));
+    assert.equal(blocked[0]?.packageId, "pkg-a");
+    const blockedDiagnostic = blocked[0]?.diagnostic;
+    assert.ok(blockedDiagnostic !== undefined);
+    assert.equal(blockedDiagnostic.code, "ESCALATION_EXHAUSTED");
+    assert.equal(blockedDiagnostic.cause, diagnostic.problem);
+    assert.ok(blockedDiagnostic.problem.includes("stage explain remained incomplete"));
+    assert.ok(blockedDiagnostic.why.includes("fourth consecutive"));
+    assert.ok(blockedDiagnostic.remedy.includes("inspect the explain result"));
+    assert.ok(blockedDiagnostic.recheck.includes("completion oracle accepts explain"));
+  });
+
+  // @verifies C007
+  it("C007 rethrows an unrepairable snapshot error after one audited mechanical attempt", async () => {
+    const root = mkdtempSync(join(tmpdir(), "conver-snapshot-unrepairable-"));
+    try {
+      const packageDirectory = join(root, "crates", "a");
+      mkdirSync(packageDirectory, { recursive: true });
+      const ticketsPath = join(packageDirectory, "Tickets.json");
+      writeFileSync(ticketsPath, "{not json");
+      const model: WorkspaceModel = {
+        root,
+        name: "ws",
+        packages: [{
+          id: "pkg-a",
+          name: "a",
+          path: "crates/a",
+          directory: packageDirectory,
+          ticketsPath,
+        }],
+      };
+      const state = createFakeState();
+      const fake = createFakeDeps(state, {
+        readSnapshot: () => {
+          throw new PipelineSnapshotError(
+            "TICKETS_UNREADABLE",
+            `${ticketsPath}: invalid JSON`,
+            ticketsPath,
+          );
+        },
+      }, model);
+      await assert.rejects(
+        () => runStagePlan({
+          plan: parseStagePlan("graphify"),
+          workspace: model,
+          options: loopOptions(),
+          deps: fake.deps,
+        }),
+        (error: unknown) =>
+          error instanceof PipelineSnapshotError && error.code === "TICKETS_UNREADABLE",
+      );
+      assert.equal(fake.records.length, 0);
+      assert.equal(readFileSync(ticketsPath, "utf8"), "{not json");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -251,13 +251,14 @@ export interface StageCommandActivity {
 
 // [::TICKET::] PX-455, PX-469, PX-474, PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-474|PX-478) --for-spec --no-implementation-order`.
 /** One stage action that exhausted its repairs and cannot advance this run. */
-// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-512, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-528)' --for-spec --no-implementation-order`.
 export interface StageBlockedRecord {
   readonly stage: StageName;
   readonly packageId: string | null;
   readonly round: number;
   readonly code: string;
   readonly evidence: string;
+  readonly diagnostic?: Diagnostic;
 }
 
 // [::TICKET::] PX-512, PX-515, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-515|PX-527)' --for-spec --no-implementation-order`.
@@ -1433,6 +1434,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
           round: stageAction.round,
           code: actionOutcome.diagnostic.code,
           evidence: actionOutcome.diagnostic.problem,
+          diagnostic: actionOutcome.diagnostic,
         };
         blockedActions.push(record);
         input.onStageBlocked?.(record);

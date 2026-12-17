@@ -213,7 +213,7 @@ export interface PhaseCompleteContext {
 }
 
 /** The durable detail of one stop, shared by the console, ledger and Slack. */
-// [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-478|PX-528)' --for-spec --no-implementation-order`.
 export interface StopDetail {
   code: string;
   stage: StageName | null;
@@ -225,6 +225,8 @@ export interface StopDetail {
   reason: string;
   remedy: string | null;
   lastCommandResponse?: string;
+  /** Full diagnostic when the stop must guide a bounded repair attempt. */
+  diagnostic?: Diagnostic;
 }
 
 /** Fail-stop notification context, including the reason conver stopped. */

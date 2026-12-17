@@ -52,6 +52,10 @@ export interface DiffResult {
 }
 
 const MAX_PROTECTED_FILES = 2_000;
+/** Upper bound for recovery git output (Tickets.json may exceed Node's 1 MiB exec buffer). */
+export const RECOVERY_GIT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
+/** Upper bound for one recovery git command so a stalled git cannot block conver. */
+export const RECOVERY_GIT_TIMEOUT_MS = 10_000;
 
 /** Recovery copies live under this directory and are never protected state. */
 // [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
@@ -77,13 +81,16 @@ const TICKET_COMMANDS = new Set([
 ]);
 
 /** Git output without leaking a non-repository warning to stderr. */
-// [::TICKET::] PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512)' --for-spec --no-implementation-order`.
-function runGitRaw(root: string, args: readonly string[]): string {
+// [::TICKET::] PX-509, PX-512, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512|PX-528)' --for-spec --no-implementation-order`.
+function runGitRaw(root: string, args: readonly string[], recoveryLimits = false): string {
   try {
     return execFileSync("git", args, {
       cwd: root,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
+      ...(recoveryLimits
+        ? { maxBuffer: RECOVERY_GIT_MAX_BUFFER_BYTES, timeout: RECOVERY_GIT_TIMEOUT_MS }
+        : {}),
     });
   } catch {
     return "";
@@ -208,11 +215,23 @@ function snapshotTicketsText(
 }
 
 // [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
-function isValidTicketsSnapshot(content: string): boolean {
+export function isValidTicketsSnapshot(content: string): boolean {
   if (content.trim().length === 0) return false;
   try {
     JSON.parse(content);
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Validate the minimal Tickets document shape a recovery source must provide. */
+export function isValidTicketsDocument(content: string): boolean {
+  if (content.trim().length === 0) return false;
+  try {
+    const parsed: unknown = JSON.parse(content);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+    return Array.isArray((parsed as { phases?: unknown }).phases);
   } catch {
     return false;
   }
@@ -318,14 +337,14 @@ export interface RepairOptions {
 }
 
 /** Read the committed Tickets.json blob when it is valid JSON, else null. */
-// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-521, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-521|PX-528)' --for-spec --no-implementation-order`.
 function readValidHeadTickets(root: string, relative: string): string | null {
-  const content = runGitRaw(root, ["show", `HEAD:${relative}`]);
-  return isValidTicketsSnapshot(content) ? content : null;
+  const content = runGitRaw(root, ["show", `HEAD:${relative}`], true);
+  return isValidTicketsDocument(content) ? content : null;
 }
 
 /** Read the newest valid recovery copy for one relative path, else null. */
-// [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-521, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-521|PX-528)' --for-spec --no-implementation-order`.
 function readNewestValidRestoreBackup(root: string, relative: string): string | null {
   const backupRoot = path.join(root, RESTORE_BACKUP_ROOT);
   if (!existsSync(backupRoot)) return null;
@@ -341,7 +360,7 @@ function readNewestValidRestoreBackup(root: string, relative: string): string | 
     try {
       if (statSync(file).isDirectory()) continue;
       const content = readFileSync(file, "utf8");
-      if (isValidTicketsSnapshot(content)) return content;
+      if (isValidTicketsDocument(content)) return content;
     } catch {
       continue;
     }
@@ -351,7 +370,7 @@ function readNewestValidRestoreBackup(root: string, relative: string): string | 
 
 /** Choose the last known-good content: committed HEAD first, then restore backups. */
 // [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
-function recoverTicketsContent(
+export function recoverTicketsContent(
   root: string,
   relative: string,
 ): { content: string; source: TicketsRepair["source"] } | null {
@@ -420,7 +439,7 @@ export interface VerifyOptions {
 }
 
 /** Backup the current bytes and restore the tracked HEAD version of one path. */
-// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-512, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-528)' --for-spec --no-implementation-order`.
 function repairOutOfScope(
   root: string,
   absolutePath: string,
@@ -444,7 +463,7 @@ function repairOutOfScope(
   const tracked = runGit(root, ["ls-files", "--error-unmatch", "--", relative]) !== "";
   if (tracked) {
     // The raw show output preserves the file's trailing newline.
-    restore(root, relative, runGitRaw(root, ["show", `HEAD:${relative}`]));
+    restore(root, relative, runGitRaw(root, ["show", `HEAD:${relative}`], true));
   } else {
     rmSync(absolutePath);
   }
@@ -515,6 +534,17 @@ export function verifyWorkspace(
       content = null;
     }
     if (relative.endsWith(".conver-history.jsonl") && content !== null && isValidNewHistoryFile(content)) {
+      continue;
+    }
+    // A ticket-writing command owns only its package's Tickets.json, so a newly
+    // created valid document is legitimate work rather than a protected write.
+    if (
+      relative.endsWith("Tickets.json")
+      && ticketCommand
+      && path.resolve(file) === packageTicketsPath
+      && content !== null
+      && isValidTicketsSnapshot(content)
+    ) {
       continue;
     }
     const backup = recordBackup(relative, content ?? "");
