@@ -12,9 +12,14 @@ const fs = require('fs');
 
 const { TEST_GLOB, discoverTestFiles } = require('./lib/test-discovery');
 
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
 const testsDir = __dirname;
+// Discovery reads two roots: the harness suite beside this file and the project's
+// own tests beside the repository root. Pass both explicitly so a relocated copy of
+// this runner still scans the directory it was given.
+const repoRoot = path.resolve(testsDir, '..', '..');
 
-const testFiles = discoverTestFiles();
+const testFiles = discoverTestFiles({ testsDir, repoRoot });
 
 const BOX_W = 58; // inner width between ║ delimiters
 const boxLine = s => `║${s.padEnd(BOX_W)}║`;

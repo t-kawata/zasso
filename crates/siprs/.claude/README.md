@@ -1652,10 +1652,11 @@ are uppercase and set larger so they stay readable when the GIF is scaled down.
 - ICOD (title-bar token/cost readout) aggregates Claude Code JSONL logs under
   `<configDir>/projects` (`CLAUDE_CONFIG_DIR` wins over `~/.claude`) into
   `<workspace>/progress-gif/snapshots/usage-cache.json`
-  (`conver-usage-ledger-v1`, one section per machine, deterministic lines so
+  (`conver-usage-ledger-v2`, one section per machine, deterministic lines so
   machines merge in git without conflicts). Records keep model + timestamp +
   tokens; prices are applied at calculation time, never persisted, so an old
-  cache reprices correctly.
+  cache reprices correctly. Every earlier schema is still read; a record written
+  before the relay correction is converted on read instead of being dropped.
 - Token totals (cache-miss input / cache-hit input / output) are model-blind.
   Only the USD component is priced per model internally (PX-495): `muse-ember-1.1`
   bills one flat rate — miss $0.07, hit $0.002, output $0.35 per 1M tokens — in
@@ -1668,6 +1669,8 @@ are uppercase and set larger so they stay readable when the GIF is scaled down.
   [--from YYYY-MM] [--to YYYY-MM]` (default: latest six months incl. current).
   Verified against independent recomputation across installed projects,
   including workspaces that have never run muse (DeepSeek-only totals unchanged).
+  Each row and the TOTAL row carry a RATE column: cache-hit input as a share of
+  all input tokens, with a dash when a month has no input tokens.
 
 ## Appendix
 - skills や plugin は、完全に内容を理解しているもの以外は絶対に入れるな

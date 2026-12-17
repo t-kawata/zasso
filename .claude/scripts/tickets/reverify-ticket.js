@@ -43,7 +43,10 @@ const {
   discoverChangedTickets,
   parseAnnotationTicketKeys,
   targetFiles,
+  gitToplevel,
+  resolveChangedFilePath,
 } = require('./discover-changed-tickets.js');
+const { fromHomeRelative } = require('../lib/path-utils.js');
 const { mergeFormulasToTickets } = require('./merge-formulas-to-tickets.js');
 
 const GATE = 'reverify-ticket';
@@ -164,27 +167,57 @@ function carriesTicketAnnotation(filePath, ticketKey) {
   }
 }
 
+/** The absolute path a ticket record's file field names. */
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
+function resolveTicketFilePath(file, bases) {
+  const expanded = fromHomeRelative(file);
+  if (path.isAbsolute(expanded)) return path.normalize(expanded);
+  const cwdCandidate = path.resolve(bases.cwd, expanded);
+  if (fs.existsSync(cwdCandidate)) return cwdCandidate;
+  return path.resolve(bases.root || bases.cwd, expanded);
+}
+
+/** Whether two absolute paths name the same file. */
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
+function sameFilePath(left, right) {
+  const normalize = (value) => {
+    let canonical = path.normalize(value);
+    try {
+      canonical = fs.realpathSync.native(value);
+    } catch {
+      canonical = path.normalize(value);
+    }
+    return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+  };
+  return normalize(left) === normalize(right);
+}
+
 /** The annotation gate checks only the ticket's own changed files. */
-// [::TICKET::] PX-399 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-399 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-399, PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-399|PX-525)' --for-spec --no-implementation-order`.
 function findAnnotationGaps(ticketKey, ticket, options) {
   const changedFiles = options.changedFiles || [];
   if (changedFiles.length === 0) return [];
 
   const cwd = options.cwd || process.cwd();
+  const bases = { cwd, root: options.root !== undefined ? options.root : gitToplevel(cwd) };
+  const fileOptions = { preferCwd: options.changedFilesPreferCwd === true };
   const candidates = new Set([
     ...(Array.isArray(ticket.default_files) ? ticket.default_files : []),
     ...targetFiles(ticket),
   ]);
   for (const file of changedFiles) {
-    if (carriesTicketAnnotation(path.resolve(cwd, file), ticketKey)) candidates.add(file);
+    if (carriesTicketAnnotation(resolveChangedFilePath(file, bases, fileOptions), ticketKey)) candidates.add(file);
   }
 
   const rerun = gateRerun(GATE, ticketKey, options.ticketsPath);
   const findings = [];
   for (const file of candidates) {
     if (!SOURCE_EXTENSIONS.has(path.extname(file).toLowerCase())) continue;
-    const absolute = path.resolve(cwd, file);
-    const changed = changedFiles.some((entry) => path.resolve(cwd, entry) === absolute);
+    const absolute = resolveTicketFilePath(file, bases);
+    const changed = changedFiles.some((entry) => sameFilePath(
+      resolveChangedFilePath(entry, bases, fileOptions),
+      absolute,
+    ));
     if (!changed || !fs.existsSync(absolute)) continue;
     if (carriesTicketAnnotation(absolute, ticketKey)) continue;
     findings.push(gateFinding({
@@ -277,13 +310,15 @@ function notFoundResult(ticketKey, ticketsPath) {
  * @param {object} input
  * @returns {object}
  */
-// [::TICKET::] PX-399 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-399 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-399, PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-399|PX-525)' --for-spec --no-implementation-order`.
 function runReverify({
   ticketKey,
   ticketsPath,
   ticketsDocument,
   changedFiles,
   cwd,
+  root,
+  changedFilesPreferCwd = false,
   sidecarPath,
   dirsTreePath,
   specPath,
@@ -305,6 +340,8 @@ function runReverify({
     ticketsDocument: document,
     changedFiles,
     cwd,
+    root,
+    changedFilesPreferCwd,
     sidecarPath,
     dirsTreePath,
     specPath,
@@ -360,7 +397,7 @@ function runReverify({
   };
 }
 
-// [::TICKET::] PX-399 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-399 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-399, PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-399|PX-525)' --for-spec --no-implementation-order`.
 function main() {
   const args = process.argv.slice(2);
   const ticketKey = argumentValue(args, 'ticket-key');
@@ -396,6 +433,7 @@ function main() {
     ticketsPath,
     changedFiles,
     cwd: process.cwd(),
+    changedFilesPreferCwd: filesArgument !== undefined,
     sidecarPath: argumentValue(args, 'sidecar'),
     dirsTreePath: argumentValue(args, 'dirs-tree'),
     specPath: argumentValue(args, 'spec'),
