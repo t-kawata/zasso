@@ -33,6 +33,7 @@ export const MECHANICAL_REPAIR_BY_CODE: Readonly<Record<string, string>> = Objec
 });
 
 /** Incompletion codes that require the AI command with a diagnostic directive. */
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
 export const RETRYABLE_AI_CODES: ReadonlySet<string> = new Set([
   "WORKSPACE_BLOCKED",
   "REPAIR_REQUIRED",
@@ -41,6 +42,7 @@ export const RETRYABLE_AI_CODES: ReadonlySet<string> = new Set([
   "ESCALATION_EXHAUSTED",
   "STAGE_COMMAND_REFUSED",
   "SCOPE_VIOLATION",
+  "RESIDUE_RESOLUTION_REQUIRED",
 ]);
 
 /** Conditions that must stop rather than retry automatically. */

@@ -200,6 +200,7 @@ describe('validateStepNumber', () => {
 describe('step transitions', () => {
   it('start-step sets a step to running', () => {
     const status = createDefaultStatus(graphPath);
+    status.steps['0'] = STATUS_DONE;
     executeStartStep(status, 1);
     assert.equal(status.steps['1'], STATUS_RUNNING);
     assert.equal(status.currentStep, 1);
@@ -207,6 +208,7 @@ describe('step transitions', () => {
 
   it('end-step marks a step done and advances currentStep when Step 1 is complete', () => {
     const status = createDefaultStatus(graphPath);
+    status.steps['0'] = STATUS_DONE;
     executeProposeHeading(status, { id: 'H1', heading: 'クイックスタート' });
     executeConfirmHeading(status, { id: 'H1', confirmedContent: 'クイックスタート本文' });
     executeEndStep(status, 1);
@@ -216,6 +218,7 @@ describe('step transitions', () => {
 
   it('end-step 1 throws while the TOC grill is incomplete (C002-Inv)', () => {
     const status = createDefaultStatus(graphPath);
+    status.steps['0'] = STATUS_DONE;
     executeProposeHeading(status, { id: 'H1', heading: 'クイックスタート' });
     assert.throws(() => executeEndStep(status, 1), /TOC grill is incomplete/);
     assert.equal(status.steps['1'], STATUS_PENDING);
@@ -230,6 +233,8 @@ describe('step transitions', () => {
 
   it('reset-to-step resets later steps to pending', () => {
     const status = createDefaultStatus(graphPath);
+    status.steps['0'] = STATUS_DONE;
+    status.steps['1'] = STATUS_DONE;
     executeEndStep(status, 2);
     executeResetToStep(status, 1);
     assert.equal(status.steps['2'], STATUS_PENDING);
@@ -483,6 +488,7 @@ describe('refine, residue, and workspace extensions — PX-451', () => {
     assert.equal(status.grill.toc.nodes.length, 8);
     assert.ok(status.grill.toc.nodes.every((node) => node.status === 'derived'));
     assert.equal(status.grill.tocApproved, true);
+    status.steps['0'] = STATUS_DONE;
     executeEndStep(status, 1);
     assert.equal(status.steps['1'], STATUS_DONE);
   });
@@ -534,9 +540,11 @@ describe('refine, residue, and workspace extensions — PX-451', () => {
 });
 
 describe('runs counter', () => {
-// [::TICKET::] PX-477 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-477 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-477, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-477|PX-529)' --for-spec --no-implementation-order`.
   function completedStatus() {
     const status = createDefaultStatus(graphPath);
+    status.steps['0'] = STATUS_DONE;
+    status.steps['2'] = STATUS_DONE;
     executeProposeHeading(status, { id: 'H1', heading: 'Section' });
     executeConfirmHeading(status, { id: 'H1', confirmedContent: 'body' });
     return status;

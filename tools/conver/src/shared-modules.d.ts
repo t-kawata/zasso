@@ -193,3 +193,47 @@ declare module "*workspacify-order/helpers/order-workspace.mjs" {
     remove: () => void;
   };
 }
+
+
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+declare module "*drill-rfc-down/lib/residue-lifecycle.mjs" {
+  export const RESIDUE_STATES: Readonly<Record<string, string>>;
+  export const RESOLUTION_MODES: Readonly<Record<string, string>>;
+  export const RESIDUE_FINDING_CODES: Readonly<Record<string, string>>;
+  export function classifyResidueLifecycle(input: {
+    readmeText?: string;
+    workspaceReadmeText?: string;
+    tickets?: unknown;
+    status?: unknown;
+    retirementRecords?: readonly unknown[];
+    graph?: unknown;
+    evaluatePredicate?: (condition: unknown) => boolean;
+  }): {
+    readonly activeIds: readonly string[];
+    readonly states: ReadonlyMap<string, string>;
+    readonly covered: readonly { id: string; ticketIds?: readonly string[]; retirementId?: string }[];
+    readonly uncovered: readonly string[];
+    readonly unstructured: readonly string[];
+    readonly findings: readonly Record<string, unknown>[];
+    readonly resolutionRequired: boolean;
+    readonly fingerprint: string;
+  };
+  export function summarizeResidueLifecycle(result: unknown): {
+    readonly activeIds: readonly string[];
+    readonly states: Readonly<Record<string, string>>;
+    readonly findings: readonly Record<string, unknown>[];
+    readonly fingerprint: string;
+    readonly needsResolution: boolean;
+    readonly pendingRetirementIds: readonly string[];
+    readonly openTicketKeys: readonly string[];
+  };
+  export function findRequirementGraphFile(packageDirectory: string): string | null;
+  export function evaluateFileTextCondition(
+    condition: unknown,
+    readText: (relativePath: string) => string,
+  ): boolean;
+  export function validateRequirementRetirement(
+    record: unknown,
+    options: { graph?: unknown; evaluatePredicate?: (condition: unknown) => boolean },
+  ): { ok: boolean; errors: string[]; reopened: boolean };
+}

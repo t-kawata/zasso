@@ -461,3 +461,96 @@ describe("readTicketsFile retry behavior", () => {
     assert.strictEqual(attempts, 0);
   });
 });
+
+
+// @verifies C001
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+describe("residue lifecycle snapshot seam", () => {
+  it("attaches the lifecycle summary returned by the io seam", () => {
+    const summary = {
+      activeIds: ["RSD-aaaaaaaaaaaa"],
+      states: { "RSD-aaaaaaaaaaaa": "OPEN_WORK" },
+      findings: [],
+      fingerprint: "rf-open",
+      needsResolution: false,
+      pendingRetirementIds: [],
+      openTicketKeys: ["P0-1"],
+    };
+    const io: Partial<PipelineSnapshotIo> = {
+      readTickets: () => reviewedTickets(),
+      readBoundary: () => null,
+      readCount: () => null,
+      readCrystalToken: () => "C1",
+      readResidueLifecycle: () => summary,
+    };
+    const snapshot = readPipelineSnapshot({
+      root: "/ws",
+      plan: plan(["crystalize"], ["drill"]),
+      workspace: workspace([packageEntry("pkg-a")]),
+      io,
+    });
+    assert.deepEqual(snapshot.packages[0]?.residueLifecycle, summary);
+  });
+});
+
+
+// @verifies C001
+describe("residue lifecycle default snapshot reader", () => {
+  it("reads active residue markers and lifecycle state from package files", () => {
+    const directory = mkdtempSync(join(tmpdir(), "snapshot-residue-"));
+    try {
+      writeFileSync(
+        join(directory, "README.md"),
+        [
+          "# Package",
+          "",
+          "## L4S ECN marking and CE observation",
+          "",
+          "<::README-RESIDUE::>",
+          "<!-- crystalize-residue: id=RSD-2dcc52583d7b level=package layer=interface element=l4s-ect1-marking -->",
+          "Evidence",
+          "",
+        ].join("\n"),
+      );
+      writeFileSync(
+        join(directory, "Tickets.json"),
+        JSON.stringify({
+          title: "fixture",
+          round: 1,
+          metadata: { source: "fixture", generatedAt: "2026-01-01" },
+          phases: [{
+            id: 1,
+            name: "P1",
+            tickets: [{
+              id: 24,
+              phaseId: 1,
+              status: "reviewed",
+              title: "carrier",
+              residueIds: ["RSD-2dcc52583d7b"],
+            }],
+          }],
+        }),
+      );
+      const entry: WorkspacePackage = {
+        id: "pkg-a",
+        name: "pkg-a",
+        path: "pkg-a",
+        directory,
+        ticketsPath: join(directory, "Tickets.json"),
+        seedRequired: true,
+      };
+      const snapshot = readPipelineSnapshot({
+        root: directory,
+        plan: plan(["crystalize"], ["drill"]),
+        workspace: workspace([entry]),
+        io: { readBoundary: () => null, readCount: () => null },
+      });
+      const lifecycle = snapshot.packages[0]?.residueLifecycle;
+      assert.deepEqual(lifecycle?.activeIds, ["RSD-2dcc52583d7b"]);
+      assert.equal(lifecycle?.states["RSD-2dcc52583d7b"], "ATTEMPTED_UNRESOLVED");
+      assert.equal(lifecycle?.needsResolution, true);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});

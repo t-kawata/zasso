@@ -648,9 +648,9 @@ export function defaultAssertAcceptance(input: StageCheckInput): void {
 }
 
 /** True when a completion carries a state the next run must restore. */
-// [::TICKET::] PX-516 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-516 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-516, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-516|PX-529)' --for-spec --no-implementation-order`.
 function shouldPersistCompletionState(reason: PipelineCompletionReason): boolean {
-  return reason === "residue-remaining";
+  return reason === "residue-remaining" || reason === "residue-resolution-required";
 }
 
 /** True for the stages whose execution changes the workspace the next step reads. */
@@ -1206,6 +1206,46 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
       if (step.action.kind === "complete") {
         if (scope === null && scopeRequest.given) {
           throw unresolvedSelectionError("the plan");
+        }
+        if (step.action.reason === "residue-resolution-required") {
+          const issues = step.residueResolutionIssues ?? [];
+          for (const issue of issues) {
+            const stateSummary = Object.entries(issue.states)
+              .map(([residueId, state]) => `${residueId}:${state}`)
+              .join(", ");
+            const diagnostic = buildDiagnostic({
+              code: "RESIDUE_RESOLUTION_REQUIRED",
+              problem: `package ${issue.packageId} has unresolved residue: ${issue.activeIds.join(", ") || stateSummary}`,
+              cause: `residue lifecycle has no open valid removal or retirement resolution (${stateSummary || "no active state"})`,
+              why: "a closed attempt or carrier ticket cannot cover a persisting residue and repeating the same loop cannot converge",
+              remedy: "run /drill-rfc-down to create a structured removal resolution ticket or record a validated requirement retirement",
+              recheck: "the residue lifecycle has an open valid resolution ticket or a validated retirement record and the README marker is cleared",
+              evidence: issue.activeIds.join(",") || stateSummary,
+            });
+            const record: StageBlockedRecord = {
+              stage: "drill",
+              packageId: issue.packageId,
+              round: 0,
+              code: diagnostic.code,
+              evidence: diagnostic.problem,
+              diagnostic,
+            };
+            input.onStageBlocked?.(record);
+          }
+          const completedRounds = roundTracker.flushAll(snapshot);
+          await commitAction(completedRounds, null, step.nextState, true);
+          input.onPipelineStep?.({
+            phase: "complete",
+            stage: null,
+            packageId: null,
+            command: null,
+            decision: "complete",
+            reason: "repair-required",
+            runs,
+            skips,
+            cycles,
+          });
+          return "repair-required";
         }
         // Blocked actions make the run incomplete even when the reducer has no
         // further action to derive. The watcher stops with the named evidence;

@@ -2686,3 +2686,51 @@ describe("runStagePlan — downstream relative forced rounds", () => {
   });
 
 });
+
+
+// @verifies C005
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+describe("residue resolution stage routing", () => {
+  it("C005 routes an unresolved residue to repair-required with RESIDUE_RESOLUTION_REQUIRED", async () => {
+    const fakeState = createFakeState();
+    const fake = createFakeDeps(fakeState);
+    const blocked: Array<{ code: string; packageId: string | null }> = [];
+    const commits: ActionCommitRecord[] = [];
+    const reason = await runStagePlan({
+      plan: parseStagePlan("crystalize,drill"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: {
+        ...fake.deps,
+        readSnapshot: ({ root, plan, workspace: snapModel }) => {
+          const snapshot = snapshotOf(fakeState, plan, snapModel, root);
+          return {
+            ...snapshot,
+            packages: snapshot.packages.map((pkg) => pkg.id === "pkg-a"
+              ? {
+                  ...pkg,
+                  residueLifecycle: {
+                    activeIds: ["RSD-aaaaaaaaaaaa"],
+                    states: { "RSD-aaaaaaaaaaaa": "ATTEMPTED_UNRESOLVED" },
+                    findings: [],
+                    fingerprint: "rf-1",
+                    needsResolution: true,
+                    pendingRetirementIds: [],
+                    openTicketKeys: [],
+                  },
+                }
+              : pkg),
+          };
+        },
+      },
+      onStageBlocked: (record) => blocked.push(record),
+      onActionCommitted: async (record) => { commits.push(record); },
+    });
+    assert.equal(reason, "repair-required");
+    assert.equal(blocked[0]?.code, "RESIDUE_RESOLUTION_REQUIRED");
+    assert.equal(blocked[0]?.packageId, "pkg-a");
+    const resetCommit = commits.find((record) =>
+      record.pipelineState.phase === "evolve" && record.pipelineState.evolveIndex === 0);
+    assert.ok(resetCommit !== undefined, "the evolve cursor reset is persisted for repair");
+  });
+});

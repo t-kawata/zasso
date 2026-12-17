@@ -23,6 +23,12 @@ import { readStageCompletionCount } from "./stage-counters.js";
 import type { StageCounterTarget } from "./stage-counters.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
 import { readTicketsJsonWithRetry } from "./tickets.js";
+import {
+  classifyResidueLifecycle,
+  evaluateFileTextCondition,
+  findRequirementGraphFile,
+  summarizeResidueLifecycle,
+} from "../.claude/scripts/drill-rfc-down/lib/residue-lifecycle.mjs";
 import type { TicketsJson, TicketsReadOptions } from "./tickets.js";
 import type { WorkspaceModel } from "./workspace.js";
 
@@ -41,7 +47,18 @@ const PACKAGE_COUNTER_STAGES: readonly StageName[] = [
   "split",
 ];
 
-// [::TICKET::] PX-455, PX-483, PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512|PX-515)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-512, PX-515, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512|PX-515|PX-529)' --for-spec --no-implementation-order`.
+export interface ResidueLifecycleSummary {
+  readonly activeIds: readonly string[];
+  readonly states: Readonly<Record<string, string>>;
+  readonly findings: readonly Readonly<Record<string, unknown>>[];
+  readonly fingerprint: string;
+  readonly needsResolution: boolean;
+  readonly pendingRetirementIds: readonly string[];
+  readonly openTicketKeys: readonly string[];
+}
+
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
 export interface PipelinePackageSnapshot {
   readonly id: string;
   readonly path: string;
@@ -63,6 +80,7 @@ export interface PipelinePackageSnapshot {
   /** True when the crystalize artifact is complete and newer than ticket changes. */
   readonly crystalFresh?: boolean;
   readonly counts: ReadonlyMap<StageName, number | null>;
+  readonly residueLifecycle?: ResidueLifecycleSummary;
 }
 
 // [::TICKET::] PX-455, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-527)' --for-spec --no-implementation-order`.
@@ -76,13 +94,18 @@ export interface PipelineSnapshot {
 }
 
 /** File-system and counter seams; tests supply a deterministic variant. */
-// [::TICKET::] PX-455, PX-483, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-515)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-515, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-515|PX-529)' --for-spec --no-implementation-order`.
 export interface PipelineSnapshotIo {
   readTickets(ticketsPath: string): TicketsJson | null;
   readBoundary(packageDirectory: string): BoundaryState | null;
   readCount(stage: StageName, target: StageCounterTarget): number | null;
   readCrystalToken(packageDirectory: string): string;
   readCrystalFreshness(packageDirectory: string, ticketsPath: string): CrystalFreshness;
+  readResidueLifecycle?(input: {
+    readonly root: string;
+    readonly packageDirectory: string;
+    readonly tickets: TicketsJson | null;
+  }): ResidueLifecycleSummary;
 }
 
 // [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
@@ -206,12 +229,61 @@ export function readTicketsFile(
   }
 }
 
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+function readOptionalTextFile(filePath: string): string {
+  if (!existsSync(filePath)) return "";
+  try {
+    return readFileSync(filePath, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+function readOptionalJsonFile(filePath: string): unknown {
+  if (!existsSync(filePath)) return null;
+  try {
+    return JSON.parse(readFileSync(filePath, "utf8")) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+function readPackageResidueLifecycle(input: {
+  readonly root: string;
+  readonly packageDirectory: string;
+  readonly tickets: TicketsJson | null;
+}): ResidueLifecycleSummary {
+  const readmeText = readOptionalTextFile(path.join(input.packageDirectory, "README.md"));
+  const workspaceReadmeText = readOptionalTextFile(path.join(input.root, "README.md"));
+  const status = readOptionalJsonFile(path.join(input.packageDirectory, CRYSTALIZE_STATUS_FILE_NAME));
+  const graphFile = findRequirementGraphFile(input.packageDirectory);
+  const graph = graphFile === null ? null : readOptionalJsonFile(graphFile);
+  const evaluatePredicate = (condition: unknown): boolean => {
+    if (!isPlainRecord(condition) || typeof condition.path !== "string") return false;
+    const target = path.join(input.packageDirectory, condition.path);
+    const fileText = readOptionalTextFile(target);
+    return evaluateFileTextCondition(condition, () => fileText);
+  };
+  const lifecycle = classifyResidueLifecycle({
+    readmeText,
+    workspaceReadmeText,
+    tickets: input.tickets,
+    status,
+    graph: graph ?? undefined,
+    evaluatePredicate,
+  });
+  return summarizeResidueLifecycle(lifecycle);
+}
+
 export const nodePipelineSnapshotIo: PipelineSnapshotIo = {
   readTickets: readTicketsFile,
   readBoundary: (packageDirectory) => readBoundaryState(packageDirectory),
   readCount: (stage, target) => readStageCompletionCount(stage, target),
   readCrystalToken: (packageDirectory) => readSharedCrystalState(packageDirectory).token,
   readCrystalFreshness: (packageDirectory, ticketsPath) => readCrystalFreshness(packageDirectory, ticketsPath),
+  readResidueLifecycle: readPackageResidueLifecycle,
 };
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
@@ -226,7 +298,7 @@ function readRootCounts(
   return counts;
 }
 
-// [::TICKET::] PX-455, PX-483, PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512|PX-515)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-512, PX-515, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512|PX-515|PX-529)' --for-spec --no-implementation-order`.
 function readPackage(
   root: string,
   pkg: WorkspaceModel["packages"][number],
@@ -247,6 +319,11 @@ function readPackage(
     ? "TERMINAL_MISSING"
     : explainEndpoint(tickets, boundary).condition;
   const crystalFreshness = io.readCrystalFreshness(pkg.directory, pkg.ticketsPath);
+  const residueLifecycle = io.readResidueLifecycle?.({
+    root,
+    packageDirectory: pkg.directory,
+    tickets,
+  });
   return {
     id: pkg.id,
     path: pkg.path,
@@ -260,6 +337,7 @@ function readPackage(
     crystalCompletionInstant: crystalFreshness.completionInstant,
     crystalFresh: crystalFreshness.fresh,
     counts,
+    ...(residueLifecycle === undefined ? {} : { residueLifecycle }),
   };
 }
 

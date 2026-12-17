@@ -13,7 +13,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const README = path.resolve(__dirname, '../../README.md');
-const DESIGN = path.resolve(__dirname, '../../docs/境界契約文書ドキュメントについて.md');
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+const DESIGN = path.resolve(__dirname, '../../docs/archive/境界契約文書ドキュメントについて.md');
 
 describe('C012 — README shipping loop', () => {
   const readme = fs.readFileSync(README, 'utf8');

@@ -186,3 +186,20 @@ describe("RepairProgressGuard", () => {
     );
   });
 });
+
+
+// @verifies C005
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+describe("residue resolution failure classification", () => {
+  it("classifies RESIDUE_RESOLUTION_REQUIRED as bounded AI repair while residue-remaining stays an explicit stop", () => {
+    const repair = classifyFailureForRepair({
+      code: "RESIDUE_RESOLUTION_REQUIRED",
+      message: "residue has closed attempts without resolution",
+    });
+    assert.equal(repair.kind, "ai");
+    assert.equal(repair.retryable, true);
+    const stop = classifyFailureForRepair({ code: "residue-remaining", message: "no progress" });
+    assert.equal(stop.kind, "stop");
+    assert.equal(stop.retryable, false);
+  });
+});

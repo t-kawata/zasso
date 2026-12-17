@@ -1495,3 +1495,78 @@ describe("blocked package containment", () => {
     }
   });
 });
+
+
+// @verifies C005
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+describe("residue lifecycle convergence", () => {
+  it("routes an attempted-unresolved residue to residue-resolution-required instead of re-entering implement", () => {
+    const lifecycle = {
+      activeIds: ["RSD-aaaaaaaaaaaa"],
+      states: { "RSD-aaaaaaaaaaaa": "ATTEMPTED_UNRESOLVED" },
+      findings: [{ code: "RESIDUE_RESOLUTION_REQUIRED", id: "RSD-aaaaaaaaaaaa" }],
+      fingerprint: "rf-1",
+      needsResolution: true,
+      pendingRetirementIds: [],
+      openTicketKeys: [],
+    };
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a", {
+        endpoint: true,
+        tickets: reviewedTickets(),
+        ticketSetDigest: "sha256:changed",
+        crystalToken: "C1",
+        residueLifecycle: lifecycle,
+      })],
+      plan(["crystalize"], ["drill"]),
+    );
+    const current = state({
+      phase: "evolve",
+      evolveIndex: 1,
+      baseline: new Map([["pkg-a", "sha256:same"]]),
+      residueBaseline: new Map([["pkg-a", "rf-1"]]),
+    });
+    const step = deriveNextPipelineStep(snapshot, current);
+    assert.deepEqual(step.action, { kind: "complete", reason: "residue-resolution-required" });
+    assert.equal(step.nextState.phase, "evolve");
+    assert.equal(step.nextState.evolveIndex, 0);
+    assert.deepEqual(step.residueResolutionIssues?.map((issue) => issue.packageId), ["pkg-a"]);
+  });
+
+  it("keeps workspace-complete when every package is COMPLETE with no active residue", () => {
+    const snapshot = createSnapshot(
+      [createPackage("pkg-a", {
+        endpoint: true,
+        tickets: reviewedTickets(),
+        ticketSetDigest: "sha256:same",
+        crystalToken: CRYSTAL_TOKEN_COMPLETE,
+        residueLifecycle: {
+          activeIds: [],
+          states: {},
+          findings: [],
+          fingerprint: "rf-0",
+          needsResolution: false,
+          pendingRetirementIds: [],
+          openTicketKeys: [],
+        },
+      })],
+      plan(["crystalize"], ["drill"]),
+    );
+    const step = deriveNextPipelineStep(snapshot, state({
+      phase: "evolve",
+      evolveIndex: 1,
+      baseline: new Map([["pkg-a", "sha256:same"]]),
+      residueBaseline: new Map([["pkg-a", "rf-0"]]),
+    }));
+    assert.deepEqual(step.action, { kind: "complete", reason: "workspace-complete" });
+  });
+
+  it("round-trips the residue baseline through persisted state", () => {
+    const initial = state({
+      phase: "evolve",
+      residueBaseline: new Map([["pkg-a", "rf-1"]]),
+    });
+    const restored = deserializePipelineState(serializePipelineState(initial));
+    assert.equal(restored.residueBaseline?.get("pkg-a"), "rf-1");
+  });
+});
