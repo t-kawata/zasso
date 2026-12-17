@@ -18,6 +18,7 @@ import { STAGE_ORDER } from '../../.claude/scripts/conver/progress-gif/loop.js';
 import {
   resolveWorkspaceRoot,
   resolvePackageId,
+  resolveHistoryStartDir,
   parseArgs,
   recordStart,
   recordFinish,
@@ -333,6 +334,35 @@ test('C003: targetDir attributes a finish to the package while cwd is the root',
 test('C003: parseArgs accepts --target-dir', () => {
   const options = parseArgs(['finish', '--command=x', '--stage=grill', '--target-dir=/tmp/pkg']);
   assert.equal(options.targetDir, '/tmp/pkg');
+});
+
+test('resolveHistoryStartDir honors CONVER_PACKAGE_DIR over the process cwd', () => {
+  const root = createRoot();
+  const packageDir = path.join(root, 'pkg-1');
+
+  assert.equal(
+    resolveHistoryStartDir({}, { CONVER_PACKAGE_DIR: packageDir }),
+    path.resolve(packageDir),
+  );
+});
+
+test('recordStart from the workspace root writes to the CONVER_PACKAGE_DIR package history', () => {
+  const root = createRoot();
+  const packageDir = path.join(root, 'pkg-1');
+  const previous = process.env.CONVER_PACKAGE_DIR;
+  process.env.CONVER_PACKAGE_DIR = packageDir;
+  try {
+    const result = recordStart({ root, command: 'resolve-ticket', stage: 'resolve' });
+
+    assert.equal(result.ok, true);
+    const records = readHistoryFile(path.join(packageDir, HISTORY_FILE_NAME)).records;
+    assert.equal(records.length, 1);
+    assert.equal(records[0].packageId, 'pkg-1');
+    assert.equal(fs.existsSync(path.join(root, HISTORY_FILE_NAME)), false);
+  } finally {
+    if (previous === undefined) delete process.env.CONVER_PACKAGE_DIR;
+    else process.env.CONVER_PACKAGE_DIR = previous;
+  }
 });
 
 test('C001 schema: artifact source and derivedFrom are accepted on a v1 record', () => {

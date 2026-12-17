@@ -96,8 +96,13 @@ function newRunId(command) {
  * callers working, but a completion run from the workspace root would then be
  * recorded as workspace-scoped work.
  */
-export function resolveHistoryStartDir(options = {}) {
-  return path.resolve(options.targetDir ?? options.cwd ?? process.cwd());
+export function resolveHistoryStartDir(options = {}, env = process.env) {
+  const packageDirFromEnvironment = env.CONVER_PACKAGE_DIR;
+  const fallbackDir =
+    typeof packageDirFromEnvironment === 'string' && packageDirFromEnvironment.trim() !== ''
+      ? packageDirFromEnvironment
+      : process.cwd();
+  return path.resolve(options.targetDir ?? options.cwd ?? fallbackDir);
 }
 
 // [::TICKET::] PX-366, PX-432, PX-481 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-366|PX-432|PX-481) --for-spec --no-implementation-order`.

@@ -197,7 +197,12 @@ export function spawnAgent(
     // プロセスグループリーダー化する。teardown で claude-code 孫プロセスまで
     // process.kill(-pid, sig) で確実に終了できるようにするため（PX-150 C004）。
     detached: true,
-    env: buildSpawnEnv(config),
+    env: {
+      ...buildSpawnEnv(config),
+      // The agent's shell may cd to the workspace root, so pin the package
+      // directory for commands that attribute history to the current package.
+      CONVER_PACKAGE_DIR: path.resolve(cwd),
+    },
   });
 
   // claude-agent-acp の起動失敗（ENOENT）のみ捕捉する。

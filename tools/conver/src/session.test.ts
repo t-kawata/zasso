@@ -10,6 +10,7 @@
 import { describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import path from "node:path";
 import { Writable, Readable } from "node:stream";
 import {
   buildClientApp,
@@ -1044,6 +1045,17 @@ describe("spawnAgent", () => {
     assert.strictEqual(env.CLAUDE_CODE_MAX_CONTEXT_TOKENS, "1048576");
     assert.strictEqual(env.CLAUDE_CODE_DISABLE_1M_CONTEXT, undefined);
     assert.strictEqual(env.ANTHROPIC_MODEL, "deepseek-flash[1m]");
+  });
+
+  it("sets CONVER_PACKAGE_DIR to the session cwd for package-scoped history", () => {
+    const cwd = path.join(process.cwd(), "crates", "doors-cli");
+    const env = captureSpawnEnv({
+      apiKey: "",
+      model: "deepseek-flash",
+      baseUrl: "http://localhost:11434",
+    }, cwd);
+
+    assert.strictEqual(env.CONVER_PACKAGE_DIR, path.resolve(cwd));
   });
 });
 
