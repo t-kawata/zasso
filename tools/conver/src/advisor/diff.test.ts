@@ -1,9 +1,11 @@
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 // diff.test.ts — C003: protected-state integrity and out-of-scope detection.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
@@ -91,6 +93,59 @@ describe("post-command diff (C003)", () => {
     writeFileSync(history, "");
     const rewritten = verifyWorkspace(nextSnapshot, root, scope, { command: "/resolve-ticket" });
     assert.ok(rewritten.violations.some((violation) => violation.reason === "PROTECTED_STATE"));
+  });
+
+  it("C001 accepts a newly created .conver-history.jsonl whose lines all validate as history records", () => {
+    const { root, core } = createScopeWorkspace();
+    const history = join(core, ".conver-history.jsonl");
+    rmSync(history);
+    const scope = createCommandScope(core, "/explain-seed");
+    const snapshot = snapshotWorkspace(root, scope);
+    const backupRoot = join(root, ".conver", "restore-backups", "2026-12-17T00-00-00-000Z");
+    const content = [
+      JSON.stringify({
+        v: 1,
+        runId: "20261217-explain-seed-000001",
+        event: "start",
+        command: "explain-seed",
+        stage: "explain",
+        packageId: "pkg-0001",
+        at: "2026-12-17T00:00:00.000Z",
+      }),
+      JSON.stringify({
+        v: 1,
+        runId: "20261217-explain-seed-000001",
+        event: "finish",
+        command: "explain-seed",
+        stage: "explain",
+        packageId: "pkg-0001",
+        at: "2026-12-17T00:00:01.000Z",
+        status: "COMPLETE",
+        addedTicketKeys: [],
+      }),
+    ].join("\n") + "\n";
+    writeFileSync(history, content);
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/explain-seed", backupRoot });
+    assert.equal(result.violations.some((violation) => violation.reason === "PROTECTED_STATE"), false);
+    assert.equal(readFileSync(history, "utf8"), content);
+    assert.equal(existsSync(join(backupRoot, "crates", "core", ".conver-history.jsonl")), false);
+  });
+
+  it("C001 still rejects a newly created .conver-history.jsonl with malformed or non-history content", () => {
+    const { root, core } = createScopeWorkspace();
+    const history = join(core, ".conver-history.jsonl");
+    rmSync(history);
+    const scope = createCommandScope(core, "/explain-seed");
+    const snapshot = snapshotWorkspace(root, scope);
+    const backupRoot = join(root, ".conver", "restore-backups", "2026-12-17T00-00-00-000Z");
+    writeFileSync(history, "{\"v\":1,\"runId\":\"r\",\"event\":\"start\",\"command\":\"x\",\"stage\":\"unknown-stage\",\"packageId\":null,\"at\":\"2026-12-17T00:00:00.000Z\"}\n");
+    const invalidRecord = verifyWorkspace(snapshot, root, scope, { command: "/explain-seed", backupRoot });
+    assert.ok(invalidRecord.violations.some((violation) => violation.reason === "PROTECTED_STATE" && violation.path.endsWith(".conver-history.jsonl")));
+    assert.equal(existsSync(history), false);
+    writeFileSync(history, "not-json\n");
+    const invalidJson = verifyWorkspace(snapshot, root, scope, { command: "/explain-seed", backupRoot });
+    assert.ok(invalidJson.violations.some((violation) => violation.reason === "PROTECTED_STATE"));
+    assert.equal(existsSync(history), false);
   });
 
   it("names a new out-of-scope file", () => {

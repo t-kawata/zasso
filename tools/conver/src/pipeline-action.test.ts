@@ -1,3 +1,5 @@
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 // pipeline-action.test.ts — the pure phase reducer that decides every command.
 //
@@ -82,6 +84,32 @@ function reviewedTickets(): TicketsJson {
 }
 
 describe("upstream phase", () => {
+  // @verifies C003
+  it("C003 refuses package-scoped upstream stages when the workspace snapshot has no packages", () => {
+    const snapshot = createSnapshot(
+      [],
+      plan(["explain", 1], ["grill", 1], ["smooth", 1]),
+      new Map<StageName, number | null>([["workspacify", 1], ["educe", 1], ["smooth", 0]]),
+    );
+    assert.throws(
+      () => deriveNextPipelineStep(snapshot, state()),
+      (error: unknown) =>
+        error instanceof PipelineActionError && error.code === "EMPTY_WORKSPACE_FOR_PACKAGE_STAGE",
+    );
+  });
+  it("C003 keeps the workspacify-first fresh workspace valid when workspacify is still owed", () => {
+    const selected = plan(["workspacify", 1], ["explain", 1], ["smooth", 1]);
+    const snapshot = createSnapshot(
+      [],
+      selected,
+      new Map<StageName, number | null>([["workspacify", 0], ["educe", 0], ["smooth", 0]]),
+    );
+    const step = deriveNextPipelineStep(snapshot, state());
+    assert.equal(step.action.kind, "stage");
+    if (step.action.kind !== "stage") return;
+    assert.equal(step.action.stage, "workspacify");
+    assert.equal(step.action.packageId, null);
+  });
   it("returns the first unsatisfied package stage in canonical order", () => {
     const snapshot = createSnapshot(
       [

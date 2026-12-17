@@ -39,7 +39,7 @@ export type WatcherRunMode = "recurring" | "once";
 export const DEFAULT_WATCHER_RUN_MODE: WatcherRunMode = "recurring";
 
 /** The watcher configuration consumed by conver. */
-// [::TICKET::] PX-403, PX-404, PX-470, PX-474, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-470|PX-474|PX-493)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-470, PX-474, PX-493, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-470|PX-474|PX-493|PX-527)' --for-spec --no-implementation-order`.
 export interface WatcherConfig {
   /** IANA timezone name. */
   timezone: string;
@@ -62,6 +62,8 @@ export interface WatcherConfig {
   idleTimeoutMinutes?: number;
   /** once-mode repair retries before a stopped outcome. Default 3. */
   onceRepairMaxRetries?: number;
+  /** consecutive repair-required cycles before a stopped outcome. Default 3. */
+  repairMaxRetries?: number;
   /** Optional package selection; empty or absent means every package. */
   packages?: string[];
   /** Ordered filters; lower index has higher priority. */
@@ -133,6 +135,7 @@ export function normalizeWatcherConfig(raw: unknown): WatcherConfig {
     ...(typeof record.backoffNotifyAfterFailures === "number" ? { backoffNotifyAfterFailures: record.backoffNotifyAfterFailures } : {}),
     ...(typeof record.idleTimeoutMinutes === "number" ? { idleTimeoutMinutes: record.idleTimeoutMinutes } : {}),
     ...(typeof record.onceRepairMaxRetries === "number" ? { onceRepairMaxRetries: record.onceRepairMaxRetries } : {}),
+    ...(typeof record.repairMaxRetries === "number" ? { repairMaxRetries: record.repairMaxRetries } : {}),
     ...(Array.isArray(record.packages) ? { packages: record.packages as string[] } : {}),
     filters,
   };
@@ -291,6 +294,16 @@ export function validateWatcherConfig(config: unknown): ValidationResult {
   ) {
     errors.push("onceRepairMaxRetries must be an integer >= 0");
   }
+  if (
+    config.repairMaxRetries !== undefined
+    && (
+      typeof config.repairMaxRetries !== "number"
+      || !Number.isInteger(config.repairMaxRetries)
+      || config.repairMaxRetries < 0
+    )
+  ) {
+    errors.push("repairMaxRetries must be an integer >= 0");
+  }
   if (typeof config.timezone !== "string" || config.timezone.trim() === "") {
     errors.push("timezone must be a non-empty string");
   } else if (!isValidTimezone(config.timezone)) {
@@ -348,18 +361,20 @@ export function isWithinAnyFilter(config: WatcherConfig, now: Date): boolean {
 }
 
 /** Effective resilience settings after defaults are applied (PX-493). */
-// [::TICKET::] PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-493 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-493, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-493|PX-527)' --for-spec --no-implementation-order`.
 export interface WatcherResilienceConfig {
   backoffMaxMinutes: number;
   backoffNotifyAfterFailures: number;
   idleTimeoutMinutes: number;
   onceRepairMaxRetries: number;
+  repairMaxRetries: number;
 }
 
 export const DEFAULT_BACKOFF_MAX_MINUTES = 60;
 export const DEFAULT_BACKOFF_NOTIFY_AFTER_FAILURES = 4;
 export const DEFAULT_IDLE_TIMEOUT_MINUTES = 180;
 export const DEFAULT_ONCE_REPAIR_MAX_RETRIES = 3;
+export const DEFAULT_REPAIR_MAX_RETRIES = 3;
 /** Extra inactivity beyond the idle threshold before the watchdog stops the watcher. */
 export const WATCHDOG_GRACE_MINUTES = 30;
 
@@ -389,6 +404,7 @@ export function resolveWatcherResilienceConfig(config: WatcherConfig): WatcherRe
     backoffNotifyAfterFailures: finiteOrDefault(config.backoffNotifyAfterFailures, DEFAULT_BACKOFF_NOTIFY_AFTER_FAILURES),
     idleTimeoutMinutes: finiteOrDefault(config.idleTimeoutMinutes, DEFAULT_IDLE_TIMEOUT_MINUTES),
     onceRepairMaxRetries: finiteOrDefault(config.onceRepairMaxRetries, DEFAULT_ONCE_REPAIR_MAX_RETRIES),
+    repairMaxRetries: finiteOrDefault(config.repairMaxRetries, DEFAULT_REPAIR_MAX_RETRIES),
   };
 }
 

@@ -1,3 +1,5 @@
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
 // command-completion.test.ts — completion verdict, escalation tracker and level-0 prompt identity.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -18,6 +20,7 @@ import {
   CROSS_PACKAGE_DIRECTIVE,
   ESCALATION_MESSAGES,
   PACKAGE_ESCALATION_MESSAGES,
+  STAGE_ESCALATION_MESSAGES,
   SILENCE_UNTIL_COMPLETION_DIRECTIVE,
   composePrompt,
   escalationMessagesForCommand,
@@ -149,6 +152,32 @@ describe("package-scoped escalation messages", () => {
         assert.equal(/package/i.test(PACKAGE_ESCALATION_MESSAGES[level - 1]), true);
       }
     }
+    assert.equal(escalationMessagesForCommand("/make-ticket P0-1"), ESCALATION_MESSAGES);
+  });
+  // @verifies C004
+  it("C004 gives upstream stage commands and resolve the stage/package escalation sets without ticket wording", () => {
+    const upstreamCommands = [
+      "/workspacify-tree",
+      "/workspacify-allocate",
+      "/educe-sequences",
+      "/explain-seed",
+      "/grill-me-for-rfc",
+      "/smooth-sequences",
+      "/graphify-rfc",
+      "/boundify-graph",
+      "/split-to-tickets",
+    ];
+    for (const command of upstreamCommands) {
+      const messages = escalationMessagesForCommand(command);
+      assert.equal(messages, STAGE_ESCALATION_MESSAGES);
+      for (let level = 1; level <= 3; level += 1) {
+        const prompt = composePrompt(command, level, undefined, undefined, level > 0);
+        assert.equal(prompt.endsWith(STAGE_ESCALATION_MESSAGES[level - 1]), true);
+        assert.equal(/for this ticket|status transition/i.test(STAGE_ESCALATION_MESSAGES[level - 1]), false);
+        assert.equal(/stage|terminal/i.test(STAGE_ESCALATION_MESSAGES[level - 1]), true);
+      }
+    }
+    assert.equal(escalationMessagesForCommand("/resolve-ticket"), PACKAGE_ESCALATION_MESSAGES);
     assert.equal(escalationMessagesForCommand("/make-ticket P0-1"), ESCALATION_MESSAGES);
   });
 });

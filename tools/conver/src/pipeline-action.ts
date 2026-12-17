@@ -128,11 +128,12 @@ export interface EndpointIssue {
   readonly route: "implement" | "resolve" | "consolidate" | "find" | "adopt";
 }
 
-// [::TICKET::] PX-455, PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-474) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-474, PX-526, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-474|PX-526|PX-527)' --for-spec --no-implementation-order`.
 export type PipelineActionErrorCode =
   | "IMPLEMENTATION_NOT_SETTLED"
   | "INVALID_TICKET_STATUS"
-  | "DRILL_WITHOUT_CRYSTALIZE";
+  | "DRILL_WITHOUT_CRYSTALIZE"
+  | "EMPTY_WORKSPACE_FOR_PACKAGE_STAGE";
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 export class PipelineActionError extends Error {
@@ -564,7 +565,7 @@ function hasDownstreamRelativeSelection(plan: StagePlan): boolean {
   );
 }
 
-// [::TICKET::] PX-455, PX-469, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-469|PX-474) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-474, PX-526, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-474|PX-526|PX-527)' --for-spec --no-implementation-order`.
 function deriveUpstreamAction(
   snapshot: PipelineSnapshot,
   selections: ReadonlyMap<StageName, StageSelection>,
@@ -578,11 +579,25 @@ function deriveUpstreamAction(
     recorded.add(key);
     skipped.push({ stage, packageId, round });
   };
+  const packageStageSelected = UPSTREAM_STAGE_NAMES.some((stage) =>
+    selections.has(stage) && stageDefinition(stage).scope === "package",
+  );
+  const workspacifySelection = selections.get("workspacify");
+  const workspacifyOwesRun = workspacifySelection !== undefined
+    && decideStageRun({
+      count: snapshot.rootCounts.get("workspacify") ?? null,
+      target: workspacifySelection.count,
+    }) === "run";
+  if (packageStageSelected && snapshot.packages.length === 0 && !workspacifyOwesRun) {
+    throw new PipelineActionError(
+      "EMPTY_WORKSPACE_FOR_PACKAGE_STAGE",
+      "package-scoped upstream stages were selected but the workspace snapshot contains no packages",
+    );
+  }
 
   for (const stage of UPSTREAM_STAGE_NAMES) {
     const selection = selections.get(stage);
     if (selection === undefined) continue;
-
     if (selection.mode === "relative") {
       const wasCaptured = relativeProgress.has(stage);
       const derived = deriveRelativeAction(stage, selection, snapshot, relativeProgress.get(stage));
@@ -613,6 +628,7 @@ function deriveUpstreamAction(
 
       for (const pkg of snapshot.packages) {
         if ((stage === "explain" || stage === "grill") && !owesSeed(pkg)) continue;
+        if (snapshot.blockedActions?.has(`${stage}:${pkg.id}`)) continue;
         const count = pkg.counts.get(stage) ?? null;
         if (decideStageRun({ count, target: round }) === "run") {
           return { action: { kind: "stage", layer: "upstream", stage, packageId: pkg.id, round }, skipped, relativeProgress };

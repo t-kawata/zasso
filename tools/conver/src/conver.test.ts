@@ -1,3 +1,5 @@
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-521 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
@@ -74,6 +76,7 @@ const state: {
   watcherError: Error | null;
   watcherRunMode?: "recurring" | "once";
   watcherPackages?: string[];
+  watcherRepairMaxRetries?: number;
   withinWindow: boolean;
   schedulerStarted: boolean;
   schedulerStopped: boolean;
@@ -85,10 +88,20 @@ const state: {
   allPackagesEndpoint: boolean;
   readWorkspaceCalls: number;
   readInitialWorkspaceCalls: number;
+  initialWorkspaceSequence: MockWorkspace[];
+  stageInitialModels: Array<MockWorkspace | undefined>;
   missingTicketsError: Error | null;
   stagePlans: Array<{ selections: Array<{ name: string; count: number }> }>;
   stageWatcherConfigs: unknown[];
   stageOutcome: string;
+  stageBlockedRecords: Array<{
+    stage: string;
+    packageId: string | null;
+    round: number;
+    code: string;
+    evidence: string;
+  }>;
+  stageRepairDirectives: Array<string | undefined>;
   stageError: Error | null;
   stageDeps: {
     runStageCommand?: (input: {
@@ -168,6 +181,7 @@ const state: {
   watcherError: null,
   watcherRunMode: undefined,
   watcherPackages: undefined,
+  watcherRepairMaxRetries: undefined,
   withinWindow: true,
   schedulerStarted: false,
   schedulerStopped: false,
@@ -179,10 +193,14 @@ const state: {
   allPackagesEndpoint: false,
   readWorkspaceCalls: 0,
   readInitialWorkspaceCalls: 0,
+  initialWorkspaceSequence: [],
+  stageInitialModels: [],
   missingTicketsError: null,
   stagePlans: [],
   stageWatcherConfigs: [],
   stageOutcome: "workspace-complete",
+  stageBlockedRecords: [],
+  stageRepairDirectives: [],
   stageError: null,
   stageDeps: null,
   stageActivityHooks: null,
@@ -263,7 +281,10 @@ mock.module("./workspace.js", {
     resolveStageWorkspaceRoot: () => state.workspace.root,
     readInitialWorkspaceForPlan: () => {
       state.readInitialWorkspaceCalls += 1;
-      return state.workspace;
+      const next = state.initialWorkspaceSequence.length > 1
+        ? state.initialWorkspaceSequence.shift()
+        : state.initialWorkspaceSequence[0];
+      return next ?? state.workspace;
     },
     readWorkspaceForStagePlan: () => state.workspace,
     readProgressWorkspace: () => null,
@@ -319,6 +340,7 @@ mock.module("./watcher.js", {
       backoffNotifyAfterFailures: cfg.backoffNotifyAfterFailures ?? 4,
       idleTimeoutMinutes: cfg.idleTimeoutMinutes ?? 180,
       onceRepairMaxRetries: cfg.onceRepairMaxRetries ?? 3,
+      repairMaxRetries: cfg.repairMaxRetries ?? 3,
     }),
     createWatcherBackoffState: (restored?: { consecutiveFailures?: number; nextTickNotBeforeMs?: number | null; degradedNotified?: boolean } | null) => ({
       consecutiveFailures: restored?.consecutiveFailures ?? 0,
@@ -367,6 +389,7 @@ mock.module("./watcher.js", {
         intervalMinutes: 5,
         ...(state.watcherRunMode === undefined ? {} : { runMode: state.watcherRunMode }),
         ...(state.watcherPackages === undefined ? {} : { packages: state.watcherPackages }),
+        ...(state.watcherRepairMaxRetries === undefined ? {} : { repairMaxRetries: state.watcherRepairMaxRetries }),
         filters: [{ startTime: "09:00", endTime: "17:00" }],
       };
     },
@@ -518,6 +541,7 @@ mock.module("./stage-engine.js", {
     },
     runStagePlan: async (input: {
       plan: { selections: Array<{ name: string; count: number }> };
+      workspace?: MockWorkspace;
       options?: { watcherConfig?: unknown };
       deps?: NonNullable<typeof state.stageDeps>;
       onCommandStart?: (activity: { packageName: string; command: string }) => void;
@@ -529,8 +553,19 @@ mock.module("./stage-engine.js", {
       initialRelativeProgress?: unknown;
       initialPipelineState?: unknown;
       onActionCommitted?: (record: unknown) => Promise<void>;
+      onStageBlocked?: (record: {
+        stage: string;
+        packageId: string | null;
+        round: number;
+        code: string;
+        evidence: string;
+      }) => void;
+      initialRepairDirective?: string;
     }) => {
       state.stagePlans.push(input.plan);
+      state.stageInitialModels.push(input.workspace);
+      state.stageRepairDirectives.push(input.initialRepairDirective);
+      for (const record of state.stageBlockedRecords) input.onStageBlocked?.(record);
       state.stageWatcherConfigs.push(input.options?.watcherConfig);
       state.stageDeps = input.deps ?? null;
       state.stageInitialProgress = input.initialRelativeProgress ?? null;
@@ -728,6 +763,7 @@ beforeEach(() => {
   state.watcherError = null;
   state.watcherRunMode = undefined;
   state.watcherPackages = undefined;
+  state.watcherRepairMaxRetries = undefined;
   state.withinWindow = true;
   state.schedulerStarted = false;
   state.schedulerStopped = false;
@@ -748,9 +784,13 @@ beforeEach(() => {
   state.allPackagesEndpoint = false;
   state.readWorkspaceCalls = 0;
   state.readInitialWorkspaceCalls = 0;
+  state.initialWorkspaceSequence = [];
+  state.stageInitialModels = [];
   state.missingTicketsError = null;
   state.stagePlans = [];
   state.stageOutcome = "workspace-complete";
+  state.stageBlockedRecords = [];
+  state.stageRepairDirectives = [];
   state.stageError = null;
   state.waitForWindowCalls = 0;
   state.waitGate = null;
@@ -1165,6 +1205,184 @@ describe("main", () => {
     assert.deepStrictEqual(state.exitCalls, [0]);
   });
 
+  // @verifies C003
+  it("C003 keeps a recurring watcher alive on repair-required instead of stopping immediately", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "smooth";
+    state.stageOutcome = "repair-required";
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.strictEqual(state.schedulerStopped, false);
+      assert.deepStrictEqual(state.exitCalls, []);
+    } finally {
+      state.termination.resolve();
+      await running;
+    }
+  });
+  // @verifies C003
+  it("C003 stops a recurring watcher with REPAIR_REQUIRED_EXHAUSTED after the repair budget", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "smooth";
+    state.stageOutcome = "repair-required";
+    state.watcherRepairMaxRetries = 0;
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    } finally {
+      state.termination.resolve();
+      await running;
+    }
+    assert.strictEqual(state.schedulerStopped, true);
+    assert.deepStrictEqual(state.exitCalls, [1]);
+  });
+  // @verifies C003
+  // @verifies C004
+  it("C003 C004 carries the blocked diagnostic code into repair classification and stops unknown codes", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "smooth";
+    state.stageOutcome = "repair-required";
+    state.stageBlockedRecords = [{
+      stage: "smooth",
+      packageId: null,
+      round: 1,
+      code: "UNKNOWN_DIAGNOSTIC",
+      evidence: "unknown failure",
+    }];
+    const stdout = captureStream(process.stdout);
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    } finally {
+      state.termination.resolve();
+      stdout.restore();
+      await running;
+    }
+    assert.strictEqual(state.schedulerStopped, true);
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    assert.ok(
+      stdout.chunks.join("").includes(
+        "[repair] code=UNKNOWN_DIAGNOSTIC classification=stop repair=- attempt=1 result=stopped",
+      ),
+    );
+  });
+  // @verifies C003
+  it("C003 keeps a repeated retryable code on the repair path with a structured audit line", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "smooth";
+    state.stageOutcome = "repair-required";
+    state.stageBlockedRecords = [{
+      stage: "smooth",
+      packageId: null,
+      round: 1,
+      code: "STAGE_NOT_ACCEPTED",
+      evidence: "smooth incomplete",
+    }];
+    const stdout = captureStream(process.stdout);
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.strictEqual(state.schedulerStopped, false);
+    } finally {
+      state.termination.resolve();
+      stdout.restore();
+      await running;
+    }
+    assert.ok(
+      stdout.chunks.join("").includes(
+        "[repair] code=STAGE_NOT_ACCEPTED classification=ai repair=- attempt=1 result=no-op",
+      ),
+    );
+  });
+  // @verifies C003
+  it("C003 stops immediately for a non-repairable selection-blocked outcome", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "smooth";
+    state.watcherRunMode = "once";
+    state.stageOutcome = "selection-blocked";
+    await main();
+    assert.deepStrictEqual(state.exitCalls, [1]);
+  });
+  // @verifies C002
+  it("C002 refreshes the workspace model before each recurring watcher tick", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "explain,grill,smooth";
+    const populated: MockWorkspace = {
+      root: "/ws",
+      name: "ws",
+      packages: [{
+        id: "pkg-a",
+        name: "a",
+        path: "crates/a",
+        directory: "/ws/crates/a",
+        ticketsPath: "/ws/crates/a/Tickets.json",
+      }],
+    };
+    state.initialWorkspaceSequence = [
+      { root: "/ws", name: "ws", packages: [] },
+      populated,
+      populated,
+    ];
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.strictEqual(state.schedulerStarted, true);
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.ok(state.readInitialWorkspaceCalls >= 2, "the tick re-reads the workspace model from disk");
+      assert.deepStrictEqual(
+        state.stageInitialModels[0]?.packages.map((pkg) => pkg.id),
+        ["pkg-a"],
+      );
+    } finally {
+      state.termination.resolve();
+      await running;
+    }
+  });
+  // @verifies C002
+  it("C002 refreshes the workspace model before the once-mode stage run", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "explain,grill";
+    state.watcherRunMode = "once";
+    state.initialWorkspaceSequence = [
+      { root: "/ws", name: "ws", packages: [] },
+      {
+        root: "/ws",
+        name: "ws",
+        packages: [{
+          id: "pkg-b",
+          name: "b",
+          path: "crates/b",
+          directory: "/ws/crates/b",
+          ticketsPath: "/ws/crates/b/Tickets.json",
+        }],
+      },
+    ];
+    await main();
+    assert.ok(state.readInitialWorkspaceCalls >= 2);
+    assert.deepStrictEqual(state.stageInitialModels[0]?.packages.map((pkg) => pkg.id), ["pkg-b"]);
+    assert.deepStrictEqual(state.exitCalls, [0]);
+  });
   it("exits 0 when a watcher tick reaches the endpoint", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";

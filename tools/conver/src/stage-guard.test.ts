@@ -1,8 +1,10 @@
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 // @verifies C001
 // stage-guard.test.ts — the protected-state guard on the stage command path.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
@@ -66,6 +68,51 @@ describe("guarded stage command (C001)", () => {
   });
 });
 
+// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+describe("PX-526 documented history writer", () => {
+  it("C001: allows the first creation of a package .conver-history.jsonl without protected-state retry", async () => {
+    const { root, core } = createScopeWorkspace();
+    const history = join(core, ".conver-history.jsonl");
+    rmSync(history);
+    let calls = 0;
+    const response = await runGuardedStageCommand({
+      cwd: core,
+      command: "/explain-seed",
+      nowMs: () => NOW_MS,
+      execute: async () => {
+        calls += 1;
+        appendFileSync(history, [
+          JSON.stringify({
+            v: 1,
+            runId: "20261217-explain-seed-first",
+            event: "start",
+            command: "explain-seed",
+            stage: "explain",
+            packageId: "pkg-0001",
+            at: "2026-12-17T00:00:00.000Z",
+          }),
+          JSON.stringify({
+            v: 1,
+            runId: "20261217-explain-seed-first",
+            event: "finish",
+            command: "explain-seed",
+            stage: "explain",
+            packageId: "pkg-0001",
+            at: "2026-12-17T00:00:01.000Z",
+            status: "COMPLETE",
+            addedTicketKeys: [],
+          }),
+        ].join("\n") + "\n");
+        return "explained";
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(response, "explained");
+    assert.ok(existsSync(history));
+    assert.ok(readFileSync(history, "utf8").includes("\"stage\":\"explain\""));
+    assert.equal(root.length > 0, true);
+  });
+});
 // [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
 describe("PX-515 drill documented writer", () => {
   it("C004: allows a drill Tickets.json promotion without restore or retry", async () => {

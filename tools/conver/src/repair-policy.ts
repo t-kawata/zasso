@@ -1,0 +1,295 @@
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+// repair-policy.ts — classify command incompletions into mechanical, AI-directed or stop repair.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+export type RepairClassificationKind = "mechanical" | "ai" | "stop";
+
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+export interface RepairFailureInput {
+  readonly code: string;
+  readonly message?: string;
+  readonly stage?: string | null;
+  readonly packageId?: string | null;
+  readonly artifactPath?: string | null;
+}
+
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+export interface RepairClassification {
+  readonly kind: RepairClassificationKind;
+  readonly repairId: string | null;
+  readonly retryable: boolean;
+  readonly reason: string;
+}
+
+/** Failure codes whose recovery is deterministic and backed up by a registered repair. */
+export const MECHANICAL_REPAIR_BY_CODE: Readonly<Record<string, string>> = Object.freeze({
+  TICKETS_UNREADABLE: "repair-corrupt-tickets",
+  TICKET_READ_ERROR: "repair-corrupt-tickets",
+  STALE_LOCK: "reclaim-stale-locks",
+  SESSION_LOCKED: "reclaim-stale-locks",
+  LOCK_WRITE_FAILED: "reclaim-stale-locks",
+});
+
+/** Incompletion codes that require the AI command with a diagnostic directive. */
+export const RETRYABLE_AI_CODES: ReadonlySet<string> = new Set([
+  "WORKSPACE_BLOCKED",
+  "REPAIR_REQUIRED",
+  "STAGE_NOT_ACCEPTED",
+  "MISSING_STAGE_ARTIFACT",
+  "ESCALATION_EXHAUSTED",
+  "STAGE_COMMAND_REFUSED",
+  "SCOPE_VIOLATION",
+]);
+
+/** Conditions that must stop rather than retry automatically. */
+export const STOP_REPAIR_CODES: ReadonlySet<string> = new Set([
+  "SELECTION_BLOCKED",
+  "selection-blocked",
+  "RESIDUE_REMAINING",
+  "residue-remaining",
+  "BUDGET_EXHAUSTED",
+  "budget-exhausted",
+  "IMPLEMENTATION_STOPPED",
+  "implementation-stopped",
+  "MISSING_STAGE_INPUT",
+  "STALE_SCOPE",
+  "ORDER_CROSSING",
+  "STALE",
+  "MISSING_RUNTIME_DEPENDENCY",
+  "WATCHDOG_IDLE_TIMEOUT",
+  "HARNESS_DRIFT",
+]);
+
+const SEMANTIC_ARTIFACT_SUFFIXES = ["-GRAPH.json", "-Dirs-Tree.json"] as const;
+const SEMANTIC_ARTIFACT_NAMES: ReadonlySet<string> = new Set([
+  "RFC.md",
+  "README.md",
+  "DesignTree.json",
+  "CheckList.md",
+  "OBLIGATION.json",
+]);
+
+/** True when the path names semantic design or product content a mechanical repair must not rewrite. */
+export function isSemanticArtifactPath(artifactPath: string | null | undefined): boolean {
+  if (artifactPath === null || artifactPath === undefined || artifactPath.trim() === "") return false;
+  const base = artifactPath.split(/[\\/]/).pop() ?? artifactPath;
+  return SEMANTIC_ARTIFACT_NAMES.has(base)
+    || SEMANTIC_ARTIFACT_SUFFIXES.some((suffix) => base.endsWith(suffix));
+}
+
+/** Classify one failure for the three-layer repair policy. */
+export function classifyFailureForRepair(input: RepairFailureInput): RepairClassification {
+  const code = input.code.trim();
+  const mechanicalId = MECHANICAL_REPAIR_BY_CODE[code];
+  if (mechanicalId !== undefined && !isSemanticArtifactPath(input.artifactPath)) {
+    return {
+      kind: "mechanical",
+      repairId: mechanicalId,
+      retryable: true,
+      reason: `registered mechanical repair ${mechanicalId}`,
+    };
+  }
+  if (RETRYABLE_AI_CODES.has(code)) {
+    return {
+      kind: "ai",
+      repairId: null,
+      retryable: true,
+      reason: isSemanticArtifactPath(input.artifactPath)
+        ? "semantic artifacts are repaired only by the AI command"
+        : `AI repair for ${code}`,
+    };
+  }
+  return {
+    kind: "stop",
+    repairId: null,
+    retryable: false,
+    reason: STOP_REPAIR_CODES.has(code)
+      ? `non-repairable condition ${code}`
+      : `unknown failure code ${code}`,
+  };
+}
+
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+export interface RepairFingerprintInput {
+  readonly code: string;
+  readonly stage?: string | null;
+  readonly packageId?: string | null;
+  readonly stateDigest?: string | null;
+}
+
+/** Stable fingerprint for consecutive repair cycles over one failure and workspace state. */
+export function computeRepairFingerprint(input: RepairFingerprintInput): string {
+  const canonical = JSON.stringify([
+    input.code,
+    input.stage ?? null,
+    input.packageId ?? null,
+    input.stateDigest ?? "",
+  ]);
+  return `sha256:${createHash("sha256").update(canonical).digest("hex")}`;
+}
+
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+export interface RepairProgressDecision {
+  readonly action: "continue" | "stop-no-progress";
+}
+
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+export interface RepairProgressGuardOptions {
+  readonly maxCycles?: number;
+}
+
+/** Stops when the same failure/state fingerprint repeats or the change budget is exhausted. */
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+export class RepairProgressGuard {
+  readonly #maxCycles: number;
+  #lastFingerprint: string | null = null;
+  #cycles = 0;
+
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+  constructor(options: RepairProgressGuardOptions = {}) {
+    this.#maxCycles = options.maxCycles === undefined || options.maxCycles < 1
+      ? 3
+      : options.maxCycles;
+  }
+
+  observe(fingerprint: string): RepairProgressDecision {
+    if (this.#lastFingerprint === fingerprint) return { action: "stop-no-progress" };
+    this.#cycles += 1;
+    this.#lastFingerprint = fingerprint;
+    return this.#cycles > this.#maxCycles
+      ? { action: "stop-no-progress" }
+      : { action: "continue" };
+  }
+
+  reset(): void {
+    this.#lastFingerprint = null;
+    this.#cycles = 0;
+  }
+}
+
+/** One structured audit line for repair policy decisions; contains no secrets. */
+export function formatRepairAuditLine(input: {
+  readonly code: string;
+  readonly classification: RepairClassificationKind;
+  readonly repairId: string | null;
+  readonly attempt: number;
+  readonly result: "applied" | "no-op" | "rolled-back" | "stopped";
+}): string {
+  return `[repair] code=${input.code} classification=${input.classification} ` +
+    `repair=${input.repairId ?? "-"} attempt=${input.attempt} result=${input.result}`;
+}
+
+const DIGEST_EXCLUDED_DIRECTORIES: ReadonlySet<string> = new Set([
+  ".git",
+  ".conver",
+  "node_modules",
+  "target",
+  "dist",
+]);
+const DIGEST_MAX_FILES = 2000;
+const DIGEST_GIT_TIMEOUT_MS = 5000;
+const DIGEST_GIT_MAX_BUFFER_BYTES = 8 * 1024 * 1024;
+
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+function hashPathContent(hash: ReturnType<typeof createHash>, root: string, relative: string): void {
+  hash.update(relative);
+  hash.update("\0");
+  try {
+    const file = path.join(root, relative);
+    const stats = statSync(file);
+    hash.update(String(stats.size));
+    hash.update("\0");
+    hash.update(readFileSync(file));
+  } catch {
+    hash.update("unreadable");
+  }
+  hash.update("\0");
+}
+
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+function gitChangeListing(root: string): string[] | null {
+  try {
+    const head = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: DIGEST_GIT_TIMEOUT_MS,
+    }).trim();
+    const listing = execFileSync(
+      "git",
+      ["ls-files", "--modified", "--others", "--exclude-standard", "-z"],
+      {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: DIGEST_GIT_TIMEOUT_MS,
+        maxBuffer: DIGEST_GIT_MAX_BUFFER_BYTES,
+      },
+    );
+    const paths = listing
+      .split("\0")
+      .filter((entry) => entry.length > 0 && !entry.startsWith(".conver/"))
+      .sort();
+    return [head, ...paths];
+  } catch {
+    return null;
+  }
+}
+
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+function collectWorkspaceFiles(root: string, directory: string, files: string[]): void {
+  if (files.length >= DIGEST_MAX_FILES) return;
+  let entries;
+  try {
+    entries = readdirSync(directory, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (files.length >= DIGEST_MAX_FILES) return;
+    if (DIGEST_EXCLUDED_DIRECTORIES.has(entry.name)) continue;
+    const absolute = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      collectWorkspaceFiles(root, absolute, files);
+    } else if (entry.isFile()) {
+      files.push(path.relative(root, absolute).split(path.sep).join("/"));
+    }
+  }
+}
+
+/**
+ * Digest the workspace state that repair progress is measured against.
+ *
+ * Git workspaces hash HEAD plus every modified or untracked file's bytes, which
+ * is cheap and ignores ignored build output. Non-git workspaces fall back to a
+ * bounded recursive file hash. Harness-private state under `.conver` is always
+ * excluded so persisting repair bookkeeping does not look like progress.
+ */
+export function computeRepairStateDigest(root: string): string {
+  const hash = createHash("sha256");
+  if (!existsSync(root)) {
+    hash.update("absent");
+    return `sha256:${hash.digest("hex")}`;
+  }
+  const listing = gitChangeListing(root);
+  if (listing !== null) {
+    for (let index = 0; index < listing.length; index += 1) {
+      const entry = listing[index]!;
+      if (index === 0) {
+        hash.update(entry);
+        hash.update("\0");
+      } else {
+        hashPathContent(hash, root, entry);
+      }
+    }
+    return `sha256:${hash.digest("hex")}`;
+  }
+  const files: string[] = [];
+  collectWorkspaceFiles(root, root, files);
+  for (const file of files.sort()) hashPathContent(hash, root, file);
+  return `sha256:${hash.digest("hex")}`;
+}

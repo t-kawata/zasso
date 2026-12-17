@@ -1,3 +1,4 @@
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 // command-history.ts — the last ten command executions and the fail-stop rule.
@@ -47,10 +48,11 @@ export const COMPLETION_REPORT_DIRECTIVE =
   "On completion: brief telegraphic report, max 100 chars. No details.";
 
 /**
- * The full non-interactive override, sent only to stages whose command document
- * still allows a human question (explain and grill). The other stages already
- * carry this block in their own command file, so re-sending it there would be a
- * duplicate rather than an override.
+ * The full non-interactive override. It is attached programmatically to the
+ * stages whose command document allows a human question (explain, grill, drill)
+ * and to the upstream stages that previously relied only on their command file
+ * (educe, workspacify, smooth, graphify, boundify, split), so the enforcement
+ * does not drift with command documentation.
  */
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
 export const NON_INTERACTIVE_OVERRIDE = [
@@ -137,19 +139,52 @@ export const PACKAGE_ESCALATION_MESSAGES: readonly [string, string, string] = Ob
     "reach the package's terminal completion condition immediately.",
 ]);
 
+/**
+ * Upstream stage escalation texts for commands whose completion unit is a stage
+ * terminal condition rather than a ticket status. Same three-step strength as
+ * the package set without claiming a ticket status transition.
+ */
+// [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
+export const STAGE_ESCALATION_MESSAGES: readonly [string, string, string] = Object.freeze([
+  "The same stage command has already been sent and the stage's terminal condition has not been reached. " +
+    "Complete the work across packages whenever doing so is required to prevent omissions, contradictions, " +
+    "deficiencies, or hazards involving other packages, or any possibility of them. " +
+    "The design and information required for accurate and safe work already exist in full. " +
+    "Never ask a human for a judgment. Do not address or consult a human; decide everything yourself and finish this stage command now.",
+  "This is a repeated execution of a stage command. You must not stop, defer, or ask a human. " +
+    "Cross-package work is mandatory wherever any omission, contradiction, deficiency, or hazard could arise. " +
+    "All necessary design and information already exist. Decide and complete the command now, and reach this stage's terminal completion condition.",
+  "FINAL ATTEMPT. If this stage command does not reach its terminal completion condition after this execution, conver will stop and report the failure. " +
+    "Do not ask a human. Do not defer. Complete the work across packages wherever required, using the design and information that already exist, and reach the stage's terminal completion condition immediately.",
+]);
 /** Commands whose completion unit is a package, not one ticket. */
 const PACKAGE_SCOPED_COMMANDS: ReadonlySet<string> = new Set([
   "/consolidate-stubs",
   "/find-omissions",
   "/crystalize-readme",
   "/drill-rfc-down",
+  "/resolve-ticket",
+]);
+/** Commands whose completion unit is an upstream stage terminal condition. */
+const STAGE_SCOPED_COMMANDS: ReadonlySet<string> = new Set([
+  "/workspacify-tree",
+  "/workspacify-allocate",
+  "/educe-sequences",
+  "/explain-seed",
+  "/grill-me-for-rfc",
+  "/smooth-sequences",
+  "/graphify-rfc",
+  "/boundify-graph",
+  "/split-to-tickets",
 ]);
 
 // [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
 /** Select the escalation message set for the command's completion unit. */
 export function escalationMessagesForCommand(command: string): readonly [string, string, string] {
   const firstToken = command.trim().split(/\s+/, 1)[0] ?? "";
-  return PACKAGE_SCOPED_COMMANDS.has(firstToken) ? PACKAGE_ESCALATION_MESSAGES : ESCALATION_MESSAGES;
+  if (PACKAGE_SCOPED_COMMANDS.has(firstToken)) return PACKAGE_ESCALATION_MESSAGES;
+  if (STAGE_SCOPED_COMMANDS.has(firstToken)) return STAGE_ESCALATION_MESSAGES;
+  return ESCALATION_MESSAGES;
 }
 
 /** The location and reason recorded when the loop must stop. */

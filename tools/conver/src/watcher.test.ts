@@ -1,3 +1,4 @@
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-506 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-435 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-435 --for-spec --no-implementation-order`.
 // watcher.test.ts — prioritized filters, days and legacy config normalization.
@@ -320,11 +321,31 @@ describe("watcher resilience (PX-493)", () => {
     assert.equal(resolved.backoffNotifyAfterFailures, 4);
     assert.equal(resolved.idleTimeoutMinutes, 180);
     assert.equal(resolved.onceRepairMaxRetries, 3);
+    assert.equal(resolved.repairMaxRetries, 3);
     assert.equal(validateWatcherConfig(config()).valid, true);
     assert.equal(validateWatcherConfig({ ...config(), backoffMaxMinutes: 3 }).valid, false); // < intervalMinutes(5)
     assert.equal(validateWatcherConfig({ ...config(), backoffNotifyAfterFailures: 0 }).valid, false);
     assert.equal(validateWatcherConfig({ ...config(), idleTimeoutMinutes: -1 }).valid, false);
     assert.equal(validateWatcherConfig({ ...config(), onceRepairMaxRetries: -1 }).valid, false);
+  });
+
+  // @verifies C006
+  it("C006 validates and normalizes repairMaxRetries while accepting legacy configs without it", async () => {
+    const { resolveWatcherResilienceConfig } = await import("./watcher.js");
+    const legacy = normalizeWatcherConfig({ timezone: "Asia/Tokyo", intervalMinutes: 5, filters: [{ startTime: "00:00", endTime: "23:59" }] });
+    assert.equal(legacy.repairMaxRetries, undefined);
+    assert.equal(resolveWatcherResilienceConfig(legacy).repairMaxRetries, 3);
+    const withRepair = normalizeWatcherConfig({
+      timezone: "Asia/Tokyo",
+      intervalMinutes: 5,
+      repairMaxRetries: 2,
+      filters: [{ startTime: "00:00", endTime: "23:59" }],
+    });
+    assert.equal(withRepair.repairMaxRetries, 2);
+    assert.equal(resolveWatcherResilienceConfig(withRepair).repairMaxRetries, 2);
+    assert.equal(validateWatcherConfig({ ...config(), repairMaxRetries: -1 }).valid, false);
+    assert.equal(validateWatcherConfig({ ...config(), repairMaxRetries: 1.5 }).valid, false);
+    assert.equal(validateWatcherConfig({ ...config(), repairMaxRetries: 0 }).valid, true);
   });
 
   it("C004: failure deferrals grow exponentially and cap at backoffMaxMinutes", async () => {

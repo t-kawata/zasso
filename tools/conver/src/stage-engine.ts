@@ -1,3 +1,4 @@
+// [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
 // stage-engine.ts — execute the five-loop pipeline one derived action at a time.
 //
 // The engine holds no command list. Before every command it reads an immutable
@@ -12,6 +13,9 @@ import path from "node:path";
 import { SPLIT_STATUS_SUFFIX } from "../.claude/scripts/workspacify-order/lib/counters.mjs";
 import { buildDiagnostic, formatDiagnostic } from "./error.js";
 import type { Diagnostic, FailureClass } from "./error.js";
+import { restoreBackupRoot } from "./advisor/diff.js";
+import { classifyFailureForRepair, formatRepairAuditLine } from "./repair-policy.js";
+import { defaultRepairRegistry } from "./repair-registry.js";
 import {
   acceptanceDiagnostic,
   artifactDiagnostic,
@@ -30,6 +34,7 @@ import {
   EXPLAIN_OVERRIDE,
   GRILL_OVERRIDE,
   MAX_ESCALATIONS,
+  NON_INTERACTIVE_OVERRIDE,
 } from "./command-history.js";
 import {
   advanceAfterImplementation,
@@ -48,7 +53,7 @@ import type {
   PipelineSkip,
   RelativeStageProgress,
 } from "./pipeline-action.js";
-import { readPipelineSnapshot } from "./pipeline-snapshot.js";
+import { PipelineSnapshotError, readPipelineSnapshot } from "./pipeline-snapshot.js";
 import type { PipelineSnapshot } from "./pipeline-snapshot.js";
 import type {
   SelectionBlockInfo,
@@ -255,7 +260,7 @@ export interface StageBlockedRecord {
   readonly evidence: string;
 }
 
-// [::TICKET::] PX-512, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-515)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-512, PX-515, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-515|PX-527)' --for-spec --no-implementation-order`.
 export interface RunStagePlanInput {
   plan: StagePlan;
   workspace: WorkspaceModel;
@@ -289,6 +294,8 @@ export interface RunStagePlanInput {
   onPipelineBlocked?: (blocked: readonly SelectionBlockInfo[]) => void;
   /** Called once for every action isolated after its repair loop was spent. */
   onStageBlocked?: (record: StageBlockedRecord) => void;
+  /** Diagnostic directive carried from a previous repair cycle into the first send. */
+  initialRepairDirective?: string;
 }
 
 /** One upstream round that finished; emitted after its last target action. */
@@ -428,13 +435,21 @@ export function createRoundTracker(plan: StagePlan): RoundTracker {
   };
 }
 
+/** Programmatic non-interactive overrides for stages whose command docs alone are not the guarantee. */
+const STAGE_NON_INTERACTIVE_OVERRIDES: Partial<Record<StageName, string>> = Object.freeze({
+  workspacify: NON_INTERACTIVE_OVERRIDE,
+  educe: [EDUCE_FIXED_SPEC_OVERRIDE, NON_INTERACTIVE_OVERRIDE].join("\n\n"),
+  smooth: NON_INTERACTIVE_OVERRIDE,
+  graphify: NON_INTERACTIVE_OVERRIDE,
+  boundify: NON_INTERACTIVE_OVERRIDE,
+  split: NON_INTERACTIVE_OVERRIDE,
+});
 /** The override a stage appends to the shared prompt, or undefined. */
 export function promptOverrideFor(stage: StageName): string | undefined {
-  if (stage === "educe") return EDUCE_FIXED_SPEC_OVERRIDE;
   if (stage === "explain") return EXPLAIN_OVERRIDE;
   if (stage === "grill") return GRILL_OVERRIDE;
   if (stage === "drill") return DRILL_OVERRIDE;
-  return undefined;
+  return STAGE_NON_INTERACTIVE_OVERRIDES[stage];
 }
 
 /** True for a package that owes the seed-reading stages. */
@@ -756,7 +771,7 @@ function stageActionSignature(action: {
   return `${action.layer}:${action.stage}:${action.packageId ?? ""}:${action.round}`;
 }
 
-// [::TICKET::] PX-455, PX-469, PX-475, PX-478, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-475|PX-478|PX-524)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-475, PX-478, PX-524, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-475|PX-478|PX-524|PX-527)' --for-spec --no-implementation-order`.
 interface StageActionInput {
   action: Extract<PipelineAction, { kind: "stage" }>;
   workspace: WorkspaceModel;
@@ -776,6 +791,7 @@ interface StageActionInput {
   onRelativeProgress?: (record: RelativeProgressRecord) => void;
   completionOracle?: CommandCompletionOracle;
   escalationTracker?: StageEscalationTracker;
+  initialRepairDirective?: string;
 }
 
 /** Attach the stage action to a StageEngineError exactly once. */
@@ -801,9 +817,6 @@ function annotateStageError(
   }
   return error;
 }
-
-/** How many repair re-invocations one stage action may spend. */
-export const MAX_STAGE_REPAIRS = 2;
 
 /** The result of one stage action: done, or repair required. */
 // [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
@@ -832,7 +845,7 @@ export function buildRepairDirective(stage: StageName, diagnostic: Diagnostic): 
   ].join("\n");
 }
 
-// [::TICKET::] PX-455, PX-466, PX-469, PX-475, PX-478, PX-484, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-466|PX-469|PX-475|PX-478|PX-484|PX-524)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-466, PX-469, PX-475, PX-478, PX-484, PX-524, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-466|PX-469|PX-475|PX-478|PX-484|PX-524|PX-527)' --for-spec --no-implementation-order`.
 async function runStageAction(input: StageActionInput): Promise<StageActionOutcome> {
   const { action } = input;
   const definition = stageDefinition(action.stage);
@@ -892,9 +905,8 @@ async function runStageAction(input: StageActionInput): Promise<StageActionOutco
     cwd,
     round: action.round,
   };
-  let repairDirective: string | undefined;
+  let repairDirective: string | undefined = input.initialRepairDirective;
   let escalationLevel = 0;
-  let repairAttempt = 0;
   for (;;) {
     let lastCommandResponse = "";
     const snapshotBefore = captureCompletionSnapshot(target);
@@ -976,10 +988,6 @@ async function runStageAction(input: StageActionInput): Promise<StageActionOutco
         process.stdout.write(`${formatDiagnostic(diagnostic)}\n`);
         return { outcome: "repair-required", diagnostic };
       }
-      if (repairAttempt === MAX_STAGE_REPAIRS) {
-        return { outcome: "repair-required", diagnostic: annotated.diagnostic };
-      }
-      repairAttempt += 1;
       if (decision.kind === "resend") escalationLevel = decision.escalationLevel;
       repairDirective = buildRepairDirective(action.stage, annotated.diagnostic);
       continue;
@@ -1113,6 +1121,9 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
   let skips = 0;
   let cycles = 0;
   const blockedActions: StageBlockedRecord[] = [];
+  const blockedStageActionKeys = new Set<string>();
+  const mechanicalRepairAttempts = new Set<string>();
+  let pendingRepairDirective: string | undefined = input.initialRepairDirective;
   let lastStageSignature: string | null = null;
   const ranPairs = new Set<string>();
   const skippedPairs = new Set<string>();
@@ -1125,10 +1136,52 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         input.onPackageScopeResolved?.(scope);
       }
       if (scope !== null) assertScopeStillPresent(model.packages, scope);
-      const rawSnapshot = readSnapshot({ root: model.root, plan: input.plan, workspace: model });
-      const snapshot = scope === null
+      let rawSnapshot: PipelineSnapshot;
+      try {
+        rawSnapshot = readSnapshot({ root: model.root, plan: input.plan, workspace: model });
+      } catch (error) {
+        if (error instanceof PipelineSnapshotError && error.code === "TICKETS_UNREADABLE") {
+          const classification = classifyFailureForRepair({
+            code: error.code,
+            message: error.message,
+          });
+          const repairKey = `snapshot:${error.code}:${error.ticketsPath ?? model.root}`;
+          if (
+            classification.kind === "mechanical"
+            && classification.repairId !== null
+            && !mechanicalRepairAttempts.has(repairKey)
+          ) {
+            mechanicalRepairAttempts.add(repairKey);
+            const packageDirectory = error.ticketsPath === undefined
+              ? model.root
+              : path.dirname(error.ticketsPath);
+            const repairResult = defaultRepairRegistry.run(error.code, {
+              root: model.root,
+              packageDirectory,
+              backupRoot: restoreBackupRoot(model.root, Date.now()),
+              nowMs: Date.now(),
+            });
+            process.stdout.write(`${formatRepairAuditLine({
+              code: error.code,
+              classification: "mechanical",
+              repairId: repairResult.repairId || classification.repairId,
+              attempt: 1,
+              result: !repairResult.ok ? "rolled-back" : repairResult.applied ? "applied" : "no-op",
+            })}\n`);
+            if (repairResult.applied) {
+              lastStageSignature = null;
+              continue;
+            }
+          }
+        }
+        throw error;
+      }
+      const scopedSnapshot = scope === null
         ? rawSnapshot
         : filterSnapshotToScope(rawSnapshot, scope);
+      const snapshot = blockedStageActionKeys.size === 0
+        ? scopedSnapshot
+        : { ...scopedSnapshot, blockedActions: blockedStageActionKeys };
       const step = deriveNextPipelineStep(snapshot, state);
       roundTracker.recordSkips(step.skipped);
 
@@ -1325,28 +1378,77 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         onRelativeProgress: input.onRelativeProgress,
         completionOracle: input.deps.completionOracle,
         escalationTracker: input.deps.escalationTracker,
+        ...(pendingRepairDirective === undefined
+          ? {}
+          : { initialRepairDirective: pendingRepairDirective }),
       });
       if (actionOutcome.outcome === "repair-required") {
-        // The repair loop already spent its re-invocations. Record the action
-        // and let the next derivation reach another package; only a run with no
-        // unblocked action left completes as repair-required.
+        const actionCwd = stageAction.packageId === null
+          ? model.root
+          : model.packages.find((pkg) => pkg.id === stageAction.packageId)?.directory ?? model.root;
+        const repairClassification = classifyFailureForRepair({
+          code: actionOutcome.diagnostic.code,
+          message: actionOutcome.diagnostic.problem,
+          stage: stageAction.stage,
+          packageId: stageAction.packageId,
+        });
+        const repairKey = `${stageAction.stage}:${stageAction.packageId ?? ""}:${actionOutcome.diagnostic.code}`;
+        if (
+          repairClassification.kind === "mechanical"
+          && repairClassification.repairId !== null
+          && !mechanicalRepairAttempts.has(repairKey)
+        ) {
+          mechanicalRepairAttempts.add(repairKey);
+          const repairResult = defaultRepairRegistry.run(actionOutcome.diagnostic.code, {
+            root: model.root,
+            packageDirectory: actionCwd,
+            backupRoot: restoreBackupRoot(model.root, Date.now()),
+            nowMs: Date.now(),
+          });
+          process.stdout.write(`${formatRepairAuditLine({
+            code: actionOutcome.diagnostic.code,
+            classification: "mechanical",
+            repairId: repairResult.repairId || repairClassification.repairId,
+            attempt: 1,
+            result: !repairResult.ok ? "rolled-back" : repairResult.applied ? "applied" : "no-op",
+          })}\n`);
+          if (repairResult.applied) {
+            const tracker = input.deps.escalationTracker ?? defaultEscalationTracker;
+            tracker.reset(stageIdentity(
+              stageAction.stage,
+              stageAction.packageId,
+              stageAction.round,
+            ));
+            pendingRepairDirective = buildRepairDirective(stageAction.stage, actionOutcome.diagnostic);
+            lastStageSignature = null;
+            continue;
+          }
+        }
+        // Record the blocked action. Absolute package-scoped stages skip the
+        // blocked package for the rest of this tick so other packages run;
+        // workspace and relative stages stop this tick for a bounded retry.
         const record: StageBlockedRecord = {
-          stage: step.action.stage,
-          packageId: step.action.packageId,
-          round: step.action.round,
+          stage: stageAction.stage,
+          packageId: stageAction.packageId,
+          round: stageAction.round,
           code: actionOutcome.diagnostic.code,
           evidence: actionOutcome.diagnostic.problem,
         };
         blockedActions.push(record);
         input.onStageBlocked?.(record);
-        // A workspace stage has no later package to isolate; re-deriving it
-        // without its counter advancing is the non-progress case.
-        if (stageDefinition(step.action.stage).scope === "workspace") {
+        const relativeAction = isRelativeSelection(input.plan, stageAction.stage);
+        if (
+          stageDefinition(stageAction.stage).scope === "workspace"
+          || stageAction.packageId === null
+          || relativeAction
+        ) {
           return "repair-required";
         }
+        blockedStageActionKeys.add(`${stageAction.stage}:${stageAction.packageId}`);
         continue;
       }
 
+      pendingRepairDirective = undefined;
       if (stageAction.stage === "crystalize" && stageAction.packageId !== null) {
         const crystalized = snapshot.packages.find((pkg) => pkg.id === stageAction.packageId);
         state = recordCrystalizeSeal(

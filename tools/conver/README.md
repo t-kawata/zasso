@@ -935,6 +935,7 @@ workspacify 起点の計画では、パッケージ一覧がまだ存在しな�
   "backoffNotifyAfterFailures": 4,
   "idleTimeoutMinutes": 180,
   "onceRepairMaxRetries": 3,
+  "repairMaxRetries": 3,
   "packages": ["doors-core", "doors-operation"],
   "filters": [
     {
@@ -963,7 +964,8 @@ workspacify 起点の計画では、パッケージ一覧がまだ存在しな�
 | `backoffMaxMinutes` | tick 失敗時の再試行間隔の上限（分）。間隔は `intervalMinutes` から指数的に延び、この上限で頭打ち | `intervalMinutes` 以上。既定 `60` |
 | `backoffNotifyAfterFailures` | 連続失敗がこの回数に達したら Slack へ劣化通知を1回送る | 1以上の整数。既定 `4` |
 | `idleTimeoutMinutes` | tick 実行中の無活動（更新・コマンド遷移なし）がこの分数続いたらウォッチドッグが発動。`0` で無効 | 0以上。既定 `180` |
-| `onceRepairMaxRetries` | `once` モードで `repair-required` をこの回数まで指数間隔で再試行し、上限で stopped 終了 | 0以上の整数。既定 `3` |
+| `onceRepairMaxRetries` | `once` モードで `repair-required` をこの回数まで指数間隔で再試行し、上限で stopped 終了（`repairMaxRetries` 未指定時の互換設定） | 0以上の整数。既定 `3` |
+| `repairMaxRetries` | 修復可能な `repair-required` が連続したときに自動修復を続ける回数。`once` / `recurring` 共通で、上限到達時は `REPAIR_REQUIRED_EXHAUSTED` で stopped 終了 | 0以上の整数。既定 `3`（`0` で自動再試行なし） |
 | `packages` | 対象パッケージ名（任意）。CLI `-P` と同じ解決規則で、全パッケージスコープ段に適用 | 空配列不可、重複不可。workspace スコープ段を含む計画では `--allow-workspace-scope` が必要 |
 | `filters` | 優先順に評価するフィルター配列。**低いindexが優先** | 非空 |
 | `filters[].days` | 実行を許可する日付（`YYYY-MM-DD`） | 実在日付のみ、重複不可、空配列不可 |
@@ -980,7 +982,9 @@ workspacify 起点の計画では、パッケージ一覧がまだ存在しな�
   - **tick 失敗の指数バックオフ**: 継続扱いの失敗（修復可能エラー等）が続くと、次の tick 実行は `intervalMinutes` の指数倍（上限 `backoffMaxMinutes`）だけ遅延します。状態はセッション記録の `watcherBackoff` に永続化され、再起動後も再開します。成功した tick でリセットされます。
   - **通知**: 連続失敗が `backoffNotifyAfterFailures` に達すると Slack へ劣化通知を1回、回復した tick で回復通知を1回送ります（通知の送信失敗で tick は止まりません）。
   - **ウォッチドッグ**: 窓内・tick 実行中に `idleTimeoutMinutes` 分の無活動が続くと Slack 通知を1回送り、さらに30分猶予しても活動がなければ `WATCHDOG_IDLE_TIMEOUT` の停止詳細付きで stopped 終了します（詳細はセッション記録に残るため、同じ `-S` での再実行で再開できます）。窓外の待機中は発動しません。
-  - **`once` の修復再試行**: `repair-required` の間、1秒から指数的に延びる間隔（上限60秒＋ジッタ）で `onceRepairMaxRetries` 回まで再試行し、上限到達で `REPAIR_REQUIRED_EXHAUSTED` として stopped 終了します。例外時は従来どおり即座に stopped です。
+  - **`once` の修復再試行**: `repair-required` の間、1秒から指数的に延びる間隔（上限60秒＋ジッタ）で上限回まで再試行し、上限到達で `REPAIR_REQUIRED_EXHAUSTED` として stopped 終了します。例外時は従来どおり即座に stopped です。
+  - **3層自動修復**: `repair-required` と登録済みの修復可能な失敗は、(1) ホワイトリスト済みの機械修復（破損/空 `Tickets.json` の git HEAD または最新の有効な restore backup からの復旧、死活または heartbeat 切れの workspace/session lock の回収。変更前バイトを `.conver/restore-backups` に退避し、atomic 書き込みと検証、検証失敗時のバイト同一ロールバック、冪等 no-op を伴う）、(2) 直前の診断を `repairDirective` として渡す AI 修復（stage ごとに escalation level 0..3 を新しいカウンタで送信）、(3) 明示停止の3層で処理します。意味的成果物（`RFC.md` / `README.md` / graph 設計など）を機械修復が書き換えることはありません。
+  - **停止コードと上限**: `selection-blocked` / `residue-remaining` / `budget-exhausted` / `implementation-stopped` と未登録コードは再試行せず即時停止します。連続する `repair-required` が `repairMaxRetries` を超えると `REPAIR_REQUIRED_EXHAUSTED`、同じ失敗コードとワークスペース状態の fingerprint が連続すると `NO_REPAIR_PROGRESS` で stopped 終了し、詳細をセッション記録の `lastExitDetail` と `repair` に残します。成功した tick で修復状態はリセットされ、同じ `-S` での手動再起動は完了済み進捗を保ったまま新しい修復予算で再開します。監査ログは `[repair] code=<code> classification=<mechanical|ai|stop> repair=<id|-> attempt=<n> result=<applied|no-op|rolled-back|stopped>` 形式で、秘密情報を含みません。
 - `intervalMinutes` はフィルター単位には設定できません。時間帯ごとに異なる間隔が必要になった場合は別チケットで拡張します。
 
 **動作フロー**:

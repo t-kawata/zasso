@@ -6,12 +6,11 @@
 // phase order is the failure mode this ticket exists to prevent.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
-  MAX_STAGE_REPAIRS,
   StageEngineError,
   assertStageEvidenceAdvanced,
   classifyFailure,
@@ -33,7 +32,7 @@ import type {
   StageEngineDeps,
   StageRunRecord,
 } from "./stage-engine.js";
-import { CRYSTAL_TOKEN_COMPLETE } from "./pipeline-snapshot.js";
+import { CRYSTAL_TOKEN_COMPLETE, PipelineSnapshotError } from "./pipeline-snapshot.js";
 import type { PipelinePackageSnapshot, PipelineSnapshot } from "./pipeline-snapshot.js";
 import { createInitialPipelineState, serializePipelineState } from "./pipeline-action.js";
 import type { PipelineSkip } from "./pipeline-action.js";
@@ -47,7 +46,11 @@ import {
   EDUCE_FIXED_SPEC_OVERRIDE,
   EXPLAIN_OVERRIDE,
   GRILL_OVERRIDE,
+  MAX_ESCALATIONS,
+  NON_INTERACTIVE_OVERRIDE,
 } from "./command-history.js";
+import { promptOverrideFor } from "./stage-engine.js";
+import { StageEscalationTracker } from "./command-completion.js";
 import {
   PackageScopeError,
   parsePackageScopeRequest,
@@ -143,7 +146,7 @@ function loopOptions(model: WorkspaceModel = workspace()): WorkspaceLoopOptions 
   };
 }
 
-// [::TICKET::] PX-455, PX-466, PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-466|PX-484) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-466, PX-484, PX-526, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-466|PX-484|PX-526|PX-527)' --for-spec --no-implementation-order`.
 interface CommandRecord {
   command: string;
   cwd: string;
@@ -153,6 +156,7 @@ interface CommandRecord {
   promptOverride?: string;
   packageReference?: string;
   repairDirective?: string;
+  escalationLevel?: number;
   isResume?: boolean;
 }
 
@@ -374,7 +378,9 @@ describe("runStagePlan — command contract", () => {
       options: loopOptions(),
       deps: fake.deps,
     });
-    assert.strictEqual(fake.records.find((record) => record.stage === "educe")?.promptOverride, EDUCE_FIXED_SPEC_OVERRIDE);
+    const educeOverride = fake.records.find((record) => record.stage === "educe")?.promptOverride;
+    assert.ok(educeOverride?.includes(EDUCE_FIXED_SPEC_OVERRIDE));
+    assert.ok(educeOverride?.includes(NON_INTERACTIVE_OVERRIDE));
     assert.strictEqual(fake.records.find((record) => record.stage === "explain")?.promptOverride, EXPLAIN_OVERRIDE);
     assert.strictEqual(fake.records.find((record) => record.stage === "grill")?.promptOverride, GRILL_OVERRIDE);
 
@@ -390,6 +396,18 @@ describe("runStagePlan — command contract", () => {
     assert.strictEqual(drill?.promptOverride, DRILL_OVERRIDE);
     assert.strictEqual(drill?.cwd, "/ws/a");
     assert.strictEqual(drill?.round, 1);
+  });
+
+  it("C005 injects one non-interactive override for every upstream stage that lacked a programmatic override", () => {
+    for (const stage of ["workspacify", "smooth", "graphify", "boundify", "split"] as const) {
+      assert.strictEqual(promptOverrideFor(stage), NON_INTERACTIVE_OVERRIDE);
+    }
+    const educe = promptOverrideFor("educe") ?? "";
+    assert.ok(educe.includes(EDUCE_FIXED_SPEC_OVERRIDE));
+    assert.ok(educe.includes(NON_INTERACTIVE_OVERRIDE));
+    assert.strictEqual(promptOverrideFor("explain"), EXPLAIN_OVERRIDE);
+    assert.strictEqual(promptOverrideFor("grill"), GRILL_OVERRIDE);
+    assert.strictEqual(promptOverrideFor("drill"), DRILL_OVERRIDE);
   });
 
   it("runs workspacify's two commands consecutively and re-reads the model for educe", async () => {
@@ -1908,7 +1926,8 @@ describe("REPAIRABLE stage failures", () => {
     assert.match(fake.records[1]?.repairDirective ?? "", /Remedy: rerun \/graphify-rfc/);
   });
 
-  it("returns repair-required instead of throwing after the repair budget", async () => {
+  it("C004 sends escalation levels 0,1,2,3 and returns repair-required with ESCALATION_EXHAUSTED", async () => {
+    const blocked: Array<{ code: string }> = [];
     const fake = createFakeDeps(createFakeState(), {
       assertArtifact: () => {
         throw new StageEngineError(
@@ -1926,9 +1945,12 @@ describe("REPAIRABLE stage failures", () => {
       options: loopOptions(),
       deps: fake.deps,
       packageScopeRequest: parsePackageScopeRequest(["pkg-a"], true),
+      onStageBlocked: (record) => blocked.push({ code: record.code }),
     });
     assert.equal(reason, "repair-required");
-    assert.equal(fake.records.length, MAX_STAGE_REPAIRS + 1);
+    assert.equal(fake.records.length, MAX_ESCALATIONS + 1);
+    assert.deepStrictEqual(fake.records.map((record) => record.escalationLevel ?? 0), [0, 1, 2, 3]);
+    assert.equal(blocked[0]?.code, "ESCALATION_EXHAUSTED");
   });
 
   /** One package fails its acceptance gate; the other must still run. */
@@ -2416,6 +2438,143 @@ describe("runStagePlan — downstream relative forced rounds", () => {
       "boundary:find:1:pkg-b",
       "implement",
     ]);
+  });
+
+  // @verifies C002
+  it("C002 seeds the first stage send with the prior repair directive and resets escalation per repair cycle", async () => {
+    const fake = createFakeDeps(createFakeState(), {
+      escalationTracker: new StageEscalationTracker(),
+      assertArtifact: () => {
+        throw new StageEngineError(
+          "MISSING_STAGE_ARTIFACT",
+          "artifact absent",
+          undefined,
+          buildDiagnostic({
+            code: "MISSING_STAGE_ARTIFACT",
+            problem: "artifact absent",
+            cause: "test",
+            why: "test",
+            remedy: "repair",
+            recheck: "artifact exists",
+          }),
+          "REPAIRABLE",
+        );
+      },
+    });
+    const reason = await runStagePlan({
+      plan: parseStagePlan("graphify"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      packageScopeRequest: parsePackageScopeRequest(["pkg-a"], true),
+      initialRepairDirective: "# Prior repair\nProblem: previous failure",
+    });
+    assert.equal(reason, "repair-required");
+    assert.equal(fake.records[0]?.repairDirective, "# Prior repair\nProblem: previous failure");
+    assert.deepEqual(fake.records.map((record) => record.escalationLevel ?? 0), [0, 1, 2, 3]);
+  });
+
+  // @verifies C005
+  it("C005 lets other packages run after one package exhausts repair without STAGE_NOT_ADVANCING", async () => {
+    const state = createFakeState();
+    const blocked: string[] = [];
+    const fake = createFakeDeps(state, {
+      escalationTracker: new StageEscalationTracker(),
+      assertAcceptance: (input) => {
+        if (input.pkg?.id !== "pkg-a") return;
+        throw new StageEngineError(
+          "STAGE_NOT_ACCEPTED",
+          "pkg-a acceptance failed",
+          undefined,
+          buildDiagnostic({
+            code: "STAGE_NOT_ACCEPTED",
+            problem: "pkg-a failed",
+            cause: "test",
+            why: "test",
+            remedy: "repair pkg-a",
+            recheck: "acceptance passes",
+          }),
+          "REPAIRABLE",
+        );
+      },
+    });
+    const originalRun = fake.deps.runStageCommand;
+    (fake.deps as { runStageCommand: typeof originalRun }).runStageCommand = async (input) => {
+      const countsBefore = new Map(state.counts);
+      await originalRun(input);
+      if (input.packageId === "pkg-a") {
+        state.counts.clear();
+        for (const [key, value] of countsBefore) state.counts.set(key, value);
+      }
+    };
+    const reason = await runStagePlan({
+      plan: parseStagePlan("graphify"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onStageBlocked: (record) => blocked.push(record.packageId ?? "-"),
+    });
+    assert.equal(reason, "repair-required");
+    assert.equal(blocked.includes("pkg-a"), true);
+    assert.ok(fake.records.some((record) => record.stage === "graphify" && record.cwd === "/ws/b"));
+    assert.ok(fake.records.some((record) => record.stage === "graphify" && record.cwd === "/ws/a"));
+  });
+
+  // @verifies C001
+  it("C001 mechanically recovers corrupt Tickets.json encountered while reading the snapshot", async () => {
+    const root = mkdtempSync(join(tmpdir(), "conver-snapshot-repair-"));
+    try {
+      const packageDirectory = join(root, "crates", "a");
+      mkdirSync(packageDirectory, { recursive: true });
+      const ticketsPath = join(packageDirectory, "Tickets.json");
+      writeFileSync(ticketsPath, "{not json");
+      const backupDirectory = join(
+        root,
+        ".conver",
+        "restore-backups",
+        "2026-12-17T00-00-00-000Z",
+        "crates",
+        "a",
+      );
+      mkdirSync(backupDirectory, { recursive: true });
+      writeFileSync(join(backupDirectory, "Tickets.json"), JSON.stringify({ phases: [] }));
+      const model: WorkspaceModel = {
+        root,
+        name: "ws",
+        packages: [{
+          id: "pkg-a",
+          name: "a",
+          path: "crates/a",
+          directory: packageDirectory,
+          ticketsPath,
+        }],
+      };
+      const state = createFakeState();
+      let firstRead = true;
+      const fake = createFakeDeps(state, {
+        readSnapshot: ({ root: snapshotRoot, plan, workspace: snapshotModel }) => {
+          if (firstRead) {
+            firstRead = false;
+            throw new PipelineSnapshotError(
+              "TICKETS_UNREADABLE",
+              `${ticketsPath}: invalid JSON`,
+              ticketsPath,
+            );
+          }
+          return snapshotOf(state, plan, snapshotModel, snapshotRoot);
+        },
+      }, model);
+      await runStagePlan({
+        plan: parseStagePlan("graphify"),
+        workspace: model,
+        options: loopOptions(),
+        deps: fake.deps,
+      });
+      assert.equal(JSON.parse(readFileSync(ticketsPath, "utf8")).phases.length, 0);
+      assert.ok(fake.records.some((record) => record.stage === "graphify" && record.packageId === "pkg-a"));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
 });

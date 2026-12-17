@@ -19,6 +19,7 @@ import { writeFileAtomically } from "../atomic-write.js";
 import { readTicketsTextWithRetry } from "../tickets.js";
 import type { TicketsReadOptions } from "../tickets.js";
 import type { CommandScope } from "./scope.js";
+import { validateHistoryRecord } from "../../.claude/scripts/conver/progress-gif/history.js";
 
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 export interface WorkspaceSnapshot {
@@ -217,6 +218,26 @@ function isValidTicketsSnapshot(content: string): boolean {
   }
 }
 
+/**
+ * True when a newly created history file contains only records the documented
+ * run-history writer can produce. Malformed JSON, missing required fields or
+ * unknown enum values are rejected so a direct protected-state write stays a
+ * violation.
+ */
+// [::TICKET::] PX-526, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-526|PX-527)' --for-spec --no-implementation-order`.
+function isValidNewHistoryFile(content: string): boolean {
+  for (const line of content.split(/\r?\n/)) {
+    if (line.trim() === "") continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      return false;
+    }
+    if (validateHistoryRecord(parsed) !== null) return false;
+  }
+  return true;
+}
 /** Capture the workspace before a command runs. */
 export function snapshotWorkspace(
   root: string,
@@ -487,13 +508,16 @@ export function verifyWorkspace(
   for (const file of collectProtectedFiles(scope)) {
     const relative = path.relative(root, file).split(path.sep).join("/");
     if (known.has(relative)) continue;
-    let content = "";
+    let content: string | null = null;
     try {
       content = readFileSync(file, "utf8");
     } catch {
-      content = "";
+      content = null;
     }
-    const backup = recordBackup(relative, content);
+    if (relative.endsWith(".conver-history.jsonl") && content !== null && isValidNewHistoryFile(content)) {
+      continue;
+    }
+    const backup = recordBackup(relative, content ?? "");
     if (existsSync(file)) rmSync(file);
     restored.push(relative);
     violations.push({

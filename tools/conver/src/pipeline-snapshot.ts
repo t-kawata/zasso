@@ -65,12 +65,14 @@ export interface PipelinePackageSnapshot {
   readonly counts: ReadonlyMap<StageName, number | null>;
 }
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-527)' --for-spec --no-implementation-order`.
 export interface PipelineSnapshot {
   readonly root: string;
   readonly packages: readonly PipelinePackageSnapshot[];
   readonly rootCounts: ReadonlyMap<StageName, number | null>;
   readonly plan: StagePlan;
+  /** Tick-local blocked package actions that must not be derived again this run. */
+  readonly blockedActions?: ReadonlySet<string>;
 }
 
 /** File-system and counter seams; tests supply a deterministic variant. */
@@ -177,11 +179,12 @@ function readCrystalFreshness(packageDirectory: string, ticketsPath: string): Cr
 // [::TICKET::] PX-455, PX-475, PX-483, PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-475|PX-483|PX-489)' --for-spec --no-implementation-order`.
 export type PipelineSnapshotErrorCode = "TICKETS_UNREADABLE";
 
-// [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-527)' --for-spec --no-implementation-order`.
 export class PipelineSnapshotError extends Error {
   constructor(
     readonly code: PipelineSnapshotErrorCode,
     message: string,
+    readonly ticketsPath?: string,
   ) {
     super(message);
     this.name = "PipelineSnapshotError";
@@ -199,7 +202,7 @@ export function readTicketsFile(
     return readTicketsJsonWithRetry(ticketsPath, readOptions);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new PipelineSnapshotError("TICKETS_UNREADABLE", `${ticketsPath}: ${reason}`);
+    throw new PipelineSnapshotError("TICKETS_UNREADABLE", `${ticketsPath}: ${reason}`, ticketsPath);
   }
 }
 

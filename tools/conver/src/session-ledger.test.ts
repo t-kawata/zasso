@@ -1,3 +1,4 @@
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 // session-ledger.test.ts — the durable session record and its resume state machine.
 import { describe, it } from "node:test";
@@ -449,6 +450,31 @@ describe("PX-515 persisted pipeline state", () => {
     const io = memoryIo({ [sessionPath(ROOT, "s-0001")]: JSON.stringify(record) });
     assert.throws(
       () => readSession(ROOT, "s-0001", io),
+      (error: unknown) => (error as { code?: string }).code === "SESSION_CORRUPT",
+    );
+  });
+
+  // @verifies C006
+  it("C006 keeps legacy records without repair fields valid and accepts additive repair state", () => {
+    const io = memoryIo();
+    const legacy = baseRecord({ repair: undefined });
+    writeSession(ROOT, legacy, io);
+    const legacyLoaded = readSession(ROOT, legacy.sessionId, io);
+    assert.equal(legacyLoaded?.repair, undefined);
+    const withRepair = baseRecord({
+      repair: { attempts: 1, fingerprint: "sha256:aaa", lastDirective: "Problem: x" },
+    });
+    writeSession(ROOT, withRepair, io);
+    const repairLoaded = readSession(ROOT, withRepair.sessionId, io);
+    assert.deepEqual(repairLoaded?.repair, {
+      attempts: 1,
+      fingerprint: "sha256:aaa",
+      lastDirective: "Problem: x",
+    });
+    const malformed = { ...baseRecord(), repair: { attempts: -1, fingerprint: 1, lastDirective: null } };
+    const malformedIo = memoryIo({ [sessionPath(ROOT, "s-0002")]: JSON.stringify(malformed) });
+    assert.throws(
+      () => readSession(ROOT, "s-0002", malformedIo),
       (error: unknown) => (error as { code?: string }).code === "SESSION_CORRUPT",
     );
   });

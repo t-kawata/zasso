@@ -36,7 +36,7 @@ export type SessionEventStatus = "pending" | "sent" | "pushed" | "failed";
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
 export type SessionEventKind = "slack" | "push";
 
-// [::TICKET::] PX-474, PX-493, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-493|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-493, PX-509, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-493|PX-509|PX-527)' --for-spec --no-implementation-order`.
 export type SessionLedgerErrorCode =
   | "INVALID_SESSION_ID"
   | "SESSION_CORRUPT"
@@ -103,7 +103,15 @@ export interface PersistedWatcherBackoff {
   degradedNotified: boolean;
 }
 
-// [::TICKET::] PX-493, PX-509, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-493|PX-509|PX-515)' --for-spec --no-implementation-order`.
+/** Additive repair loop state persisted across ticks; absent on legacy records. */
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+export interface PersistedRepairState {
+  attempts: number;
+  fingerprint: string | null;
+  lastDirective: string | null;
+}
+
+// [::TICKET::] PX-493, PX-509, PX-515, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-493|PX-509|PX-515|PX-527)' --for-spec --no-implementation-order`.
 export interface SessionRecord {
   version: 1;
   sessionId: string;
@@ -126,6 +134,8 @@ export interface SessionRecord {
   lastExitDetail?: StopDetail;
   /** Tick backoff state resumed by the next watcher run; absent means zero state. */
   watcherBackoff?: PersistedWatcherBackoff;
+  /** Repair-loop state for a retryable incompletion; absent on legacy records. */
+  repair?: PersistedRepairState;
   /** Scope decisions and grants; absent on records written before PX-509. */
   scopeEvents?: readonly ScopeEvent[];
   createdAt: string;
@@ -239,7 +249,7 @@ export interface SessionBatchScope {
   readonly names: readonly string[];
 }
 
-// [::TICKET::] PX-474, PX-493 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-493)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-493, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-493|PX-527)' --for-spec --no-implementation-order`.
 export interface CreateSessionInput {
   readonly sessionId: string;
   readonly workspaceRoot: string;
@@ -250,6 +260,7 @@ export interface CreateSessionInput {
   readonly allowWorkspaceScope: boolean;
   readonly at: string;
   readonly watcherBackoff?: PersistedWatcherBackoff;
+  readonly repair?: PersistedRepairState;
 }
 
 /** Build a fresh in-progress record. */
@@ -273,6 +284,7 @@ export function createSessionRecord(input: CreateSessionInput): SessionRecord {
     lastAction: null,
     lastExitReason: null,
     ...(input.watcherBackoff === undefined ? {} : { watcherBackoff: { ...input.watcherBackoff } }),
+    ...(input.repair === undefined ? {} : { repair: { ...input.repair } }),
     createdAt: input.at,
     updatedAt: input.at,
   };
@@ -526,7 +538,7 @@ function isStopDetail(value: unknown): boolean {
     && (value.round === null || typeof value.round === "number");
 }
 
-// [::TICKET::] PX-478, PX-509, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-478|PX-509|PX-515)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-478, PX-509, PX-515, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-478|PX-509|PX-515|PX-527)' --for-spec --no-implementation-order`.
 function isSessionRecord(value: unknown): value is SessionRecord {
   if (!isRecord(value)) return false;
   return (
@@ -546,10 +558,23 @@ function isSessionRecord(value: unknown): value is SessionRecord {
     && (value.lastAction === null || isRecord(value.lastAction))
     && (value.lastExitReason === null || typeof value.lastExitReason === "string")
     && (value.lastExitDetail === undefined || isStopDetail(value.lastExitDetail))
+    && (value.repair === undefined || isPersistedRepairState(value.repair))
     && (value.scopeEvents === undefined
       || (Array.isArray(value.scopeEvents) && value.scopeEvents.every(isScopeEvent)))
     && typeof value.createdAt === "string"
     && typeof value.updatedAt === "string"
+  );
+}
+
+// [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
+function isPersistedRepairState(value: unknown): value is PersistedRepairState {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.attempts === "number"
+    && Number.isInteger(value.attempts)
+    && value.attempts >= 0
+    && (value.fingerprint === null || typeof value.fingerprint === "string")
+    && (value.lastDirective === null || typeof value.lastDirective === "string")
   );
 }
 
