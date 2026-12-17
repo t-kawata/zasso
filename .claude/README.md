@@ -1680,6 +1680,37 @@ are uppercase and set larger so they stay readable when the GIF is scaled down.
   Each row and the TOTAL row carry a RATE column: cache-hit input as a share of
   all input tokens, with a dash when a month has no input tokens.
 
+## Residue resolution convergence (PX-529)
+
+- Active residues are identified only from README `<::README-RESIDUE::>` and
+  `<::EXAMPLES-RESIDUE::>` markers. Stale `CRYSTALIZE-Status.json` residue rows
+  never create active coverage by themselves.
+- A persisted residue needs an open implementation ticket that carries a valid
+  structured `residueResolution` (`mode: remove` or `mode: retire` with matching
+  `residueIds`, and a `retirementRef` for retire). The ticket writers reject a
+  new or updated `residueIds` ticket without that structure; legacy tickets
+  already in `Tickets.json` stay readable until they close.
+- Coverage is never satisfied by minting a successor carrier ticket after a
+  terminal attempt. The drill residue gate keeps `RESIDUE_UNCOVERED` for active
+  residue without valid coverage and adds `RESIDUE_RESOLUTION_REQUIRED`,
+  `RESIDUE_RESOLUTION_INVALID`, `RESIDUE_RETIREMENT_PENDING`,
+  `RESIDUE_RETIREMENT_INVALID`, and `RESIDUE_RETIREMENT_STALE`.
+- Requirement retirement is explicit and machine-verifiable: the
+  `record-requirement-retirement` status subcommand stores an append-only
+  amendment reference, requirement and contract ids, superseding graph node ids,
+  a file-text condition predicate, retained-invariant tests, and a reopen check.
+  A stale predicate reopens the residue; crystalize rejects a generic
+  `waiver`/`conditionalComplete` completion request and keeps implementation
+  completeness as its absolute precondition.
+- Pipeline snapshots carry a per-package residue lifecycle summary and
+  fingerprint. A closed attempt with an unresolved residue routes to a bounded
+  `RESIDUE_RESOLUTION_REQUIRED` repair diagnostic instead of re-entering the
+  implementation loop on a ticket-set digest change alone. Valid removal or
+  retirement reaches `workspace-complete` without carrier cycling.
+- No workspace name or path is special-cased in production logic. The lifecycle
+  classifier is read-only; `auditWorkspaceResidues` reports package transitions
+  without writing any workspace file.
+
 ## Appendix
 - skills や plugin は、完全に内容を理解しているもの以外は絶対に入れるな
 - context-mode だけは予め入れておけ

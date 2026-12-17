@@ -61,7 +61,7 @@ function resolveSpecPath(ticketKey, ticketsPath) {
 }
 
 /** Parse command-line arguments */
-// [::TICKET::] PX-73 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-73 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-73, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-73|PX-529)' --for-spec --no-implementation-order`.
 function parseArgs(testArgs) {
   const args = testArgs || process.argv.slice(2);
   let ticketsPath = '';
@@ -76,6 +76,8 @@ function parseArgs(testArgs) {
   let acceptanceCriteria = null;
   let contracts = null;
   let notes = '';
+  let residueIds = null;
+  let residueResolution = null;
   for (const arg of args) {
     if (arg.startsWith('--tickets=')) {
       ticketsPath = arg.slice('--tickets='.length);
@@ -101,6 +103,10 @@ function parseArgs(testArgs) {
       contracts = JSON.parse(arg.slice('--contracts='.length));
     } else if (arg.startsWith('--notes=')) {
       notes = arg.slice('--notes='.length);
+    } else if (arg.startsWith('--residue-ids=')) {
+      residueIds = JSON.parse(arg.slice('--residue-ids='.length));
+    } else if (arg.startsWith('--residue-resolution=')) {
+      residueResolution = JSON.parse(arg.slice('--residue-resolution='.length));
     }
   }
   if (!ticketsPath) {
@@ -108,12 +114,12 @@ function parseArgs(testArgs) {
   } else {
     ticketsPath = path.resolve(ticketsPath);
   }
-  return { ticketsPath, ticketKey, title, background, scope, testUnit, testIntegration, testExceptions, default_files, acceptanceCriteria, contracts, notes };
+  return { ticketsPath, ticketKey, title, background, scope, testUnit, testIntegration, testExceptions, default_files, acceptanceCriteria, contracts, notes, residueIds, residueResolution };
 }
 
-// [::TICKET::] PX-73, PX-231 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-73|PX-231) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-73, PX-231, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-73|PX-231|PX-529)' --for-spec --no-implementation-order`.
 function main() {
-  const { ticketsPath, ticketKey, title, background, scope, testUnit, testIntegration, testExceptions, default_files, acceptanceCriteria, contracts, notes } = parseArgs();
+  const { ticketsPath, ticketKey, title, background, scope, testUnit, testIntegration, testExceptions, default_files, acceptanceCriteria, contracts, notes, residueIds, residueResolution } = parseArgs();
 
   if (!ticketKey) {
     console.error('Error: --ticket-key is required.');
@@ -148,6 +154,8 @@ function main() {
     if (acceptanceCriteria) ticketData.acceptanceCriteria = acceptanceCriteria;
     if (contracts) ticketData.contracts = contracts;
     if (notes) ticketData.notes = notes;
+    if (residueIds) ticketData.residueIds = residueIds;
+    if (residueResolution) ticketData.residueResolution = residueResolution;
     const input = JSON.stringify(ticketData);
     const stdout = execFileSync(process.execPath, [addTicketScript, ticketsPath, 'PX'], {
       encoding: 'utf8',

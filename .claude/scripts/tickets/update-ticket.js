@@ -1,6 +1,6 @@
 const fs = require("fs"),
   path = require("path");
-const { validateTickets, parseTicketKey } = require("../lib/validate-tickets");
+const { validateTickets, parseTicketKey, validateResidueResolutionForUpdate } = require("../lib/validate-tickets");
 const { prepareOrderedDocument } = require("./lib/order-write.js");
 const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 
@@ -72,7 +72,7 @@ function firstReverseFieldOnForwardTicket(ticket, updates) {
   }
   return reverseModeOf({ ...ticket, ...updates }) === MODE.REVERSE ? null : leaked;
 }
-// [::TICKET::] P22-10, PX-366, PX-401, PX-486, PX-503, PX-504, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(P22-10|PX-366|PX-401|PX-486|PX-503|PX-504|PX-518)' --for-spec --no-implementation-order`.
+// [::TICKET::] P22-10, PX-366, PX-401, PX-486, PX-503, PX-504, PX-518, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(P22-10|PX-366|PX-401|PX-486|PX-503|PX-504|PX-518|PX-529)' --for-spec --no-implementation-order`.
 function main() {
   const pendingWarnings = [];
   const args = process.argv.slice(2);
@@ -139,6 +139,7 @@ function main() {
           process.exit(1);
         }
         const previousStatus = p.tickets[i].status;
+        const previousTicket = JSON.parse(JSON.stringify(p.tickets[i]));
         if (appendFlag) {
           // PX-91: Reject --append for idempotent fields (targetStubs, targetCrimes).
           // These must always be replaced (not appended) to prevent unbounded accumulation.
@@ -179,6 +180,12 @@ function main() {
         const timestampField = STAGE_TIMESTAMP_FIELD[nextStatus];
         if (timestampField && nextStatus !== previousStatus && !p.tickets[i][timestampField]) {
           p.tickets[i][timestampField] = new Date().toISOString();
+        }
+        const residueErrors = validateResidueResolutionForUpdate(previousTicket, p.tickets[i], safe);
+        if (residueErrors.length > 0) {
+          console.log(JSON.stringify({ success: false, error: 'residueResolution validation failed', errors: residueErrors }));
+          console.error('[ERROR] Update rejected: ' + residueErrors.join('; '));
+          process.exit(1);
         }
         found = p.tickets[i];
         break;

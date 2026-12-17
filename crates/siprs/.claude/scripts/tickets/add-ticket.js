@@ -1,6 +1,6 @@
 const fs = require("fs"),
   path = require("path");
-const { validateTickets } = require("../lib/validate-tickets");
+const { validateTickets, validateResidueResolutionForNewTicket } = require("../lib/validate-tickets");
 const { toHomeRelativeDeep } = require("../lib/path-utils.js");
 const { DEFAULT_EXCLUDED_PHASES } = require("./lib/ticket-identity-renumber.js");
 const { pruneEmptyPhases } = require("./lib/phase-consolidation.js");
@@ -41,7 +41,7 @@ function resolvePhase(phases, phaseArg) {
  * @param {Object} ticketData — ticket data to add (phaseName is stripped if present)
  * @returns {{ success: boolean, ticketKey?: string, phase?: string, path?: string, error?: string }}
  */
-// [::TICKET::] PX-486, PX-503, PX-504, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-503|PX-504|PX-518)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-486, PX-503, PX-504, PX-518, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-503|PX-504|PX-518|PX-529)' --for-spec --no-implementation-order`.
 function addTicket(ticketsJsonPath, phaseArg, ticketData) {
   // A committed ticket must name no machine, including a path embedded in prose.
   ticketData = toHomeRelativeDeep(ticketData);
@@ -75,6 +75,10 @@ function addTicket(ticketsJsonPath, phaseArg, ticketData) {
   const newId = maxId + 1;
   const { phaseName, ...cleanTicketData } = ticketData;
   const ticket = { id: newId, phaseId: phase.id, status: "todo", ...cleanTicketData };
+  const residueErrors = validateResidueResolutionForNewTicket(ticket);
+  if (residueErrors.length > 0) {
+    return { success: false, error: "residueResolution validation failed", errors: residueErrors };
+  }
   phase.tickets.push(ticket);
   const producedKey = (phase.id === -1 ? "PX" : "P" + phase.id) + "-" + newId;
   const prepared = prepareOrderedDocument(data, { targetPath: resolvedPath });

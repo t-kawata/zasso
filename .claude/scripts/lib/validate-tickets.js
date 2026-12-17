@@ -6,12 +6,44 @@ const fs = require('fs'), path = require('path');
 const { isContractId } = require('../tickets/lib/contract-id');
 const { validateIdentity } = require('../tickets/lib/ticket-identity-renumber.js');
 const { findEmptyPhases } = require('../tickets/lib/phase-consolidation.js');
+const { validateResidueResolution } = require('../drill-rfc-down/lib/residue-lifecycle.mjs');
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const KEY_RE = /^(?:PX|P(-?\d+))-(\d+)$/; // For CLI args: P{phaseId}-{ticketId} or PX-{ticketId}
 const ALLOWED = ['todo', 'made', 'planned', 'done', 'reviewed', 'remanded'];
 const isRoundStatus = (s) => /^R[1-9]\d*$/.test(s);
 
 // [::TICKET::] PX-66, PX-67, PX-68, PX-69, PX-70, PX-71, PX-73, PX-114, P25-2, P25-3, P25-4, P25-5, P25-6, PX-326, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-66|PX-67|PX-68|PX-69|PX-70|PX-71|PX-73|PX-114|P25-2|P25-3|P25-4|P25-5|P25-6|PX-326|PX-486) --for-spec --no-implementation-order`.
+
+/** Validate structured residue resolution when a new ticket carries residueIds. */
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+function validateResidueResolutionForNewTicket(ticket) {
+  const validation = validateResidueResolution(ticket);
+  if (validation.ok) return [];
+  return validation.errors;
+}
+
+/**
+ * Validate residue resolution only when an update introduces or changes the
+ * residue fields. Legacy tickets already stored without the field stay readable.
+ */
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+function validateResidueResolutionForUpdate(previousTicket, updatedTicket, updates) {
+  const residueIds = Array.isArray(updatedTicket && updatedTicket.residueIds)
+    ? updatedTicket.residueIds
+    : [];
+  if (residueIds.length === 0) return [];
+  const previousIds = Array.isArray(previousTicket && previousTicket.residueIds)
+    ? previousTicket.residueIds
+    : [];
+  const touched = Object.prototype.hasOwnProperty.call(updates || {}, 'residueIds')
+    || Object.prototype.hasOwnProperty.call(updates || {}, 'residueResolution');
+  if (previousIds.length > 0 && !touched) return [];
+  const validation = validateResidueResolution(updatedTicket);
+  if (validation.legacy) return validation.errors;
+  return validation.ok ? [] : validation.errors;
+}
+
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
 function validateTickets(data) {
   const errors = [];
   if (!data || typeof data !== 'object' || Array.isArray(data)) { errors.push('Root must be a non-null object'); return { valid: false, errors }; }
@@ -247,6 +279,8 @@ function main() {
 if (require.main === module) main();
 module.exports = {
   validateTickets,
+  validateResidueResolutionForNewTicket,
+  validateResidueResolutionForUpdate,
   validateTicketRecord,
   validateTicketIdentity,
   reportEmptyChangeSets,

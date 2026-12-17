@@ -36,6 +36,7 @@ const { readGraphFile } = require('./validate-graph-arg.js');
 const { parentIdOf } = require('./validate-toc-proposal.js');
 const { validateTocStructure } = require('./validate-toc-structure.js');
 const { registerResidue, reconcileResidues } = require('./residue-registry.js');
+const { validateRequirementRetirement, evaluateFileTextCondition, findRequirementGraphFile } = require('../drill-rfc-down/lib/residue-lifecycle.mjs');
 const { emitDiagnostic } = require('../lib/diagnostic');
 
 /** CLI flag: explicit status file path */
@@ -59,7 +60,7 @@ const STEP_SUBCOMMANDS = ['start-step', 'end-step', 'fail-step', 'reset-to-step'
 /** Subcommands that read their input JSON from stdin */
 const STDIN_SUBCOMMANDS = [
   'propose-heading', 'confirm-heading', 'delete-heading', 'resolve-section', 'mark-residue',
-  'set-toc', 'set-section-states', 'record-residue', 'reconcile-residues', 'set-workspace',
+  'set-toc', 'set-section-states', 'record-residue', 'record-requirement-retirement', 'reconcile-residues', 'set-workspace',
 ];
 
 /** Subcommands that take no extra argument */
@@ -503,7 +504,7 @@ function confirmedContentOf(status, id) {
  * @param {Object} request — {id, heading}
  * @throws {Error} If id or heading are missing
  */
-// [::TICKET::] PX-156 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-156 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-156, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-156|PX-529)' --for-spec --no-implementation-order`.
 function executeResolveSection(status, request) {
   const { id, heading } = request || {};
   if (typeof id !== 'string' || id.trim() === '') {
@@ -511,6 +512,9 @@ function executeResolveSection(status, request) {
   }
   if (typeof heading !== 'string' || heading.trim() === '') {
     throw new Error('request.heading is required.');
+  }
+  if (request && (request.waiver === true || request.conditionalComplete === true || request.conditionalCompletion === true)) {
+    throw new Error('generic completion waiver is not supported; record a validated requirement retirement record or implement the capability');
   }
   const sections = status.grill.sections;
   const existing = sections.find((s) => s.id === id);
@@ -613,6 +617,92 @@ function executeSetSectionStates(status, input) {
   process.stdout.write(`Section states updated: ${sections.length}.\n`);
 }
 
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+function readRetirementGraph(status, explicitGraph) {
+  if (explicitGraph !== undefined) return explicitGraph;
+  let graphPath = null;
+  if (status && typeof status.graphFile === 'string' && status.graphFile.length > 0) {
+    const expanded = fromHomeRelative(status.graphFile);
+    if (fs.existsSync(expanded)) graphPath = expanded;
+  }
+  if (graphPath === null && status && typeof status.sourceFile === 'string' && status.sourceFile.length > 0) {
+    graphPath = findRequirementGraphFile(path.dirname(fromHomeRelative(status.sourceFile)));
+  }
+  if (graphPath === null) return undefined;
+  try {
+    return JSON.parse(fs.readFileSync(graphPath, 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+function retirementEvaluatorFor(status, options = {}) {
+  if (typeof options.evaluatePredicate === 'function') return options.evaluatePredicate;
+  const packageRoot = options.packageRoot
+    || (typeof status?.sourceFile === 'string' && status.sourceFile.length > 0
+      ? path.dirname(fromHomeRelative(status.sourceFile))
+      : null);
+  return (condition) => evaluateFileTextCondition(condition, (relativePath) => {
+    if (packageRoot === null) return '';
+    try {
+      return fs.readFileSync(path.join(packageRoot, relativePath), 'utf8');
+    } catch {
+      return '';
+    }
+  });
+}
+
+/**
+ * record-requirement-retirement: validate and upsert a strict retirement record.
+ */
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+function executeRecordRequirementRetirement(status, input) {
+  if (!input || typeof input !== 'object' || !input.retirement || typeof input.retirement !== 'object') {
+    throw new Error('record-requirement-retirement requires a retirement object.');
+  }
+  const graph = readRetirementGraph(status, input.graph);
+  const evaluatePredicate = retirementEvaluatorFor(status, input);
+  const verdict = validateRequirementRetirement(input.retirement, { graph, evaluatePredicate });
+  if (!verdict.ok) {
+    throw new Error(`requirement retirement rejected: ${verdict.errors.join('; ')}`);
+  }
+  status.grill = status.grill || {};
+  const list = Array.isArray(status.grill.requirementRetirements) ? [...status.grill.requirementRetirements] : [];
+  const record = { ...input.retirement, recordedAt: new Date().toISOString() };
+  const index = list.findIndex((entry) =>
+    entry.residueId === record.residueId && entry.amendmentId === record.amendmentId);
+  if (index >= 0) list[index] = record;
+  else list.push(record);
+  status.grill.requirementRetirements = list;
+  process.stdout.write(`Requirement retirement recorded: ${record.residueId} (${record.amendmentId}).\n`);
+}
+/**
+ * validateStoredRetirements: validate status retirement records against the graph and predicates.
+ */
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+function validateStoredRetirements(status, options = {}) {
+  const records = Array.isArray(status?.grill?.requirementRetirements)
+    ? status.grill.requirementRetirements
+    : [];
+  if (records.length === 0) return { ok: true, failures: [] };
+  const graph = readRetirementGraph(status, options.graph);
+  const evaluatePredicate = retirementEvaluatorFor(status, options);
+  const failures = [];
+  for (const record of records) {
+    const verdict = validateRequirementRetirement(record, { graph, evaluatePredicate });
+    if (!verdict.ok) {
+      failures.push({
+        residueId: record.residueId,
+        amendmentId: record.amendmentId,
+        errors: verdict.errors,
+        reopened: verdict.reopened,
+        record,
+      });
+    }
+  }
+  return { ok: failures.length === 0, failures };
+}
 /**
  * record-residue: upsert a structured residue into the registry.
  *
@@ -635,8 +725,25 @@ function executeRecordResidue(status, input) {
  * @param {Object} status — Status data
  * @param {{sections?: Array<object>}} input
  */
-// [::TICKET::] PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-451|PX-452) --for-spec --no-implementation-order`.
-function executeReconcileResidues(status, input) {
+// [::TICKET::] PX-451, PX-452, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-451|PX-452|PX-529)' --for-spec --no-implementation-order`.
+function executeReconcileResidues(status, input, options = {}) {
+  const validation = validateStoredRetirements(status, options);
+  if (!validation.ok) {
+    for (const failure of validation.failures) {
+      const residue = (status.grill.residues || []).find((entry) => entry.id === failure.residueId);
+      if (!residue) continue;
+      residue.state = 'persisting';
+      for (const sectionId of residue.sectionIds || []) {
+        const stored = (status.grill.sections || []).find((section) => section.id === sectionId);
+        if (stored) stored.state = 'residue';
+        if (input && Array.isArray(input.sections)) {
+          const provided = input.sections.find((section) => section.id === sectionId);
+          if (provided) provided.state = 'residue';
+        }
+      }
+      process.stderr.write(`Residue retirement reopened: ${failure.residueId} (${failure.errors.join('; ')}).\n`);
+    }
+  }
   const sections = input && Array.isArray(input.sections)
     ? input.sections
     : status.grill.sections;
@@ -740,7 +847,7 @@ function exitWithError(message, reason, action) {
 /**
  * Display usage instructions.
  */
-// [::TICKET::] PX-152, PX-153, PX-154, PX-155, PX-156, PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-152|PX-153|PX-154|PX-155|PX-156|PX-451|PX-452) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-152, PX-153, PX-154, PX-155, PX-156, PX-451, PX-452, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-152|PX-153|PX-154|PX-155|PX-156|PX-451|PX-452|PX-529)' --for-spec --no-implementation-order`.
 function printUsage() {
   process.stdout.write(`
 update-step-status.js — CRYSTALIZE-Status.json management
@@ -765,6 +872,7 @@ Subcommands:
   set-toc           Replace grill.toc.nodes with a derived, validated heading set
   set-section-states Record preserved/reanalyzed section states from stdin {sections}
   record-residue    Upsert a structured residue into grill.residues
+  record-requirement-retirement Validate and upsert a strict requirement retirement
   reconcile-residues Mark completed section residues resolved
   set-workspace      Record the workspace README update state
   reset-sections    Clear grill.sections and examplesApproved (Step 2 restart)
@@ -784,7 +892,7 @@ Step numbers: ${MIN_STEP} to ${MAX_STEP}
 /**
  * main — parse arguments, dispatch subcommand, write atomically.
  */
-// [::TICKET::] PX-152, PX-153, PX-154, PX-155, PX-156, PX-401, PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-152|PX-153|PX-154|PX-155|PX-156|PX-401|PX-451|PX-452) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-152, PX-153, PX-154, PX-155, PX-156, PX-401, PX-451, PX-452, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-152|PX-153|PX-154|PX-155|PX-156|PX-401|PX-451|PX-452|PX-529)' --for-spec --no-implementation-order`.
 function main() {
   let parsed;
   try {
@@ -872,6 +980,9 @@ function main() {
       case 'record-residue':
         executeRecordResidue(status, inputJson);
         break;
+      case 'record-requirement-retirement':
+        executeRecordRequirementRetirement(status, inputJson);
+        break;
       case 'reconcile-residues':
         executeReconcileResidues(status, inputJson);
         break;
@@ -939,6 +1050,8 @@ module.exports = {
   executeSetToc,
   executeSetSectionStates,
   executeRecordResidue,
+  executeRecordRequirementRetirement,
+  validateStoredRetirements,
   executeReconcileResidues,
   executeSetWorkspace,
   executeResetSections,

@@ -30,6 +30,7 @@ import repairFinding from '../lib/repair-finding.js';
 import recorder from '../lib/run-history-recorder.cjs';
 import { REPORT_STATES, writeDrillReport } from './drill-report.js';
 import { evaluateResidueCoverage } from './lib/residue-coverage.mjs';
+import { evaluateFileTextCondition, findRequirementGraphFile } from './lib/residue-lifecycle.mjs';
 
 const { renderFindings } = repairFinding;
 
@@ -167,8 +168,8 @@ function runWorkspaceResidue(workspaceRoot) {
  * @param {{readmePath: string|null, workspaceReadmePath: string|null, ticketsPath: string|null}} input
  * @returns {{gates: Array<object>, findings: Array<object>}}
  */
-// [::TICKET::] PX-452, PX-451 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-452|PX-451) --for-spec --no-implementation-order`.
-function runResidueCoverage({ readmePath, workspaceReadmePath, ticketsPath }) {
+// [::TICKET::] PX-452, PX-451, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-452|PX-451|PX-529)' --for-spec --no-implementation-order`.
+function runResidueCoverage({ readmePath, workspaceReadmePath, ticketsPath, graphPath }) {
   const packageReadme = readmePath && readmePath.length > 0 ? readmePath : null;
   const workspaceReadme = workspaceReadmePath && workspaceReadmePath.length > 0 ? workspaceReadmePath : null;
   if (packageReadme === null && workspaceReadme === null) return { gates: [], findings: [] };
@@ -184,11 +185,41 @@ function runResidueCoverage({ readmePath, workspaceReadmePath, ticketsPath }) {
       tickets = null;
     }
   }
-  const result = evaluateResidueCoverage({ readmeText, workspaceReadmeText, tickets });
+  const packageDir = packageReadme !== null
+    ? path.dirname(packageReadme)
+    : (ticketsPath !== null ? path.dirname(ticketsPath) : null);
+  let status = null;
+  let graph = null;
+  if (packageDir !== null) {
+    const statusPath = path.join(packageDir, 'CRYSTALIZE-Status.json');
+    if (existsSync(statusPath)) {
+      try { status = JSON.parse(readFileSync(statusPath, 'utf8')); } catch { status = null; }
+    }
+    const resolvedGraphPath = graphPath && existsSync(graphPath)
+      ? graphPath
+      : findRequirementGraphFile(packageDir);
+    if (resolvedGraphPath !== null && existsSync(resolvedGraphPath)) {
+      try { graph = JSON.parse(readFileSync(resolvedGraphPath, 'utf8')); } catch { graph = null; }
+    }
+  }
+  const evaluatePredicate = (condition) => {
+    if (!condition || typeof condition.path !== 'string' || packageDir === null) return false;
+    let text = '';
+    try { text = readFileSync(path.join(packageDir, condition.path), 'utf8'); } catch { text = ''; }
+    return evaluateFileTextCondition(condition, () => text);
+  };
+  const result = evaluateResidueCoverage({
+    readmeText,
+    workspaceReadmeText,
+    tickets,
+    status,
+    graph: graph ?? undefined,
+    evaluatePredicate,
+  });
   return { gates: [result.gate], findings: result.findings };
 }
 
-// [::TICKET::] PX-169, PX-365, PX-368, PX-369, PX-452, PX-451 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-169|PX-365|PX-368|PX-369|PX-452|PX-451) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-169, PX-365, PX-368, PX-369, PX-452, PX-451, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-169|PX-365|PX-368|PX-369|PX-452|PX-451|PX-529)' --for-spec --no-implementation-order`.
 function main() {
   const args = process.argv.slice(2);
   const rfcPath = argumentFor(args, 'rfc');
@@ -252,6 +283,7 @@ function main() {
     readmePath: argumentFor(args, 'readme'),
     workspaceReadmePath: argumentFor(args, 'workspace-readme'),
     ticketsPath,
+    graphPath: argumentFor(args, 'graph'),
   });
   const p2 = {
     gates: [...workspaceP2.gates, ...residueP2.gates],

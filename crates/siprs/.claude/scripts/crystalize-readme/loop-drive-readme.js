@@ -62,6 +62,7 @@ const {
 } = require('./validate-marker-grammar.js');
 const { assertReadmeLanguage } = require('./validate-readme-language.js');
 const { registerResidue, validateRegistry, detectOverDetection } = require('./residue-registry.js');
+const { validateRequirementRetirement, evaluateFileTextCondition, findRequirementGraphFile } = require('../drill-rfc-down/lib/residue-lifecycle.mjs');
 
 /** CLI flag: explicit status file path */
 const FLAG_STATUS = '--status=';
@@ -625,7 +626,7 @@ function examplesSummary(verdict) {
  * @param {{ statusPath: string|null, graphPath: string|null, subcommand: string|null }} parsed — Parsed arguments
  * @throws {Error} If input is invalid or the section is not found
  */
-// [::TICKET::] PX-156, PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-156|PX-451|PX-452) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-156, PX-451, PX-452, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-156|PX-451|PX-452|PX-529)' --for-spec --no-implementation-order`.
 function executeSectionTransition(parsed) {
   const statusPath = resolveStatusPath(parsed);
   const status = readStatus(statusPath);
@@ -638,6 +639,9 @@ function executeSectionTransition(parsed) {
 
   const text = fs.readFileSync(readmePath, 'utf8');
   const isResolve = parsed.subcommand === SUBCOMMAND_RESOLVE;
+  if (isResolve && (input.waiver === true || input.conditionalComplete === true || input.conditionalCompletion === true)) {
+    throw new Error('generic completion waiver is not supported; record a validated requirement retirement record or implement the capability');
+  }
   if (!isResolve) assertStructuredResidue(input, parsed.requireStructuredResidue);
   if (parsed.englishOnly) assertReadmeLanguage(content);
   const confirmedContent = confirmedContentOf(status, id);
@@ -731,10 +735,40 @@ function executeExamplesTransition(parsed) {
     : 'Examples section marked as residue. README.md now records <::EXAMPLES-RESIDUE::> with the evidence, and CRYSTALIZE-Status.json marks it \'residue\'.\n');
 }
 
+// [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
+function validateLoopRetirements(status, parsed) {
+  const records = Array.isArray(status?.grill?.requirementRetirements)
+    ? status.grill.requirementRetirements
+    : [];
+  if (records.length === 0) return { ok: true, errors: [] };
+  let graph;
+  const root = parsed.packageRoot
+    || (typeof status.sourceFile === 'string' && status.sourceFile.length > 0
+      ? path.dirname(fromHomeRelative(status.sourceFile))
+      : null);
+  const graphFile = status.graphFile || parsed.graphPath
+    || (root === null ? null : findRequirementGraphFile(root));
+  if (typeof graphFile === 'string' && fs.existsSync(fromHomeRelative(graphFile))) {
+    try { graph = JSON.parse(fs.readFileSync(fromHomeRelative(graphFile), 'utf8')); } catch { graph = undefined; }
+  }
+  const evaluatePredicate = (condition) => evaluateFileTextCondition(condition, (relativePath) => {
+    if (root === null) return '';
+    try { return fs.readFileSync(path.join(root, relativePath), 'utf8'); } catch { return ''; }
+  });
+  const errors = [];
+  for (const record of records) {
+    const verdict = validateRequirementRetirement(record, { graph, evaluatePredicate });
+    if (!verdict.ok) {
+      errors.push(`${verdict.reopened ? 'RESIDUE_RETIREMENT_STALE' : 'RESIDUE_RETIREMENT_INVALID'} ${record.residueId}: ${verdict.errors.join('; ')}`);
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
 /**
  * main — CLI entry point.
  */
-// [::TICKET::] PX-156, PX-366, PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-156|PX-366|PX-451|PX-452) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-156, PX-366, PX-451, PX-452, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-156|PX-366|PX-451|PX-452|PX-529)' --for-spec --no-implementation-order`.
 function main() {
   let parsed;
   try {
@@ -790,7 +824,12 @@ function main() {
         status.grill.evidence = { previousDigest, digest: parsed.evidenceDigest };
         atomicWrite(statusPath, JSON.stringify(status, null, 2));
       }
+      const retirementVerdict = validateLoopRetirements(status, parsed);
       const verdict = { ...validateRegistry(status.grill.residues || [], text), overDetection };
+      if (!retirementVerdict.ok) {
+        verdict.ok = false;
+        verdict.errors = [...(verdict.errors || []), ...retirementVerdict.errors];
+      }
       process.stdout.write(`${JSON.stringify(verdict)}\n`);
       process.stderr.write(verdict.ok
         ? 'Residues valid: every record has evidence and reinforcement, ids are unique, and resolved ids are absent from the README.\n'
