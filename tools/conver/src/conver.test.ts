@@ -152,6 +152,7 @@ const state: {
   sessionCommits: unknown[];
   sessionStatus: string;
   sessionExitReason: string | null;
+  sessionExitDetail: unknown;
   sessionResumed: boolean;
   sessionOpenError: Error | null;
   metaProxyStarts: Array<{ upstream: string; metaApiKey?: string; deepseekUpstream?: string }>;
@@ -229,6 +230,7 @@ const state: {
   sessionCommits: [],
   sessionStatus: "in_progress",
   sessionExitReason: null,
+  sessionExitDetail: undefined,
   sessionResumed: false,
   sessionOpenError: null,
   metaProxyStarts: [],
@@ -481,8 +483,14 @@ mock.module("./session-ledger.js", {
       state.sessionStatus = "complete";
       return { ...record, status: "complete" };
     },
-    markSessionExit: (record: Record<string, unknown>, reason: string) => {
+    markSessionExit: (
+      record: Record<string, unknown>,
+      reason: string,
+      _at?: string,
+      detail?: unknown,
+    ) => {
       state.sessionExitReason = reason;
+      state.sessionExitDetail = detail;
       return { ...record, lastExitReason: reason };
     },
     createSessionRecord: () => ({}),
@@ -498,6 +506,7 @@ mock.module("./locks.js", {
     acquireSessionLock: () => ({ file: "/ws/.conver/sessions/s-test.lock", release: () => {} }),
     releaseLock: () => {},
     touchLock: () => {},
+    retryLockOperation: async (operation: () => unknown) => operation(),
     LockError: class extends Error {
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
       constructor(readonly code: string, message: string) {
@@ -818,6 +827,7 @@ beforeEach(() => {
   state.sessionCommits = [];
   state.sessionStatus = "in_progress";
   state.sessionExitReason = null;
+  state.sessionExitDetail = undefined;
   state.sessionResumed = false;
   state.sessionOpenError = null;
   state.stageInitialProgress = null;
@@ -1289,6 +1299,44 @@ describe("main", () => {
     );
   });
   // @verifies C003
+  it("C003 preserves the full diagnostic in the watcher stop detail", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "smooth";
+    state.stageOutcome = "repair-required";
+    const diagnostic = {
+      code: "SELECTION_BLOCKED",
+      problem: "selection blocked by dependency",
+      cause: "ticket dependency missing",
+      why: "the pipeline cannot advance the blocked package",
+      remedy: "resolve the dependency ticket first",
+      recheck: "the selection becomes executable",
+      evidence: "crates/a/Tickets.json",
+    };
+    state.stageBlockedRecords = [{
+      stage: "smooth",
+      packageId: null,
+      round: 1,
+      code: "SELECTION_BLOCKED",
+      evidence: "selection blocked",
+      diagnostic,
+    }];
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    } finally {
+      state.termination.resolve();
+      await running;
+    }
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    const exitDetail = state.sessionExitDetail as { diagnostic?: unknown } | undefined;
+    assert.deepStrictEqual(exitDetail?.diagnostic, diagnostic);
+  });
+
+  // @verifies C003
   it("C003 keeps a repeated retryable code on the repair path with a structured audit line", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
@@ -1330,6 +1378,80 @@ describe("main", () => {
     await main();
     assert.deepStrictEqual(state.exitCalls, [1]);
   });
+  it("exits 1 and reports a repair-required direct stage outcome", async () => {
+    mockExit();
+    state.cli.tasks = "grill";
+    state.stageOutcome = "repair-required";
+    const diagnostic = {
+      code: "STAGE_NOT_ACCEPTED",
+      problem: "grill output incomplete",
+      cause: "the stage command returned without RFC.md",
+      why: "an incomplete upstream artifact must not feed smooth",
+      remedy: "rerun grill and complete RFC.md",
+      recheck: "the grill acceptance gate accepts RFC.md",
+      evidence: "crates/a",
+    };
+    state.stageBlockedRecords = [{
+      stage: "grill",
+      packageId: "pkg-a",
+      round: 1,
+      code: "STAGE_NOT_ACCEPTED",
+      evidence: "grill output incomplete",
+      diagnostic,
+    }];
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    const text = stderr.chunks.join("");
+    assert.ok(text.includes("STAGE_NOT_ACCEPTED"), text);
+    assert.ok(text.includes("grill output incomplete"), text);
+  });
+
+  it("exits 1 when a repairable StageEngineError escapes the direct stage plan", async () => {
+    mockExit();
+    state.cli.tasks = "grill";
+    const { StageEngineError: MockStageEngineError } = await import("./stage-engine.js");
+    state.stageError = new MockStageEngineError(
+      "STAGE_NOT_ADVANCING",
+      "stage grill was derived twice",
+    );
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    const text = stderr.chunks.join("");
+    assert.ok(text.includes("STAGE_NOT_ADVANCING"), text);
+    assert.ok(text.includes("stage grill was derived twice"), text);
+  });
+
+  it("exits 1 when an unreadable Tickets snapshot escapes the direct stage plan", async () => {
+    mockExit();
+    state.cli.tasks = "grill";
+    const { PipelineSnapshotError } = await import("./pipeline-snapshot.js");
+    state.stageError = new PipelineSnapshotError(
+      "TICKETS_UNREADABLE",
+      "/ws/crates/a/Tickets.json: malformed JSON",
+      "/ws/crates/a/Tickets.json",
+    );
+    const stderr = captureStream(process.stderr);
+    try {
+      await main();
+    } finally {
+      stderr.restore();
+    }
+    assert.deepStrictEqual(state.exitCalls, [1]);
+    const text = stderr.chunks.join("");
+    assert.ok(text.includes("TICKETS_UNREADABLE"), text);
+    assert.ok(text.includes("malformed JSON"), text);
+  });
+
   // @verifies C002
   it("C002 refreshes the workspace model before each recurring watcher tick", async () => {
     mockExit();

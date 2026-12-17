@@ -983,8 +983,9 @@ workspacify 起点の計画では、パッケージ一覧がまだ存在しな�
   - **通知**: 連続失敗が `backoffNotifyAfterFailures` に達すると Slack へ劣化通知を1回、回復した tick で回復通知を1回送ります（通知の送信失敗で tick は止まりません）。
   - **ウォッチドッグ**: 窓内・tick 実行中に `idleTimeoutMinutes` 分の無活動が続くと Slack 通知を1回送り、さらに30分猶予しても活動がなければ `WATCHDOG_IDLE_TIMEOUT` の停止詳細付きで stopped 終了します（詳細はセッション記録に残るため、同じ `-S` での再実行で再開できます）。窓外の待機中は発動しません。
   - **`once` の修復再試行**: `repair-required` の間、1秒から指数的に延びる間隔（上限60秒＋ジッタ）で上限回まで再試行し、上限到達で `REPAIR_REQUIRED_EXHAUSTED` として stopped 終了します。例外時は従来どおり即座に stopped です。
-  - **3層自動修復**: `repair-required` と登録済みの修復可能な失敗は、(1) ホワイトリスト済みの機械修復（破損/空 `Tickets.json` の git HEAD または最新の有効な restore backup からの復旧。`git show` は大容量 Tickets 向けの maxBuffer/timeout を持ち、復旧元は object + `phases` 配列の最小 schema で検証。明示された stale/unreadable lock のみをバックアップ・検証付きで回収し、live lock や無関係な session lock は削除しない。変更前バイトを `.conver/restore-backups` に退避し、atomic 書き込みと検証、検証失敗時のバイト同一ロールバック、冪等 no-op、例外の構造化失敗返却を伴う）、(2) problem/cause/why/remedy/recheck を含む直前の診断を `repairDirective` として渡す AI 修復（stage ごとに escalation level 0..3、修復予算・no-progress fingerprint・audit で拘束。未知の読取可能な失敗コードも有界な AI 修復へ入る）、(3) 明示停止の3層で処理します。意味的成果物（`RFC.md` / `README.md` / graph 設計など）を機械修復が書き換えることはありません。保護ガードは ticket コマンドが自パッケージに新規作成する valid JSON の `Tickets.json` のみを狭く許可します。
-  - **停止コードと上限**: `selection-blocked` / `residue-remaining` / `budget-exhausted` / `implementation-stopped`、live lock (`SESSION_LOCKED`)・lock 書込み失敗 (`LOCK_WRITE_FAILED`)・stale scope/selection・order crossing などの明示的な必要停止条件は自動削除せず、必要に応じた有界 backoff の後に stop します。連続する `repair-required` が `repairMaxRetries` を超えると `REPAIR_REQUIRED_EXHAUSTED`、同じ失敗コードとワークスペース状態の fingerprint が連続すると `NO_REPAIR_PROGRESS` で stopped 終了し、詳細をセッション記録の `lastExitDetail` と `repair` に残します。修復進捗の状態 digest は観測用 `.conver-history*.jsonl` を除外し、staged 変更を検出し、非 git ツリーも決定的に走査します。一度/継続 watcher とも例外・修復不能な snapshot 読取失敗を有界修復へ通し、予算超過後に明示停止します。成功した tick で修復状態はリセットされ、同じ `-S` での手動再起動は完了済み進捗を保ったまま新しい修復予算で再開します。監査ログは `[repair] code=<code> classification=<mechanical|ai|stop> repair=<id|-> attempt=<n> result=<applied|no-op|rolled-back|stopped>` 形式で、秘密情報を含みません。
+  - **watcher なしの直接 stage 実行**: `-w` を付けない stage-only 実行でも、`workspace-complete` / `no-selected-work` / `implementation-not-selected` 以外の outcome（`repair-required` や例外由来の停止）を成功扱いしません。full diagnostic と stop detail を stderr に出力して `exit 1` で終了します。
+  - **3層自動修復**: `repair-required` と登録済みの修復可能な失敗は、(1) ホワイトリスト済みの機械修復（破損/空 `Tickets.json` の git HEAD または最新の有効な restore backup からの復旧。`git show` は大容量 Tickets 向けの maxBuffer/timeout を持ち、復旧元は object + `phases` 配列の最小 schema で検証。明示された stale/unreadable lock のみをバックアップ・検証付きで回収し、live lock や無関係な session lock は削除しない。変更前バイトを `.conver/restore-backups` に退避し、atomic 書き込みと検証、検証失敗時のバイト同一ロールバック、冪等 no-op、`inspect` / `targetPath` / `apply` / `verify` 例外の構造化失敗返却を伴う）、(2) problem/cause/why/remedy/recheck を含む直前の診断を `repairDirective` として渡す AI 修復（stage ごとに escalation level 0..3、修復予算・no-progress fingerprint・audit で拘束。未知の読取可能な失敗コードも有界な AI 修復へ入る）、(3) 明示停止の3層で処理します。意味的成果物（`RFC.md` / `README.md` / graph 設計など）を機械修復が書き換えることはありません。保護ガードは ticket コマンドが自パッケージに新規作成または更新する `Tickets.json` を、object + `phases` 配列を持つ valid document に限って狭く許可します。
+  - **停止コードと上限**: `selection-blocked` / `residue-remaining` / `budget-exhausted` / `implementation-stopped`、live lock (`SESSION_LOCKED`)・lock 書込み失敗 (`LOCK_WRITE_FAILED`)・stale scope/selection・order crossing などの明示的な必要停止条件は自動削除せず、必要に応じた有界 backoff の後に stop します。lock 獲得と watcher セッション開始は共有の `retryLockOperation` で同じ有界バックオフを使用し、live lock は削除しません。連続する `repair-required` が `repairMaxRetries` を超えると `REPAIR_REQUIRED_EXHAUSTED`、同じ失敗コードとワークスペース状態の fingerprint が連続すると `NO_REPAIR_PROGRESS` で stopped 終了し、詳細（full diagnostic を含む）をセッション記録の `lastExitDetail` と `repair` に残します。修復進捗の状態 digest は観測用 `.conver-history*.jsonl` を除外し、staged 変更を検出し、非 git ツリーも決定的に走査します。一度/継続 watcher とも例外・修復不能な snapshot 読取失敗を有界修復へ通し、予算超過後に明示停止します。成功した tick で修復状態はリセットされ、同じ `-S` での手動再起動は完了済み進捗を保ったまま新しい修復予算で再開します。監査ログは `[repair] code=<code> classification=<mechanical|ai|stop> repair=<id|-> attempt=<n> result=<applied|no-op|rolled-back|stopped>` 形式で、秘密情報を含みません。
 - `intervalMinutes` はフィルター単位には設定できません。時間帯ごとに異なる間隔が必要になった場合は別チケットで拡張します。
 
 **動作フロー**:
@@ -1436,9 +1437,10 @@ conver の `.claude` ディレクトリ（スラッシュコマンド群・チ�
 
 ```bash
 npm install
+npm install --prefix .claude --no-audit --no-fund --ignore-scripts
 ```
 
-ランタイム依存は `@agentclientprotocol/sdk ^2.5.0`、`@agentclientprotocol/claude-agent-acp ^0.102.0`、`node-cron ^4.5.0` です。
+ランタイム依存は `@agentclientprotocol/sdk ^2.5.0`、`@agentclientprotocol/claude-agent-acp ^0.102.0`、`node-cron ^4.5.0` です。`.claude/package.json` の依存（`@okforest/okf` / `ajv` / `beautiful-mermaid` / `sql.js`）も、`install.js` の環境レポートと実行時の依存関係チェックが forward rotation の readiness として検査します。`.claude/node_modules` が存在しない場合は、先に上記の `npm install --prefix .claude` で解決します。
 
 ### ビルド
 
@@ -1500,6 +1502,8 @@ install.js -t /path/to/target/.claude
 `install.js` はスクリプト自身の位置（`__dirname`）から相対的に `.claude` ディレクトリを特定するため、どのカレントディレクトリから実行しても正しく動作します。
 
 ミラー完了後、インストール先の `.claude/CLAUDE.md` は **`.claude` の親ディレクトリ**（プロジェクトルート）へ `CLAUDE.md` としてコピーされます。Claude Code がプロジェクト指示をルートから読む一方、指示の権威はインストールされた `.claude` 側に一本化されるため、再インストールで両方が更新され、ルート側の手編集が配布ツリーから乖離しません。
+
+`install.js` は各インストール後に `ENV-DEPS.json` を評価し、forward rotation の全 npm root と必須ツールを `ENV-MANIFEST.json` に記録してレポートします。forward rotation が未準備の場合は exit 1、reverse rotation の未導入（`P22-4` / `P24-1` 未 converge の tree-sitter 系など）は警告レポートのみで exit code には影響しません。forward-rotation regression gate が reverse 依存の不足で検証できない場合も警告に留まります。
 
 ### 実行時の依存関係チェック
 

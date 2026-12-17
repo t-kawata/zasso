@@ -5,11 +5,13 @@ import assert from "node:assert/strict";
 
 import {
   DEFAULT_LOCK_STALE_MS,
+  LockError,
   acquireLock,
   acquireLockWithRetry,
   acquireSessionLock,
   acquireWorkspaceLock,
   releaseLock,
+  retryLockOperation,
   sessionLockPath,
   touchLock,
   workspaceLockPath,
@@ -205,5 +207,36 @@ describe("acquireLockWithRetry", () => {
     );
     assert.equal(sleeps, 1);
     assert.equal(io.files.get(file), record);
+  });
+});
+
+describe("retryLockOperation", () => {
+  it("retries only lock errors with the shared bounded backoff", async () => {
+    let lockAttempts = 0;
+    let sleeps = 0;
+    const result = await retryLockOperation(
+      () => {
+        lockAttempts += 1;
+        if (lockAttempts < 2) throw new LockError("SESSION_LOCKED", "held");
+        return "acquired";
+      },
+      { maxAttempts: 3, baseDelayMs: 0, sleep: async () => { sleeps += 1; } },
+    );
+    assert.equal(result, "acquired");
+    assert.equal(lockAttempts, 2);
+    assert.equal(sleeps, 1);
+
+    let nonLockAttempts = 0;
+    await assert.rejects(
+      () => retryLockOperation(
+        () => {
+          nonLockAttempts += 1;
+          throw new Error("unexpected");
+        },
+        { maxAttempts: 3, baseDelayMs: 0, sleep: async () => {} },
+      ),
+      /unexpected/,
+    );
+    assert.equal(nonLockAttempts, 1);
   });
 });

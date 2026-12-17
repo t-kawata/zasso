@@ -71,6 +71,7 @@ import {
   acquireSessionLock,
   acquireWorkspaceLock,
   releaseLock,
+  retryLockOperation,
   touchLock,
   DEFAULT_LOCK_STALE_MS,
   LockError,
@@ -1110,30 +1111,14 @@ interface OpenWatcherSessionInput {
   readonly allowWorkspaceScope: boolean;
 }
 
-/** Acquire the workspace and session locks, then create or resume the record. */
-// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
-const WATCHER_LOCK_MAX_ATTEMPTS = 3;
-const WATCHER_LOCK_BASE_DELAY_MS = 1_000;
-
-// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
-function delayMs(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 /** Acquire the workspace and session locks with bounded backoff on contention. */
 // [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 async function openWatcherSessionWithRetry(input: OpenWatcherSessionInput): Promise<WatcherSessionRuntime> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return openWatcherSession(input);
-    } catch (error) {
-      if (!(error instanceof LockError) || attempt >= WATCHER_LOCK_MAX_ATTEMPTS) throw error;
-      await delayMs(WATCHER_LOCK_BASE_DELAY_MS * 2 ** (attempt - 1));
-    }
-  }
+  return retryLockOperation(() => openWatcherSession(input));
 }
 
-// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
+/** Acquire the workspace and session locks, then create or resume the record. */
+// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
 function openWatcherSession(input: OpenWatcherSessionInput): WatcherSessionRuntime {
   const sessionId = canonicalizeSessionId(input.sessionId);
   const lockOptions: LockOptions = {
@@ -1523,6 +1508,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
       round: detail?.round ?? null,
       reason: stopReason,
       remedy: detail?.remedy ?? "inspect the diagnostic, repair the reported state, then rerun with the same session id",
+      ...(detail?.diagnostic === undefined ? {} : { diagnostic: detail.diagnostic }),
     };
     process.stderr.write(`${formatStopDetail(nextDetail, model.name)}\n`);
     exitReason = "stopped";
@@ -2250,7 +2236,7 @@ export async function main(): Promise<void> {
     } else if (usesImplementationGroupPlan) {
       await runNormalMode(options, model, display, resolvedPackageScope, volatileSession);
     } else {
-      await runStageMode({
+      const outcome = await runStageMode({
         cli: options,
         plan,
         root: model.root,
@@ -2260,6 +2246,19 @@ export async function main(): Promise<void> {
         ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
         ...(volatileSession === undefined ? {} : { sessionRuntime: volatileSession }),
       });
+      // Direct stage mode has no retry loop, so every non-settled outcome is a
+      // reported stop instead of a silent success exit.
+      if (!isSettledReason(outcome.reason)) {
+        if (outcome.detail !== undefined) {
+          if (outcome.detail.diagnostic !== undefined) {
+            process.stderr.write(`${formatDiagnostic(outcome.detail.diagnostic)}\n`);
+          }
+          process.stderr.write(`${formatStopDetail(outcome.detail, model.name)}\n`);
+        } else {
+          process.stderr.write(`conver.js — stage stopped: ${outcome.reason}\n`);
+        }
+        lifecycle.shutdown(1);
+      }
     }
   } catch (error) {
     if (error instanceof LoopStoppedError) {

@@ -203,6 +203,44 @@ describe("mechanical repair registry", () => {
   });
 
   // @verifies C001
+  it("C001 contains inspection and target-resolution exceptions without touching the target", () => {
+    const root = mkdtempSync(join(tmpdir(), "conver-repair-inspect-"));
+    try {
+      const target = join(root, "Tickets.json");
+      writeFileSync(target, "original-bytes");
+      const throwingInspect = createMechanicalRepair({
+        id: "px529-throwing-inspect",
+        failureCodes: ["TICKETS_UNREADABLE"],
+        targetPath: () => target,
+        inspect: () => { throw new Error("EACCES inspect"); },
+        apply: () => ({ changed: true, description: "never" }),
+        verify: () => ({ ok: true, reason: "never" }),
+      });
+      const inspectFailure = throwingInspect.run({ root, packageDirectory: root });
+      assert.equal(inspectFailure.ok, false);
+      assert.equal(inspectFailure.applied, false);
+      assert.match(inspectFailure.reason, /inspection failed: EACCES inspect/);
+      assert.equal(readFileSync(target, "utf8"), "original-bytes");
+
+      const throwingTarget = createMechanicalRepair({
+        id: "px529-throwing-target",
+        failureCodes: ["TICKETS_UNREADABLE"],
+        targetPath: () => { throw new Error("ENOENT target"); },
+        inspect: () => ({ applicable: true, reason: "target probe" }),
+        apply: () => ({ changed: true, description: "never" }),
+        verify: () => ({ ok: true, reason: "never" }),
+      });
+      const targetFailure = throwingTarget.run({ root, packageDirectory: root });
+      assert.equal(targetFailure.ok, false);
+      assert.equal(targetFailure.applied, false);
+      assert.match(targetFailure.reason, /target resolution failed: ENOENT target/);
+      assert.equal(readFileSync(target, "utf8"), "original-bytes");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // @verifies C001
   it("C001 rejects schema-invalid recovery sources without overwriting unrecoverable data", () => {
     const root = mkdtempSync(join(tmpdir(), "conver-repair-schema-"));
     try {

@@ -193,6 +193,23 @@ describe("post-command diff (C003)", () => {
     assert.equal(existsSync(ownTickets), false);
   });
 
+  // @verifies C002
+  it("C002 rejects a newly created own-package Tickets.json that lacks a phases document", () => {
+    const { root, core } = createScopeWorkspace();
+    const ownTickets = join(core, "Tickets.json");
+    rmSync(ownTickets);
+    const scope = createCommandScope(core, "/split-to-tickets");
+    const snapshot = snapshotWorkspace(root, scope);
+    for (const invalidDocument of ["{}", "[]"]) {
+      writeFileSync(ownTickets, invalidDocument);
+      const result = verifyWorkspace(snapshot, root, scope, { command: "/split-to-tickets" });
+      assert.ok(result.violations.some(
+        (violation) => violation.reason === "PROTECTED_STATE" && violation.path.endsWith("Tickets.json"),
+      ));
+      assert.equal(existsSync(ownTickets), false);
+    }
+  });
+
   it("names a new out-of-scope file", () => {
     const { root, core, store } = createScopeWorkspace();
     const scope = createCommandScope(core);

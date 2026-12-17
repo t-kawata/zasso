@@ -37,8 +37,16 @@ const README_FILE_NAME = 'README.md';
  * `settings.local.json` accumulates the permissions of the project that holds it, so conver's
  * copy is a starting point rather than an authority. `node_modules` is written by dependency
  * resolution, and deleting it would undo that work on every run. `.DS_Store` is Finder metadata.
+ * The natenv CLI shim is maintained inside each consuming project (and ignored by some project
+ * roots' broad `bin` directory rule), so the mirror must not delete a target's shim merely because
+ * the source tree does not carry one.
  */
-const SYNC_EXCLUDES = Object.freeze(['settings.local.json', 'node_modules', '.DS_Store']);
+const SYNC_EXCLUDES = Object.freeze([
+  'settings.local.json',
+  'node_modules',
+  '.DS_Store',
+  '/skills/natenv/bin',
+]);
 const BASELINE_RELATIVE_PATH = 'tests/workspacify-tree/baselines/manifest-hashes.json';
 
 // The installer is a command line tool, so stdout is its product rather than a

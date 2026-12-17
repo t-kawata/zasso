@@ -99,8 +99,21 @@ export function createMechanicalRepair(definition: MechanicalRepairDefinition): 
   const inspect = (context: RepairContext): RepairInspection => definition.inspect(context);
   const apply = (context: RepairContext): RepairApplication => definition.apply(context);
   const verify = (context: RepairContext): RepairVerification => definition.verify(context);
+  const failureResult = (reason: string): MechanicalRepairResult => ({
+    ok: false,
+    applied: false,
+    repairId: definition.id,
+    reason,
+    backupPath: null,
+  });
   const run = (context: RepairContext): MechanicalRepairResult => {
-    const inspection = inspect(context);
+    let inspection: RepairInspection;
+    try {
+      inspection = inspect(context);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return failureResult(`inspection failed: ${message}`);
+    }
     if (!inspection.applicable) {
       return {
         ok: true,
@@ -110,7 +123,13 @@ export function createMechanicalRepair(definition: MechanicalRepairDefinition): 
         backupPath: null,
       };
     }
-    const target = definition.targetPath(context);
+    let target: string | null;
+    try {
+      target = definition.targetPath(context);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return failureResult(`target resolution failed: ${message}`);
+    }
     if (target === null) {
       return {
         ok: true,

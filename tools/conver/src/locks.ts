@@ -133,31 +133,42 @@ function delayMs(ms: number): Promise<void> {
 }
 
 /**
+ * Run one lock operation with bounded backoff on LockError.
+ *
+ * Non-lock failures propagate immediately; a live holder keeps its lock and
+ * the last lock diagnostic is rethrown when the attempt budget ends.
+ */
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
+export async function retryLockOperation<T>(
+  operation: () => T | Promise<T>,
+  retry: LockRetryOptions = {},
+): Promise<T> {
+  const maxAttempts = Math.max(1, Math.trunc(retry.maxAttempts ?? DEFAULT_LOCK_RETRY_ATTEMPTS));
+  const baseDelayMs = Math.max(0, retry.baseDelayMs ?? DEFAULT_LOCK_RETRY_BASE_DELAY_MS);
+  const sleep = retry.sleep ?? delayMs;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!(error instanceof LockError) || attempt >= maxAttempts) throw error;
+      await sleep(baseDelayMs * 2 ** (attempt - 1));
+    }
+  }
+}
+
+/**
  * Acquire one lock with bounded backoff.
  *
  * A live holder keeps its lock: this retries acquisition so the holder can
  * release it, then rethrows the lock diagnostic when the attempt budget ends.
  */
+// [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 export async function acquireLockWithRetry(
   file: string,
   options: LockOptions,
   retry: LockRetryOptions = {},
 ): Promise<LockHandle> {
-  const maxAttempts = Math.max(1, Math.trunc(retry.maxAttempts ?? DEFAULT_LOCK_RETRY_ATTEMPTS));
-  const baseDelayMs = Math.max(0, retry.baseDelayMs ?? DEFAULT_LOCK_RETRY_BASE_DELAY_MS);
-  const sleep = retry.sleep ?? delayMs;
-  let lastError: LockError | null = null;
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    try {
-      return acquireLock(file, options);
-    } catch (error) {
-      if (!(error instanceof LockError)) throw error;
-      lastError = error;
-      if (attempt >= maxAttempts) throw error;
-      await sleep(baseDelayMs * 2 ** (attempt - 1));
-    }
-  }
-  throw lastError ?? new LockError("LOCK_WRITE_FAILED", `cannot acquire ${file}`);
+  return retryLockOperation(() => acquireLock(file, options), retry);
 }
 
 /** Refresh the heartbeat of the lock this handle owns. */

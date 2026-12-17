@@ -111,6 +111,28 @@ describe('install.js mirrors the .claude tree into the target', () => {
     });
   });
 
+  it('preserves the natenv CLI shim under skills/natenv/bin across mirror runs', () => {
+    withTemporaryRoot('install-natenv-', (root) => {
+      const target = path.join(root, '.claude');
+      const shim = path.join(target, 'skills', 'natenv', 'bin', 'natenv');
+      const shimContent = '#!/usr/bin/env sh\nexec node "$(dirname "$0")/../scripts/natenv.mjs" "$@"\n';
+      fs.mkdirSync(path.dirname(shim), { recursive: true });
+      fs.writeFileSync(shim, shimContent, { mode: 0o755 });
+
+      const first = installInto(target);
+
+      assert.equal(first.status, 0, `stderr: ${first.stderr}`);
+      assert.equal(fs.existsSync(shim), true, 'the target-owned natenv shim must survive the mirror');
+      assert.equal(fs.readFileSync(shim, 'utf8'), shimContent);
+      assert.notEqual(fs.statSync(shim).mode & 0o111, 0, 'the shim must stay executable');
+
+      const second = installInto(target);
+      assert.equal(second.status, 0, `stderr: ${second.stderr}`);
+      assert.equal(fs.existsSync(shim), true, 'a repeated mirror must not delete the shim');
+      assert.equal(fs.readFileSync(shim, 'utf8'), shimContent);
+    });
+  });
+
   it('never touches project-owned files: settings.local.json, node_modules, .DS_Store', () => {
     withTemporaryRoot('install-owned-', (root) => {
       const target = path.join(root, '.claude');

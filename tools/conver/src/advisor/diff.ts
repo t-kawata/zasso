@@ -504,12 +504,12 @@ export function verifyWorkspace(
     if (after === before) continue;
     if (relative.endsWith(".conver-history.jsonl") && after.startsWith(before)) continue;
     // A ticket command owns only its package's Tickets.json and must leave it
-    // valid JSON; a cross-package or empty write is a protected-state violation.
+    // a valid Tickets document; cross-package or malformed writes are violations.
     if (
       relative.endsWith("Tickets.json")
       && ticketCommand
       && path.resolve(file) === packageTicketsPath
-      && isValidTicketsSnapshot(after)
+      && isValidTicketsDocument(after)
     ) {
       continue;
     }
@@ -543,7 +543,7 @@ export function verifyWorkspace(
       && ticketCommand
       && path.resolve(file) === packageTicketsPath
       && content !== null
-      && isValidTicketsSnapshot(content)
+      && isValidTicketsDocument(content)
     ) {
       continue;
     }
