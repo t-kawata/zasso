@@ -175,6 +175,7 @@ install-to-projects:
 	node install.js -y -t ~/shyme/rtx/.claude
 	node install.js -y -t ~/shyme/loom/.claude
 	node install.js -y -t ~/shyme/p2pbx/.claude
+	node install.js -y -t ~/shyme/lowma/.claude
 	cp README.md $(CONVER_DEPLOY_DIR)/README.md
 	cp scripts/version.mjs $(CONVER_DEPLOY_DIR)/version.mjs
 	cp scripts/verify-release.mjs $(CONVER_DEPLOY_DIR)/verify-release.mjs
@@ -193,3 +194,4 @@ push-all: build-conver
 	$(MAKE) -C ~/shyme/rtx push
 	$(MAKE) -C ~/shyme/loom push
 	$(MAKE) -C ~/shyme/p2pbx push
+	$(MAKE) -C ~/shyme/lowma push
