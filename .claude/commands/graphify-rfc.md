@@ -286,7 +286,7 @@ G2 edge-assign:
 - every node: ≥1 edge; no orphan.
 - type: `depends_on` / `implements` / `refines` / `extends` / `conflicts_with` / `triggers` / `constrains` / `supersedes` / `references` / `precedes` / `part_of` / `validates`.
 - edge: `from`, `to`, `type`, `attributes`, `contracts`.
-- attributes: `strength` = `hard` | `soft`; `bidirectional` = bool; optional `note` ≤240 chars.
+- attributes: `strength` = `hard` | `soft`; `bidirectional` = bool; optional `note` ≤240 chars; optional `strengthRationale` = non-empty string recording why a demoted edge is soft.
 - contracts: `C000` id; non-empty `precondition`, `postcondition`, `invariant`.
 
 ```bash

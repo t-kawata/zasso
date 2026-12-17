@@ -128,8 +128,11 @@ export function projectionMatches(contract, row) {
  * @returns {{ id: string, title?: string }|undefined}
  */
 // [::TICKET::] PX-502 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-502 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
 export function declaringBoundaryNode(nodes, boundaryId) {
-  const needle = `boundary-${boundaryId}`;
+  const raw = String(boundaryId ?? '');
+  if (raw.length === 0) return undefined;
+  const needle = raw.startsWith('boundary-') ? raw : `boundary-${raw}`;
   return (nodes ?? []).find((node) => {
     if (typeof node?.title !== 'string') return false;
     const index = node.title.indexOf(needle);

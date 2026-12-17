@@ -2,7 +2,14 @@
 import { execFileSync } from 'node:child_process';
 
 import { validateUsageCache, writeUsageCache } from './usage-cache.js';
-import { bucketCost, DEFAULT_PRICES, isPeak, jstDateKey } from './usage.js';
+import {
+  acrossFileIdentity,
+  bucketCost,
+  convertSupersededMachines,
+  isPeak,
+  jstDateKey,
+  resolveModelPrices,
+} from './usage.js';
 
 export const DEFAULT_CACHE_FILE = 'progress-gif/snapshots/usage-cache.json';
 
@@ -19,11 +26,14 @@ function compareText(left, right) {
 }
 
 /** Keep the largest value of each field, exactly as the aggregation merge does. */
-// [::TICKET::] PX-376 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-376 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-376, PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-376|PX-525)' --for-spec --no-implementation-order`.
 function mergeRecord(records, record) {
-  const current = records.get(record.key);
+  // The same identity rule as the aggregation merge: a provisional proxy id
+  // names different messages in different sessions, so it alone is not unique.
+  const key = acrossFileIdentity(record);
+  const current = records.get(key);
   if (!current) {
-    records.set(record.key, { ...record });
+    records.set(key, { ...record });
     return;
   }
   current.ms = Math.max(current.ms, record.ms);
@@ -65,13 +75,16 @@ function emptyDay() {
   };
 }
 
-// [::TICKET::] PX-376 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-376 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-376, PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-376|PX-525)' --for-spec --no-implementation-order`.
 function accumulateDay(days, record) {
   const date = jstDateKey(record.ms);
-  let day = days.get(date);
+  // USD is priced per model, so cost needs one group per date and model while
+  // the reported token totals stay model-blind and are summed per date later.
+  const key = `${date}\u0000${record.model}`;
+  let day = days.get(key);
   if (!day) {
-    day = emptyDay();
-    days.set(date, day);
+    day = { date, model: record.model, ...emptyDay() };
+    days.set(key, day);
   }
   const bucket = isPeak(record.ms, NO_HOLIDAYS) ? day.peak : day.offpeak;
   bucket.records += 1;
@@ -107,7 +120,10 @@ export async function recoverUsageLedger({ repoRoot, filePath = DEFAULT_CACHE_FI
       continue;
     }
     let revisionRecords = 0;
-    for (const [machineId, section] of validated.machines) {
+    // Every earlier schema stored the pre-correction miss count. Recovery writes
+    // the current schema, so the correction has to happen here; otherwise the
+    // inflated miss would be republished as current and never converted again.
+    for (const [machineId, section] of convertSupersededMachines(validated)) {
       let target = machines.get(machineId);
       if (!target) {
         target = { configDir: section.configDir, legacy: section.legacy === true, files: new Map() };
@@ -178,19 +194,25 @@ export async function recoverUsageLedger({ repoRoot, filePath = DEFAULT_CACHE_FI
     outputMachines.set(machineId, { configDir: target.configDir, legacy: target.legacy === true, files });
   }
 
-  const dayRows = [...days.keys()].sort(compareText).map((date) => {
-    const day = days.get(date);
-    const costUsd = bucketCost(day.offpeak, DEFAULT_PRICES.offpeak).total
-      + bucketCost(day.peak, DEFAULT_PRICES.peak).total;
-    return {
-      date,
-      records: day.offpeak.records + day.peak.records,
-      cacheMissInputTokens: day.offpeak.cache_miss_input_tokens + day.peak.cache_miss_input_tokens,
-      cacheHitInputTokens: day.offpeak.cache_hit_input_tokens + day.peak.cache_hit_input_tokens,
-      outputTokens: day.offpeak.output_tokens + day.peak.output_tokens,
-      costUsd,
-    };
-  });
+  // Sorted by date, then model, so the priced sum is deterministic.
+  const dayTotals = new Map();
+  for (const key of [...days.keys()].sort(compareText)) {
+    const group = days.get(key);
+    const prices = resolveModelPrices(group.model);
+    const costUsd = bucketCost(group.offpeak, prices.offpeak).total
+      + bucketCost(group.peak, prices.peak).total;
+    let row = dayTotals.get(group.date);
+    if (!row) {
+      row = { date: group.date, records: 0, cacheMissInputTokens: 0, cacheHitInputTokens: 0, outputTokens: 0, costUsd: 0 };
+      dayTotals.set(group.date, row);
+    }
+    row.records += group.offpeak.records + group.peak.records;
+    row.cacheMissInputTokens += group.offpeak.cache_miss_input_tokens + group.peak.cache_miss_input_tokens;
+    row.cacheHitInputTokens += group.offpeak.cache_hit_input_tokens + group.peak.cache_hit_input_tokens;
+    row.outputTokens += group.offpeak.output_tokens + group.peak.output_tokens;
+    row.costUsd += costUsd;
+  }
+  const dayRows = [...dayTotals.values()];
 
   if (write && outputPath) {
     await writeUsageCache({ cachePath: outputPath, machines: outputMachines });

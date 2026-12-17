@@ -296,9 +296,19 @@ async function assertObserveSkipBeforeProjectDetection(testCase) {
   }
 }
 
+// @verifies C005
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
 function runPatchedRunAll(tempRoot) {
   const wrapperPath = path.join(tempRoot, 'run-all-wrapper.js');
   const tempTestsDir = path.join(tempRoot, 'tests');
+  // The runner resolves discovery through ./lib/test-discovery, so the relocated
+  // copy needs that module beside it. The module is pure over the tree it scans.
+  const libDir = path.join(tempRoot, 'lib');
+  fs.mkdirSync(libDir, { recursive: true });
+  fs.copyFileSync(
+    path.join(__dirname, '..', 'lib', 'test-discovery.js'),
+    path.join(libDir, 'test-discovery.js'),
+  );
   let source = fs.readFileSync(path.join(__dirname, '..', 'run-all.js'), 'utf8');
   source = source.replace('const testsDir = __dirname;', `const testsDir = ${JSON.stringify(tempTestsDir)};`);
   fs.writeFileSync(wrapperPath, source);

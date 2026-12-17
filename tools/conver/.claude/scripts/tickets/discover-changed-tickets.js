@@ -17,6 +17,7 @@ const {
   argumentValue,
   ticketKeyOf,
 } = require('./lib/gate-report.js');
+const { fromHomeRelative } = require('../lib/path-utils.js');
 
 const TICKET_KEY_RE = /^(?:PX|P-?\d+)-\d+$/;
 
@@ -57,14 +58,16 @@ function gitLines(gitArguments, cwd) {
  * @param {{ cwd: string, base?: string }} input
  * @returns {string[]}
  */
-// [::TICKET::] PX-399 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-399 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-399, PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-399|PX-525)' --for-spec --no-implementation-order`.
 function collectChangedFiles({ cwd, base }) {
   const files = new Set();
+  const root = gitToplevel(cwd);
+  const gitCwd = root ?? cwd;
 
   if (base) {
-    for (const file of gitLines(['diff', '--name-only', base], cwd)) files.add(file);
+    for (const file of gitLines(['diff', '--name-only', base], gitCwd)) files.add(file);
   } else {
-    for (const line of gitLines(['status', '--porcelain'], cwd)) {
+    for (const line of gitLines(['status', '--porcelain'], gitCwd)) {
       const statusPath = line.slice(3).trim();
       if (statusPath.length === 0) continue;
       const renamed = statusPath.split(' -> ');
@@ -72,7 +75,7 @@ function collectChangedFiles({ cwd, base }) {
     }
   }
 
-  for (const file of gitLines(['ls-files', '--others', '--exclude-standard'], cwd)) files.add(file);
+  for (const file of gitLines(['ls-files', '--others', '--exclude-standard'], gitCwd)) files.add(file);
   return [...files].filter((file) => file.length > 0);
 }
 
@@ -102,23 +105,78 @@ function targetFiles(ticket) {
   return items.map((item) => item?.file).filter((file) => typeof file === 'string' && file.length > 0);
 }
 
+/** The repository root that git prints status paths against, or null outside a repository. */
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
+function gitToplevel(cwd) {
+  const [root] = gitLines(['rev-parse', '--show-toplevel'], cwd);
+  return root ? path.resolve(root.trim()) : null;
+}
+
+/**
+ * The absolute path a changed file names.
+ *
+ * Git status and diff paths are reported relative to the repository root, while
+ * explicit --files arguments and untracked listings may be relative to the
+ * working directory. Prefer the declared base when it exists, then fall back to
+ * the other base; a deleted file keeps the preferred base form.
+ */
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
+function resolveChangedFilePath(file, { cwd, root }, options = {}) {
+  if (path.isAbsolute(file)) return file;
+  const fallbackBase = root || cwd;
+  const firstBase = options.preferCwd === true ? cwd : fallbackBase;
+  const secondBase = options.preferCwd === true ? fallbackBase : cwd;
+  const firstCandidate = path.resolve(firstBase, file);
+  if (fs.existsSync(firstCandidate)) return firstCandidate;
+  const secondCandidate = path.resolve(secondBase, file);
+  if (fs.existsSync(secondCandidate)) return secondCandidate;
+  return firstCandidate;
+}
+
+/** Every absolute form a ticket's target path may take. */
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
+function targetPathCandidates(targetFile, { cwd, root }) {
+  const expanded = fromHomeRelative(targetFile);
+  if (path.isAbsolute(expanded)) return [path.normalize(expanded)];
+  const bases = root ? [root, cwd] : [cwd];
+  return [...new Set(bases.map((base) => path.resolve(base, expanded)))];
+}
+
+/** The comparable form of an absolute path, case-folded only where the filesystem is. */
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
+function comparablePath(absolutePath) {
+  let canonical = absolutePath;
+  try {
+    canonical = fs.realpathSync.native(absolutePath);
+  } catch {
+    canonical = path.normalize(absolutePath);
+  }
+  const normalized = canonical.replace(/\\/g, '/');
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
 /** Whether a changed file is the target file or lives under it. */
-// [::TICKET::] PX-399 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-399 --for-spec --no-implementation-order`.
-function fileMatchesTarget(changedFile, targetFile) {
-  const changed = changedFile.replace(/\\/g, '/');
-  const target = targetFile.replace(/\\/g, '/');
-  return changed === target || changed.startsWith(target + '/');
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
+function fileMatchesTarget(changedFile, targetFile, bases, options = {}) {
+  const changed = comparablePath(resolveChangedFilePath(changedFile, bases, options));
+  return targetPathCandidates(targetFile, bases).some((target) => {
+    const candidate = comparablePath(target);
+    return changed === candidate || changed.startsWith(candidate + '/');
+  });
 }
 
 /**
  * Map changed files to ticket keys.
  *
- * @param {{ document: object, files: string[], cwd: string }} input
+ * @param {{ document: object, files: string[], cwd: string, root?: string|null, filesPreferCwd?: boolean }} input
  * @returns {{ ticketKeys: string[], files: string[], byTicket: object }}
  */
-// [::TICKET::] PX-399 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-399 --for-spec --no-implementation-order`.
-function mapFilesToTickets({ document, files, cwd }) {
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
+function mapFilesToTickets({ document, files, cwd, root, filesPreferCwd = false }) {
   const byTicket = {};
+  const bases = { cwd, root: root ?? gitToplevel(cwd) };
+  const fileOptions = { preferCwd: filesPreferCwd };
+  const documentKeys = new Set(allTickets(document).map(ticketKeyOf));
 
   const add = (ticketKey, kind, file) => {
     if (!byTicket[ticketKey]) byTicket[ticketKey] = { annotations: [], targets: [] };
@@ -126,8 +184,8 @@ function mapFilesToTickets({ document, files, cwd }) {
   };
 
   for (const file of files) {
-    for (const ticketKey of annotationKeysOf(path.resolve(cwd, file))) {
-      add(ticketKey, 'annotations', file);
+    for (const ticketKey of annotationKeysOf(resolveChangedFilePath(file, bases, fileOptions))) {
+      if (documentKeys.has(ticketKey)) add(ticketKey, 'annotations', file);
     }
   }
 
@@ -135,7 +193,7 @@ function mapFilesToTickets({ document, files, cwd }) {
     const ticketKey = ticketKeyOf(ticket);
     for (const targetFile of targetFiles(ticket)) {
       for (const file of files) {
-        if (fileMatchesTarget(file, targetFile)) add(ticketKey, 'targets', file);
+        if (fileMatchesTarget(file, targetFile, bases, fileOptions)) add(ticketKey, 'targets', file);
       }
     }
   }
@@ -153,11 +211,17 @@ function mapFilesToTickets({ document, files, cwd }) {
  * @param {object} input
  * @returns {{ ticketKeys: string[], files: string[], byTicket: object }}
  */
-// [::TICKET::] PX-399 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-399 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-399, PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-399|PX-525)' --for-spec --no-implementation-order`.
 function discoverChangedTickets({ cwd = process.cwd(), ticketsPath, ticketsDocument, base, files }) {
   const document = ticketsDocument ?? loadTicketDocument(ticketsPath);
   const changedFiles = files === undefined ? collectChangedFiles({ cwd, base }) : files;
-  return mapFilesToTickets({ document, files: changedFiles, cwd });
+  return mapFilesToTickets({
+    document,
+    files: changedFiles,
+    cwd,
+    root: gitToplevel(cwd),
+    filesPreferCwd: files !== undefined,
+  });
 }
 
 // [::TICKET::] PX-399 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-399 --for-spec --no-implementation-order`.
@@ -194,6 +258,9 @@ module.exports = {
   parseAnnotationTicketKeys,
   collectChangedFiles,
   targetFiles,
+  gitToplevel,
+  resolveChangedFilePath,
+  fileMatchesTarget,
   mapFilesToTickets,
   discoverChangedTickets,
 };

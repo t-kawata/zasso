@@ -366,7 +366,8 @@ function mergeUsageRecord(unique, record, keyOf = (candidate) => candidate.key) 
  * @param {{ key: string, ms: number }} record
  * @returns {string}
  */
-function acrossFileIdentity(record) {
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
+export function acrossFileIdentity(record) {
   return record.key.startsWith(PROVISIONAL_ID_PREFIX)
     ? `${record.key}\u0000${record.ms}`
     : record.key;
@@ -403,7 +404,8 @@ function selectCurrentSection(machines, configDir, machineId) {
  * @param {{ machines: Map<string, object>, superseded: boolean }} cached
  * @returns {Map<string, object>}
  */
-function convertSupersededMachines(cached) {
+// [::TICKET::] PX-525 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-525 --for-spec --no-implementation-order`.
+export function convertSupersededMachines(cached) {
   if (!cached.superseded) return cached.machines;
   const converted = new Map();
   for (const [id, section] of cached.machines) {
