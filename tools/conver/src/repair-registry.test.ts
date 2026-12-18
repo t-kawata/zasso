@@ -264,6 +264,99 @@ describe("mechanical repair registry", () => {
   });
 
   // @verifies C001
+  it("C001 reconciles a completed grill counter through the documented begin-run writer with backup", () => {
+    const root = mkdtempSync(join(tmpdir(), "conver-stage-counter-"));
+    try {
+      const pkgDir = join(root, "crates", "a");
+      const scriptDir = join(root, ".claude", "scripts", "grill-me-for-rfc");
+      mkdirSync(pkgDir, { recursive: true });
+      mkdirSync(scriptDir, { recursive: true });
+      writeFileSync(join(pkgDir, "Status.json"), JSON.stringify({
+        state: "DONE",
+        grillGeneration: 1,
+        completedSessions: 1,
+      }));
+      writeFileSync(join(pkgDir, "RFC.md"), "# RFC\n");
+      writeFileSync(join(scriptDir, "update-status.js"), [
+        "const fs = require('node:fs');",
+        "const path = require('node:path');",
+        "const dir = process.argv[2];",
+        "if (process.argv[3] !== 'begin-run') process.exit(2);",
+        "const file = path.join(dir, 'Status.json');",
+        "const status = JSON.parse(fs.readFileSync(file, 'utf8'));",
+        "status.grillGeneration = (status.grillGeneration ?? 0) + 1;",
+        "fs.writeFileSync(file, JSON.stringify(status));",
+        "fs.appendFileSync(path.join(dir, '.conver-history.jsonl'), JSON.stringify({ event: 'start' }));",
+      ].join("\n"));
+      const registry = createDefaultRepairRegistry();
+      const context = {
+        root,
+        packageDirectory: pkgDir,
+        stage: "grill",
+        round: 2,
+        stageActionAccepted: true,
+        backupRoot: join(root, ".conver", "restore-backups", "test"),
+        nowMs: 1,
+      };
+      const inspection = registry.inspect({ code: "STAGE_NOT_ADVANCING", message: "stale counter" }, context);
+      assert.equal(inspection.applicable, true);
+      assert.equal(inspection.repairId, "reconcile-stage-counter");
+      const result = registry.run({ code: "STAGE_NOT_ADVANCING", message: "stale counter" }, context);
+      assert.equal(result.ok, true);
+      assert.equal(result.applied, true);
+      assert.ok(result.backupPath !== null && existsSync(result.backupPath));
+      const status = JSON.parse(readFileSync(join(pkgDir, "Status.json"), "utf8")) as { grillGeneration: number };
+      assert.equal(status.grillGeneration, 2);
+      assert.ok(readFileSync(join(pkgDir, ".conver-history.jsonl"), "utf8").includes('"start"'));
+      const second = registry.run({ code: "STAGE_NOT_ADVANCING", message: "stale counter" }, context);
+      assert.equal(second.ok, true);
+      assert.equal(second.applied, false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // @verifies C001
+  it("C001 rolls back a counter reconciliation when verification fails and refuses without acceptance", () => {
+    const root = mkdtempSync(join(tmpdir(), "conver-stage-counter-rollback-"));
+    try {
+      const pkgDir = join(root, "crates", "a");
+      const scriptDir = join(root, ".claude", "scripts", "grill-me-for-rfc");
+      mkdirSync(pkgDir, { recursive: true });
+      mkdirSync(scriptDir, { recursive: true });
+      const statusBefore = JSON.stringify({ state: "DONE", grillGeneration: 1, completedSessions: 1 });
+      writeFileSync(join(pkgDir, "Status.json"), statusBefore);
+      writeFileSync(join(pkgDir, "RFC.md"), "# RFC\n");
+      writeFileSync(join(scriptDir, "update-status.js"), "// begin-run\nprocess.exit(0);\n");
+      const registry = createDefaultRepairRegistry();
+      const context = {
+        root,
+        packageDirectory: pkgDir,
+        stage: "grill",
+        round: 2,
+        stageActionAccepted: false,
+        nowMs: 1,
+      };
+      const inspection = registry.inspect({ code: "STAGE_NOT_ADVANCING", message: "stale" }, context);
+      assert.equal(inspection.applicable, false);
+      const refused = registry.run({ code: "STAGE_NOT_ADVANCING", message: "stale" }, context);
+      assert.equal(refused.applied, false);
+      assert.equal(readFileSync(join(pkgDir, "Status.json"), "utf8"), statusBefore);
+
+      const applied = registry.run(
+        { code: "STAGE_NOT_ADVANCING", message: "stale" },
+        { ...context, stageActionAccepted: true },
+      );
+      assert.equal(applied.ok, false);
+      assert.equal(applied.applied, false);
+      assert.equal(readFileSync(join(pkgDir, "Status.json"), "utf8"), statusBefore);
+      assert.equal(existsSync(join(pkgDir, ".conver-history.jsonl")), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // @verifies C001
   it("C001 leaves unregistered codes and semantic artifacts untouched", () => {
     const root = mkdtempSync(join(tmpdir(), "conver-repair-scope-"));
     const semantic = join(root, "README.md");

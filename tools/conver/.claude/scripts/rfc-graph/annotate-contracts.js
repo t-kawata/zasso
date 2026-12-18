@@ -39,9 +39,9 @@ function generateMarkdown(graph) {
     md += '**Policy:** `' + error.code + '`: ' + error.message + '\n\n';
   }
   if (chainPolicy === POLICY_OBLIGATION) {
-    md += '**Policy: obligation.** These contracts are interface obligations, not state transitions. The node-chain proof is skipped; do not add `satisfiedBy` merely to close a textual gap.\n\n';
+    md += '**Policy: obligation.** Interface obligations, not state transitions. Node-chain proof skipped; do not add `satisfiedBy` just to close a textual gap.\n\n';
   } else if (chainPolicy !== undefined) {
-    md += '**Policy: transition.** An outgoing precondition must be satisfied by an incoming postcondition at the same node. Add `satisfiedBy` only when the source postcondition genuinely provides the requirement.\n\n';
+    md += '**Policy: transition.** Outgoing precondition must be satisfied by incoming postcondition at the same node. Add `satisfiedBy` only when the source postcondition genuinely provides it.\n\n';
   }
   for (let i = 0; i < graph.edges.length; i++) {
     const edge = graph.edges[i];
@@ -62,7 +62,7 @@ function generateMarkdown(graph) {
     md += '  [{"id":"C' + String(i + 1).padStart(3, '0') + '","precondition":"...","postcondition":"...","invariant":"..."}]\n';
     md += '  ```\n';
     if (chainPolicy !== POLICY_OBLIGATION) {
-      md += "  When this edge's postcondition provides the next edge's precondition but the clauses are a paraphrase, add `\"satisfiedBy\": \"<source postcondition clause or source C###>\"` to the outgoing contract. The graphify gate rejects an unlinked paraphrase with CONTRACT_CHAIN_OPEN.\n\n";
+      md += "  If this edge's postcondition provides the next edge's precondition as a paraphrase, add `\"satisfiedBy\": \"<source postcondition clause or source C###>\"` to the outgoing contract. Graphify rejects an unlinked paraphrase with CONTRACT_CHAIN_OPEN.\n\n";
     } else {
       md += '\n';
     }

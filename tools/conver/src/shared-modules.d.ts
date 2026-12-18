@@ -237,3 +237,35 @@ declare module "*drill-rfc-down/lib/residue-lifecycle.mjs" {
     options: { graph?: unknown; evaluatePredicate?: (condition: unknown) => boolean },
   ): { ok: boolean; errors: string[]; reopened: boolean };
 }
+
+declare module "*conver/stage-counter-repair.mjs" {
+  export const REPAIR_ID: string;
+  export interface StageCounterReconcileInput {
+    readonly root?: string;
+    readonly packageDirectory: string;
+    readonly stage: string | null;
+    readonly round: number | null;
+    readonly apply?: boolean;
+    readonly backupRoot?: string;
+    readonly nowMs?: number;
+    readonly stageActionAccepted?: boolean;
+    readonly requireAcceptedFlag?: boolean;
+  }
+  export interface StageCounterReconcileResult {
+    readonly ok: boolean;
+    readonly applicable: boolean;
+    readonly applied: boolean;
+    readonly repairId: string;
+    readonly reason: string;
+    readonly packageDirectory: string;
+    readonly root?: string;
+    readonly stage: string | null;
+    readonly round: number | null;
+    readonly statusPath?: string;
+    readonly before?: number;
+    readonly after?: number;
+    readonly backupPath?: string | null;
+    readonly command?: string;
+  }
+  export function reconcileStageCounter(input: StageCounterReconcileInput): StageCounterReconcileResult;
+}

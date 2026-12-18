@@ -47,13 +47,13 @@ function readJsonResult(file: string): { ok: true; value: unknown } | { ok: fals
 function readTreePackages(
   tree: Record<string, unknown> | undefined,
 ): { entries: PackageManifestEntry[]; reason?: string } {
-  if (tree === undefined) return { entries: [], reason: "workspace tree manifest is unreadable" };
+  if (tree === undefined) return { entries: [], reason: "workspace tree manifest unreadable" };
   const workspace = tree.workspace;
   if (workspace === null || typeof workspace !== "object" || Array.isArray(workspace)) {
-    return { entries: [], reason: "workspace.packages is not an array" };
+    return { entries: [], reason: "workspace.packages not an array" };
   }
   const rawPackages = (workspace as Record<string, unknown>).packages;
-  if (!Array.isArray(rawPackages)) return { entries: [], reason: "workspace.packages is not an array" };
+  if (!Array.isArray(rawPackages)) return { entries: [], reason: "workspace.packages not an array" };
   const entries: PackageManifestEntry[] = [];
   for (const raw of rawPackages) {
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) continue;
@@ -102,8 +102,8 @@ function orderPackages(
   if (implementationOrder === null || typeof implementationOrder !== "object" || Array.isArray(implementationOrder)) {
     incomplete.push({
       path: ORDER_MANIFEST,
-      reason: "ORDER_MISMATCH: implementationOrder.levels is not an array of arrays",
-      consequence: "implementation order is advisory; package listing still works",
+      reason: "ORDER_MISMATCH: implementationOrder.levels not array of arrays",
+      consequence: "order advisory; package listing still works",
     });
     return packages;
   }
@@ -111,8 +111,8 @@ function orderPackages(
   if (!Array.isArray(levels) || levels.some((level) => !Array.isArray(level))) {
     incomplete.push({
       path: ORDER_MANIFEST,
-      reason: "ORDER_MISMATCH: implementationOrder.levels is not an array of arrays",
-      consequence: "implementation order is advisory; package listing still works",
+      reason: "ORDER_MISMATCH: implementationOrder.levels not array of arrays",
+      consequence: "order advisory; package listing still works",
     });
     return packages;
   }
@@ -126,7 +126,7 @@ function orderPackages(
       incomplete.push({
         path: ORDER_MANIFEST,
         reason: `ORDER_MISMATCH: implementation order names unknown package ${id}`,
-        consequence: "the unknown package is omitted from the ordered list",
+        consequence: "unknown package omitted from ordered list",
       });
       continue;
     }
@@ -139,8 +139,8 @@ function orderPackages(
     if (!placed.has(pkg.id)) {
       incomplete.push({
         path: ORDER_MANIFEST,
-        reason: `ORDER_MISMATCH: package ${pkg.id} is not placed in the implementation order`,
-        consequence: "package is appended after placed packages as advisory ordering",
+        reason: `ORDER_MISMATCH: package ${pkg.id} not in implementation order`,
+        consequence: "package appended after placed packages (advisory order)",
       });
       ordered.push(pkg);
     }
@@ -167,18 +167,18 @@ function preManifestModel(root: string): LoadedWorkspace {
   const incomplete: IncompleteInput[] = [
     {
       path: TREE_MANIFEST,
-      reason: "MISSING_MANIFEST: workspacify tree manifest is absent",
-      consequence: "no authoritative package list or ownership can be determined yet",
+      reason: "MISSING_MANIFEST: workspacify tree manifest absent",
+      consequence: "no authoritative package list/ownership yet",
     },
     {
       path: ALLOCATE_MANIFEST,
-      reason: "MISSING_MANIFEST: workspacify allocate manifest is absent",
-      consequence: "contract registry and allocation boundaries cannot be checked yet",
+      reason: "MISSING_MANIFEST: workspacify allocate manifest absent",
+      consequence: "contract registry/allocation boundaries unchecked yet",
     },
     {
       path: ORDER_MANIFEST,
-      reason: "MISSING_MANIFEST: implementation order is absent",
-      consequence: "safe implementation order cannot be checked yet",
+      reason: "MISSING_MANIFEST: implementation order absent",
+      consequence: "safe implementation order unchecked yet",
     },
   ];
   return { root, tier: "pre-manifest", packages: [], incomplete };
@@ -229,7 +229,7 @@ export function loadWorkspaceModel(root: string): LoadedWorkspace {
         {
           path: "workspace manifests",
           reason,
-          consequence: "manifest acceptance is not proven; package data shown below is advisory",
+          consequence: "manifest acceptance unproven; package data below is advisory",
         },
       ];
       return degradedWorkspacify(resolvedRoot, incomplete);
@@ -261,8 +261,8 @@ function degradedWorkspacify(root: string, seed: IncompleteInput[]): LoadedWorks
     if (tree.status !== "COMPLETE") {
       incomplete.push({
         path: TREE_MANIFEST,
-        reason: `INCOMPLETE_MANIFEST: status is ${String(tree.status)}, expected COMPLETE`,
-        consequence: "package ownership and catalog acceptance are not proven",
+        reason: `INCOMPLETE_MANIFEST: status ${String(tree.status)}, expected COMPLETE`,
+        consequence: "package ownership/catalog acceptance unproven",
       });
     }
     const parsed = readTreePackages(tree);
@@ -271,14 +271,14 @@ function degradedWorkspacify(root: string, seed: IncompleteInput[]): LoadedWorks
       incomplete.push({
         path: TREE_MANIFEST,
         reason: `INCOMPLETE_MANIFEST: ${parsed.reason}`,
-        consequence: "package list cannot be determined from the tree manifest",
+        consequence: "package list undeterminable from tree manifest",
       });
     }
   } else {
     incomplete.push({
       path: TREE_MANIFEST,
       reason: treeResult.ok ? `${TREE_MANIFEST} is not an object` : `${TREE_MANIFEST}: ${treeResult.reason}`,
-      consequence: "package list and ownership cannot be determined from the tree manifest",
+      consequence: "package list/ownership undeterminable from tree manifest",
     });
   }
 
@@ -287,7 +287,7 @@ function degradedWorkspacify(root: string, seed: IncompleteInput[]): LoadedWorks
     incomplete.push({
       path: ALLOCATE_MANIFEST,
       reason: `${ALLOCATE_MANIFEST}: ${allocateResult.reason}`,
-      consequence: "contract registry, allocation boundaries and implementation order cannot be validated",
+      consequence: "contract registry/allocation boundaries/order unvalidatable",
     });
   } else if (
     allocateResult.value === null ||
@@ -297,8 +297,8 @@ function degradedWorkspacify(root: string, seed: IncompleteInput[]): LoadedWorks
   ) {
     incomplete.push({
       path: ALLOCATE_MANIFEST,
-      reason: "INCOMPLETE_MANIFEST: allocate manifest status is not COMPLETE",
-      consequence: "contract registry and allocation boundaries are advisory",
+      reason: "INCOMPLETE_MANIFEST: allocate manifest status not COMPLETE",
+      consequence: "contract registry/allocation boundaries advisory",
     });
   }
 
@@ -308,15 +308,15 @@ function degradedWorkspacify(root: string, seed: IncompleteInput[]): LoadedWorks
     incomplete.push({
       path: ORDER_MANIFEST,
       reason: `${ORDER_MANIFEST}: ${orderResult.reason}`,
-      consequence: "safe implementation order cannot be checked",
+      consequence: "safe implementation order unchecked",
     });
   } else if (orderResult.value !== null && typeof orderResult.value === "object" && !Array.isArray(orderResult.value)) {
     order = orderResult.value as Record<string, unknown>;
   } else {
     incomplete.push({
       path: ORDER_MANIFEST,
-      reason: "ORDER_MISMATCH: implementation order is not an object",
-      consequence: "safe implementation order cannot be checked",
+      reason: "ORDER_MISMATCH: implementation order not object",
+      consequence: "safe implementation order unchecked",
     });
   }
 

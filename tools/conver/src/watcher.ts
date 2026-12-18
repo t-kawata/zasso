@@ -60,9 +60,9 @@ export interface WatcherConfig {
   backoffNotifyAfterFailures?: number;
   /** Inactivity minutes before watchdog escalation; 0 disables. Default 180. */
   idleTimeoutMinutes?: number;
-  /** once-mode repair retries before a stopped outcome. Default 3. */
+  /** Legacy compatibility field; repair-first loops no longer stop on this count. Default 3. */
   onceRepairMaxRetries?: number;
-  /** consecutive repair-required cycles before a stopped outcome. Default 3. */
+  /** Legacy compatibility field; repair-first loops no longer stop on this count. Default 3. */
   repairMaxRetries?: number;
   /** Optional package selection; empty or absent means every package. */
   packages?: string[];

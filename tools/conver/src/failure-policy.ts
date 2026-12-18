@@ -6,6 +6,7 @@
 // change them, so they never grow the tick backoff. Only provider and transport
 // failures wait, because the only safe action there is to let time pass.
 import { LoopRepairError } from "./error.js";
+import { isHardStopCode } from "./repair-policy.js";
 
 // [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 export type FailureKind = "internal" | "transport";
@@ -47,8 +48,17 @@ const INTERNAL_REPAIRS: ReadonlyMap<string, RepairKind> = new Map([
   ["MISSING_STAGE_INPUT", "directive-retry"],
   ["MISSING_STAGE_ARTIFACT", "directive-retry"],
   ["STAGE_NOT_ACCEPTED", "directive-retry"],
-  ["FIND_ROUND_LIMIT", "isolate"],
-  ["STAGE_NOT_ADVANCING", "isolate"],
+  ["FIND_ROUND_LIMIT", "directive-retry"],
+  ["STAGE_NOT_ADVANCING", "directive-retry"],
+  ["ESCALATION_EXHAUSTED", "directive-retry"],
+  ["HARNESS_DRIFT", "directive-retry"],
+  ["LOCK_WRITE_FAILED", "directive-retry"],
+  ["RESIDUE_REMAINING", "directive-retry"],
+  ["residue-remaining", "directive-retry"],
+  ["IMPLEMENTATION_STOPPED", "directive-retry"],
+  ["implementation-stopped", "directive-retry"],
+  ["IDENTITY_DUPLICATE_KEY", "directive-retry"],
+  ["CONTRACT_CLAUSE_UNTESTED", "directive-retry"],
   ["STALE_SCOPE", "isolate"],
   ["STALE", "isolate"],
   ["STALE_SELECTION", "isolate"],
@@ -57,9 +67,6 @@ const INTERNAL_REPAIRS: ReadonlyMap<string, RepairKind> = new Map([
   ["CHECKPOINT_PUSH_FAILED", "isolate"],
   ["CHECKPOINT_REFUSED", "isolate"],
   ["DRILL_WITHOUT_CRYSTALIZE", "isolate"],
-  ["ESCALATION_EXHAUSTED", "isolate"],
-  ["HARNESS_DRIFT", "directive-retry"],
-  ["LOCK_WRITE_FAILED", "isolate"],
   ["SESSION_LOCKED", "isolate"],
   ["PREREQUISITE_CYCLE", "isolate"],
   ["ORDER_CYCLE", "isolate"],
@@ -67,8 +74,6 @@ const INTERNAL_REPAIRS: ReadonlyMap<string, RepairKind> = new Map([
   ["CYCLE_REPORT_BLOCKED", "isolate"],
   ["STALE_CYCLE_VERDICT", "isolate"],
   ["UNRESOLVED_CYCLE", "isolate"],
-  ["IDENTITY_DUPLICATE_KEY", "isolate"],
-  ["CONTRACT_CLAUSE_UNTESTED", "isolate"],
 ]);
 
 /** Codes that name a provider or transport condition. */
@@ -156,7 +161,10 @@ export function resolveFailurePolicy(input: FailureInput): FailureRecord {
     return buildFailureRecord("PUSH_FAILED", "transport", true, "backoff", input.message);
   }
   if (code !== null && INTERNAL_REPAIRS.has(code)) {
-    return buildFailureRecord(code, "internal", false, INTERNAL_REPAIRS.get(code) ?? "isolate", input.message);
+    return buildFailureRecord(code, "internal", false, INTERNAL_REPAIRS.get(code) ?? "directive-retry", input.message);
+  }
+  if (code !== null && isHardStopCode(code)) {
+    return buildFailureRecord(code, "internal", false, "isolate", input.message);
   }
   if (code !== null && TRANSPORT_CODES.has(code)) {
     return buildFailureRecord(code, "transport", true, "backoff", input.message);
@@ -164,5 +172,5 @@ export function resolveFailurePolicy(input: FailureInput): FailureRecord {
   if (hasTransportMarker(input.message)) {
     return buildFailureRecord(code ?? "TRANSPORT_UNKNOWN", "transport", true, "backoff", input.message);
   }
-  return buildFailureRecord(code ?? "UNKNOWN_INTERNAL", "internal", false, "isolate", input.message);
+  return buildFailureRecord(code ?? "UNKNOWN_INTERNAL", "internal", false, "directive-retry", input.message);
 }

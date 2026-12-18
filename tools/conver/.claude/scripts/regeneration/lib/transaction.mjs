@@ -59,7 +59,7 @@ const NEXT_ACTION = Object.freeze({
   [STATES.DERIVED]: NEXT_CONTINUE,
   [STATES.VERIFIED]: NEXT_CONTINUE,
   [STATES.COMMITTING]: 'node "$(git rev-parse --show-toplevel)/.claude/scripts/regeneration/run.mjs" recover',
-  [STATES.JUDGMENT_REQUIRED]: 'resolve the named ground in staging with /grill-me-for-rfc or /explain-seed, then continue',
+  [STATES.JUDGMENT_REQUIRED]: 'resolve named ground in staging via /grill-me-for-rfc or /explain-seed; continue',
   [STATES.COMMIT_FAILED]: 'inspect the archive, then open a new transaction',
   [STATES.DERIVE_FAILED]: 'node "$(git rev-parse --show-toplevel)/.claude/scripts/regeneration/run.mjs" abort, fix the candidate, then open a new transaction',
   [STATES.COMMITTED]: NEXT_DETECTOR,
@@ -237,7 +237,7 @@ function assertThawable({ root, reason }) {
     throw new RegenerationError('the workspace does not declare a hash chain', {
       code: 'CHAIN_NOT_DECLARED',
       path: root,
-      repair: 'The workspace must carry the tree and allocate manifests with their recorded hashes before it can be regenerated.',
+      repair: 'Workspace needs tree and allocate manifests with recorded hashes before regeneration.',
     });
   }
   if (!chain.ok) {
@@ -245,7 +245,7 @@ function assertThawable({ root, reason }) {
     throw new RegenerationError(`the live chain is broken: ${codes.join(', ')}`, {
       code: 'SILENT_CHANGE_DETECTED',
       path: root,
-      repair: 'Restore the generation from the archive or repair the frozen input outside the workspace; a broken baseline cannot be thawed.',
+      repair: 'Restore generation from archive or repair frozen input outside workspace; broken baseline cannot thaw.',
     });
   }
   assertNoOpenTransaction(root);

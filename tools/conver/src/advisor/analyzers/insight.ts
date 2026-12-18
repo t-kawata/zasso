@@ -403,7 +403,7 @@ function nodeLookupFindings(context: AnalyzerContext, term: string): Finding[] {
         `explain-${term}-bridge-unavailable`,
         "explain",
         "info",
-        `${observed ? "read-only rfc-graph bridge is unavailable; observed node evidence comes from graph JSON only" : "read-only rfc-graph bridge is unavailable and no graph node was observed"}`,
+        `${observed ? "read-only rfc-graph bridge unavailable; node evidence from graph JSON only" : "read-only rfc-graph bridge unavailable; no graph node observed"}`,
         { evidence: [{ source, pointer: `node:${nodeId}` }] },
       ),
     );
@@ -485,7 +485,7 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
           "diagnosis",
           "warn",
           `${pkg.name}: terminal ticket set is not an endpoint — ${endpointReason(pkg)}`,
-          { evidence: [{ source: boundarySource(pkg), pointer: "reviewedSinceResolve" }], obligations: ["Complete the missing boundary command before moving to the next package"] },
+          { evidence: [{ source: boundarySource(pkg), pointer: "reviewedSinceResolve" }], obligations: ["Complete missing boundary command before next package"] },
         ),
       );
     }
@@ -571,12 +571,12 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
         "diagnosis-sessions-foreign",
         "diagnosis",
         "warn",
-        `${foreignSessions.length} session record(s) were written on a different workspace root ` +
-          `(workspaceRoot=${foreignSessions[0]?.workspaceRoot ?? "?"}); their activity may be stale`,
+        `${foreignSessions.length} session record(s) written on another workspace root ` +
+          `(workspaceRoot=${foreignSessions[0]?.workspaceRoot ?? "?"}); activity may be stale`,
         { evidence: foreignSessions.slice(0, 10).map((session) => ({
           source: session.file,
           pointer: "workspaceRoot",
-        })), obligations: ["Confirm the session record belongs to this working tree before trusting its status"] },
+        })), obligations: ["Confirm session record matches this working tree before trusting status"] },
       ),
     );
   }
@@ -618,10 +618,10 @@ export function analyzeDiagnosis(context: AnalyzerContext): Finding[] {
           "diagnosis-cycle-report",
           "diagnosis",
           blocked ? "warn" : "info",
-          `CYCLE-REPORT observed: cycle verdict=${verdict} components=${components.length}; advisory observation only, verify the stage graph before healing`,
+          `CYCLE-REPORT observed: cycle verdict=${verdict} components=${components.length}; advisory only; verify stage graph before healing`,
           {
             evidence: [{ source: "CYCLE-REPORT.json", pointer: "/cycleVerdict", command: "read-only JSON read" }],
-            obligations: ["Review CYCLE-REPORT.json and choose any repair decision explicitly"],
+            obligations: ["Review CYCLE-REPORT.json; choose any repair decision explicitly"],
           },
         ),
       );

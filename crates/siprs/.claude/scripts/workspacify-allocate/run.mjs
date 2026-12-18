@@ -484,7 +484,7 @@ export function runPacket(args, cwd = process.cwd()) {
   const targets = requested ? [requested] : (manifest.workspace?.packages ?? []).map((pkg) => pkg.id);
   const packets = targets.map((packageId) => buildAuthoringPacket({ manifest, sourceText, packageId }));
   emit({ packets });
-  guide('Packet PASS: authoring material printed for the requested packages. Next: write the decisions input from this material.');
+  guide('Packet PASS: authoring material printed. Next: write decisions input from it.');
 }
 
 /**
@@ -596,7 +596,7 @@ export function runGate(args, cwd = process.cwd()) {
   assertWorkspaceCoupling({ manifest, parsedByPackage: gateRun.parsedByPackage });
   assertSemanticApproval(decisions);
   emit({ status: 'COMPLETE', gateSummary: 'G0:PASS G2:PASS G3:PASS G4:PASS G5:PASS order:PASS semantic:APPROVED' });
-  guide('Gate PASS: every automatic gate is green and the AI semantic approval is recorded. Next: run finalize to publish.');
+  guide('Gate PASS: all automatic gates green and AI semantic approval recorded. Next: run finalize.');
 }
 
 // [::TICKET::] PX-219 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-219 --for-spec --no-implementation-order`.
@@ -697,7 +697,7 @@ export function runFinalize(args, cwd = process.cwd()) {
     segmentCoverage: `${allocateManifest.source_coverage.segments_covered}/${allocateManifest.source_coverage.segments_total}`,
     gateSummary: 'G0:PASS G2:PASS G3:PASS G4:PASS G5:PASS order:PASS G6:PASS semantic:APPROVED',
   });
-  guide('Finalize PASS: the workspace tree, one RFC-SEED.md per package and WORKSPACIFY-ALLOCATE-MANIFEST.json were published together and reload-verified. Intermediate artefacts were removed.');
+  guide('Finalize PASS: workspace tree, one RFC-SEED.md per package, and WORKSPACIFY-ALLOCATE-MANIFEST.json published together and reload-verified. Intermediate artifacts removed.');
 }
 
 /**
@@ -919,7 +919,7 @@ export function runExtend(args, cwd = process.cwd()) {
     extensionReceipt: path.join(manifestDir, 'WORKSPACIFY-ALLOCATE-EXTENSION.json'),
     gateSummary: 'G0:PASS G2:PASS G3:PASS G4:PASS G5:PASS semantic:APPROVED',
   });
-  guide('Extend PASS: missing package directories were created and every RFC-SEED.md was re-rendered; no other existing byte was rewritten. Next: run /educe-sequences.');
+  guide('Extend PASS: missing package dirs created and every RFC-SEED.md re-rendered; no other byte rewritten. Next: run /educe-sequences.');
 }
 
 /**
@@ -1062,7 +1062,7 @@ export function runReverse(args) {
     packageCount: packages.length,
     gateSummary: 'A1:PASS A2:PASS A3:PASS A4:PASS A5:PASS',
   });
-  guide('Reverse PASS: every existing path matched the plan, one RFC-SEED.md now sits in each package, and no top-level entry was moved. The forward manifest_hash is unchanged because the forward path was never entered.');
+  guide('Reverse PASS: every existing path matched plan, one RFC-SEED.md now per package, no top-level entry moved. Forward manifest_hash unchanged; forward path not entered.');
 }
 
 /** Publish the Markdown report, and say why when a gate refused. */
@@ -1071,7 +1071,7 @@ function reportReverseOutcome(records) {
   const summary = summarizeReverseAllocateGates(records);
   process.stdout.write(`${renderReverseAllocateReport(records)}\n`);
   emit({ status: summary.status, failing: summary.failing, gateSummary: 'A none' });
-  guide(`Reverse ${summary.status}: ${summary.failing.join(', ')} did not pass, so nothing was published. The project tree was not modified.`);
+  guide(`Reverse ${summary.status}: ${summary.failing.join(', ')} failed; nothing published and project tree unchanged.`);
   process.exit(EXIT_CODES.FAIL);
 }
 

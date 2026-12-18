@@ -59,7 +59,7 @@ export function readStatus(root) {
     throw new SmoothSequencesError(`${path} is not valid JSON`, {
       code: 'UNREADABLE_STATUS',
       path,
-      repair: `Repair or remove ${path}; a corrupt status is not a fresh generation.`,
+      repair: `Repair or remove ${path}; corrupt status is not a fresh generation.`,
     });
   }
 }

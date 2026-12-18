@@ -419,7 +419,7 @@ function buildInventory({ adapter = {}, sources = [] } = {}) {
     findings.push({
       code: REPAIR_REQUIRED,
       class: 'must-fix',
-      problem: 'no normative source yielded a clause; synthesize the missing source or create a repair ticket',
+      problem: 'no normative source yielded a clause; synthesize source or create repair ticket',
     });
   }
 

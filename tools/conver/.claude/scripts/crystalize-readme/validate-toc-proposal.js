@@ -72,28 +72,28 @@ function validateProposal(proposal) {
   const segmentCount = typeof proposalData.id === 'string' ? (proposalData.id.match(/-/g) || []).length + 1 : 0;
 
   if (typeof proposalData.id !== 'string' || !ID_PATTERN.test(proposalData.id) || segmentCount > MAX_ID_DEPTH) {
-    errors.push(`[INVALID_ID] id "${proposalData.id}" does not match the hierarchical path pattern /^H[1-9][0-9]*(-[1-9][0-9]*)*$/ (1-${MAX_ID_DEPTH} segments).\n  Fix: Use a hierarchical path such as "H1" (top level), "H1-1" (child of H1), or "H1-2-1" (child of H1-2).`);
+    errors.push(`[INVALID_ID] id "${proposalData.id}" must match /^H[1-9][0-9]*(-[1-9][0-9]*)*$/ (1-${MAX_ID_DEPTH} segments).\n  Fix: Use hierarchical paths like "H1" (top), "H1-1" (child of H1), or "H1-2-1" (child of H1-2).`);
   } else if (existingIds.includes(proposalData.id)) {
-    errors.push(`[DUPLICATE_ID] id "${proposalData.id}" is already in existingIds.\n  Fix: Choose a new id that is not proposed yet, e.g. if "H1" exists, use "H2" for a new top-level heading or "H1-1" for a child of H1.`);
+    errors.push(`[DUPLICATE_ID] id "${proposalData.id}" already in existingIds.\n  Fix: Choose an unused id, e.g. "H2" for new top-level or "H1-1" for child of H1.`);
   } else {
     const parent = parentIdOf(proposalData.id);
     if (parent !== null && !existingIds.includes(parent)) {
-      errors.push(`[PARENT_NOT_FOUND] parent "${parent}" of id "${proposalData.id}" does not exist in existingIds.\n  Fix: Propose the parent heading "${parent}" first (a child may only appear after its parent), e.g. propose "H2" before "H2-1".`);
+      errors.push(`[PARENT_NOT_FOUND] parent "${parent}" of id "${proposalData.id}" absent from existingIds.\n  Fix: Propose parent "${parent}" first (children follow parent), e.g. "H2" before "H2-1".`);
     }
   }
 
   if (typeof proposalData.heading !== 'string' || proposalData.heading.trim() === '') {
-    errors.push('[EMPTY_HEADING] heading must be a non-empty string.\n  Fix: Give the section a clear, usage-focused title, e.g. "クイックスタート" or "アカウントの追加".');
+    errors.push('[EMPTY_HEADING] heading must be non-empty.\n  Fix: Use a clear, usage-focused title, e.g. "クイックスタート" or "アカウントの追加".');
   }
 
   if (!Array.isArray(proposalData.contentOptions) || proposalData.contentOptions.length < MIN_OPTIONS || proposalData.contentOptions.length > MAX_OPTIONS) {
-    errors.push(`[INVALID_OPTIONS] contentOptions must contain between ${MIN_OPTIONS} and ${MAX_OPTIONS} options (A/B/C or Yes/No).\n  Fix: Provide ${MIN_OPTIONS}-${MAX_OPTIONS} distinct options, e.g. ["はい", "いいえ"] for Yes/No, or ["コードA", "コードB", "コードC"] for A/B/C.`);
+    errors.push(`[INVALID_OPTIONS] contentOptions needs ${MIN_OPTIONS}-${MAX_OPTIONS} options (A/B/C or Yes/No).\n  Fix: Provide ${MIN_OPTIONS}-${MAX_OPTIONS} distinct options, e.g. ["はい", "いいえ"] or ["コードA", "コードB", "コードC"].`);
   } else if (proposalData.contentOptions.some((option) => typeof option !== 'string' || option.trim() === '')) {
-    errors.push('[INVALID_OPTIONS] every contentOption must be a non-empty string.\n  Fix: Replace any empty option with a descriptive label.');
+    errors.push('[INVALID_OPTIONS] every contentOption must be a non-empty string.\n  Fix: Replace empty options with descriptive labels.');
   }
 
   if (typeof proposalData.recommendation !== 'string' || !Array.isArray(proposalData.contentOptions) || !proposalData.contentOptions.includes(proposalData.recommendation)) {
-    errors.push(`[INVALID_RECOMMENDATION] recommendation "${proposalData.recommendation}" is not one of the presented contentOptions.\n  Fix: Set recommendation to exactly one option from contentOptions verbatim.`);
+    errors.push(`[INVALID_RECOMMENDATION] recommendation "${proposalData.recommendation}" not in contentOptions.\n  Fix: Set recommendation to one contentOptions value verbatim.`);
   }
 
   if (typeof proposalData.reason !== 'string' || proposalData.reason.trim() === '') {

@@ -29,7 +29,7 @@ function readJsonFile(filePath, { code, artefact }) {
     throw new SmoothSequencesError(`${artefact} does not exist: ${filePath}`, {
       code,
       path: filePath,
-      repair: `Create the ${artefact} at this path or pass the workspace root that holds it.`,
+      repair: `Create ${artefact} at this path or pass the workspace root holding it.`,
     });
   }
   try {
@@ -54,14 +54,14 @@ function findArtifactPath(root) {
     throw new SmoothSequencesError(`no ${ARTIFACT_SUFFIX} file at ${toHomeRelative(root)}`, {
       code: 'NO_ARTIFACT',
       path: root,
-      repair: 'Run /educe-sequences for the specification so the artifact sits beside the manifests.',
+      repair: 'Run /educe-sequences on the spec so the artifact sits beside the manifests.',
     });
   }
   const renderedCandidates = candidates.map((candidate) => toHomeRelative(candidate)).join(', ');
   throw new SmoothSequencesError(`more than one ${ARTIFACT_SUFFIX} file at ${toHomeRelative(root)}: ${renderedCandidates}`, {
     code: 'AMBIGUOUS_ARTIFACT',
     path: root,
-    repair: 'Keep exactly one sequences artifact at the workspace root.',
+    repair: 'Keep exactly one sequences artifact at workspace root.',
   });
 }
 
@@ -146,7 +146,7 @@ export function assertWorkspaceRoot(candidateDirectory) {
     {
       code: 'NO_ROOT',
       path: root,
-      repair: `Run from the workspace root that holds both ${TREE_MANIFEST_FILE_NAME} and ${ALLOCATE_MANIFEST_FILE_NAME}.`,
+      repair: `Run from workspace root holding ${TREE_MANIFEST_FILE_NAME} and ${ALLOCATE_MANIFEST_FILE_NAME}.`,
     },
   );
 }

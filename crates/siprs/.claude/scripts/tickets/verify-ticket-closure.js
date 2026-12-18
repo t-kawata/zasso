@@ -72,10 +72,10 @@ function parseArgs(argv = process.argv.slice(2), options = {}) {
     emitDiagnostic({
       code: 'MISSING_GRAPH',
       problem: 'cannot derive GRAPH.json beside ' + ticketsPath,
-      cause: 'the ticket directory holds no single *-GRAPH.json',
-      why: 'contract closure reads the graph edge annotations',
+      cause: 'ticket directory has no single *-GRAPH.json',
+      why: 'contract closure reads graph edge annotations',
       remedy: 'pass --graph=<path> or keep exactly one *-GRAPH.json beside Tickets.json',
-      recheck: 'the same command resolves the graph and runs the closure proof',
+      recheck: 'same command resolves graph and runs closure proof',
     });
     process.exit(1);
   }
@@ -396,10 +396,10 @@ function main() {
     emitDiagnostic({
       code: 'MISSING_TICKETS',
       problem: 'Tickets.json not found: ' + ticketsPath,
-      cause: 'the split stage has not written the ticket set',
-      why: 'contract closure proves the chain over the ticket set',
-      remedy: 'run /split-to-tickets for this package, then rerun the gate',
-      recheck: 'Tickets.json exists and the gate reads it',
+      cause: 'split stage has not written ticket set',
+      why: 'closure proves chain over ticket set',
+      remedy: 'run /split-to-tickets for this package; rerun gate',
+      recheck: 'Tickets.json exists; gate reads it',
     });
     process.exit(1);
   }
@@ -407,21 +407,21 @@ function main() {
     emitDiagnostic({
       code: 'MISSING_GRAPH',
       problem: 'GRAPH.json not found: ' + graphPath,
-      cause: 'the graph stage has not written the graph',
-      why: 'contract closure reads the graph edge annotations',
-      remedy: 'run /graphify-rfc for this package, then rerun the gate',
-      recheck: 'RFC-GRAPH.json exists and the gate reads it',
+      cause: 'graph stage has not written graph',
+      why: 'contract closure reads graph edge annotations',
+      remedy: 'run /graphify-rfc for this package; rerun gate',
+      recheck: 'RFC-GRAPH.json exists; gate reads it',
     });
     process.exit(1);
   }
   if (viewPath !== null && !fs.existsSync(viewPath)) {
     emitDiagnostic({
       code: 'MISSING_VIEW',
-      problem: 'the supplied package view is not readable: ' + viewPath,
-      cause: 'the --view path names a missing or unreadable SEQUENCES.json',
-      why: 'the gate scopes registry rows to this package through the view',
-      remedy: 'repair the --view path or run the stage that writes SEQUENCES.json',
-      recheck: 'the view parses and the gate scopes its rows',
+      problem: 'supplied package view unreadable: ' + viewPath,
+      cause: '--view path names missing/unreadable SEQUENCES.json',
+      why: 'gate scopes registry rows to package via view',
+      remedy: 'repair --view path or run stage writing SEQUENCES.json',
+      recheck: 'view parses; gate scopes its rows',
     });
     process.exit(1);
   }
@@ -462,10 +462,10 @@ function main() {
       emitDiagnostic({
         code: err.code || 'CONTRACT_CHAIN_OPEN',
         problem: 'ticket ' + err.ticket + ': ' + err.detail,
-        cause: 'a postcondition in the ticket chain reaches no matching precondition',
-        why: 'the contract chain must close before the ticket may be implemented',
-        remedy: 'repair the named edge or ticket contract, then rerun graphify and this gate',
-        recheck: 'the gate exits 0 with every ticket chain closed',
+        cause: 'ticket-chain postcondition reaches no matching precondition',
+        why: 'contract chain must close before ticket implementation',
+        remedy: 'repair named edge or ticket contract; rerun graphify and gate',
+        recheck: 'gate exits 0; every ticket chain closed',
       });
     }
     process.exit(1);

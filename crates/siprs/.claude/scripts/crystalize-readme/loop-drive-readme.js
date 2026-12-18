@@ -640,7 +640,7 @@ function executeSectionTransition(parsed) {
   const text = fs.readFileSync(readmePath, 'utf8');
   const isResolve = parsed.subcommand === SUBCOMMAND_RESOLVE;
   if (isResolve && (input.waiver === true || input.conditionalComplete === true || input.conditionalCompletion === true)) {
-    throw new Error('generic completion waiver is not supported; record a validated requirement retirement record or implement the capability');
+    throw new Error('generic completion waiver unsupported; record a validated requirement retirement or implement the capability');
   }
   if (!isResolve) assertStructuredResidue(input, parsed.requireStructuredResidue);
   if (parsed.englishOnly) assertReadmeLanguage(content);
@@ -731,8 +731,8 @@ function executeExamplesTransition(parsed) {
   updateSectionState(status, EXAMPLES_SECTION_ID, TRAILING_SECTION_TITLE, isResolve ? 'complete' : 'residue');
   atomicWrite(statusPath, JSON.stringify(status, null, 2));
   process.stdout.write(isResolve
-    ? 'Examples section resolved. README.md now holds the complete examples design and CRYSTALIZE-Status.json marks it \'complete\'.\n'
-    : 'Examples section marked as residue. README.md now records <::EXAMPLES-RESIDUE::> with the evidence, and CRYSTALIZE-Status.json marks it \'residue\'.\n');
+    ? 'Examples section resolved. README.md holds complete examples design; CRYSTALIZE-Status.json marks it \'complete\'.\n'
+    : 'Examples section marked as residue. README.md records <::EXAMPLES-RESIDUE::> with evidence; CRYSTALIZE-Status.json marks \'residue\'.\n');
 }
 
 // [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
@@ -788,7 +788,7 @@ function main() {
       exitWithError(
         'Examples transition failed.',
         execError.message,
-        'Provide {content} in the stdin JSON, make sure the Step 2 loop has converged, and make sure the examples section still carries <::TEMPLATE-EXAMPLES::>, then re-run.'
+        'Provide {content} in stdin JSON; ensure Step 2 loop converged and examples section still carries <::TEMPLATE-EXAMPLES::>; re-run.'
       );
     }
     return;

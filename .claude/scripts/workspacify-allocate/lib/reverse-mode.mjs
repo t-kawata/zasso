@@ -330,7 +330,7 @@ export function assertSectionOneIndex({ seedText, mode } = {}) {
   }
 
   if (compatibilityFindings.length > 0) {
-    reasons.push(`recorded, not failed: this seed does not declare the format this run reads — the reconciliation is published as ${SEED_COMPATIBILITY_FILE_NAME}`);
+    reasons.push(`recorded, not failed: seed omits this run's format; reconciliation published as ${SEED_COMPATIBILITY_FILE_NAME}`);
   }
 
   if (status === GATE_STATUS.PASS) {
@@ -534,9 +534,9 @@ export function renderReverseAllocateReport(records) {
   lines.push(...renderSeedCompatibilitySection(summary.records));
 
   if (summary.failing.length > 0) {
-    lines.push(`Repair what ${summary.failing.join(', ')} reported, then run the step again. Nothing was published.`);
+    lines.push(`Repair what ${summary.failing.join(', ')} reported; rerun the step. Nothing was published.`);
   } else {
-    lines.push('Every gate answered PASS. The seeds and the allocate manifest were published, and no existing entry was moved.');
+    lines.push('All gates PASS: seeds and allocate manifest published; no existing entry moved.');
   }
   lines.push('');
   return lines.join('\n');

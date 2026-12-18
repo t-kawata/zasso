@@ -36,7 +36,7 @@ describe("classifyFailureForRepair", () => {
   });
 
   // @verifies C003
-  it("C003 classifies retryable AI repair codes separately from non-repairable stop codes and unknown codes", () => {
+  it("C003 routes every repairable failure to AI repair and reserves stop for impossible-and-dangerous conditions", () => {
     for (const code of [
       "WORKSPACE_BLOCKED",
       "STAGE_NOT_ACCEPTED",
@@ -44,6 +44,16 @@ describe("classifyFailureForRepair", () => {
       "ESCALATION_EXHAUSTED",
       "STAGE_COMMAND_REFUSED",
       "SCOPE_VIOLATION",
+      "STAGE_NOT_ADVANCING",
+      "RESIDUE_REMAINING",
+      "residue-remaining",
+      "IMPLEMENTATION_STOPPED",
+      "implementation-stopped",
+      "MISSING_STAGE_INPUT",
+      "LOCK_WRITE_FAILED",
+      "FIND_ROUND_LIMIT",
+      "CONTRACT_CLAUSE_UNTESTED",
+      "IDENTITY_DUPLICATE_KEY",
     ]) {
       const classification = classifyFailureForRepair({ code, message: "incomplete" });
       assert.equal(classification.kind, "ai", code);
@@ -53,19 +63,15 @@ describe("classifyFailureForRepair", () => {
     for (const code of [
       "selection-blocked",
       "SELECTION_BLOCKED",
-      "residue-remaining",
-      "RESIDUE_REMAINING",
       "budget-exhausted",
       "BUDGET_EXHAUSTED",
-      "implementation-stopped",
-      "IMPLEMENTATION_STOPPED",
-      "MISSING_STAGE_INPUT",
       "STALE_SCOPE",
       "ORDER_CROSSING",
       "STALE",
       "MISSING_RUNTIME_DEPENDENCY",
       "SESSION_LOCKED",
-      "LOCK_WRITE_FAILED",
+      "WATCHDOG_IDLE_TIMEOUT",
+      "DRILL_WITHOUT_CRYSTALIZE",
     ]) {
       const classification = classifyFailureForRepair({ code, message: "stop" });
       assert.equal(classification.kind, "stop", code);
@@ -75,6 +81,34 @@ describe("classifyFailureForRepair", () => {
     assert.equal(unknown.kind, "ai");
     assert.equal(unknown.retryable, true);
     assert.equal(unknown.repairId, null);
+  });
+
+  it("C003 routes a mechanical code on a semantic artifact to AI repair instead of stopping", () => {
+    const classification = classifyFailureForRepair({
+      code: "TICKETS_UNREADABLE",
+      message: "corrupt",
+      artifactPath: "crates/a/RFC.md",
+    });
+    assert.equal(classification.kind, "ai");
+    assert.equal(classification.retryable, true);
+    assert.equal(classification.repairId, null);
+  });
+});
+
+describe("checkpoint push classification", () => {
+  it("retries a network push failure and stops a safety refusal", () => {
+    const network = classifyFailureForRepair({
+      code: "CHECKPOINT_PUSH_FAILED",
+      message: "checkpoint push key refused: PUSH_FAILED: network down",
+    });
+    assert.equal(network.kind, "ai");
+    assert.equal(network.retryable, true);
+    const refusal = classifyFailureForRepair({
+      code: "CHECKPOINT_PUSH_FAILED",
+      message: "checkpoint push key refused: SECRET_CONTENT",
+    });
+    assert.equal(refusal.kind, "stop");
+    assert.equal(refusal.retryable, false);
   });
 });
 
@@ -191,15 +225,14 @@ describe("RepairProgressGuard", () => {
 // @verifies C005
 // [::TICKET::] PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-529 --for-spec --no-implementation-order`.
 describe("residue resolution failure classification", () => {
-  it("classifies RESIDUE_RESOLUTION_REQUIRED as bounded AI repair while residue-remaining stays an explicit stop", () => {
-    const repair = classifyFailureForRepair({
-      code: "RESIDUE_RESOLUTION_REQUIRED",
-      message: "residue has closed attempts without resolution",
-    });
-    assert.equal(repair.kind, "ai");
-    assert.equal(repair.retryable, true);
-    const stop = classifyFailureForRepair({ code: "residue-remaining", message: "no progress" });
-    assert.equal(stop.kind, "stop");
-    assert.equal(stop.retryable, false);
+  it("classifies residual failures as AI repair instead of stopping on the first no-progress signal", () => {
+    for (const code of ["RESIDUE_RESOLUTION_REQUIRED", "residue-remaining", "RESIDUE_REMAINING"]) {
+      const repair = classifyFailureForRepair({
+        code,
+        message: "residue has closed attempts without resolution",
+      });
+      assert.equal(repair.kind, "ai", code);
+      assert.equal(repair.retryable, true, code);
+    }
   });
 });

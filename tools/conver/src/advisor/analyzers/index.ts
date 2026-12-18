@@ -21,7 +21,7 @@ function analyzeCrossing(): Finding[] {
       angle: "crossing",
       severity: "info",
       statement:
-        "crossing advice is requested with --preset=crossing --from <package> --to <package> --reason <text> --evidence <fact>",
+        "crossing uses --preset=crossing --from <package> --to <package> --reason <text> --evidence <fact>",
       evidence: [{ source: "advisor", pointer: "--preset=crossing" }],
       obligations: [],
     },

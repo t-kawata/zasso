@@ -14,7 +14,7 @@ export function buildDoctor({ workspaceRoot }) {
     findings.push(advisory({
       code: 'STALE_ARTIFACT',
       subject: `${stale.from} -> ${stale.to}`,
-      why: `the recorded digest ${stale.expected} does not match the file digest ${stale.actual}`,
+      why: `recorded digest ${stale.expected} mismatches file digest ${stale.actual}`,
       fix: stale.fix,
       evidence: [`expected=${stale.expected}`, `actual=${stale.actual}`],
       recheck: 'assist doctor reports zero stale links',
@@ -24,9 +24,9 @@ export function buildDoctor({ workspaceRoot }) {
     findings.push(advisory({
       code: 'MISSING_ARTIFACT',
       subject: `${missing.from} -> ${missing.to}`,
-      why: 'the link names a file that does not exist in this workspace',
+      why: 'link names nonexistent file in workspace',
       fix: missing.fix,
-      recheck: 'assist doctor reports the file fresh or removes the link',
+      recheck: 'assist doctor reports file fresh or removes link',
     }));
   }
 

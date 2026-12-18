@@ -445,7 +445,7 @@ function operationConsistencyObligation() {
     className: OBLIGATION_CLASS.MECHANICAL,
     kind: 'consistency',
     subject: 'operations',
-    claim: 'every operation agrees across the pinned census, the artifact, the package views and the allocation',
+    claim: 'every operation agrees across pinned census, artifact, package views, and allocation',
     predicate: 'mechanical:operation-census-consistency',
     producer: 'shared-obligations/registry',
   });
@@ -467,7 +467,7 @@ export function deriveObligations(inputs = {}) {
     if (byId.has(entry.id)) {
       throw new RegistryError(`obligation id ${entry.id} is duplicated`, {
         code: 'REGISTRY_DUPLICATE_ID',
-        repair: 'Make the subject part of the obligation id so two claims cannot share an id.',
+        repair: 'Include the subject in the obligation id so two claims cannot share it.',
       });
     }
     byId.set(entry.id, entry);

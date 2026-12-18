@@ -61,7 +61,7 @@ function run(inputOrRaw, _options = {}) {
       stderr:
         '[Hook] WARNING: Ad-hoc documentation filename detected\n' +
         `[Hook] File: ${filePath}\n` +
-        '[Hook] Consider using a structured path (e.g. docs/, .claude/, skills/, .github/, benchmarks/, templates/)',
+        '[Hook] Use a structured path (e.g. docs/, .claude/, skills/, .github/, benchmarks/, templates/)',
     };
   }
 

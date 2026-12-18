@@ -14,8 +14,8 @@ export function buildParallelPlan({ workspaceRoot }) {
       findings: [advisory({
         code: 'PARALLEL_UNAVAILABLE',
         subject: 'Tickets.json',
-        why: 'the ticket document is not readable',
-        fix: 'repair Tickets.json and rerun assist parallel',
+        why: 'ticket document unreadable',
+        fix: 'repair Tickets.json; rerun assist parallel',
         recheck: 'assist parallel exits 0 with a plan',
       })],
     };
@@ -44,7 +44,7 @@ export function buildParallelPlan({ workspaceRoot }) {
       why: 'two tickets name the same target file',
       fix: 'serialize the conflicting tickets or split the shared file',
       evidence: conflicts.flatMap((conflict) => conflict.shared),
-      recheck: 'assist parallel reports no conflict for the selected batch',
+      recheck: 'assist parallel reports no selected-batch conflict',
     })],
   };
 }

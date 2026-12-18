@@ -486,7 +486,7 @@ function main() {
     emitDiagnostic({
       code: 'MISSING_TICKETS',
       problem: 'Tickets.json not found: ' + ticketsPath,
-      cause: 'the split stage has not written the ticket set',
+      cause: 'split stage has not written ticket set',
       why: 'contracts are merged into existing tickets',
       remedy: 'run /split-to-tickets through Step 5-2, then rerun this merge',
       recheck: 'Tickets.json parses and the merge writes contracts',
@@ -497,7 +497,7 @@ function main() {
     emitDiagnostic({
       code: 'MISSING_GRAPH',
       problem: 'GRAPH.json not found: ' + graphPath,
-      cause: 'the graph stage has not written the graph',
+      cause: 'graph stage has not written graph',
       why: 'every merged contract comes from a graph edge',
       remedy: 'run /graphify-rfc, then rerun this merge',
       recheck: 'RFC-GRAPH.json parses and the merge writes contracts',
@@ -509,7 +509,7 @@ function main() {
       code: 'MISSING_REGISTRY',
       problem: 'the allocate manifest was discovered but is not readable: ' + registryPath,
       cause: 'the workspacify allocate manifest is absent or unreadable',
-      why: 'a workspacify workspace must not merge an empty registry',
+      why: 'workspacify workspace must not merge empty registry',
       remedy: 'restore WORKSPACIFY-ALLOCATE-MANIFEST.json or pass --registry=<path>',
       recheck: 'the registry parses and the merge projects every boundary contract',
     });
@@ -541,10 +541,10 @@ function main() {
       emitDiagnostic({
         code: finding.code,
         problem: JSON.stringify(finding),
-        cause: 'a boundary contract chain is open between the graph and the tickets',
-        why: 'the implementing ticket owes the boundary clauses the graph declares',
-        remedy: 'repair the graph edge or the ticket nodeIds/contracts, then rerun the merge',
-        recheck: 'the merge reports no finding and Tickets.json carries the contracts',
+        cause: 'boundary contract chain open between graph and tickets',
+        why: 'implementing ticket owes graph boundary clauses',
+        remedy: 'repair graph edge or ticket nodeIds/contracts; rerun merge',
+        recheck: 'merge reports no finding; Tickets.json carries contracts',
       });
     }
     process.exit(1);

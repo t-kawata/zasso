@@ -58,7 +58,7 @@ function findContractDeliveryGaps(ticket, ticketKey, ticketsPath, options = {}) 
       ...gateFinding({
         code: 'REPAIR_REQUIRED',
         asset: ticketKey,
-        problem: 'no CONTRACT-COVERAGE.json is available; rebuild the coverage map',
+        problem: 'no CONTRACT-COVERAGE.json; rebuild coverage map',
         rerun,
         fix: testRepairRoute({ ticketKey, contractId: '*', asset: ticketKey, instruction: 'Run scan-clause-coverage.js and re-run the gate' }),
       }),

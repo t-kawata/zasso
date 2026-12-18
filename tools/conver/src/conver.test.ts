@@ -113,6 +113,9 @@ const state: {
   }>;
   stageRepairDirectives: Array<string | undefined>;
   stageError: Error | null;
+  stageErrorSequence?: Array<Error | null>;
+  stageOutcomeSequence?: string[];
+  onceRepairDelayMs?: number;
   stageDeps: {
     runStageCommand?: (input: {
       cwd: string;
@@ -213,6 +216,9 @@ const state: {
   stageBlockedRecords: [],
   stageRepairDirectives: [],
   stageError: null,
+  stageErrorSequence: [],
+  stageOutcomeSequence: [],
+  onceRepairDelayMs: undefined,
   stageDeps: null,
   stageActivityHooks: null,
   stageScope: null,
@@ -248,7 +254,18 @@ class MockWorkspaceGateError extends Error {}
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
 class MockLoopStoppedError extends Error {
 // [::TICKET::] PX-403, PX-404 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404) --for-spec --no-implementation-order`.
-  constructor(readonly context: { reason: string }) {
+  constructor(readonly context: {
+    reason: string;
+    workspace?: string;
+    packageName?: string;
+    phaseId?: number | null;
+    ticketKey?: string | null;
+    command?: string | null;
+    stage?: string | null;
+    round?: number | null;
+    code?: string | null;
+    remedy?: string | null;
+  }) {
     super(context.reason);
   }
 }
@@ -391,6 +408,7 @@ mock.module("./watcher.js", {
       return idleMs >= (input.idleTimeoutMinutes + 30) * 60_000 ? "stop" : "none";
     },
     computeOnceRepairDelayMs: (retryIndex: number, randomUnit: number) => {
+      if (state.onceRepairDelayMs !== undefined) return state.onceRepairDelayMs;
       const exponentialMs = Math.min(1000 * 2 ** Math.max(0, retryIndex - 1), 60_000);
       return exponentialMs + Math.min(1, Math.max(0, randomUnit)) * 500;
     },
@@ -609,7 +627,14 @@ mock.module("./stage-engine.js", {
       if (state.emittedScope !== null) {
         input.onPackageScopeResolved?.(state.emittedScope);
       }
+      if (state.stageErrorSequence !== undefined && state.stageErrorSequence.length > 0) {
+        const queuedError = state.stageErrorSequence.shift();
+        if (queuedError !== null && queuedError !== undefined) throw queuedError;
+      }
       if (state.stageError) throw state.stageError;
+      if (state.stageOutcomeSequence !== undefined && state.stageOutcomeSequence.length > 0) {
+        return state.stageOutcomeSequence.shift() ?? state.stageOutcome;
+      }
       return state.stageOutcome;
     },
   },
@@ -811,6 +836,9 @@ beforeEach(() => {
   state.stageBlockedRecords = [];
   state.stageRepairDirectives = [];
   state.stageError = null;
+  state.stageErrorSequence = [];
+  state.stageOutcomeSequence = [];
+  state.onceRepairDelayMs = undefined;
   state.waitForWindowCalls = 0;
   state.waitGate = null;
   state.waitOrder = [];
@@ -908,14 +936,23 @@ describe("main", () => {
     assert.strictEqual(state.runOptions, null);
   });
 
-  it("exits 1 when a normal-mode run introduces .claude drift", async () => {
+  it("repairs a normal-mode run that introduces .claude drift by retrying with a fresh baseline", async () => {
     mockExit();
+    state.onceRepairDelayMs = 0;
     state.harnessDriftReadings = [
       { changed: false, paths: [] },
       { changed: true, paths: [".claude/scripts/x.js"] },
+      { changed: true, paths: [".claude/scripts/x.js"] },
+      { changed: true, paths: [".claude/scripts/x.js"] },
     ];
-    await main();
-    assert.deepStrictEqual(state.exitCalls, [1]);
+    const stdout = captureStream(process.stdout);
+    try {
+      await main();
+    } finally {
+      stdout.restore();
+    }
+    assert.deepStrictEqual(state.exitCalls, []);
+    assert.ok(stdout.chunks.join("").includes("HARNESS_DRIFT"));
   });
 
   it("prints the -P target packages at startup", async () => {
@@ -1171,9 +1208,20 @@ describe("main", () => {
     assert.ok(stderr.chunks.join("").includes("missing optional"));
   });
 
-  it("exits 1 when the workspace loop stops", async () => {
+  it("exits 1 when the workspace loop stops on a hard-stop condition", async () => {
     mockExit();
-    state.runError = new MockLoopStoppedError({ reason: "escalation-exhausted" });
+    state.runError = new MockLoopStoppedError({
+      workspace: "ws",
+      packageName: "pkg-a",
+      phaseId: null,
+      ticketKey: null,
+      command: null,
+      reason: "selection blocked",
+      stage: null,
+      round: null,
+      code: "SELECTION_BLOCKED",
+      remedy: "adjust -T",
+    });
     await main();
     assert.deepStrictEqual(state.exitCalls, [1]);
   });
@@ -1245,7 +1293,7 @@ describe("main", () => {
     }
   });
   // @verifies C003
-  it("C003 stops a recurring watcher with REPAIR_REQUIRED_EXHAUSTED after the repair budget", async () => {
+  it("C003 keeps retrying a repairable failure past the configured retry budget instead of stopping", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
     state.cli.tasks = "smooth";
@@ -1257,13 +1305,59 @@ describe("main", () => {
       state.callback?.();
       await new Promise<void>((resolve) => setImmediate(resolve));
       await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.strictEqual(state.schedulerStopped, false);
+      assert.deepStrictEqual(state.exitCalls, []);
     } finally {
       state.termination.resolve();
       await running;
     }
-    assert.strictEqual(state.schedulerStopped, true);
-    assert.deepStrictEqual(state.exitCalls, [1]);
   });
+  // @verifies C003
+  it("C003 keeps a recurring watcher running when a tick throws an unknown error", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "smooth";
+    state.stageError = new Error("unexpected boom");
+    const stdout = captureStream(process.stdout);
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.strictEqual(state.schedulerStopped, false);
+      assert.deepStrictEqual(state.exitCalls, []);
+    } finally {
+      state.termination.resolve();
+      stdout.restore();
+      await running;
+    }
+    assert.ok(stdout.chunks.join("").includes("UNKNOWN_INTERNAL"));
+  });
+
+  // @verifies C003
+  it("C003 routes residue-remaining to repair instead of stopping the watcher", async () => {
+    mockExit();
+    state.cli.watcherConfig = "/tmp/watcher.json";
+    state.cli.tasks = "smooth";
+    state.stageOutcome = "residue-remaining";
+    const stdout = captureStream(process.stdout);
+    const running = main();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      state.callback?.();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.strictEqual(state.schedulerStopped, false);
+      assert.deepStrictEqual(state.exitCalls, []);
+    } finally {
+      state.termination.resolve();
+      stdout.restore();
+      await running;
+    }
+    assert.ok(stdout.chunks.join("").includes("RESIDUE_REMAINING"));
+  });
+
   // @verifies C003
   // @verifies C004
   it("C003 C004 carries the blocked diagnostic code into repair classification and stops explicit stop codes", async () => {
@@ -1378,10 +1472,11 @@ describe("main", () => {
     await main();
     assert.deepStrictEqual(state.exitCalls, [1]);
   });
-  it("exits 1 and reports a repair-required direct stage outcome", async () => {
+  it("repairs a repair-required direct stage outcome and reports the retry", async () => {
     mockExit();
     state.cli.tasks = "grill";
-    state.stageOutcome = "repair-required";
+    state.stageOutcomeSequence = ["repair-required", "workspace-complete"];
+    state.onceRepairDelayMs = 0;
     const diagnostic = {
       code: "STAGE_NOT_ACCEPTED",
       problem: "grill output incomplete",
@@ -1399,57 +1494,65 @@ describe("main", () => {
       evidence: "grill output incomplete",
       diagnostic,
     }];
-    const stderr = captureStream(process.stderr);
+    const stdout = captureStream(process.stdout);
     try {
       await main();
     } finally {
-      stderr.restore();
+      stdout.restore();
     }
-    assert.deepStrictEqual(state.exitCalls, [1]);
-    const text = stderr.chunks.join("");
-    assert.ok(text.includes("STAGE_NOT_ACCEPTED"), text);
-    assert.ok(text.includes("grill output incomplete"), text);
+    assert.ok(!state.exitCalls.includes(1));
+    assert.strictEqual(state.stagePlans.length, 2);
+    assert.ok(stdout.chunks.join("").includes("STAGE_NOT_ACCEPTED"));
   });
 
-  it("exits 1 when a repairable StageEngineError escapes the direct stage plan", async () => {
+  it("retries a repairable StageEngineError from the direct stage plan instead of stopping", async () => {
     mockExit();
     state.cli.tasks = "grill";
     const { StageEngineError: MockStageEngineError } = await import("./stage-engine.js");
-    state.stageError = new MockStageEngineError(
-      "STAGE_NOT_ADVANCING",
-      "stage grill was derived twice",
-    );
-    const stderr = captureStream(process.stderr);
+    state.stageErrorSequence = [
+      new MockStageEngineError(
+        "STAGE_NOT_ADVANCING",
+        "stage grill was derived twice",
+      ),
+      null,
+    ];
+    state.stageOutcome = "workspace-complete";
+    state.onceRepairDelayMs = 0;
+    const stdout = captureStream(process.stdout);
     try {
       await main();
     } finally {
-      stderr.restore();
+      stdout.restore();
     }
-    assert.deepStrictEqual(state.exitCalls, [1]);
-    const text = stderr.chunks.join("");
+    assert.ok(!state.exitCalls.includes(1));
+    assert.strictEqual(state.stagePlans.length, 2);
+    const text = stdout.chunks.join("");
     assert.ok(text.includes("STAGE_NOT_ADVANCING"), text);
-    assert.ok(text.includes("stage grill was derived twice"), text);
   });
 
-  it("exits 1 when an unreadable Tickets snapshot escapes the direct stage plan", async () => {
+  it("retries an unreadable Tickets snapshot from the direct stage plan instead of stopping", async () => {
     mockExit();
     state.cli.tasks = "grill";
     const { PipelineSnapshotError } = await import("./pipeline-snapshot.js");
-    state.stageError = new PipelineSnapshotError(
-      "TICKETS_UNREADABLE",
-      "/ws/crates/a/Tickets.json: malformed JSON",
-      "/ws/crates/a/Tickets.json",
-    );
-    const stderr = captureStream(process.stderr);
+    state.stageErrorSequence = [
+      new PipelineSnapshotError(
+        "TICKETS_UNREADABLE",
+        "/ws/crates/a/Tickets.json: malformed JSON",
+        "/ws/crates/a/Tickets.json",
+      ),
+      null,
+    ];
+    state.stageOutcome = "workspace-complete";
+    state.onceRepairDelayMs = 0;
+    const stdout = captureStream(process.stdout);
     try {
       await main();
     } finally {
-      stderr.restore();
+      stdout.restore();
     }
-    assert.deepStrictEqual(state.exitCalls, [1]);
-    const text = stderr.chunks.join("");
-    assert.ok(text.includes("TICKETS_UNREADABLE"), text);
-    assert.ok(text.includes("malformed JSON"), text);
+    assert.ok(!state.exitCalls.includes(1));
+    assert.strictEqual(state.stagePlans.length, 2);
+    assert.ok(stdout.chunks.join("").includes("TICKETS_UNREADABLE"));
   });
 
   // @verifies C002
@@ -1848,27 +1951,30 @@ describe("watcher runMode", () => {
     assert.strictEqual(config?.runMode, "once");
   });
 
-  it("C003: once exits 1 when the plan stops", async () => {
+  it("C003: once retries implementation-stopped until the plan settles", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
     state.cli.tasks = "grill+1";
     state.watcherRunMode = "once";
-    state.stageOutcome = "implementation-stopped";
+    state.stageOutcomeSequence = ["implementation-stopped", "workspace-complete"];
+    state.onceRepairDelayMs = 0;
     await main();
-    assert.deepStrictEqual(state.exitCalls, [1]);
-    assert.strictEqual(state.stagePlans.length, 1);
+    assert.deepStrictEqual(state.exitCalls, [0]);
+    assert.strictEqual(state.stagePlans.length, 2);
     assert.strictEqual(state.schedulerStarted, false);
   });
 
-  it("C003: once exits 1 when the stage throws and does not retry", async () => {
+  it("C003: once retries a thrown failure until the stage settles", async () => {
     mockExit();
     state.cli.watcherConfig = "/tmp/watcher.json";
     state.cli.tasks = "grill+1";
     state.watcherRunMode = "once";
-    state.stageError = new Error("boom");
+    state.stageErrorSequence = [new Error("boom"), null];
+    state.stageOutcome = "workspace-complete";
+    state.onceRepairDelayMs = 0;
     await main();
-    assert.deepStrictEqual(state.exitCalls, [1]);
-    assert.strictEqual(state.stagePlans.length, 1);
+    assert.deepStrictEqual(state.exitCalls, [0]);
+    assert.strictEqual(state.stagePlans.length, 2);
     assert.strictEqual(state.schedulerStarted, false);
   });
 
@@ -2561,26 +2667,32 @@ describe("watcher session", () => {
   });
 
   // @verifies C007
-  it("C007 turns an unrepairable PipelineSnapshotError into a bounded once repair attempt and explicit stop", async () => {
+  it("C007 retries a PipelineSnapshotError in once mode until repair succeeds", async () => {
     mockExit();
     const { PipelineSnapshotError } = await import("./pipeline-snapshot.js");
     state.cli.watcherConfig = "/tmp/watcher.json";
     state.cli.tasks = "smooth";
     state.watcherRunMode = "once";
     state.watcherRepairMaxRetries = 0;
-    state.stageError = new PipelineSnapshotError(
-      "TICKETS_UNREADABLE",
-      "corrupt Tickets.json",
-      "/ws/crates/a/Tickets.json",
-    );
+    state.stageErrorSequence = [
+      new PipelineSnapshotError(
+        "TICKETS_UNREADABLE",
+        "corrupt Tickets.json",
+        "/ws/crates/a/Tickets.json",
+      ),
+      null,
+    ];
+    state.stageOutcome = "workspace-complete";
+    state.onceRepairDelayMs = 0;
     const stdout = captureStream(process.stdout);
     try {
       await main();
     } finally {
       stdout.restore();
     }
-    assert.deepStrictEqual(state.exitCalls, [1]);
-    assert.ok(stdout.chunks.join("").includes("[repair] code=TICKETS_UNREADABLE"));
+    assert.deepStrictEqual(state.exitCalls, [0]);
+    assert.strictEqual(state.stagePlans.length, 2);
+    assert.ok(stdout.chunks.join("").includes("TICKETS_UNREADABLE"));
   });
 
 });

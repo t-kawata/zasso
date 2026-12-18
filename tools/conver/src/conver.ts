@@ -61,7 +61,6 @@ import {
 import type { PersistedRepairState, ScopeEvent, SessionRecord } from "./session-ledger.js";
 import { StageEscalationTracker } from "./command-completion.js";
 import {
-  RepairProgressGuard,
   classifyFailureForRepair,
   computeRepairFingerprint,
   computeRepairStateDigest,
@@ -306,17 +305,45 @@ async function runNormalMode(
   if (scope !== undefined && scope.kind === "selected") {
     options.packages = [...scope.names];
   }
-  const driftBefore = detectHarnessDrift({ root: model.root });
-  await runWorkspaceLoop(options);
-  const driftAfter = detectHarnessDrift({ root: model.root });
-  const introducedPaths = driftAfter.paths.filter(
-    (driftPath) => !driftBefore.paths.includes(driftPath),
-  );
-  if (introducedPaths.length > 0) {
-    throw new StageEngineError(
-      "HARNESS_DRIFT",
-      `workspace .claude changed during the run: ${introducedPaths.join(", ")}`,
-    );
+  let repairRetries = 0;
+  for (;;) {
+    try {
+      const driftBefore = detectHarnessDrift({ root: model.root });
+      await runWorkspaceLoop(options);
+      const driftAfter = detectHarnessDrift({ root: model.root });
+      const introducedPaths = driftAfter.paths.filter(
+        (driftPath) => !driftBefore.paths.includes(driftPath),
+      );
+      if (introducedPaths.length > 0) {
+        throw new StageEngineError(
+          "HARNESS_DRIFT",
+          `workspace .claude changed during the run: ${introducedPaths.join(", ")}`,
+        );
+      }
+      return;
+    } catch (error) {
+      const detail = stopDetailFromThrown(error);
+      const classification = classifyFailureForRepair({
+        code: detail.code,
+        message: detail.reason,
+        stage: detail.stage,
+        packageId: detail.packageId,
+      });
+      if (classification.kind === "stop") throw error;
+      repairRetries += 1;
+      process.stdout.write(`${formatRepairAuditLine({
+        code: detail.code,
+        classification: classification.kind,
+        repairId: classification.repairId,
+        attempt: repairRetries,
+        result: "no-op",
+      })}\n`);
+      if (detail.diagnostic !== undefined) {
+        process.stdout.write(`${formatDiagnostic(detail.diagnostic)}\n`);
+      }
+      const delayMs = computeOnceRepairDelayMs(repairRetries, Math.random());
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
   }
 }
 
@@ -588,10 +615,10 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
       const diagnostic = buildDiagnostic({
         code: error.code,
         problem: error.message,
-        cause: "Tickets.json is unreadable and no mechanical recovery source is available",
-        why: "the pipeline snapshot cannot be derived from unreadable ticket state",
-        remedy: "restore a valid Tickets.json from git or a restore backup, or rerun the documented producer command",
-        recheck: "Tickets.json parses with a phases array and the snapshot read succeeds",
+        cause: "Tickets.json unreadable; no mechanical recovery source",
+        why: "pipeline snapshot requires readable ticket state",
+        remedy: "restore valid Tickets.json from git or restore backup, or rerun documented producer",
+        recheck: "Tickets.json parses with phases array; snapshot read succeeds",
         evidence: error.ticketsPath ?? "",
       });
       const packageEntry = error.ticketsPath === undefined
@@ -659,9 +686,9 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
             ? `workspace blocked: ${stageBlocked
                 .map((entry) => `${entry.packageId ?? "-"}:${entry.code}`)
                 .join(", ")}`
-            : "an endpoint is still not READY after implementation settled",
+            : "endpoint still not READY after implementation settled",
           remedy: stageBlocked[0]?.diagnostic?.remedy
-            ?? "inspect the named action; the repair restored state instead of inventing it",
+            ?? "inspect named action; repair restored state instead of inventing it",
           ...(stageBlocked[0]?.diagnostic === undefined
             ? {}
             : { diagnostic: stageBlocked[0].diagnostic }),
@@ -676,7 +703,7 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
           command: lastStep?.command ?? null,
           round: lastStep?.round ?? null,
           reason: "implementation loop stopped without progress",
-          remedy: "inspect the package and ticket named by the last pipeline step",
+          remedy: "inspect package/ticket named by last pipeline step",
         }
       : reason === "residue-remaining"
       ? {
@@ -687,8 +714,8 @@ async function runStageMode(input: StageModeInput): Promise<StageModeOutcome> {
           ticketKey: null,
           command: lastStep?.command ?? null,
           round: lastStep?.round ?? null,
-          reason: "RESIDUE remains after the drill pass with an unchanged ticket set",
-          remedy: "inspect the package README residue and ticketize it before rerunning",
+          reason: "RESIDUE persists after drill with unchanged ticket set",
+          remedy: "inspect package README residue; ticketize it before rerunning",
         }
       : undefined;
   return { reason, ...(detail === undefined ? {} : { detail }) };
@@ -738,7 +765,7 @@ function selectionBlockedDetail(
         `package ${entry.packageName} ticket ${entry.ticketKey ?? "-"} ` +
         `status ${entry.status ?? "-"} requires ${entry.requiredStage} (${entry.command ?? "-"})`)
       .join("; "),
-    remedy: `add ${stages} to -T or exclude the blocked packages with -P`,
+    remedy: `add ${stages} to -T or exclude blocked packages with -P`,
   };
 }
 
@@ -775,22 +802,62 @@ function stopDetailFromStageError(error: StageEngineError): StopDetail {
   };
 }
 
+/** Build a repair detail from any thrown failure so repair-first loops can classify it. */
+function stopDetailFromThrown(error: unknown): StopDetail {
+  if (error instanceof StageEngineError) return stopDetailFromStageError(error);
+  if (error instanceof LoopStoppedError) return stopDetailFromContext(error.context);
+  const input = failureInputOf(error);
+  const code = input.code ?? "UNKNOWN_INTERNAL";
+  const diagnostic = error instanceof LoopRepairError
+    ? error.diagnostic
+    : buildDiagnostic({
+        code,
+        problem: input.message !== "" ? input.message : code,
+        cause: "internal failure escaped stage/package repair layer",
+        why: "repair-first policy keeps recoverable failures in the repair loop",
+        remedy: internalFailureRemedy(code),
+        recheck: "next tick no longer reports the same failure",
+      });
+  return {
+    code,
+    stage: error instanceof LoopRepairError && error.stage !== null
+      ? (error.stage as StageName)
+      : null,
+    packageId: error instanceof LoopRepairError ? error.packageId : null,
+    packageName: null,
+    ticketKey: null,
+    command: null,
+    round: error instanceof LoopRepairError ? error.round : null,
+    reason: diagnostic.problem,
+    remedy: diagnostic.remedy,
+    diagnostic,
+  };
+}
+
+/** True when one stage-mode outcome is a repairable non-settled outcome. */
+function outcomeNeedsRepairLoop(reason: PipelineCompletionReason): boolean {
+  return reason === "repair-required"
+    || reason === "implementation-stopped"
+    || reason === "residue-remaining"
+    || reason === "selection-blocked";
+}
+
 /** The operator action for an internal failure that could not be repaired. */
 // [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 function internalFailureRemedy(code: string): string {
   switch (code) {
     case "MISSING_RUNTIME_DEPENDENCY":
-      return "install the missing claude-agent-acp binary, then rerun with the same session id";
+      return "install missing claude-agent-acp binary; rerun with same session id";
     case "STALE_SCOPE":
-      return "re-read the workspace; the selected package disappeared during the run";
+      return "re-read workspace; selected package disappeared during the run";
     case "ESCALATION_EXHAUSTED":
-      return "inspect the repeated command and its input; the same command did not advance";
+      return "inspect repeated command/input; same command did not advance";
     case "FIND_ROUND_LIMIT":
-      return "repair the find input or classify the remaining omissions, then rerun";
+      return "repair find input or classify remaining omissions; rerun";
     case "STAGE_NOT_ADVANCING":
-      return "inspect the stage counter and its artifact; the derived action did not advance";
+      return "inspect stage counter/artifact; derived action did not advance";
     default:
-      return "inspect the named failure; the repair restored state instead of inventing it";
+      return "inspect named failure; repair restored state instead of inventing it";
   }
 }
 
@@ -803,7 +870,7 @@ function repairDirectiveFromStopDetail(detail: StopDetail | undefined): string |
   if (diagnostic === undefined) {
     lines.push(
       `Problem: ${detail.reason}`,
-      `Remedy: ${detail.remedy ?? "inspect the diagnostic and repair the reported state"}`,
+      `Remedy: ${detail.remedy ?? "inspect diagnostic; repair reported state"}`,
     );
   } else {
     lines.push(
@@ -815,7 +882,7 @@ function repairDirectiveFromStopDetail(detail: StopDetail | undefined): string |
       `Recheck: ${diagnostic.recheck}`,
     );
   }
-  lines.push("Apply the remedy now, then re-check before reporting completion.");
+  lines.push("Apply remedy; verify Recheck; then report completion.");
   return lines.join("\n");
 }
 
@@ -845,12 +912,12 @@ function isSettledReason(reason: PipelineCompletionReason): boolean {
 }
 
 /**
- * Run the selected plan exactly once inside the watcher window.
+ * Run the selected plan once inside the watcher window.
  *
  * A relative (+M) plan is a batch, not a recurring job: re-applying it on every
  * tick would add M executions each minute. The one-shot path waits for the
- * window, runs the plan, and exits with the plan's outcome. A throw is reported
- * and mapped to "stopped" (exit 1) so the scheduler never retries it.
+ * window, runs the plan, and repairs repairable failures with exponential
+ * backoff until the plan settles or a hard-stop condition ends the run.
  */
 // [::TICKET::] PX-470, PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-470|PX-474) --for-spec --no-implementation-order`.
 interface WatcherOnceInput {
@@ -886,39 +953,106 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
   try {
     await waitForWindow(config);
     if (isImplementationGroupPlan(plan)) {
-      const result = await runWorkspaceLoop(loopOptions);
-      const workspaceBlocked = result.blocked ?? [];
-      const blockedDetail = workspaceBlocked.length > 0
-        ? selectionBlockedDetail(workspaceBlocked)
-        : undefined;
-      const reason = blockedDetail === undefined
-        ? result.allSelectedComplete ? "workspace-complete" : "implementation-stopped"
-        : "selection-blocked";
-      process.stdout.write(`Watcher mode: once completed reason=${reason}\n`);
-      if (blockedDetail !== undefined) {
-        process.stderr.write(`${formatStopDetail(blockedDetail, model.name)}\n`);
+      let implementationRepairRetries = 0;
+      for (;;) {
+        let result: WorkspaceLoopResult;
+        try {
+          result = await runWorkspaceLoop(loopOptions);
+        } catch (error) {
+          const detail = stopDetailFromThrown(error);
+          const classification = classifyFailureForRepair({
+            code: detail.code,
+            message: detail.reason,
+            stage: detail.stage,
+            packageId: detail.packageId,
+          });
+          if (classification.kind === "stop") {
+            process.stdout.write(`${formatRepairAuditLine({
+              code: detail.code,
+              classification: classification.kind,
+              repairId: classification.repairId,
+              attempt: implementationRepairRetries + 1,
+              result: "stopped",
+            })}\n`);
+            process.stderr.write(`${formatStopDetail(detail, model.name)}\n`);
+            return { outcome: "stopped", detail };
+          }
+          implementationRepairRetries += 1;
+          process.stdout.write(`${formatRepairAuditLine({
+            code: detail.code,
+            classification: classification.kind,
+            repairId: classification.repairId,
+            attempt: implementationRepairRetries,
+            result: "no-op",
+          })}\n`);
+          if (detail.diagnostic !== undefined) {
+            process.stdout.write(`${formatDiagnostic(detail.diagnostic)}\n`);
+          }
+          await new Promise((resolve) =>
+            setTimeout(resolve, computeOnceRepairDelayMs(implementationRepairRetries, Math.random())));
+          continue;
+        }
+        const workspaceBlocked = result.blocked ?? [];
+        const blockedDetail = workspaceBlocked.length > 0
+          ? selectionBlockedDetail(workspaceBlocked)
+          : undefined;
+        if (blockedDetail !== undefined) {
+          process.stdout.write("Watcher mode: once completed reason=selection-blocked\n");
+          process.stderr.write(`${formatStopDetail(blockedDetail, model.name)}\n`);
+          return { outcome: "stopped", detail: blockedDetail };
+        }
+        if (result.allSelectedComplete) {
+          process.stdout.write("Watcher mode: once completed reason=workspace-complete\n");
+          return { outcome: "endpoint" };
+        }
+        const detail: StopDetail = {
+          code: "IMPLEMENTATION_STOPPED",
+          stage: null,
+          packageId: null,
+          packageName: null,
+          ticketKey: null,
+          command: null,
+          round: null,
+          reason: result.blockedActions !== undefined && result.blockedActions.length > 0
+            ? `workspace blocked: ${result.blockedActions.map((action) => `${action.packageName}:${action.code}`).join(", ")}`
+            : "implementation loop stopped without completing selected packages",
+          remedy: "inspect package/ticket named by last pipeline step; continue loop",
+        };
+        implementationRepairRetries += 1;
+        process.stdout.write(`${formatRepairAuditLine({
+          code: detail.code,
+          classification: "ai",
+          repairId: null,
+          attempt: implementationRepairRetries,
+          result: "no-op",
+        })}\n`);
+        await new Promise((resolve) =>
+          setTimeout(resolve, computeOnceRepairDelayMs(implementationRepairRetries, Math.random())));
       }
-      return {
-        outcome: result.allSelectedComplete && blockedDetail === undefined ? "endpoint" : "stopped",
-        ...(blockedDetail === undefined ? {} : { detail: blockedDetail }),
-      };
     }
     const restoredDirective = sessionRuntime?.record.repair?.lastDirective ?? null;
-    let outcome = await runStageMode({
-      cli,
-      plan,
-      root: model.root,
-      initialModel: refreshWatcherWorkspace(model.root, plan),
-      display,
-      watcherConfig: config,
-      packageScopeRequest,
-      ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
-      ...(onPackageScopeResolved === undefined ? {} : { onPackageScopeResolved }),
-      ...(restoredDirective === null ? {} : { initialRepairDirective: restoredDirective }),
-      ...(sessionRuntime === undefined ? {} : { sessionRuntime }),
-    });
-    let repairRetries = 0;
     let onceRepairDirective: string | undefined = restoredDirective ?? undefined;
+    const runStageOnce = async (): Promise<StageModeOutcome> => {
+      try {
+        return await runStageMode({
+          cli,
+          plan,
+          root: model.root,
+          initialModel: refreshWatcherWorkspace(model.root, plan),
+          display,
+          watcherConfig: config,
+          packageScopeRequest,
+          ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
+          ...(onPackageScopeResolved === undefined ? {} : { onPackageScopeResolved }),
+          ...(onceRepairDirective === undefined ? {} : { initialRepairDirective: onceRepairDirective }),
+          ...(sessionRuntime === undefined ? {} : { sessionRuntime }),
+        });
+      } catch (error) {
+        return { reason: "repair-required", detail: stopDetailFromThrown(error) };
+      }
+    };
+    let outcome = await runStageOnce();
+    let repairRetries = 0;
     const persistOnceRepair = (
       attempts: number,
       fingerprint: string | null,
@@ -941,14 +1075,9 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
         );
       }
     };
-    const onceResilience = resolveWatcherResilienceConfig(config);
-    const onceMaxRepairRetries = config.repairMaxRetries !== undefined
-      ? onceResilience.repairMaxRetries
-      : onceResilience.onceRepairMaxRetries;
-    const onceRepairGuard = new RepairProgressGuard({ maxCycles: onceMaxRepairRetries + 1 });
-    while (outcome.reason === "repair-required") {
+    while (outcomeNeedsRepairLoop(outcome.reason)) {
       const detail = outcome.detail;
-      const failureCode = detail?.code ?? "WORKSPACE_BLOCKED";
+      const failureCode = detail?.code ?? outcome.reason;
       const classification = classifyFailureForRepair({
         code: failureCode,
         message: detail?.reason ?? "repair-required",
@@ -974,57 +1103,6 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
         packageId: detail?.packageId ?? null,
         stateDigest: computeRepairStateDigest(model.root),
       });
-      if (repairRetries > onceMaxRepairRetries) {
-        process.stdout.write(`${formatRepairAuditLine({
-          code: failureCode,
-          classification: classification.kind,
-          repairId: classification.repairId,
-          attempt: repairRetries,
-          result: "stopped",
-        })}\n`);
-        process.stderr.write(
-          "Watcher mode: once repair required; retry limit reached\n",
-        );
-        persistOnceRepair(repairRetries, fingerprint, detail);
-        return {
-          outcome: "stopped",
-          detail: {
-            code: "REPAIR_REQUIRED_EXHAUSTED",
-            stage: detail?.stage ?? null,
-            packageId: detail?.packageId ?? null,
-            packageName: detail?.packageName ?? null,
-            ticketKey: detail?.ticketKey ?? null,
-            command: detail?.command ?? null,
-            round: detail?.round ?? null,
-            reason: detail?.reason ?? "repair-required persisted across retries",
-            remedy: "inspect the diagnostic above, repair the reported state, then rerun with the same session id",
-            ...(detail?.diagnostic === undefined ? {} : { diagnostic: detail.diagnostic }),
-          },
-        };
-      }
-      if (onceRepairGuard.observe(fingerprint).action === "stop-no-progress") {
-        process.stdout.write(`${formatRepairAuditLine({
-          code: failureCode,
-          classification: classification.kind,
-          repairId: classification.repairId,
-          attempt: repairRetries,
-          result: "stopped",
-        })}\n`);
-        const noProgress: StopDetail = {
-          code: "NO_REPAIR_PROGRESS",
-          stage: detail?.stage ?? null,
-          packageId: detail?.packageId ?? null,
-          packageName: detail?.packageName ?? null,
-          ticketKey: detail?.ticketKey ?? null,
-          command: detail?.command ?? null,
-          round: detail?.round ?? null,
-          reason: `no progress repairing ${failureCode}: ${detail?.reason ?? "repair-required"}`,
-          remedy: "inspect why repeated repair left the workspace unchanged, then rerun with the same session id",
-        };
-        process.stderr.write(`${formatStopDetail(noProgress, model.name)}\n`);
-        persistOnceRepair(repairRetries, fingerprint, detail);
-        return { outcome: "stopped", detail: noProgress };
-      }
       process.stdout.write(`${formatRepairAuditLine({
         code: failureCode,
         classification: classification.kind,
@@ -1037,19 +1115,7 @@ async function runWatcherOnce(input: WatcherOnceInput): Promise<WatcherModeOutco
       process.stdout.write("Watcher mode: once repair required; retrying the plan\n");
       await new Promise((resolve) => setTimeout(resolve, repairDelayMs));
       onceRepairDirective = repairDirectiveFromStopDetail(detail) ?? onceRepairDirective;
-      outcome = await runStageMode({
-        cli,
-        plan,
-        root: model.root,
-        initialModel: refreshWatcherWorkspace(model.root, plan),
-        display,
-        watcherConfig: config,
-        packageScopeRequest,
-        ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
-        ...(onPackageScopeResolved === undefined ? {} : { onPackageScopeResolved }),
-        ...(onceRepairDirective === undefined ? {} : { initialRepairDirective: onceRepairDirective }),
-        ...(sessionRuntime === undefined ? {} : { sessionRuntime }),
-      });
+      outcome = await runStageOnce();
     }
     if (sessionRuntime?.record.repair !== undefined) {
       persistOnceRepair(0, null, undefined);
@@ -1440,7 +1506,6 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
     fingerprint: null,
     lastDirective: sessionRuntime?.record.repair?.lastDirective ?? null,
   };
-  const repairProgressGuard = new RepairProgressGuard({ maxCycles: resilience.repairMaxRetries + 1 });
   let lastActivityMs = Date.now();
   let watchdogNotified = false;
   const registerWatcherActivity = (): void => {
@@ -1507,7 +1572,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
       command: detail?.command ?? null,
       round: detail?.round ?? null,
       reason: stopReason,
-      remedy: detail?.remedy ?? "inspect the diagnostic, repair the reported state, then rerun with the same session id",
+      remedy: detail?.remedy ?? "inspect diagnostic; repair reported state; rerun with same session id",
       ...(detail?.diagnostic === undefined ? {} : { diagnostic: detail.diagnostic }),
     };
     process.stderr.write(`${formatStopDetail(nextDetail, model.name)}\n`);
@@ -1524,7 +1589,6 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
       stage: detail?.stage ?? null,
       packageId: detail?.packageId ?? null,
     });
-    const maxRepairRetries = resolveWatcherResilienceConfig(config).repairMaxRetries;
     const fingerprint = computeRepairFingerprint({
       code: failureCode,
       stage: detail?.stage ?? null,
@@ -1557,22 +1621,13 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
       stopForRepair(failureCode, detail);
       return;
     }
-    if (repairState.attempts > maxRepairRetries) {
-      auditResult("stopped");
-      stopForRepair("REPAIR_REQUIRED_EXHAUSTED", detail);
-      return;
-    }
-    if (repairProgressGuard.observe(fingerprint).action === "stop-no-progress") {
-      auditResult("stopped");
-      stopForRepair("NO_REPAIR_PROGRESS", detail);
-      return;
-    }
+    // Repair-first: an attempt budget or repeated fingerprint is a signal to
+    // widen the backoff, never a reason to end a repairable run.
     auditResult("no-op");
   };
   const clearRepairState = (): void => {
     if (repairState.attempts === 0 && repairState.fingerprint === null && repairState.lastDirective === null) return;
     repairState = { attempts: 0, fingerprint: null, lastDirective: null };
-    repairProgressGuard.reset();
     persistRepairState();
   };
   const sendDegradedNotice = (lastError: string): void => {
@@ -1596,24 +1651,20 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
       process.stdout.write(
         `[watcher] internal failure: code=${failure.code} repair=${failure.repair} wait=false (${failure.evidence})\n`,
       );
-      // An isolated failure means the repair layers could not advance this
-      // action. Waiting cannot change it; the run stops with the named cause.
+      // Only impossible-and-dangerous conditions leave the repair path.
       if (failure.repair === "isolate") {
-        exitReason = "stopped";
-        stopDetail = {
+        const detail = stopDetailFromThrown(err);
+        stopForRepair(failure.code, {
+          ...detail,
           code: failure.code,
-          stage: null,
-          packageId: null,
-          packageName: null,
-          ticketKey: null,
-          command: null,
-          round: null,
-          reason: failure.evidence,
-          remedy: internalFailureRemedy(failure.code),
-        };
-        scheduler.stop();
-        terminationHandle.stop();
+          reason: detail.reason || failure.evidence,
+          remedy: detail.remedy ?? internalFailureRemedy(failure.code),
+        });
+        return;
       }
+      // Every other internal failure re-enters the repair loop with its
+      // diagnostic and backoff instead of ending the watcher.
+      recordRepairOutcome(stopDetailFromThrown(err));
       return;
     }
     const result = registerTickFailure(backoffState, Date.now(), config);
@@ -1670,7 +1721,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
         command: null,
         round: null,
         reason: `no tick activity for over ${resilience.idleTimeoutMinutes} minutes`,
-        remedy: "inspect the stuck command or session state, then rerun with the same session id",
+        remedy: "inspect stuck command/session state; rerun with same session id",
       };
       scheduler.stop();
       terminationHandle.stop();
@@ -1743,17 +1794,26 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
         ...(detail === undefined ? {} : { detail }),
       };
     }
-    if (
-      outcome.reason === "implementation-stopped" ||
-      outcome.reason === "selection-blocked" ||
-      outcome.reason === "residue-remaining"
-    ) {
-      if (outcome.detail !== undefined) {
-        process.stderr.write(`${formatStopDetail(outcome.detail, model.name)}\n`);
+    if (outcomeNeedsRepairLoop(outcome.reason)) {
+      const detail = outcome.detail;
+      const classification = classifyFailureForRepair({
+        code: detail?.code ?? outcome.reason,
+        message: detail?.reason ?? outcome.reason,
+        stage: detail?.stage ?? null,
+        packageId: detail?.packageId ?? null,
+      });
+      if (classification.kind === "stop") {
+        if (detail !== undefined) {
+          process.stderr.write(`${formatStopDetail(detail, model.name)}\n`);
+        }
+        return {
+          outcome: "stopped",
+          ...(detail === undefined ? {} : { detail }),
+        };
       }
       return {
-        outcome: "stopped",
-        ...(outcome.detail === undefined ? {} : { detail: outcome.detail }),
+        outcome: "repair",
+        ...(detail === undefined ? {} : { detail }),
       };
     }
     return {
@@ -1807,11 +1867,22 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
       })
       .catch((err) => {
         if (err instanceof LoopStoppedError) {
-          process.stderr.write(`${formatStopContext(err.context)}\n`);
-          exitReason = "stopped";
-          stopDetail = stopDetailFromContext(err.context);
-          scheduler.stop();
-          terminationHandle.stop();
+          const detail = stopDetailFromContext(err.context);
+          const classification = classifyFailureForRepair({
+            code: detail.code,
+            message: detail.reason,
+            stage: detail.stage,
+            packageId: detail.packageId,
+          });
+          if (classification.kind === "stop") {
+            process.stderr.write(`${formatStopContext(err.context)}\n`);
+            exitReason = "stopped";
+            stopDetail = detail;
+            scheduler.stop();
+            terminationHandle.stop();
+          } else {
+            recordRepairOutcome(detail);
+          }
         } else if (err instanceof LoopRepairError) {
           process.stdout.write(`${formatDiagnostic(err.diagnostic)}\n`);
           recordTickFailure(err);
@@ -1835,10 +1906,10 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
           const diagnostic = buildDiagnostic({
             code: err.code,
             problem: err.message,
-            cause: "the session-level side effect did not complete",
-            why: "the checkpoint carries the progress the next tick resumes from",
-            remedy: "retry the push; if it keeps failing, repair the reported git state",
-            recheck: "the checkpoint push succeeds and the session record advances",
+            cause: "session-level side effect incomplete",
+            why: "checkpoint carries progress for next tick resume",
+            remedy: "retry push; if it keeps failing, repair reported git state",
+            recheck: "checkpoint push succeeds; session record advances",
           });
           process.stdout.write(`${formatDiagnostic(diagnostic)}\n`);
           recordTickFailure(err);
@@ -2030,12 +2101,19 @@ export async function main(): Promise<void> {
       await deliverPendingEvents(watcherSession, options);
     } catch (error) {
       if (error instanceof SessionFatalError) {
-        process.stderr.write(`conver.js — session event failed: ${error.message}\n`);
-        closeWatcherSession(watcherSession, "error");
-        process.exit(1);
-        return;
+        if (error.message.includes("PUSH_FAILED")) {
+          process.stderr.write(
+            `[watcher] pending checkpoint push deferred until the next retry: ${error.message}\n`,
+          );
+        } else {
+          process.stderr.write(`conver.js — session event failed: ${error.message}\n`);
+          closeWatcherSession(watcherSession, "error");
+          process.exit(1);
+          return;
+        }
+      } else {
+        throw error;
       }
-      throw error;
     }
   }
 
@@ -2236,28 +2314,81 @@ export async function main(): Promise<void> {
     } else if (usesImplementationGroupPlan) {
       await runNormalMode(options, model, display, resolvedPackageScope, volatileSession);
     } else {
-      const outcome = await runStageMode({
-        cli: options,
-        plan,
-        root: model.root,
-        initialModel: model,
-        display,
-        packageScopeRequest,
-        ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
-        ...(volatileSession === undefined ? {} : { sessionRuntime: volatileSession }),
-      });
-      // Direct stage mode has no retry loop, so every non-settled outcome is a
-      // reported stop instead of a silent success exit.
-      if (!isSettledReason(outcome.reason)) {
-        if (outcome.detail !== undefined) {
-          if (outcome.detail.diagnostic !== undefined) {
-            process.stderr.write(`${formatDiagnostic(outcome.detail.diagnostic)}\n`);
-          }
-          process.stderr.write(`${formatStopDetail(outcome.detail, model.name)}\n`);
-        } else {
-          process.stderr.write(`conver.js — stage stopped: ${outcome.reason}\n`);
+      let directRepairRetries = 0;
+      let directRepairDirective: string | undefined;
+      for (;;) {
+        let outcome: StageModeOutcome;
+        try {
+          outcome = await runStageMode({
+            cli: options,
+            plan,
+            root: model.root,
+            initialModel: model,
+            display,
+            packageScopeRequest,
+            ...(resolvedPackageScope === undefined ? {} : { resolvedPackageScope }),
+            ...(directRepairDirective === undefined ? {} : { initialRepairDirective: directRepairDirective }),
+            ...(volatileSession === undefined ? {} : { sessionRuntime: volatileSession }),
+          });
+        } catch (error) {
+          outcome = { reason: "repair-required", detail: stopDetailFromThrown(error) };
         }
-        lifecycle.shutdown(1);
+        if (outcomeNeedsRepairLoop(outcome.reason)) {
+          const detail = outcome.detail;
+          const failureCode = detail?.code ?? outcome.reason;
+          const classification = classifyFailureForRepair({
+            code: failureCode,
+            message: detail?.reason ?? outcome.reason,
+            stage: detail?.stage ?? null,
+            packageId: detail?.packageId ?? null,
+          });
+          if (classification.kind === "stop") {
+            process.stdout.write(`${formatRepairAuditLine({
+              code: failureCode,
+              classification: classification.kind,
+              repairId: classification.repairId,
+              attempt: directRepairRetries + 1,
+              result: "stopped",
+            })}\n`);
+            if (detail !== undefined) {
+              if (detail.diagnostic !== undefined) {
+                process.stderr.write(`${formatDiagnostic(detail.diagnostic)}\n`);
+              }
+              process.stderr.write(`${formatStopDetail(detail, model.name)}\n`);
+            } else {
+              process.stderr.write(`conver.js — stage stopped: ${outcome.reason}\n`);
+            }
+            lifecycle.shutdown(1);
+            break;
+          }
+          directRepairRetries += 1;
+          process.stdout.write(`${formatRepairAuditLine({
+            code: failureCode,
+            classification: classification.kind,
+            repairId: classification.repairId,
+            attempt: directRepairRetries,
+            result: "no-op",
+          })}\n`);
+          if (detail?.diagnostic !== undefined) {
+            process.stdout.write(`${formatDiagnostic(detail.diagnostic)}\n`);
+          }
+          directRepairDirective = repairDirectiveFromStopDetail(detail) ?? directRepairDirective;
+          const delayMs = computeOnceRepairDelayMs(directRepairRetries, Math.random());
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          continue;
+        }
+        if (!isSettledReason(outcome.reason)) {
+          if (outcome.detail !== undefined) {
+            if (outcome.detail.diagnostic !== undefined) {
+              process.stderr.write(`${formatDiagnostic(outcome.detail.diagnostic)}\n`);
+            }
+            process.stderr.write(`${formatStopDetail(outcome.detail, model.name)}\n`);
+          } else {
+            process.stderr.write(`conver.js — stage stopped: ${outcome.reason}\n`);
+          }
+          lifecycle.shutdown(1);
+        }
+        break;
       }
     }
   } catch (error) {

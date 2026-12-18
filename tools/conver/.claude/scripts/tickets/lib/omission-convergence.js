@@ -143,12 +143,12 @@ function mergeDispositions(existing, incoming) {
 function validateDisposition(record) {
   if (record?.status === 'NOT_APPLICABLE_VERIFIED') {
     const resolved = isNonEmptyString(record.ruleId) && isNonEmptyString(record.normativeSource) && Array.isArray(record.evidence) && record.evidence.length > 0;
-    return resolved ? { ok: true } : { ok: false, code: 'NOT_APPLICABLE_UNVERIFIED', problem: 'NOT_APPLICABLE_VERIFIED requires ruleId, normativeSource and resolving evidence' };
+    return resolved ? { ok: true } : { ok: false, code: 'NOT_APPLICABLE_UNVERIFIED', problem: 'NOT_APPLICABLE_VERIFIED requires ruleId, normativeSource, resolving evidence' };
   }
   if (record?.status === 'DEFERRED') {
     const owner = isNonEmptyString(record.owner) || isNonEmptyString(record.externalOwner);
     const resolved = owner && isNonEmptyString(record.reason) && isNonEmptyString(record.normativeSource) && isNonEmptyString(record.createdAt) && isNonEmptyString(record.expiresAt);
-    return resolved ? { ok: true } : { ok: false, code: 'DEFERRED_INVALID', problem: 'DEFERRED requires owner, reason, normativeSource, createdAt and expiresAt' };
+    return resolved ? { ok: true } : { ok: false, code: 'DEFERRED_INVALID', problem: 'DEFERRED requires owner, reason, normativeSource, createdAt, expiresAt' };
   }
   return { ok: true };
 }

@@ -691,6 +691,61 @@ const STAGE_EVIDENCE_FILES: Partial<Record<StageName, readonly string[]>> = {
   split: ["Tickets.json", "RFC-SPLIT-Status.json"],
 };
 
+/** Stages whose recorded progress must differ after an absolute action. */
+const STAGES_WITH_RECORDED_COUNTERS: ReadonlySet<StageName> = new Set([
+  "workspacify",
+  "educe",
+  "smooth",
+  "explain",
+  "grill",
+  "graphify",
+  "boundify",
+  "split",
+]);
+
+/** The safe reconciler command offered to Claude Code for a stale stage counter. */
+function counterRepairCommand(stage: StageName, packageDirectory: string, round: number): string {
+  return `node .claude/scripts/conver/repair-stage-counter.js --package="${packageDirectory}" --stage="${stage}" --round="${round}" --apply`;
+}
+
+/** The diagnostic for a stage whose recorded counter did not advance. */
+function counterNotAdvancingDiagnostic(
+  stage: StageName,
+  packageId: string | null,
+  round: number,
+  before: string,
+  after: string,
+  packageDirectory: string,
+): Diagnostic {
+  return buildDiagnostic({
+    code: "STAGE_NOT_ADVANCING",
+    problem: `stage ${stage} (package ${packageId ?? "-"}, round ${round}) completed without recorded progress advancing (${after})`,
+    cause: `recorded progress stayed ${before}, not advancing to round ${round}`,
+    why: "unchanged counter re-derives the stage and loops without progress",
+    remedy: `run safe reconciler (${counterRepairCommand(stage, packageDirectory, round)}; dry-run omits --apply) or documented begin-run writer for ${stage} to advance counter to round ${round}; then complete the stage`,
+    recheck: `recorded progress after ${stage} differs from ${before} and reaches round ${round}`,
+    evidence: after,
+  });
+}
+
+/** The diagnostic for an action derived twice because its counter did not advance. */
+function repeatedDerivationDiagnostic(
+  stage: StageName,
+  packageId: string | null,
+  round: number,
+  packageDirectory: string,
+): Diagnostic {
+  return buildDiagnostic({
+    code: "STAGE_NOT_ADVANCING",
+    problem: `stage ${stage} (package ${packageId ?? "-"}, round ${round}) again derived with counter unchanged`,
+    cause: `command returned; recorded counter stayed below round ${round}`,
+    why: "repeating an action cannot advance a frozen counter",
+    remedy: `run safe reconciler (${counterRepairCommand(stage, packageDirectory, round)}; dry-run omits --apply) or documented begin-run writer for ${stage} to reach round ${round}; then rerun the stage`,
+    recheck: `next derivation selects a later round or action for package ${packageId ?? "-"}`,
+    evidence: `stage=${stage} package=${packageId ?? "-"} round=${round}`,
+  });
+}
+
 /** The evidence paths for one stage action, or null when it has none. */
 // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-478) --for-spec --no-implementation-order`.
 function evidencePathsFor(
@@ -842,7 +897,7 @@ export function buildRepairDirective(stage: StageName, diagnostic: Diagnostic): 
     `Why: ${diagnostic.why}`,
     `Remedy: ${diagnostic.remedy}`,
     `Recheck: ${diagnostic.recheck}`,
-    "Apply the remedy now, then run the recheck before you report completion.",
+    "Apply remedy; verify Recheck; then report completion.",
   ].join("\n");
 }
 
@@ -880,9 +935,9 @@ async function runStageAction(input: StageActionInput): Promise<StageActionOutco
     cwd,
     packageId: action.packageId,
   };
-  const progressBefore = input.isRelative
-    ? input.readProgress?.(progressInput) ?? null
-    : null;
+  const progressReader = input.readProgress ?? readStageProgress;
+  const progressAtStart = progressReader(progressInput);
+  const progressBefore = input.isRelative ? progressAtStart : null;
 
   input.onStageStart?.(record);
   try {
@@ -965,6 +1020,51 @@ async function runStageAction(input: StageActionInput): Promise<StageActionOutco
         workspace: input.workspace,
         lastCommandResponse,
       });
+      if (
+        input.checkEvidence
+        && !input.isRelative
+        && STAGES_WITH_RECORDED_COUNTERS.has(action.stage)
+      ) {
+        let progressAfter = progressReader(progressInput);
+        if (progressAfter === progressAtStart) {
+          const repairResult = defaultRepairRegistry.run("STAGE_NOT_ADVANCING", {
+            root: input.workspace.root,
+            packageDirectory: cwd,
+            stage: action.stage,
+            round: action.round,
+            stageActionAccepted: true,
+            backupRoot: restoreBackupRoot(input.workspace.root, Date.now()),
+            nowMs: Date.now(),
+          });
+          process.stdout.write(`${formatRepairAuditLine({
+            code: "STAGE_NOT_ADVANCING",
+            classification: "mechanical",
+            repairId: repairResult.repairId || "reconcile-stage-counter",
+            attempt: 1,
+            result: !repairResult.ok ? "rolled-back" : repairResult.applied ? "applied" : "no-op",
+          })}\n`);
+          if (repairResult.applied) {
+            progressAfter = progressReader(progressInput);
+          }
+        }
+        if (progressAfter === progressAtStart) {
+          const diagnostic = counterNotAdvancingDiagnostic(
+            action.stage,
+            action.packageId,
+            action.round,
+            progressAtStart,
+            progressAfter,
+            cwd,
+          );
+          throw new StageEngineError(
+            "STAGE_NOT_ADVANCING",
+            diagnostic.problem,
+            undefined,
+            diagnostic,
+            "REPAIRABLE",
+          );
+        }
+      }
     } catch (error) {
       const annotated = annotateStageError(error, action, cwd);
       if (!isRepairableFailure(annotated)) throw annotated;
@@ -982,9 +1082,9 @@ async function runStageAction(input: StageActionInput): Promise<StageActionOutco
           code: "ESCALATION_EXHAUSTED",
           problem: `stage ${action.stage} remained incomplete after ${decision.attempts} attempts: ${verdict.code}`,
           cause: verdict.reason,
-          why: "a fourth consecutive incomplete send cannot converge and must not advance the pipeline",
-          remedy: `inspect the ${action.stage} result, repair its input, and rerun the stage`,
-          recheck: `the completion oracle accepts ${action.stage} within ${MAX_ESCALATIONS + 1} attempts`,
+          why: "fourth consecutive incomplete send cannot converge; must not advance the pipeline",
+          remedy: `inspect the ${action.stage} result; repair input; rerun stage`,
+          recheck: `completion oracle accepts ${action.stage} within ${MAX_ESCALATIONS + 1} attempts`,
         });
         process.stdout.write(`${formatDiagnostic(diagnostic)}\n`);
         return { outcome: "repair-required", diagnostic };
@@ -1020,9 +1120,9 @@ async function runStageAction(input: StageActionInput): Promise<StageActionOutco
         code: "ESCALATION_EXHAUSTED",
         problem: `stage ${action.stage} remained incomplete after ${decision.attempts} attempts: ${verdict.code}`,
         cause: verdict.reason,
-        why: "a fourth consecutive incomplete send cannot converge and must not advance the pipeline",
-        remedy: `inspect the ${action.stage} result, repair its input, and rerun the stage`,
-        recheck: `the completion oracle accepts ${action.stage} within ${MAX_ESCALATIONS + 1} attempts`,
+        why: "fourth consecutive incomplete send cannot converge; must not advance the pipeline",
+        remedy: `inspect the ${action.stage} result; repair input; rerun stage`,
+        recheck: `completion oracle accepts ${action.stage} within ${MAX_ESCALATIONS + 1} attempts`,
       });
       process.stdout.write(`${formatDiagnostic(diagnostic)}\n`);
       return { outcome: "repair-required", diagnostic };
@@ -1032,11 +1132,11 @@ async function runStageAction(input: StageActionInput): Promise<StageActionOutco
       action.stage,
       buildDiagnostic({
         code: verdict.code,
-        problem: `stage ${action.stage} did not reach its terminal state: ${verdict.reason}`,
+        problem: `stage ${action.stage} missed terminal state: ${verdict.reason}`,
         cause: verdict.reason,
-        why: "conver must resend an incomplete stage before advancing",
-        remedy: `complete ${action.stage} and its declared terminal state`,
-        recheck: `the completion oracle accepts ${action.stage}`,
+        why: "conver must resend incomplete stages before advancing",
+        remedy: `complete ${action.stage} to its declared terminal state`,
+        recheck: `completion oracle accepts ${action.stage}`,
       }),
     );
   }
@@ -1215,11 +1315,11 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
               .join(", ");
             const diagnostic = buildDiagnostic({
               code: "RESIDUE_RESOLUTION_REQUIRED",
-              problem: `package ${issue.packageId} has unresolved residue: ${issue.activeIds.join(", ") || stateSummary}`,
-              cause: `residue lifecycle has no open valid removal or retirement resolution (${stateSummary || "no active state"})`,
-              why: "a closed attempt or carrier ticket cannot cover a persisting residue and repeating the same loop cannot converge",
-              remedy: "run /drill-rfc-down to create a structured removal resolution ticket or record a validated requirement retirement",
-              recheck: "the residue lifecycle has an open valid resolution ticket or a validated retirement record and the README marker is cleared",
+              problem: `package ${issue.packageId} residue unresolved: ${issue.activeIds.join(", ") || stateSummary}`,
+              cause: `no open valid removal/retirement resolution (${stateSummary || "no active state"})`,
+              why: "closed attempt/carrier cannot cover persisting residue; repeating the loop cannot converge",
+              remedy: "run /drill-rfc-down to create a removal resolution ticket or record validated requirement retirement",
+              recheck: "open valid resolution ticket or validated retirement record exists; README marker cleared",
               evidence: issue.activeIds.join(",") || stateSummary,
             });
             const record: StageBlockedRecord = {
@@ -1329,16 +1429,72 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         const advancingPackage = stageAction.packageId === null
           ? null
           : model.packages.find((pkg) => pkg.id === stageAction.packageId) ?? null;
-        throw new StageEngineError(
-          "STAGE_NOT_ADVANCING",
-          `stage ${stageAction.stage} (package ${stageAction.packageId ?? "-"}, round ${stageAction.round}) was derived again without its counter advancing`,
-          {
+        const advancingDirectory = advancingPackage?.directory ?? model.root;
+        const derivationRepairKey = `derivation:${stageSignature}`;
+        if (!mechanicalRepairAttempts.has(derivationRepairKey)) {
+          mechanicalRepairAttempts.add(derivationRepairKey);
+          const repairResult = defaultRepairRegistry.run("STAGE_NOT_ADVANCING", {
+            root: model.root,
+            packageDirectory: advancingDirectory,
             stage: stageAction.stage,
-            packageId: stageAction.packageId,
             round: stageAction.round,
-            cwd: advancingPackage?.directory ?? model.root,
-          },
+            stageActionAccepted: true,
+            backupRoot: restoreBackupRoot(model.root, Date.now()),
+            nowMs: Date.now(),
+          });
+          process.stdout.write(`${formatRepairAuditLine({
+            code: "STAGE_NOT_ADVANCING",
+            classification: "mechanical",
+            repairId: repairResult.repairId || "reconcile-stage-counter",
+            attempt: 1,
+            result: !repairResult.ok ? "rolled-back" : repairResult.applied ? "applied" : "no-op",
+          })}\n`);
+          if (repairResult.applied) {
+            lastStageSignature = null;
+            continue;
+          }
+        }
+        const diagnostic = repeatedDerivationDiagnostic(
+          stageAction.stage,
+          stageAction.packageId,
+          stageAction.round,
+          advancingDirectory,
         );
+        process.stdout.write(`${formatDiagnostic(diagnostic)}\n`);
+        const record: StageBlockedRecord = {
+          stage: stageAction.stage,
+          packageId: stageAction.packageId,
+          round: stageAction.round,
+          code: diagnostic.code,
+          evidence: diagnostic.problem,
+          diagnostic,
+        };
+        blockedActions.push(record);
+        input.onStageBlocked?.(record);
+        const relativeAction = isRelativeSelection(input.plan, stageAction.stage);
+        if (
+          stageDefinition(stageAction.stage).scope === "workspace"
+          || stageAction.packageId === null
+          || relativeAction
+        ) {
+          const completedRounds = roundTracker.flushAll(snapshot);
+          await commitAction(completedRounds, null, state, true);
+          input.onPipelineStep?.({
+            phase,
+            stage: null,
+            packageId: null,
+            command: null,
+            decision: "complete",
+            reason: "repair-required",
+            runs,
+            skips,
+            cycles,
+          });
+          return "repair-required";
+        }
+        blockedStageActionKeys.add(`${stageAction.stage}:${stageAction.packageId}`);
+        lastStageSignature = null;
+        continue;
       }
       lastStageSignature = stageSignature;
 
@@ -1443,6 +1599,8 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
           const repairResult = defaultRepairRegistry.run(actionOutcome.diagnostic.code, {
             root: model.root,
             packageDirectory: actionCwd,
+            stage: stageAction.stage,
+            round: stageAction.round,
             backupRoot: restoreBackupRoot(model.root, Date.now()),
             nowMs: Date.now(),
           });

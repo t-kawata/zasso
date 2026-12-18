@@ -51,8 +51,8 @@ const V3_RECOGNITION_KEYS = Object.freeze([...V3_ASSURANCE_KEYS, ...OPTIONAL_ASS
 /** The residue every certificate states rather than hides. */
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
 const DEFAULT_RESIDUE = Object.freeze([
-  { claim: 'semantic prose equivalence', falsifier: 'Name a prose clause the typed fact set does not carry.' },
-  { claim: 'enumeration completeness relative to the world', falsifier: 'Name an operation the specification states and the census does not carry.' },
+  { claim: 'semantic prose equivalence', falsifier: 'Name a prose clause absent from the typed fact set.' },
+  { claim: 'enumeration completeness relative to the world', falsifier: 'Name an operation the spec states but the census lacks.' },
 ]);
 
 /** The id prefix a receipt entry carries so a consumer can tell it from an obligation. */

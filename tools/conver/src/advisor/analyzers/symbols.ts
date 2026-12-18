@@ -330,7 +330,7 @@ export function analyzeImpact(context: AnalyzerContext): Finding[] {
         `candidate impact target: ${scopeText} (confidence=candidate; pass --question=<symbol|file|ticket> for a narrower candidate set)`,
         {
           evidence: [{ source, pointer: context.request.scope.kind === "file" ? "1" : "workspace.packages" }],
-          obligations: ["Verify candidate scope against the actual diff before editing"],
+          obligations: ["Verify candidate scope against actual diff before editing"],
         },
       ),
     ];
@@ -445,7 +445,7 @@ export function analyzeImpact(context: AnalyzerContext): Finding[] {
         `no candidate references, tests, contracts, formulas or boundary units were observed for ${term} in ${formatScope(context.request.scope)}`,
         {
           evidence: [{ source: files[0] ?? "WORKSPACIFY-TREE-MANIFEST.json", pointer: "workspace.packages" }],
-          obligations: ["Verify the symbol or file name and widen --scope if needed"],
+          obligations: ["Verify symbol or file name; widen --scope if needed"],
         },
       ),
     );

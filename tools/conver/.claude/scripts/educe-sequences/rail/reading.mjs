@@ -118,7 +118,7 @@ export function renderPredicateClause(predicate) {
     return [
       'The declaration states no predicate yet.',
       '',
-      'A procedure is an operation only when it effects one of the limbs of the single line that says when a procedure counts. The declaration must name that line, quote it, and list its limbs; every ruling made against this specification is decided by them, and a ruling that says an entry is not an operation names the limb it fails or says none applies.',
+      'A procedure is an operation only when it effects one limb of the single line saying when a procedure counts. The declaration must name that line, quote it, and list its limbs; they decide every ruling against this spec, and a ruling saying an entry is not an operation names the limb it fails or says none applies.',
       answers,
     ].join('\n');
   }
@@ -130,7 +130,7 @@ export function renderPredicateClause(predicate) {
     return [
       `No line carries every declared limb: ${limbs}.`,
       '',
-      'The predicate line is what the rule finds, not what the declaration names; a declaration whose limbs are paraphrases rather than quotes is refused when the phase runs.',
+      'The predicate line is what the rule finds, not what the declaration names; paraphrased limbs instead of quotes are refused when the phase runs.',
       answers,
     ].join('\n');
   }

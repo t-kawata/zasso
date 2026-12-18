@@ -90,10 +90,10 @@ export async function runGuardedStageCommand(input: StageGuardInput): Promise<st
       buildDiagnostic({
         code: "SCOPE_VIOLATION",
         problem: `protected state was modified during ${input.command} and restored: ${protectedPaths.join(", ")}`,
-        cause: "the agent wrote orchestration state that this command does not own",
-        why: "a direct edit bypasses the documented writer and breaks the artifact chain",
+        cause: "agent wrote orchestration state this command does not own",
+        why: "direct edit bypasses documented writer and breaks artifact chain",
         remedy: `use the documented writer for ${input.command}; do not edit .conver/**, Tickets.json or .conver-history.jsonl`,
-        recheck: "the command completes with every protected path byte-identical",
+        recheck: "command completes with every protected path byte-identical",
       }),
       "REPAIRABLE",
     );

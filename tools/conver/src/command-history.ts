@@ -20,15 +20,13 @@ export const MAX_ESCALATIONS = 3;
  * obligation and forbids delegating the decision to a human.
  */
 export const CROSS_PACKAGE_DIRECTIVE =
-  "Reads anywhere are free. Writes inside the current package are free. " +
-  "A write outside the current package must be declared with the scope-request CLI before the write. " +
+  "Reads anywhere are free; writes inside the current package are free. " +
+  "Writes outside the current package must be declared with the scope-request CLI before the write. " +
   "Never edit .conver/**, any Tickets.json, or any .conver-history.jsonl directly; use the documented commands. " +
-  "Complete the work across other packages whenever doing so is required to prevent " +
-  "omissions, contradictions, deficiencies, or hazards involving other packages or " +
-  "other tickets, or any possibility of them. The design and information required " +
-  "for accurate and safe work already exist in full. Never ask a human for a " +
-  "judgment. Do not address or consult a human; decide everything yourself and run " +
-  "to completion.";
+  "Complete cross-package work wherever required to prevent omissions, contradictions, " +
+  "deficiencies, or hazards involving other packages or tickets, or any possibility of them. " +
+  "The design and information needed for accurate, safe work already exist in full. " +
+  "Never ask or consult a human; decide everything yourself and run to completion.";
 
 /**
  * Appended to every command sent to the agent, after the cross-package
@@ -57,20 +55,20 @@ export const COMPLETION_REPORT_DIRECTIVE =
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
 export const NON_INTERACTIVE_OVERRIDE = [
   "# CRITICAL — NON-INTERACTIVE, END-TO-END EXECUTION",
-  "This directive overrides any conflicting instruction in the command above.",
-  "MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an external blocker that cannot be resolved internally.",
-  "Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation. Decide from code, types, tests, docs, and local conventions.",
-  "Do not address or consult a human; decide everything yourself and run to completion.",
+  "Overrides any conflicting instruction above.",
+  "MUST run uninterrupted through the final Step. DO NOT end the turn except on final-Step completion or an internally unresolvable external blocker.",
+  "Strictly prohibit questions, confirmations, approvals, options, and human-decision delegation; decide from code, types, tests, docs, and local conventions.",
+  "Never address or consult a human; decide everything yourself and run to completion.",
 ].join("\n");
 
 /** The targeted override for educe: its only conflict is the dynamic argument. */
 export const EDUCE_FIXED_SPEC_OVERRIDE =
-  "The specification is fixed at SYSTEM-DESIGN.md in the workspace root; the scripts resolve it and fail if it is absent. Do not ask for or refuse an argument; run with no argument.";
+  "The specification is fixed at SYSTEM-DESIGN.md in the workspace root; scripts resolve it and fail if absent. Do not ask for or refuse an argument; run with none.";
 
 /** explain must answer its own direction questions and leave no placeholder open. */
 export const EXPLAIN_OVERRIDE = [
   NON_INTERACTIVE_OVERRIDE,
-  "Answer every direction question yourself using the command's answer mechanism. Leave no placeholder open; complete the explanation.",
+  "Answer every direction question via the command's answer mechanism. Leave no placeholder open; complete the explanation.",
 ].join("\n");
 
 /**
@@ -79,7 +77,7 @@ export const EXPLAIN_OVERRIDE = [
  */
 export const GRILL_OVERRIDE = [
   NON_INTERACTIVE_OVERRIDE,
-  "Do not use chosen_default or any recorded default to bypass a decision. Answer every open point yourself using the command's answer mechanism and complete the design.",
+  "Never use chosen_default or any recorded default to bypass a decision. Answer every open point via the command's answer mechanism; complete the design.",
 ].join("\n");
 
 /**
@@ -96,21 +94,19 @@ export const DRILL_OVERRIDE = [
 
 /** Escalation texts, from a direct restatement to a final warning. */
 export const ESCALATION_MESSAGES: readonly [string, string, string] = Object.freeze([
-  "The same command has already been sent for this ticket and the status has not " +
-    "advanced. Complete the work across other packages whenever doing so is required " +
-    "to prevent omissions, contradictions, deficiencies, or hazards involving other " +
-    "packages or other tickets, or any possibility of them. The design and information " +
-    "required for accurate and safe work already exist in full. Never ask a human for " +
-    "a judgment. Do not address or consult a human; decide everything yourself and " +
-    "finish this command now.",
-  "This is a repeated execution. You must not stop, defer, or ask a human. " +
-    "Cross-package work is mandatory wherever any omission, contradiction, deficiency, " +
-    "or hazard could arise. All necessary design and information already exist. Decide " +
-    "and complete the command now, and emit the required status transition.",
-  "FINAL ATTEMPT. If the status does not advance after this execution, conver will " +
-    "stop and report the failure. Do not ask a human. Do not defer. Complete the work " +
-    "across packages wherever required, using the design and information that already " +
-    "exist, and emit the required status transition immediately.",
+  "Same command already sent for this ticket; status has not advanced. " +
+    "Complete cross-package work wherever required to prevent omissions, contradictions, " +
+    "deficiencies, or hazards involving other packages or tickets, or any possibility of them. " +
+    "The design and information needed for accurate, safe work already exist in full. " +
+    "Never ask or consult a human; decide everything yourself and finish this command now.",
+  "Repeated execution. Do not stop, defer, or ask a human. " +
+    "Cross-package work is mandatory wherever omission, contradiction, deficiency, or hazard could arise. " +
+    "All necessary design and information exist. " +
+    "Decide and complete the command now; emit the required status transition.",
+  "FINAL ATTEMPT. If status does not advance after this execution, conver stops and reports the failure. " +
+    "Do not ask a human or defer. " +
+    "Complete cross-package work where required using existing design and information; " +
+    "emit the required status transition immediately.",
 ]);
 
 /**
@@ -120,22 +116,18 @@ export const ESCALATION_MESSAGES: readonly [string, string, string] = Object.fre
  * three-step strength without claiming a ticket status transition.
  */
 export const PACKAGE_ESCALATION_MESSAGES: readonly [string, string, string] = Object.freeze([
-  "The same package-scoped command has already been sent and the package's " +
-    "terminal condition has not been reached. Complete the work across packages " +
-    "whenever doing so is required to prevent omissions, contradictions, " +
+  "Same package-scoped command already sent; the package's terminal condition is unreached. " +
+    "Complete cross-package work wherever required to prevent omissions, contradictions, " +
     "deficiencies, or hazards involving other packages, or any possibility of them. " +
-    "The design and information required for accurate and safe work already exist " +
-    "in full. Never ask a human for a judgment. Do not address or consult a human; " +
-    "decide everything yourself and finish this package command now.",
-  "This is a repeated execution of a package-scoped command. You must not stop, " +
-    "defer, or ask a human. Cross-package work is mandatory wherever any omission, " +
-    "contradiction, deficiency, or hazard could arise. All necessary design and " +
-    "information already exist. Decide and complete the command now, and reach " +
-    "this package's terminal completion condition.",
-  "FINAL ATTEMPT. If this package-scoped command does not reach its terminal " +
-    "completion condition after this execution, conver will stop and report the " +
-    "failure. Do not ask a human. Do not defer. Complete the work across packages " +
-    "wherever required, using the design and information that already exist, and " +
+    "The design and information needed for accurate, safe work already exist in full. " +
+    "Never ask or consult a human; decide everything yourself and finish this package command now.",
+  "Repeated package-scoped execution. Do not stop, defer, or ask a human. " +
+    "Cross-package work is mandatory wherever omission, contradiction, deficiency, or hazard could arise. " +
+    "All necessary design and information exist. " +
+    "Decide and complete the command now; reach the package's terminal completion condition.",
+  "FINAL ATTEMPT. If this package-scoped command does not reach its terminal completion condition after this execution, " +
+    "conver stops and reports the failure. Do not ask a human or defer. " +
+    "Complete cross-package work where required using existing design and information; " +
     "reach the package's terminal completion condition immediately.",
 ]);
 
@@ -146,16 +138,19 @@ export const PACKAGE_ESCALATION_MESSAGES: readonly [string, string, string] = Ob
  */
 // [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
 export const STAGE_ESCALATION_MESSAGES: readonly [string, string, string] = Object.freeze([
-  "The same stage command has already been sent and the stage's terminal condition has not been reached. " +
-    "Complete the work across packages whenever doing so is required to prevent omissions, contradictions, " +
+  "Same stage command already sent; the stage's terminal condition is unreached. " +
+    "Complete cross-package work wherever required to prevent omissions, contradictions, " +
     "deficiencies, or hazards involving other packages, or any possibility of them. " +
-    "The design and information required for accurate and safe work already exist in full. " +
-    "Never ask a human for a judgment. Do not address or consult a human; decide everything yourself and finish this stage command now.",
-  "This is a repeated execution of a stage command. You must not stop, defer, or ask a human. " +
-    "Cross-package work is mandatory wherever any omission, contradiction, deficiency, or hazard could arise. " +
-    "All necessary design and information already exist. Decide and complete the command now, and reach this stage's terminal completion condition.",
-  "FINAL ATTEMPT. If this stage command does not reach its terminal completion condition after this execution, conver will stop and report the failure. " +
-    "Do not ask a human. Do not defer. Complete the work across packages wherever required, using the design and information that already exist, and reach the stage's terminal completion condition immediately.",
+    "The design and information needed for accurate, safe work already exist in full. " +
+    "Never ask or consult a human; decide everything yourself and finish this stage command now.",
+  "Repeated stage execution. Do not stop, defer, or ask a human. " +
+    "Cross-package work is mandatory wherever omission, contradiction, deficiency, or hazard could arise. " +
+    "All necessary design and information exist. " +
+    "Decide and complete the command now; reach this stage's terminal completion condition.",
+  "FINAL ATTEMPT. If this stage command does not reach its terminal completion condition after this execution, " +
+    "conver stops and reports the failure. Do not ask a human or defer. " +
+    "Complete cross-package work where required using existing design and information; " +
+    "reach the stage's terminal completion condition immediately.",
 ]);
 /** Commands whose completion unit is a package, not one ticket. */
 const PACKAGE_SCOPED_COMMANDS: ReadonlySet<string> = new Set([

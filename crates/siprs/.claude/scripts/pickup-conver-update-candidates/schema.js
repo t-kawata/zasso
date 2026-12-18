@@ -96,7 +96,7 @@ function validateEnums(candidate) {
           'ERROR:invalid-enum',
           'secondaryCriteria',
           `secondaryCriteria must contain only ${criteria.VALUE_CATEGORIES.join(', ')}`,
-          'Remove the unknown value from secondaryCriteria and rerun create with --candidate=<file>.'
+          'Remove unknown value from secondaryCriteria; rerun create with --candidate=<file>.'
         ));
         break;
       }
@@ -121,7 +121,7 @@ function validateAdaptation(candidate) {
     'ERROR:missing-adaptation-plan',
     'adaptationPlan',
     'generalization=adapt requires a concrete adaptation plan',
-    `Describe how project-specific residue is removed in adaptationPlan, then rerun create with --candidate=<file>.`,
+    `Describe how project-specific residue is removed in adaptationPlan; rerun create with --candidate=<file>.`,
     'node "$(git rev-parse --show-toplevel)/.claude/scripts/pickup-conver-update-candidates/cli.js create --candidate=<file>'
   )];
 }
@@ -207,7 +207,7 @@ function validateEvidence(candidate) {
       'ERROR:missing-field',
       'evidence',
       'evidence is required and must carry the patch',
-      'Add evidence.patch and the observed ref to the candidate JSON, then rerun create with --candidate=<file>.'
+      'Add evidence.patch and observed ref to candidate JSON; rerun create with --candidate=<file>.'
     )];
   }
 

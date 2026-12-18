@@ -273,11 +273,11 @@ function assertStepOrder(status, n) {
   if (missing.length === 0) return;
   emitDiagnostic({
     code: 'BOUNDIFY_STEPS_INCOMPLETE',
-    problem: `step ${n} cannot start: ${missing.join(', ')} are not done`,
-    cause: `the earlier step transitions were not completed; currentStep=${String(status.currentStep ?? 'absent')}`,
-    why: 'the stage acceptance requires every recorded step to be done before the stage may advance',
-    remedy: `run reset-to-step ${missing[0]} and complete ${missing.join(', ')}, then rerun /boundify-graph`,
-    recheck: 'update-boundify-step-status.js status reports every step done and the final end-step exits 0',
+    problem: `step ${n} cannot start: ${missing.join(', ')} not done`,
+    cause: `earlier step transitions incomplete; currentStep=${String(status.currentStep ?? 'absent')}`,
+    why: 'acceptance requires every recorded step done before advancing',
+    remedy: `run reset-to-step ${missing[0]}; complete ${missing.join(', ')}; rerun /boundify-graph`,
+    recheck: 'update-boundify-step-status.js status reports every step done; final end-step exits 0',
   });
   process.exit(1);
 }

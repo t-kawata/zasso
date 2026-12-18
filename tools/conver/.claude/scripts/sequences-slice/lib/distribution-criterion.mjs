@@ -54,7 +54,7 @@ export const CRITERION_CLAUSES = Object.freeze([
   },
   {
     id: 'K5',
-    claim: 'every unit a view holds is accounted for by its own package distribution ledger, and every ledger row names a unit that package holds',
+    claim: 'every unit a view holds is accounted for by its package ledger; every ledger row names a unit that package holds',
     measuredBy: 'readDistributionLedger',
     evaluate: ({ discharge }) => discharge.unaccounted.length === 0 && discharge.withoutLedger.length === 0,
   },
@@ -85,7 +85,7 @@ export const CRITERION_CLAUSES = Object.freeze([
     // 26 held a view, and one of those 26 held a view the carriage had reached. Evaluated over
     // every parseable view the clause therefore reported the distribution complete for
     // twenty-five directories nothing had been distributed to.
-    claim: 'every package the allocation names holds a view projected with the obligation carriage, so the distribution reached every directory rather than most of them',
+    claim: 'every allocated package holds a view projected with obligation carriage, so distribution reached every directory, not most',
     measuredBy: 'readViews',
     evaluate: ({ packages }) => packages.named.every((packageId) => packages.carried.includes(packageId)),
     describe: ({ packages }) => (packages.untransported.length === 0
@@ -141,7 +141,7 @@ export function claimsIn(sourceText) {
     for (const fragment of sentence.split(/, and |, /)) claims.push(fragment.replace(/^and\s+/, '').trim());
   }
   if (claims.length === 0 && !LIMIT.test(String(sourceText ?? ''))) {
-    throw new Error('no guarantee line to read: the closure cannot be established over a source that neither claims nor states its limit');
+    throw new Error('no guarantee line: closure requires a source that claims or states its limit');
   }
   return claims;
 }

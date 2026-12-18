@@ -340,7 +340,7 @@ export { MAX_FIND_ROUNDS };
  */
 // [::TICKET::] P27-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-2 --for-spec --no-implementation-order`.
 export const FIND_RESUME_DIRECTIVE =
-  "Previous /find-omissions detected incomplete. Re-run it. Do not ask the human; decide everything and complete.";
+  "Prior /find-omissions detected incomplete. Rerun; never ask a human; decide all and complete.";
 
 /** Build the find invocation; the command resolves its graph from the package. */
 // [::TICKET::] P27-2 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P27-2 --for-spec --no-implementation-order`.
@@ -850,7 +850,7 @@ function throwEscalationExhausted(
   const reason = escalationExhaustedReason(command, verdictReason, attempts);
   throw new LoopRepairError(buildDiagnostic({
     code: "ESCALATION_EXHAUSTED",
-    problem: `${command} command remained incomplete after ${attempts} attempts in ${directory}`,
+    problem: `${command} incomplete after ${attempts} attempts in ${directory}`,
     cause: reason.cause,
     why: reason.why,
     remedy: reason.remedy,
@@ -1104,10 +1104,10 @@ async function runPackageBoundary(
       throw new LoopRepairError(buildDiagnostic({
         code: "STAGE_COMMAND_REFUSED",
         problem: `stage ${kind} command refused in ${pkg.directory}`,
-        cause: "the command contract rejected the invocation",
-        why: "a refused boundary command did not establish the package boundary",
-        remedy: `read the refusal and repair the ${kind} input before rerunning`,
-        recheck: `the ${kind} command completes without a refusal token`,
+        cause: "command contract rejected invocation",
+        why: "refused boundary command did not establish package boundary",
+        remedy: `read refusal; repair ${kind} input; rerun`,
+        recheck: `${kind} command completes without refusal token`,
       }), null, pkg.id, null);
     }
     const after = captureCompletionSnapshot(target);
@@ -1381,9 +1381,9 @@ export function buildProtectedStateDirective(
   return [
     "# Protected state repair",
     `Command ${command} modified protected orchestration state: ${paths.join(", ")}.`,
-    "Every listed path was restored to its pre-command bytes.",
+    "Restored every listed path to pre-command bytes.",
     "Do not edit .conver/**, any Tickets.json or any .conver-history.jsonl directly.",
-    "Use the documented writer for this command and continue from the restored state.",
+    "Use the documented writer for this command; continue from restored state.",
   ].join("\n");
 }
 
@@ -1743,21 +1743,21 @@ export async function runPackageLoop(
           if (error.status !== REMANDED_STATUS || options.noFind === true) {
             throw new LoopRepairError(buildDiagnostic({
               code: "INVALID_TICKET_STATUS",
-              problem: `ticket ${error.ticketKey} has status "${error.status}", which has no next command`,
-              cause: "the status is outside the command table the loop derives from",
-              why: "the loop cannot derive the next implementation action for this status",
-              remedy: "repair the ticket status to a command-table status, or run /find-omissions to classify it",
-              recheck: "the next derivation returns a command and the ticket advances",
+              problem: `ticket ${error.ticketKey} status "${error.status}" has no next command`,
+              cause: "status is outside the command table",
+              why: "loop cannot derive next action for this status",
+              remedy: "repair ticket status to a command-table status, or run /find-omissions to classify it",
+              recheck: "next derivation returns a command; ticket advances",
             }), null, pkg.id, null);
           }
           if (state.progress.findRounds >= state.progress.maxFindRounds) {
             throw new LoopRepairError(buildDiagnostic({
               code: "FIND_ROUND_LIMIT",
               problem: `find ran ${state.progress.findRounds} times, reaching the limit of ${state.progress.maxFindRounds}`,
-              cause: "the find round bound was spent without reaching a terminal ticket set",
-              why: "the loop must not repeat the same find round without a new input",
-              remedy: "repair the find input or classify the remaining omissions, then rerun /find-omissions",
-              recheck: "a new find round produces a changed ticket set",
+              cause: "find round bound spent without terminal ticket set",
+              why: "loop must not repeat a find round without new input",
+              remedy: "repair find input or classify remaining omissions; rerun /find-omissions",
+              recheck: "new find round produces a changed ticket set",
             }), null, pkg.id, null);
           }
 
@@ -1796,10 +1796,10 @@ export async function runPackageLoop(
           throw new LoopRepairError(buildDiagnostic({
             code: "FIND_ROUND_LIMIT",
             problem: error.message,
-            cause: "the find round bound was spent",
-            why: "a repeated find round without a changed ticket set cannot converge",
-            remedy: "repair the find input, then rerun /find-omissions",
-            recheck: "the find round changes the ticket set",
+            cause: "find round bound spent",
+            why: "unchanged ticket set across find rounds cannot converge",
+            remedy: "repair find input; rerun /find-omissions",
+            recheck: "find round changes ticket set",
           }), null, pkg.id, null);
         }
         throw error;
@@ -1954,21 +1954,21 @@ export async function runPackageLoop(
     if (error instanceof StopRequestedError) {
       throw new LoopRepairError(buildDiagnostic({
         code: "ESCALATION_EXHAUSTED",
-        problem: `repeated command exhausted three escalations (${error.ticketKey} ${error.command})`,
-        cause: "the same command repeated without advancing the ticket",
-        why: "a repeated command needs a different repair, not another identical send",
-        remedy: "inspect the ticket and run the alternative repair the last diagnostic named",
-        recheck: "the ticket status changes after the repaired command",
+        problem: `command exhausted three escalations (${error.ticketKey} ${error.command})`,
+        cause: "same command repeated without ticket advance",
+        why: "repeated command needs a different repair, not an identical resend",
+        remedy: "inspect ticket; run alternative repair named by last diagnostic",
+        recheck: "ticket status changes after repaired command",
       }), null, pkg.id, null);
     }
     if (error instanceof PackageSelectionError) throw error;
     throw new LoopRepairError(buildDiagnostic({
       code: "PACKAGE_LOOP_FAILED",
       problem: error instanceof Error ? error.message : String(error),
-      cause: "the package loop raised an unclassified failure",
-      why: "the loop treats an unclassified package failure as repairable by default",
-      remedy: "inspect the package state named by the message and apply the repair it names",
-      recheck: "the same package loop advances on the next tick",
+      cause: "unclassified package loop failure",
+      why: "unclassified package failures are repairable by default",
+      remedy: "inspect package state named in message; apply its repair",
+      recheck: "same package loop advances on next tick",
     }), null, pkg.id, null);
   } finally {
     process.chdir(previousCwd);
@@ -1999,7 +1999,7 @@ function selectionBlockedContext(
     stage: first.requiredStage,
     round: null,
     code: "SELECTION_BLOCKED",
-    remedy: `add ${stages} to -T or exclude the blocked packages with -P`,
+    remedy: `add ${stages} to -T or exclude blocked packages with -P`,
   };
 }
 
@@ -2093,7 +2093,7 @@ export async function runWorkspaceLoop(
       reason: `workspace blocked: ${blockedActions
         .map((action) => `${action.packageName}:${action.code}`)
         .join(", ")}`,
-      remedy: "inspect the named actions; the repair restored state instead of inventing it",
+      remedy: "inspect named actions; repair restored state instead of inventing it",
     };
     await deps.sendSlackStop(options.slackWebhookUrl, context);
     throw new LoopStoppedError(context);

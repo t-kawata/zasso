@@ -319,11 +319,11 @@ function assertStepOrder(status, stepId) {
   if (missing.length === 0) return;
   emitDiagnostic({
     code: 'SPLIT_STEPS_INCOMPLETE',
-    problem: `step ${stepId} cannot start: ${missing.join(', ')} are not done`,
-    cause: `the earlier step transitions were not completed; currentStep=${String(status.currentStep ?? 'absent')}`,
-    why: 'the split acceptance requires every recorded step to be done before the stage may advance',
-    remedy: `run reset-to-step ${missing[0]} and complete ${missing.join(', ')}, then rerun /split-to-tickets`,
-    recheck: 'update-split-step-status.js status reports every step done and end-step 6 exits 0',
+    problem: `step ${stepId} cannot start: ${missing.join(', ')} not done`,
+    cause: `earlier step transitions incomplete; currentStep=${String(status.currentStep ?? 'absent')}`,
+    why: 'split acceptance requires every recorded step done before advancing',
+    remedy: `run reset-to-step ${missing[0]}; complete ${missing.join(', ')}; rerun /split-to-tickets`,
+    recheck: 'update-split-step-status.js status reports every step done; end-step 6 exits 0',
   });
   process.exit(1);
 }

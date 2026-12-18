@@ -491,11 +491,11 @@ function main(argv = process.argv.slice(2)) {
   if (workspaceManifest !== null && material.artifact === undefined) {
     emitDiagnostic({
       code: 'MISSING_SIDECAR',
-      problem: 'the workspace has an allocate manifest, and the root *-sequences.json is missing or unreadable',
+      problem: 'allocate manifest present; root *-sequences.json missing/unreadable',
       cause: 'workspacify-allocate did not publish the root sequence artifact',
       why: 'the step-vs-artifact coverage check reads that artifact',
       remedy: 'restore the root *-sequences.json or pass --artifact=<path>',
-      recheck: 'the artifact parses and the coverage report reaches every unit',
+      recheck: 'artifact parses; coverage report reaches every unit',
     });
     process.exit(EXIT_FAILURE);
   }

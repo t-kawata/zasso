@@ -55,7 +55,7 @@ const EXCLUSION_CODES = Object.freeze([
 const ABSORPTION_STANCE = Object.freeze({
   id: 'A1',
   presumption: 'absorb',
-  rule: 'Absorption is the default: unless a change is clearly harmful to conver, including X7 secret or personal data, X8 gate weakening and G2 destructive, or is optimized for one workspace such that generic absorption is judged impossible, actively consider a beneficial absorption method; for X1, X2 and X3 record the adaptation attempted and why no general form exists.',
+  rule: 'Absorption is the default: unless clearly harmful to conver, including X7 secret or personal data, X8 gate weakening and G2 destructive, or optimized for one workspace such that generic absorption is impossible, actively consider beneficial absorption; for X1, X2, X3 record the adaptation attempted and why no general form exists.',
   harmfulExclusions: Object.freeze(['X7', 'X8']),
   adaptationAttemptRequired: Object.freeze(['X1', 'X2', 'X3']),
 });

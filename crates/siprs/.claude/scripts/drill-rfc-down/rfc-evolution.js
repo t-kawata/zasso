@@ -345,7 +345,7 @@ function main() {
     const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
     const currentHash = crypto.createHash('sha256').update(fs.readFileSync(resolvedRfcPath)).digest('hex');
     if (currentHash !== baseline.hash) {
-      console.error('[ERROR] RFC_CHANGED_SINCE_CAPTURE\nCause: the RFC changed after the Step 1-2 capture\nAction: re-run capture and re-apply the intended delta before writing\nTerminal: REPAIR_NO_PROGRESS');
+      console.error('[ERROR] RFC_CHANGED_SINCE_CAPTURE\nCause: RFC changed after Step 1-2 capture\nAction: re-run capture; re-apply intended delta before writing\nTerminal: REPAIR_NO_PROGRESS');
       process.exit(1);
     }
     process.stdout.write(JSON.stringify({ ok: true, mode: 'check-capture', hash: currentHash }) + '\n');

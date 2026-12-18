@@ -88,7 +88,7 @@ function readReportFile(path) {
     throw new SmoothSequencesError(`${path} is not valid JSON`, {
       code: 'UNREADABLE_REPORT',
       path,
-      repair: `Repair or remove ${path}; the detector refuses to treat a corrupt history as a fresh one.`,
+      repair: `Repair or remove ${path}; corrupt history is never treated as fresh.`,
     });
   }
 }
@@ -496,7 +496,7 @@ export function renderReportMarkdown(report, { limit = MAX_MARKDOWN_FINDINGS } =
   if (report.findings.length > shown.length) {
     lines.push('', `…and ${report.findings.length - shown.length} more findings (see ${JSON_FILE_NAME})`);
   }
-  lines.push('', 'does not guarantee: whether the enumeration is complete relative to the world; semantic prose equivalence remains a judgment.', '');
+  lines.push('', 'does not guarantee: world-relative enumeration completeness; semantic prose equivalence remains a judgment.', '');
   return lines.join('\n');
 }
 

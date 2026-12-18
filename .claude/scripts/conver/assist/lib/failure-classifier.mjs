@@ -34,7 +34,7 @@ export function classifyGateFailure(input) {
       classification: 'deterministic',
       code,
       confidence: 'high',
-      why: `the failure names a deterministic condition: ${code ?? message}`,
+      why: `failure names deterministic condition: ${code ?? message}`,
       next: 'fix the named invariant; do not retry the same input',
     };
   }
@@ -43,7 +43,7 @@ export function classifyGateFailure(input) {
       classification: 'transient',
       code,
       confidence: 'high',
-      why: `the failure names a transient condition: ${message}`,
+      why: `failure names transient condition: ${message}`,
       next: 'retry after the condition clears',
     };
   }

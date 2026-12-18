@@ -237,10 +237,10 @@ function main(argv = process.argv.slice(2)) {
     emitDiagnostic({
       code: finding.code,
       problem: `${finding.subject ?? ''} ${finding.message}`.trim(),
-      cause: 'the implementation prerequisite is not done or not placed before this ticket',
-      why: 'the implementation order must be proved before this ticket starts',
-      remedy: 'complete or reposition the named prerequisite ticket or package, then rerun this gate',
-      recheck: 'this gate exits 0 and the prerequisite status is done or reviewed',
+      cause: 'prerequisite not done or not placed before this ticket',
+      why: 'implementation order must be proved before ticket starts',
+      remedy: 'complete or reposition named prerequisite ticket/package; rerun gate',
+      recheck: 'gate exits 0; prerequisite status done or reviewed',
     });
   }
   process.stdout.write(`${JSON.stringify(result.verdict)}\n`);

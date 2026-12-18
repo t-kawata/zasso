@@ -20,9 +20,9 @@ const MAX_OBLIGATIONS = 10;
 const MAX_SCOPE_ENTRIES = 10;
 const SEVERITY_ORDER: readonly Severity[] = ["violation", "warn", "info"];
 const ADVISORY_BANNER =
-  "> Advisory only. Observations are limited to the analyzed scope and are not a confirmed fact base. The AI must judge and verify before acting.";
+  "> Advisory only; limited to the analyzed scope; not a confirmed fact base. The AI must judge and verify before acting.";
 const DEFAULT_SCOPE_LIMIT =
-  "Limited to the conver assets the advisor could read in the analyzed scope; omitted and unreadable inputs are listed separately.";
+  "Bounded to readable conver assets in analyzed scope; omitted/unreadable inputs listed separately.";
 
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = Object.freeze([
   [/\bsk-[A-Za-z0-9_-]{8,}\b/g, "[REDACTED]"],
@@ -104,13 +104,13 @@ function renderFinding(lines: string[], finding: Finding): void {
     lines.push(`  - evidence: \`${evidence.source}\` ${evidence.pointer}${command}${excerpt}`);
   }
   if (finding.evidence.length > MAX_EVIDENCE_PER_FINDING) {
-    lines.push(`  - … and ${finding.evidence.length - MAX_EVIDENCE_PER_FINDING} more evidence`);
+    lines.push(`  - … ${finding.evidence.length - MAX_EVIDENCE_PER_FINDING} more evidence`);
   }
   for (const obligation of finding.obligations.slice(0, MAX_FINDING_OBLIGATIONS)) {
     lines.push(`  - advisory option: ${obligation}`);
   }
   if (finding.obligations.length > MAX_FINDING_OBLIGATIONS) {
-    lines.push(`  - … and ${finding.obligations.length - MAX_FINDING_OBLIGATIONS} more advisory option(s)`);
+    lines.push(`  - … ${finding.obligations.length - MAX_FINDING_OBLIGATIONS} more advisory option(s)`);
   }
 }
 

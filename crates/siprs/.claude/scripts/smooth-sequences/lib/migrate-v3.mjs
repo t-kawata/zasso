@@ -384,7 +384,7 @@ export function assertCitedFact(entry, step, field, options = {}) {
   const refuseVacuous = (why) => {
     throw new SmoothSequencesError(`authored ${field} entry of ${step.id} is vacuous: ${why}`, {
       code: VACUOUS_AUTHORED_FACT,
-      repair: 'State a fact the cited quote supports beyond a one-word restatement, or cite a typed row.',
+      repair: 'State a fact the quote supports beyond a one-word restatement, or cite a typed row.',
     });
   };
   if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) refuse('it is not a fact object');

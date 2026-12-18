@@ -55,21 +55,30 @@ describe("resolveFailurePolicy (C002)", () => {
     assert.equal(policy.repair, "guard-repair");
   });
 
-  it("treats a checkpoint network failure as transport and a refusal as internal", () => {
+  it("treats a checkpoint network failure as transport and a refusal as an internal hard stop", () => {
     assert.equal(
       resolveFailurePolicy({ code: "CHECKPOINT_PUSH_FAILED", message: "PUSH_FAILED: network down" }).wait,
       true,
     );
-    assert.equal(
-      resolveFailurePolicy({ code: "CHECKPOINT_PUSH_FAILED", message: "refused: SECRET_CONTENT" }).wait,
-      false,
-    );
+    const refusal = resolveFailurePolicy({ code: "CHECKPOINT_PUSH_FAILED", message: "refused: SECRET_CONTENT" });
+    assert.equal(refusal.wait, false);
+    assert.equal(refusal.repair, "isolate");
   });
 
-  it("isolates an unknown internal error and waits for an unknown transport error", () => {
-    assert.equal(resolveFailurePolicy({ code: null, message: "unexpected internal state" }).repair, "isolate");
-    assert.equal(resolveFailurePolicy({ code: null, message: "unexpected internal state" }).wait, false);
+  it("routes an unknown internal error to repair and waits for an unknown transport error", () => {
+    const unknown = resolveFailurePolicy({ code: null, message: "unexpected internal state" });
+    assert.equal(unknown.repair, "directive-retry");
+    assert.equal(unknown.wait, false);
     assert.equal(resolveFailurePolicy({ code: null, message: "connect ECONNREFUSED" }).wait, true);
+  });
+
+  it("routes repairable internal codes to directive retry and keeps only hard-stop codes isolated", () => {
+    for (const code of ["STAGE_NOT_ADVANCING", "ESCALATION_EXHAUSTED", "FIND_ROUND_LIMIT", "LOCK_WRITE_FAILED", "MISSING_STAGE_INPUT"]) {
+      assert.equal(resolveFailurePolicy({ code, message: "repair" }).repair, "directive-retry", code);
+    }
+    for (const code of ["SELECTION_BLOCKED", "ORDER_CROSSING", "STALE_SCOPE", "SESSION_LOCKED", "MISSING_RUNTIME_DEPENDENCY"]) {
+      assert.equal(resolveFailurePolicy({ code, message: "stop" }).repair, "isolate", code);
+    }
   });
 });
 

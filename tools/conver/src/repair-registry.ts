@@ -13,6 +13,7 @@ import path from "node:path";
 import { writeFileAtomically } from "./atomic-write.js";
 import { isValidTicketsDocument, recoverTicketsContent } from "./advisor/diff.js";
 import { DEFAULT_LOCK_STALE_MS } from "./locks.js";
+import { REPAIR_ID as STAGE_COUNTER_REPAIR_ID, reconcileStageCounter } from "../.claude/scripts/conver/stage-counter-repair.mjs";
 
 // [::TICKET::] PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528)' --for-spec --no-implementation-order`.
 export interface RepairContext {
@@ -23,6 +24,9 @@ export interface RepairContext {
   readonly artifactPath?: string | null;
   readonly lockPath?: string | null;
   readonly isAlive?: (pid: number) => boolean;
+  readonly stage?: string | null;
+  readonly round?: number | null;
+  readonly stageActionAccepted?: boolean;
 }
 
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
@@ -430,9 +434,88 @@ export class RepairRegistry {
   }
 }
 
-/** Construct the default whitelist registry with the two verified mechanical recoveries. */
+/** Reconcile a completed stage's stale counter through its documented begin-run writer. */
+function createStageCounterRepair(): MechanicalRepair {
+  const inspect = (context: RepairContext): RepairInspection => {
+    const result = reconcileStageCounter({
+      root: context.root,
+      packageDirectory: context.packageDirectory,
+      stage: context.stage ?? null,
+      round: context.round ?? null,
+      nowMs: context.nowMs,
+      stageActionAccepted: context.stageActionAccepted,
+      requireAcceptedFlag: true,
+      apply: false,
+    });
+    return { applicable: result.applicable, reason: result.reason };
+  };
+  const run = (context: RepairContext): MechanicalRepairResult => {
+    const inspection = inspect(context);
+    if (!inspection.applicable) {
+      return {
+        ok: true,
+        applied: false,
+        repairId: STAGE_COUNTER_REPAIR_ID,
+        reason: inspection.reason,
+        backupPath: null,
+      };
+    }
+    const result = reconcileStageCounter({
+      root: context.root,
+      packageDirectory: context.packageDirectory,
+      stage: context.stage ?? null,
+      round: context.round ?? null,
+      nowMs: context.nowMs,
+      backupRoot: context.backupRoot,
+      stageActionAccepted: context.stageActionAccepted,
+      requireAcceptedFlag: true,
+      apply: true,
+    });
+    return {
+      ok: result.ok,
+      applied: result.applied,
+      repairId: STAGE_COUNTER_REPAIR_ID,
+      reason: result.reason,
+      backupPath: result.backupPath ?? null,
+    };
+  };
+  const apply = (context: RepairContext): RepairApplication => {
+    const result = run(context);
+    return { changed: result.applied, description: result.reason };
+  };
+  const verify = (context: RepairContext): RepairVerification => {
+    const result = reconcileStageCounter({
+      root: context.root,
+      packageDirectory: context.packageDirectory,
+      stage: context.stage ?? null,
+      round: context.round ?? null,
+      nowMs: context.nowMs,
+      stageActionAccepted: context.stageActionAccepted,
+      requireAcceptedFlag: true,
+      apply: false,
+    });
+    return {
+      ok: result.ok,
+      reason: result.applicable ? "recorded counter is still below the requested round" : result.reason,
+    };
+  };
+  return {
+    id: STAGE_COUNTER_REPAIR_ID,
+    failureCodes: ["STAGE_NOT_ADVANCING"],
+    inspect,
+    apply,
+    verify,
+    run,
+  };
+}
+
+/** Construct the default whitelist registry with the verified mechanical recoveries. */
 export function createDefaultRepairRegistry(): RepairRegistry {
-  return new RepairRegistry([createCorruptTicketsRepair(), createStaleLockRepair()]);
+  return new RepairRegistry([
+    createCorruptTicketsRepair(),
+    createStaleLockRepair(),
+    createStageCounterRepair(),
+  ]);
 }
 
 export const defaultRepairRegistry = createDefaultRepairRegistry();

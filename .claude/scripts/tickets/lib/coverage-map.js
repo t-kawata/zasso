@@ -314,7 +314,7 @@ function scanClauseCoverage({ inventory, testIndex, coverage, dispositions = [],
     findings.push({
       code: INVENTORY_DIGEST_MISMATCH,
       class: 'must-fix',
-      problem: 'coverage map was built against a different inventory or test index; rebuild the mapping',
+      problem: 'coverage map built against different inventory/test index; rebuild mapping',
     });
   }
 

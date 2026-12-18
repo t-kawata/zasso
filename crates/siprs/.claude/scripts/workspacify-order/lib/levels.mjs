@@ -120,7 +120,7 @@ export function assertMatchesPublished({ derivedLevels, allocateManifest }) {
     !Array.isArray(published.serial)
   ) {
     throw new WorkspacifyOrderError(
-      'the stage-two manifest carries no implementation_order, so the derived order has nothing to be checked against',
+      'stage-two manifest has no implementation_order; derived order has nothing to check against',
       { artefact: 'implementation_order' },
     );
   }
@@ -366,7 +366,7 @@ function inspectSidecarFreshness({ root, packages, manifests, sidecar, artifactR
       return {
         usable: false,
         staleReasons: [],
-        contradiction: 'the sidecar carries no source digests and disagrees with a fresh derivation',
+        contradiction: 'sidecar has no source digests and disagrees with fresh derivation',
       };
     }
     return { usable: true, staleReasons: [], contradiction: null };
@@ -469,13 +469,13 @@ function requirePackageList(treeManifest) {
   const packages = treeManifest?.workspace?.packages;
   if (!Array.isArray(packages)) {
     throw new WorkspacifyOrderError(
-      'the stage-one manifest carries no workspace.packages, so there is no order to draw',
+      'stage-one manifest has no workspace.packages; no order to draw',
       { artefact: 'workspace.packages' },
     );
   }
   if (packages.length === 0) {
     throw new WorkspacifyOrderError(
-      'the stage-one manifest lists no packages, so there is no order to draw',
+      'stage-one manifest lists no packages; no order to draw',
       { artefact: 'workspace.packages' },
     );
   }
@@ -488,7 +488,7 @@ function requireEdgeRecords(treeManifest) {
   const edges = treeManifest?.dependencies?.dag?.canonical_edges;
   if (!Array.isArray(edges)) {
     throw new WorkspacifyOrderError(
-      'the stage-one manifest carries no dependencies.dag.canonical_edges, so the levels cannot be derived',
+      'stage-one manifest has no dependencies.dag.canonical_edges; levels cannot be derived',
       { artefact: 'dependencies.dag.canonical_edges' },
     );
   }
@@ -583,7 +583,7 @@ export function buildModel({ root, treeManifest, allocateManifest }) {
     && artifactLevels !== null
     && JSON.stringify(artifactLevels) !== JSON.stringify(sidecarLevels)) {
     throw new WorkspacifyOrderError(
-      'STALE_IMPLEMENTATION_ORDER: the sidecar disagrees with the live ticket roles, artifact or views',
+      'STALE_IMPLEMENTATION_ORDER: sidecar disagrees with live ticket roles, artifact, or views',
       { artefact: 'implementation-order' },
     );
   }

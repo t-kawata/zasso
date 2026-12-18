@@ -47,8 +47,8 @@ export function buildReviewBrief({ workspaceRoot }) {
       ? [advisory({
         code: 'REVIEW_NO_DIFF',
         subject: 'git diff HEAD',
-        why: 'the workspace is not a git repository or has no tracked diff',
-        fix: 'run from the repository root or pass a workspace with a diff',
+        why: 'workspace is not git repo or has no tracked diff',
+        fix: 'run from repo root or pass workspace with diff',
         recheck: 'assist review-brief lists at least one changed file',
       })]
       : [],

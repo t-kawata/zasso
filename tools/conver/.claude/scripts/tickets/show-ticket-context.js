@@ -1085,53 +1085,53 @@ function buildTicketMarkdown(ticketKey, ticket, tickets, ticketsDir, forSpec, no
   if (forSpec && !noImplementationOrder) {
     lines.push('# Implementation Order (TDD Red-Green-Refactor)');
     lines.push('');
-    lines.push('Implementation must strictly follow the **Red → Green → Refactor** sequence. Skipping steps, reordering, or parallel execution is prohibited.');
+    lines.push('Follow **Red → Green → Refactor** strictly; no skipping, reordering, or parallel execution.');
     lines.push('');
     lines.push('## 1. Red — Fully Implement Failing Tests');
     lines.push('');
-    lines.push('Before writing a single line of implementation code, write a failing test suite that achieves 100% coverage of the spec\'s **Goal, Purpose, Motivation, Constraints, Scope, Acceptance Criteria, and Invariants**. Coverage of these seven elements is mandatory; partial implementation is not acceptable.');
+    lines.push('Before implementation, write a failing test suite covering 100% of the spec\'s **Goal, Purpose, Motivation, Constraints, Scope, Acceptance Criteria, and Invariants**. All seven elements are mandatory; partial implementation is unacceptable.');
     lines.push('');
-    lines.push('When the ticket defines **Contracts** (Precondition/Postcondition/Invariant from graph edge annotation), the Red phase must first translate each Contract into testable form — input schemas, output assertions, and invariant predicates — before implementing them as concrete test code. A Contract whose Precondition/Postcondition/Invariant cannot be expressed as a testable assertion is not yet fully specified.');
+    lines.push('When the ticket defines **Contracts** (Precondition/Postcondition/Invariant from graph edge annotation), translate each into testable form — input schemas, output assertions, invariant predicates — before concrete test code. A Contract whose fields cannot be expressed as testable assertions is not yet fully specified.');
     lines.push('');
-    lines.push('- Tests must cover all observable behaviors, edge cases, failure modes, and invariants. Any behavior not covered is considered undefined and fails review.');
-    lines.push('- If a feature is deterministic yet fundamentally untestable, this is not a testing gap but an architectural defect. Redesign the system until it is testable before proceeding to implementation.');
-    lines.push('- Confirm that all tests fail red due to the absence of implementation. Tests that pass green by accident (e.g., meaningless assertions) are invalid.');
+    lines.push('- Tests must cover all observable behaviors, edge cases, failure modes, and invariants; uncovered behavior is undefined and fails review.');
+    lines.push('- A deterministic but fundamentally untestable feature is an architectural defect, not a testing gap; redesign until testable before implementation.');
+    lines.push('- Confirm all tests fail red for absent implementation; accidental-green tests (meaningless assertions) are invalid.');
     lines.push('');
     lines.push('## 2. Green — Implement Behavior (No Stubs, No Test Modification)');
     lines.push('');
-    lines.push('Implement the **behavior** specified by the tests; do not treat passing the tests as an end in itself. Tests are a means of verifying correctness, not the goal itself.');
+    lines.push('Implement the **behavior** tests specify; passing tests is verification, not the goal.');
     lines.push('');
-    lines.push('- Implementations that merely satisfy the literal wording of tests—via hardcoding, input-specific branching, or stubbed return values—are prohibited. The implementation must be a generalized, correct solution.');
-    lines.push('- If it is impossible to distinguish, via testing, whether an implementation is genuine or a disguised green, this indicates a design flaw caused by insufficient coverage. Add tests until the distinction is possible before proceeding with implementation.');
-    lines.push('- Modifying, deleting, or weakening tests to make an implementation pass is strictly forbidden. The implementation must conform to the tests; the reverse is never acceptable.');
-    lines.push('- An implementation whose correctness cannot be proven is invalid. It is not considered complete until it (or its design) is restructured into a provably correct form.');
+    lines.push('- Prohibit implementations merely satisfying literal test wording via hardcoding, input-specific branching, or stubs; implementation must be general and correct.');
+    lines.push('- If tests cannot distinguish genuine from disguised green, coverage is insufficient; add tests until distinguishable before implementing.');
+    lines.push('- Never modify, delete, or weaken tests to pass implementation; implementation conforms to tests, never the reverse.');
+    lines.push('- Unprovable correctness is invalid; restructure implementation or design into provably correct form before completion.');
     lines.push('');
     lines.push('## 3. Refactor — Apply the Boy Scout Rule (Green State Only)');
     lines.push('');
-    lines.push('Refactor only after all tests are green. Refactoring in a red state is prohibited.');
+    lines.push('Refactor only when all tests are green; refactoring in red is prohibited.');
     lines.push('');
-    lines.push('- Apply the Boy Scout Rule (leave the code cleaner than you found it; readability = translatability) to eliminate `unwrap()` calls, hardcoded values, false comments, and untested code in anything you touch.');
-    lines.push('- Verify that all tests remain green before and after each refactoring step. If a refactor breaks green, roll it back immediately.');
+    lines.push('- Apply Boy Scout Rule (leave code cleaner; readability = translatability) to eliminate `unwrap()`, hardcoded values, false comments, and untested code in anything touched.');
+    lines.push('- Verify all tests stay green before and after each refactor step; roll back immediately on break.');
     lines.push('');
     lines.push('## Definition of Done');
     lines.push('');
     lines.push('Implementation is considered incomplete unless all of the following are satisfied:');
     lines.push('');
-    lines.push('- The tests fully and precisely specify the intended behavior.');
-    lines.push('- The implementation passes all tests green, without exception.');
-    lines.push('- Correctness is empirically guaranteed by the tests (not a disguised green).');
-    lines.push('- No gap exists between test coverage and intended behavior.');
+    lines.push('- Tests fully and precisely specify intended behavior.');
+    lines.push('- Implementation passes all tests green, without exception.');
+    lines.push('- Tests empirically guarantee correctness (not disguised green).');
+    lines.push('- Zero gap between test coverage and intended behavior.');
     lines.push('');
-    lines.push('Green without red, green achieved by modifying tests, and green achieved through stubs are all violations and constitute incomplete work.');
+    lines.push('Green without red, green via test modification, and green via stubs are violations and incomplete work.');
     lines.push('');
   }
 
   // Omit IMPORTANT banner in --for-spec mode
   if (!forSpec) {
     lines.push('> [!IMPORTANT]');
-    lines.push('> The following content is an initial ticket-level draft and shall not be treated as a complete specification. As part of the /make-ticket workflow, it must be reviewed against the actual design, related nodes, related tickets, and the implementation state of the source code, and then expanded into a detailed and accurate specification.');
+    lines.push('> Initial ticket-level draft; not a complete specification. In /make-ticket, review against actual design, related nodes/tickets, and source implementation state, then expand into a detailed, accurate specification.');
     lines.push('>');
-    lines.push('> The specification must fully reflect all information contained in the ticket. The existence of ticket information that is not captured in the specification is prohibited and shall be treated as a defect in the specification.\n');
+    lines.push('> Specification must capture all ticket information; any uncaptured ticket information is a specification defect.\n');
   }
 
   // ---- Resolve pipeline information ----

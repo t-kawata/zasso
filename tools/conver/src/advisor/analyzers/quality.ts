@@ -238,7 +238,7 @@ export function analyzeOmission(context: AnalyzerContext): Finding[] {
         "omission",
         "warn",
         `the scan was truncated: ${context.index.truncations.join("; ")}`,
-        { evidence: [{ source: "advisor", pointer: "truncations" }], obligations: ["Narrow --scope before treating the omission list as exhaustive"] },
+        { evidence: [{ source: "advisor", pointer: "truncations" }], obligations: ["Narrow --scope before treating omission list as exhaustive"] },
       ),
     );
   }

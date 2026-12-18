@@ -89,8 +89,8 @@ export function deriveWorkspaceTicketGraph({ workspaceRoot }) {
         code: 'UNREADABLE_TREE_MANIFEST',
         subject: TREE_MANIFEST,
         message: manifest.error.message,
-        why: 'the workspace tree manifest is not valid JSON',
-        fix: 'repair the tree manifest or re-run workspacify-tree',
+        why: 'workspace tree manifest invalid JSON',
+        fix: 'repair tree manifest or re-run workspacify-tree',
       }],
     };
   }
@@ -106,7 +106,7 @@ export function deriveWorkspaceTicketGraph({ workspaceRoot }) {
         code: 'UNREADABLE_PACKAGE_TICKETS',
         subject: pkg.id,
         message: document.error.message,
-        why: 'the package ticket document is not valid JSON',
+        why: 'package ticket document invalid JSON',
         fix: 'repair the package Tickets.json',
       });
       continue;
@@ -191,7 +191,7 @@ export function detectWorkspaceTicketCycle({ workspaceRoot, graph = null } = {})
       subject: null,
       message,
       why: message,
-      fix: 'split the provider and consumer operations at a contiguous boundary, then re-run split and condense',
+      fix: 'split provider/consumer operations at a contiguous boundary; re-run split and condense',
       options: [],
       evidence: findCyclePaths({ nodes: derived.nodes, edges: derived.edges }).map((cycle) => cycle.join(' -> ')),
       recheck: 'the workspace ticket graph has no non-trivial component',

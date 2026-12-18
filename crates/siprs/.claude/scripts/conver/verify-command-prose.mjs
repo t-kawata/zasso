@@ -193,7 +193,7 @@ export function verifyCommandProse({ workspaceRoot, baseline = null } = {}) {
           code: 'DANGLING_SCRIPT',
           file,
           line: null,
-          why: `the referenced script ${reference.script} does not exist`,
+          why: `referenced script ${reference.script} does not exist`,
           fix: 'correct the path or add the script',
         });
       }
@@ -202,7 +202,7 @@ export function verifyCommandProse({ workspaceRoot, baseline = null } = {}) {
           code: 'UNSUPPORTED_FLAG',
           file,
           line: null,
-          why: `the script ${reference.script} does not declare ${flag}`,
+          why: `script ${reference.script} does not declare ${flag}`,
           fix: 'use a declared flag or add the flag to the script',
         });
       }
@@ -217,8 +217,8 @@ export function verifyCommandProse({ workspaceRoot, baseline = null } = {}) {
         code: 'NORMATIVE_LINE_UNENFORCED',
         file,
         line: null,
-        why: `the baseline normative line is gone and no GATE/STOP/test line names it: ${removed}`,
-        fix: 'restore the line or add a GATE/STOP pointer that names its enforcer',
+        why: `baseline normative line gone; no GATE/STOP/test names it: ${removed}`,
+        fix: 'restore line or add GATE/STOP pointer naming its enforcer',
       });
     }
 

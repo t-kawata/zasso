@@ -75,7 +75,7 @@ function validateDecisionUnits(units) {
         where,
         unitId: unit.unitId,
         problem: "unitId is missing or empty",
-        cause: "each unit needs a unique identifier so the manifest printer can group its markers",
+        cause: "each unit needs unique id so manifest printer groups markers",
         fix: 'add "unitId": "U<n>" (e.g. "U1") to this unit',
       });
     } else if (seenUnitIds.has(unit.unitId)) {
@@ -105,7 +105,7 @@ function validateDecisionUnits(units) {
             unitId: unit.unitId,
             ref,
             problem: 'marker reference "' + ref + '" is not a valid file:line',
-            cause: 'expected the form "<file>:<line>" with a positive integer line',
+            cause: 'expected "<file>:<line>" with positive integer line',
             fix: 'correct the markerLines entry to "<file>:<line>"',
           });
         } else {
@@ -550,7 +550,7 @@ function main() {
       printProblem(n++, {
         error: f.error,
         where,
-        cause: "the units JSON does not match the scanned markers or Tickets.json",
+        cause: "units JSON mismatches scanned markers or Tickets.json",
         fix: "correct the markerLines / resolveByTicket entry that refers to this location",
       });
     }

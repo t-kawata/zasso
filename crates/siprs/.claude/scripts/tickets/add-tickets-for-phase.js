@@ -909,9 +909,9 @@ async function main() {
         emitDiagnostic({
           code: "MISSING_UNIT_AT_LAYER",
           problem: "units reach no ticket: [" + unitResult.missingUnitIds.join(", ") + "]",
-          cause: "the ticket partition omitted graph units owned by this phase",
+          cause: "ticket partition omitted this phase's graph units",
           why: "every unit must reach exactly one implementing ticket",
-          remedy: "add the missing units to a ticket in this phase, then rerun add-tickets-for-phase",
+          remedy: "add missing units to a ticket in this phase; rerun add-tickets-for-phase",
           recheck: "verifyTicketUnits reports no missing unit",
         });
       }
@@ -920,8 +920,8 @@ async function main() {
           code: "INVENTED_UNIT",
           problem: "tickets name units the graph does not carry: [" + unitResult.inventedUnitIds.join(", ") + "]",
           cause: "a ticket copied a unit id the graph does not own",
-          why: "an invented unit cannot be implemented or proved",
-          remedy: "remove the invented unit id or repair the graph that should own it",
+          why: "invented unit cannot be implemented or proved",
+          remedy: "remove invented unit id or repair its graph owner",
           recheck: "verifyTicketUnits reports no invented unit",
         });
       }

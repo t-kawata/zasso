@@ -45,7 +45,7 @@ function assertWaiver(waiver) {
   if (typeof waiver?.findingKey !== 'string' || waiver.findingKey.trim() === '') {
     throw new SmoothSequencesError('waiver names no findingKey', {
       code: 'INVALID_WAIVER',
-      repair: `Every waiver in ${WAIVERS_FILE_NAME} must name the findingKey it covers.`,
+      repair: `Every waiver in ${WAIVERS_FILE_NAME} must name its findingKey.`,
     });
   }
   if (typeof waiver?.ground !== 'string' || waiver.ground.trim() === '') {

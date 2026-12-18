@@ -300,16 +300,16 @@ export function acceptanceDiagnostic(
   const statusScript = statusScriptFor(stage);
   const resetRemedy = firstPending === undefined || statusScript === ""
     ? `rerun ${commandForStage(stage)}`
-    : `run node "$(git rev-parse --show-toplevel)/.claude/scripts/rfc-graph/${statusScript}" reset-to-step ${firstPending}, complete the named steps, then rerun ${commandForStage(stage)}`;
+    : `run node "$(git rev-parse --show-toplevel)/.claude/scripts/rfc-graph/${statusScript}" reset-to-step ${firstPending}; complete named steps; rerun ${commandForStage(stage)}`;
   return buildDiagnostic({
     code,
-    problem: `stage ${stage} ended without reaching its terminal state: ${reason}`,
+    problem: `stage ${stage} did not reach terminal state: ${reason}`,
     cause: pending.length === 0
-      ? "the stage status records no completed step"
+      ? "stage status records no completed step"
       : `steps ${pending.join(", ")} are not done`,
-    why: "the stage acceptance requires every recorded step to be done before the stage may advance",
+    why: "acceptance requires every recorded step done before advancing",
     remedy: resetRemedy,
-    recheck: `the stage status reports every step done and ${commandForStage(stage)} finishes with that status`,
+    recheck: `stage status reports every step done; ${commandForStage(stage)} finishes with that status`,
   });
 }
 
@@ -318,9 +318,9 @@ export function preconditionDiagnostic(stage: StageName, file: string): Diagnost
   return buildDiagnostic({
     code: "MISSING_STAGE_INPUT",
     problem: `stage ${stage} cannot start: ${file} is absent`,
-    cause: `the stage that writes ${file} has not completed`,
-    why: "the pipeline fixes each stage input so the stage cannot invent a missing artifact",
-    remedy: `run ${commandForStage(stage)} after the upstream stage writes ${file}`,
+    cause: `${file} writer has not completed`,
+    why: "stage inputs are fixed; stages cannot invent missing artifacts",
+    remedy: `run ${commandForStage(stage)} after upstream writes ${file}`,
     recheck: `${file} exists and ${commandForStage(stage)} starts`,
   });
 }
@@ -333,11 +333,11 @@ export function artifactDiagnostic(
 ): Diagnostic {
   return buildDiagnostic({
     code: "MISSING_STAGE_ARTIFACT",
-    problem: `stage ${stage} ran but did not produce ${file}`,
-    cause: "the stage command returned without writing its declared output",
-    why: "the next stage and the acceptance reader consume this artifact",
-    remedy: `rerun ${commandForStage(stage)}; if it refused, read the refusal and repair the invocation`,
-    recheck: `${file} exists and parses after the command`,
+    problem: `stage ${stage} ran without producing ${file}`,
+    cause: "command returned without its declared output",
+    why: "next stage and acceptance reader consume this artifact",
+    remedy: `rerun ${commandForStage(stage)}; on refusal, read it and repair the invocation`,
+    recheck: `${file} exists and parses after command`,
     evidence: response,
   });
 }
@@ -347,10 +347,10 @@ export function evidenceDiagnostic(stage: StageName, digest: string): Diagnostic
   return buildDiagnostic({
     code: "STAGE_NOT_ADVANCING",
     problem: `stage ${stage} produced no evidence change (${digest})`,
-    cause: "the command ran but every evidence file kept its prior digest",
-    why: "a stage that changes no evidence cannot prove it advanced",
-    remedy: `supply the changed input the stage needs or record the stage as already complete, then rerun ${commandForStage(stage)}`,
-    recheck: "the evidence digest changes after the command",
+    cause: "command ran; every evidence file kept its prior digest",
+    why: "unchanged evidence cannot prove stage advancement",
+    remedy: `supply changed input or record stage already complete; rerun ${commandForStage(stage)}`,
+    recheck: "evidence digest changes after command",
   });
 }
 
@@ -417,10 +417,10 @@ export function refusalDiagnostic(
   return buildDiagnostic({
     code: token?.code ?? "STAGE_COMMAND_REFUSED",
     problem: `stage ${stage} command refused in ${cwd}`,
-    cause: token?.cause ?? "the command contract rejected the invocation",
-    why: "a refused command cannot reach the stage terminal state",
-    remedy: token?.remedy ?? "read the refusal, correct the invocation, then rerun the stage",
-    recheck: token?.recheck ?? "the command exits without a CONVER_REFUSAL line and the stage acceptance passes",
+    cause: token?.cause ?? "command contract rejected invocation",
+    why: "refused command cannot reach terminal state",
+    remedy: token?.remedy ?? "read refusal; correct invocation; rerun stage",
+    recheck: token?.recheck ?? "command exits without CONVER_REFUSAL and stage acceptance passes",
     evidence: response,
   });
 }

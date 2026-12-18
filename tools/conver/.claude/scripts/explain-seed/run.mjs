@@ -176,7 +176,7 @@ export function parseArguments(argv) {
   const [operation, ...positionals] = argv;
   const refused = () =>
     new ExplainSeedError(
-      `explain-seed takes an operation (${OPERATION_NAMES.join(', ')}), one seed path, and for next the number of axes (1 to ${MAX_AXES_PER_ROUND}) or for revise the payload; received ${JSON.stringify(argv)}`,
+      `explain-seed takes operation (${OPERATION_NAMES.join(', ')}), one seed path, and for next axis count (1-${MAX_AXES_PER_ROUND}) or for revise payload; received ${JSON.stringify(argv)}`,
       { field: 'arguments' },
     );
 
@@ -193,7 +193,7 @@ export function parseArguments(argv) {
   const size = Number(secondArgument);
   if (!Number.isInteger(size) || size < 1 || size > MAX_AXES_PER_ROUND) {
     throw new ExplainSeedError(
-      `round size must be an integer between 1 and ${MAX_AXES_PER_ROUND}; received ${JSON.stringify(secondArgument)}`,
+      `round size must be integer 1-${MAX_AXES_PER_ROUND}; received ${JSON.stringify(secondArgument)}`,
       { field: 'axes' },
     );
   }
@@ -346,14 +346,14 @@ function runNext(seedPath, size, { recordRun = false } = {}) {
   const rounds = countRoundsInCurrentCycle(explainText);
   if (rounds >= MAX_ROUNDS) {
     throw new ExplainSeedError(
-      `round limit of ${MAX_ROUNDS} reached; the current cycle already opened ${rounds} rounds`,
+      `round limit ${MAX_ROUNDS} reached; current cycle already has ${rounds} rounds`,
       { field: 'rounds' },
     );
   }
 
   const ledger = deriveLedger({ documentText: explainText, projection: facts.projection });
   if (ledger.open.size === 0) {
-    throw new ExplainSeedError('nothing open to ask: every recorded point is settled or already bound to a question', {
+    throw new ExplainSeedError('nothing open to ask: every recorded point is settled or bound to a question', {
       field: 'ledger',
     });
   }
@@ -368,7 +368,7 @@ function runNext(seedPath, size, { recordRun = false } = {}) {
 function readExplanationOrFail(seedPath) {
   const { explainPath } = documentPaths(seedPath);
   if (!existsSync(explainPath)) {
-    throw new ExplainSeedError(`the explanation cannot be read: ${toHomeRelative(explainPath)}`, { field: EXPLAIN_FILE_NAME });
+    throw new ExplainSeedError(`explanation unreadable: ${toHomeRelative(explainPath)}`, { field: EXPLAIN_FILE_NAME });
   }
   return readFileSync(explainPath, 'utf8');
 }
@@ -399,7 +399,7 @@ export function readAnswers(explainText) {
   const located = locateSections(explainText);
   if (located.missing.includes(HUMAN_SECTION_ID) || located.duplicates.includes(HUMAN_SECTION_ID)) {
     throw new ExplainSeedError(
-      `the questions cannot be read: ${HUMAN_SECTION_ID} is not a section this document holds once`,
+      `questions unreadable: ${HUMAN_SECTION_ID} is not a unique section in this document`,
       { field: EXPLAIN_FILE_NAME },
     );
   }
@@ -416,7 +416,7 @@ export function readAnswers(explainText) {
 export function renderAnswerVerdict({ asked, answered, unanswered, unsettled = [] }) {
   if (unanswered.length === 0 && unsettled.length === 0) {
     return asked === 0
-      ? "answers OK: there was nothing to ask — no question stands in the human's section, and no recorded point is unsettled.\n"
+      ? "answers OK: nothing to ask — no question in the human's section and no unsettled recorded point.\n"
       : `answers OK: ${answered} of ${asked} answered, none still open.\n`;
   }
 
@@ -462,7 +462,7 @@ function readRevision({ payloadArgument }) {
     payload = JSON.parse(payloadArgument);
   } catch {
     throw new ExplainSeedError(
-      `a revision carries its payload as one JSON object with an origin and a statement; received ${JSON.stringify(payloadArgument)}`,
+      `revision needs one JSON payload object with origin and statement; received ${JSON.stringify(payloadArgument)}`,
       { field: 'payload' },
     );
   }
@@ -498,7 +498,7 @@ function runRevise(seedPath, payloadArgument, { recordRun = false } = {}) {
 
   const cycles = countCycles(explainText);
   if (cycles >= MAX_CYCLES) {
-    throw new ExplainSeedError(`cycle limit of ${MAX_CYCLES} reached; the document already opened ${cycles} cycles`, {
+    throw new ExplainSeedError(`cycle limit ${MAX_CYCLES} reached; document already has ${cycles} cycles`, {
       field: 'cycles',
     });
   }

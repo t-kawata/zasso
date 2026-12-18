@@ -157,8 +157,8 @@ function detectMode({ readmeExists, statusExists }) {
 // [::TICKET::] PX-155 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-155 --for-spec --no-implementation-order`.
 function formatPreflightMarkdown(paths, mode, flags) {
   const modeLine = mode === 'fresh'
-    ? '**Mode: fresh** — No previous run was detected (no README.md or CRYSTALIZE-Status.json). This execution will start from scratch.'
-    : '**Mode: refine** — A previous /crystalize-readme run was detected (README.md and/or CRYSTALIZE-Status.json exists). This execution will refine and update the existing artifacts.';
+    ? '**Mode: fresh** — No previous run was detected (no README.md or CRYSTALIZE-Status.json); starts from scratch.'
+    : '**Mode: refine** — A previous /crystalize-readme run was detected (README.md and/or CRYSTALIZE-Status.json exists); refines existing artifacts.';
 
   const pathRows = [
     ['sourceFile', paths.sourceFile],

@@ -37,10 +37,10 @@ function resolveDeltaNewFiles(deltaPath) {
   try {
     delta = JSON.parse(fs.readFileSync(deltaPath, 'utf8'));
   } catch (error) {
-    throw new Error('[ERROR] dirs-tree-delta.json is not valid JSON.\nCause: ' + error.message + '\nAction: re-run boundify-step --approve to regenerate the delta.');
+    throw new Error('[ERROR] dirs-tree-delta.json invalid JSON.\nCause: ' + error.message + '\nAction: re-run boundify-step --approve to regenerate delta.');
   }
   if (!Array.isArray(delta.newFiles)) {
-    throw new Error('[ERROR] dirs-tree-delta.json has no newFiles array.\nCause: the delta must carry the newFiles entries produced by deriveDirsTreeDelta.\nAction: re-run boundify-step --approve so newFiles is present.');
+    throw new Error('[ERROR] dirs-tree-delta.json lacks newFiles array.\nCause: delta must carry deriveDirsTreeDelta newFiles.\nAction: re-run boundify-step --approve to include newFiles.');
   }
   return delta.newFiles;
 }
@@ -112,7 +112,7 @@ function fallbackHeaderContext(dirsTreePath, graphPath, lang) {
  */
 export function generateDirsTreeDelta({ dirsTreePath, stagedDirsTree, srcDir, graphPath, deltaPath }) {
   if (!stagedDirsTree || typeof stagedDirsTree !== 'object' || !stagedDirsTree.trees) {
-    throw new Error('[ERROR] stagedDirsTree is required.\nCause: the staged Dirs-Tree object is missing or invalid.\nAction: pass the parsed staged Dirs-Tree from boundify-step --approve.');
+    throw new Error('[ERROR] stagedDirsTree required.\nCause: staged Dirs-Tree missing/invalid.\nAction: pass parsed staged Dirs-Tree from boundify-step --approve.');
   }
   const newFiles = resolveDeltaNewFiles(deltaPath);
   const rootDir = path.dirname(path.resolve(dirsTreePath));

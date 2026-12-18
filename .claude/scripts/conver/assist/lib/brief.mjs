@@ -87,8 +87,8 @@ export function buildBrief({ workspaceRoot, ticketKey = null }) {
     findings.push(advisory({
       code: 'UNREADABLE_TICKETS',
       subject: 'Tickets.json',
-      why: `the ticket document is not readable JSON: ${ticketsResult.error.message}`,
-      fix: 'repair Tickets.json or run the ticket writer that owns it',
+      why: `ticket document unreadable JSON: ${ticketsResult.error.message}`,
+      fix: 'repair Tickets.json or run its owning writer',
       recheck: 'assist brief reports the ticket state',
     }));
     return { ...base, state: 'Tickets.json unreadable', risks: 'unreadable Tickets.json' };
@@ -126,8 +126,8 @@ export function buildBrief({ workspaceRoot, ticketKey = null }) {
     findings.push(advisory({
       code: 'CYCLE_REPORT_BLOCKED',
       subject: 'CYCLE-REPORT.json',
-      why: 'the report carries a non-trivial component or an unresolved verdict',
-      fix: 'resolve the cycle before the next implementation step',
+      why: 'report carries non-trivial component or unresolved verdict',
+      fix: 'resolve cycle before next implementation step',
       recheck: 'assist brief reports Cycle: none',
     }));
   }
@@ -135,7 +135,7 @@ export function buildBrief({ workspaceRoot, ticketKey = null }) {
     findings.push(advisory({
       code: 'STALE_ARTIFACT',
       subject: `${stale.from} -> ${stale.to}`,
-      why: 'the declared digest does not match the current file',
+      why: 'declared digest mismatches current file',
       fix: stale.fix,
       recheck: 'assist doctor reports zero stale links',
     }));
@@ -144,9 +144,9 @@ export function buildBrief({ workspaceRoot, ticketKey = null }) {
     findings.push(advisory({
       code: 'MISSING_ARTIFACT',
       subject: `${missing.from} -> ${missing.to}`,
-      why: 'the declared link target does not exist',
+      why: 'declared link target absent',
       fix: missing.fix,
-      recheck: 'assist doctor reports the target fresh',
+      recheck: 'assist doctor reports target fresh',
     }));
   }
 

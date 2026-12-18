@@ -511,7 +511,7 @@ function runCli(argv) {
   }
   const context = readerContext(root);
   if (context.generation === null) {
-    process.stderr.write('evidence-writer: the workspace carries no generation; run the reading phases first\n');
+    process.stderr.write('evidence-writer: workspace has no generation; run reading phases first\n');
     return 2;
   }
   const records = readJsonLinesIfPresent(resolve(input));

@@ -132,7 +132,7 @@ export function analyzeReview(context: AnalyzerContext): Finding[] {
         `git diff could not be read (${collection.command}): ${collection.error}; changed files are not determinable`,
         {
           evidence: [{ source: "git", pointer: collection.command, command: collection.command }],
-          obligations: ["Verify the diff base and git repository state before reviewing"],
+          obligations: ["Verify diff base and git state before reviewing"],
         },
       ),
     ];
@@ -195,7 +195,7 @@ export function analyzeReview(context: AnalyzerContext): Finding[] {
               `${relative}:${index + 1} [${packageLabel}] contains ${pattern}`,
               {
                 evidence: [{ source: relative, pointer: String(index + 1), excerpt: line.trim() }],
-                obligations: ["Resolve the incomplete implementation or add a [::STUB::] marker"],
+                obligations: ["Resolve incomplete implementation or add a [::STUB::] marker"],
               },
             ),
           );
@@ -216,7 +216,7 @@ export function analyzeReview(context: AnalyzerContext): Finding[] {
             `${relative}:${index + 1} [${packageLabel}] contains a secret-shaped ${name}; value is redacted in output`,
             {
               evidence: [{ source: relative, pointer: String(index + 1), excerpt: line.trim() }],
-              obligations: ["Remove credentials from source and rotate if committed"],
+              obligations: ["Remove credentials from source; rotate if committed"],
             },
           ),
         );
@@ -231,7 +231,7 @@ export function analyzeReview(context: AnalyzerContext): Finding[] {
             `${relative} [${packageLabel}] has no [::TICKET::] provenance annotation`,
             {
               evidence: [{ source: relative, pointer: "1" }],
-              obligations: ["Annotate the changed source file with its ticket key"],
+              obligations: ["Annotate changed source file with ticket key"],
             },
           ),
         );

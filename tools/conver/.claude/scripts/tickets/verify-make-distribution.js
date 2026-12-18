@@ -443,9 +443,9 @@ function main(argv = process.argv.slice(2)) {
       code: finding.code,
       problem: `${finding.subject ?? ''} ${finding.message}`.trim(),
       cause: 'the written spec does not deliver a distribution obligation',
-      why: 'the make gate proves every unit, step and boundary contract reaches the spec',
-      remedy: 'repair the ticket test plan or the spec, then rerun verify-make-distribution',
-      recheck: 'the gate reports no finding and the spec carries every obligation',
+      why: 'make gate proves every unit, step, boundary contract reaches spec',
+      remedy: 'repair ticket test plan or spec; rerun verify-make-distribution',
+      recheck: 'gate reports no finding; spec carries every obligation',
       stream: process.stderr,
     });
   }

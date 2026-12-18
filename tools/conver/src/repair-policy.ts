@@ -43,27 +43,54 @@ export const RETRYABLE_AI_CODES: ReadonlySet<string> = new Set([
   "STAGE_COMMAND_REFUSED",
   "SCOPE_VIOLATION",
   "RESIDUE_RESOLUTION_REQUIRED",
-]);
-
-/** Conditions that must stop rather than retry automatically. */
-export const STOP_REPAIR_CODES: ReadonlySet<string> = new Set([
-  "SELECTION_BLOCKED",
-  "selection-blocked",
+  "STAGE_NOT_ADVANCING",
+  "MISSING_STAGE_INPUT",
   "RESIDUE_REMAINING",
   "residue-remaining",
-  "BUDGET_EXHAUSTED",
-  "budget-exhausted",
   "IMPLEMENTATION_STOPPED",
   "implementation-stopped",
-  "MISSING_STAGE_INPUT",
-  "STALE_SCOPE",
+  "LOCK_WRITE_FAILED",
+  "FIND_ROUND_LIMIT",
+  "CONTRACT_CLAUSE_UNTESTED",
+  "IDENTITY_DUPLICATE_KEY",
+]);
+
+/**
+ * Conditions that cannot be repaired automatically and whose attempted repair
+ * would be dangerous: operator-scope or explicit-budget contracts, live locks,
+ * impossible order cycles, missing runtime binaries, hung ticks, safety refusals.
+ * Only these end a run without a repair cycle.
+ */
+export const HARD_STOP_REPAIR_CODES: ReadonlySet<string> = new Set([
+  "SELECTION_BLOCKED",
+  "selection-blocked",
+  "BUDGET_EXHAUSTED",
+  "budget-exhausted",
   "ORDER_CROSSING",
   "STALE",
+  "STALE_SCOPE",
+  "STALE_SELECTION",
   "MISSING_RUNTIME_DEPENDENCY",
   "WATCHDOG_IDLE_TIMEOUT",
   "SESSION_LOCKED",
-  "LOCK_WRITE_FAILED",
+  "DRILL_WITHOUT_CRYSTALIZE",
+  "EMPTY_WORKSPACE_FOR_PACKAGE_STAGE",
+  "CHECKPOINT_REFUSED",
+  "PREREQUISITE_CYCLE",
+  "ORDER_CYCLE",
+  "IMPLEMENTATION_ORDER_CYCLE",
+  "CYCLE_REPORT_BLOCKED",
+  "STALE_CYCLE_VERDICT",
+  "UNRESOLVED_CYCLE",
 ]);
+
+/** Backward-compatible name for the hard-stop set. */
+export const STOP_REPAIR_CODES: ReadonlySet<string> = HARD_STOP_REPAIR_CODES;
+
+/** True when a code is an impossible-and-dangerous hard stop. */
+export function isHardStopCode(code: string | null | undefined): boolean {
+  return typeof code === "string" && HARD_STOP_REPAIR_CODES.has(code.trim());
+}
 
 const SEMANTIC_ARTIFACT_SUFFIXES = ["-GRAPH.json", "-Dirs-Tree.json"] as const;
 const SEMANTIC_ARTIFACT_NAMES: ReadonlySet<string> = new Set([
@@ -85,14 +112,22 @@ export function isSemanticArtifactPath(artifactPath: string | null | undefined):
 /** Classify one failure for the three-layer repair policy. */
 export function classifyFailureForRepair(input: RepairFailureInput): RepairClassification {
   const code = input.code.trim();
+  if (code === "CHECKPOINT_PUSH_FAILED" && !(input.message ?? "").includes("PUSH_FAILED")) {
+    return {
+      kind: "stop",
+      repairId: null,
+      retryable: false,
+      reason: "checkpoint push safety refusal needs operator action",
+    };
+  }
   const mechanicalId = MECHANICAL_REPAIR_BY_CODE[code];
   if (mechanicalId !== undefined) {
     if (isSemanticArtifactPath(input.artifactPath)) {
       return {
-        kind: "stop",
+        kind: "ai",
         repairId: null,
-        retryable: false,
-        reason: "semantic artifacts are not mechanically repaired",
+        retryable: true,
+        reason: "semantic artifacts need AI repair, not mechanical rewrite",
       };
     }
     return {
@@ -110,12 +145,12 @@ export function classifyFailureForRepair(input: RepairFailureInput): RepairClass
       reason: `AI repair for ${code}`,
     };
   }
-  if (STOP_REPAIR_CODES.has(code)) {
+  if (HARD_STOP_REPAIR_CODES.has(code)) {
     return {
       kind: "stop",
       repairId: null,
       retryable: false,
-      reason: `non-repairable condition ${code}`,
+      reason: `impossible-or-dangerous condition ${code}`,
     };
   }
   return {

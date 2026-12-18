@@ -98,10 +98,10 @@ function main(argv = process.argv.slice(2)) {
     emitDiagnostic({
       code: error.code || 'MISSING_ARTIFACT',
       problem: error.message,
-      cause: 'the step projection reads both the graph and the package view',
-      why: 'the projected sidecar binds every step contract to the live graph',
-      remedy: error.remedy || 'pass both paths and re-run',
-      recheck: 'the projection reads both layers and writes the sidecar',
+      cause: 'projection reads graph and package view',
+      why: 'sidecar binds every step contract to live graph',
+      remedy: error.remedy || 'pass both paths; rerun',
+      recheck: 'projection reads both layers; writes sidecar',
     });
     return EXIT_FAILURE;
   }
@@ -109,11 +109,11 @@ function main(argv = process.argv.slice(2)) {
   if (!fs.existsSync(graphPath) || !fs.existsSync(viewPath)) {
     emitDiagnostic({
       code: 'MISSING_LAYER',
-      problem: 'the graph or the view is not readable',
-      cause: 'the projection was invoked before both layers were written',
-      why: 'a step contract is projected from the pair, never from one layer alone',
-      remedy: 'repair the missing file, then re-run /split-to-tickets or the projection',
-      recheck: 'both layers parse and the projection writes the sidecar',
+      problem: 'graph or view unreadable',
+      cause: 'projection ran before both layers were written',
+      why: 'step contract projects from the pair, never one layer alone',
+      remedy: 'repair missing file; rerun /split-to-tickets or projection',
+      recheck: 'both layers parse; projection writes sidecar',
     });
     return EXIT_FAILURE;
   }
@@ -131,10 +131,10 @@ function main(argv = process.argv.slice(2)) {
       emitDiagnostic({
         code: finding.code,
         problem: `${finding.subject ?? ''} ${finding.message}`.trim(),
-        cause: 'the step contract sidecar disagrees with the live graph or view',
-        why: 'a stale projected contract would bind the wrong clauses to a step',
-        remedy: 'rerun the projection owner, then rerun this verify gate',
-        recheck: 'the verify gate reports no finding',
+        cause: 'sidecar disagrees with live graph or view',
+        why: 'stale contract would bind wrong clauses to a step',
+        remedy: 'rerun projection owner; rerun verify gate',
+        recheck: 'verify gate reports no finding',
       });
     }
     process.stdout.write(`${JSON.stringify({ ok: findings.length === 0, findings })}\n`);
@@ -147,10 +147,10 @@ function main(argv = process.argv.slice(2)) {
       emitDiagnostic({
         code: finding.code,
         problem: `${finding.subject ?? ''} ${finding.message}`.trim(),
-        cause: 'the live graph and view cannot produce a consistent sidecar',
-        why: 'the projection must be provable before it is written',
-        remedy: 'repair the named graph or view fact, then rerun the projection',
-        recheck: 'the projection writes the sidecar without a finding',
+        cause: 'graph and view cannot produce consistent sidecar',
+        why: 'projection must be provable before writing',
+        remedy: 'repair named graph/view fact; rerun projection',
+        recheck: 'projection writes sidecar without finding',
       });
     }
     return EXIT_FAILURE;
@@ -163,10 +163,10 @@ function main(argv = process.argv.slice(2)) {
     emitDiagnostic({
       code: error.code ?? 'STEP_CONTRACT_PROJECTION_FAILED',
       problem: error.message,
-      cause: 'a step note could not be composed on an edge in the package graph',
-      why: 'the graph edge note is the durable pointer to the projected contract',
-      remedy: 'repair the graph edge note or the sidecar, then re-run the projection',
-      recheck: 'the projection writes the sidecar and the graph note',
+      cause: 'step note composition failed on package graph edge',
+      why: 'graph edge note is durable pointer to projected contract',
+      remedy: 'repair graph edge note or sidecar; rerun projection',
+      recheck: 'projection writes sidecar and graph note',
     });
     return EXIT_FAILURE;
   }

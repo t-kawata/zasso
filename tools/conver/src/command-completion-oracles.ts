@@ -370,7 +370,7 @@ function stageAcceptanceVerdict(request: CompletionRequest): CompletionVerdict {
   if (!hasRoundProof(request)) {
     return rejectVerdict(
       "ROUND_PROOF_MISSING",
-      `${command} terminal state already held and no evidence changed during this invocation`,
+      `${command} terminal state already held; no evidence changed this invocation`,
     );
   }
   return ACCEPTED;
@@ -381,10 +381,10 @@ function ticketVerdict(request: CompletionRequest): CompletionVerdict {
   const beforeTickets = request.before.tickets ?? {};
   const afterTickets = request.after.tickets ?? {};
   if (Object.keys(beforeTickets).length === 0 || Object.keys(afterTickets).length === 0) {
-    return rejectVerdict("MISSING_TICKETS", "Tickets.json is absent or unreadable for a ticket command");
+    return rejectVerdict("MISSING_TICKETS", "Tickets.json absent/unreadable for ticket command");
   }
   if (!ticketsChanged(request.before, request.after)) {
-    return rejectVerdict("ROUND_PROOF_MISSING", `${request.command} did not advance any ticket status`);
+    return rejectVerdict("ROUND_PROOF_MISSING", `${request.command} did not advance a ticket status`);
   }
   return ACCEPTED;
 }
@@ -410,7 +410,7 @@ function explainVerdict(request: CompletionRequest, deps: CompletionOracleDeps):
   if (result.exitCode !== 0) {
     return rejectVerdict("EXPLAIN_NOT_ANSWERED", `explain answers exited ${String(result.exitCode)}: ${result.stderr}`);
   }
-  return hasRoundProof(request) ? ACCEPTED : rejectVerdict("ROUND_PROOF_MISSING", "explain receipt is not bound to this invocation");
+  return hasRoundProof(request) ? ACCEPTED : rejectVerdict("ROUND_PROOF_MISSING", "explain receipt not bound to this invocation");
 }
 
 // [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
@@ -431,7 +431,7 @@ function grillVerdict(request: CompletionRequest, deps: CompletionOracleDeps): C
   const afterGen = request.after.receipts?.grillGeneration;
   const generationAdvanced = typeof beforeGen === "number" && typeof afterGen === "number" && afterGen > beforeGen;
   if (!generationAdvanced && !hasRoundProof(request)) {
-    return rejectVerdict("ROUND_PROOF_MISSING", "grill completion generation did not advance");
+    return rejectVerdict("ROUND_PROOF_MISSING", "grill generation did not advance");
   }
   void deps;
   return ACCEPTED;
@@ -440,10 +440,10 @@ function grillVerdict(request: CompletionRequest, deps: CompletionOracleDeps): C
 // [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
 function resolveVerdict(request: CompletionRequest): CompletionVerdict {
   const count = Number(request.after.receipts?.resolveFinishCount ?? 0);
-  if (count === 0) return rejectVerdict("RESOLVE_NOT_FINISHED", "no resolve-ticket COMPLETE record exists");
+  if (count === 0) return rejectVerdict("RESOLVE_NOT_FINISHED", "no resolve-ticket COMPLETE record");
   const beforeCount = Number(request.before.receipts?.resolveFinishCount ?? 0);
   if (count <= beforeCount) {
-    return rejectVerdict("ROUND_PROOF_MISSING", "no new resolve-ticket COMPLETE record belongs to this invocation");
+    return rejectVerdict("ROUND_PROOF_MISSING", "no new resolve-ticket COMPLETE record this invocation");
   }
   return ACCEPTED;
 }
@@ -523,7 +523,7 @@ function findVerdict(request: CompletionRequest, deps: CompletionOracleDeps): Co
   const beforeRuns = Number(request.before.receipts?.v3Runs ?? 0);
   const afterRuns = Number(request.after.receipts?.v3Runs ?? 0);
   if (!(afterRuns > beforeRuns) && !hasRoundProof(request)) {
-    return rejectVerdict("ROUND_PROOF_MISSING", "find left no round-specific completion evidence");
+    return rejectVerdict("ROUND_PROOF_MISSING", "find left no round-specific evidence");
   }
   return ACCEPTED;
 }
@@ -577,7 +577,7 @@ function crystalizeVerdict(request: CompletionRequest, deps: CompletionOracleDep
   if (result.exitCode !== 0) {
     return rejectVerdict("CRYSTALIZE_CHECK_FAILED", `crystalize gate exited ${String(result.exitCode)}: ${result.stderr}`);
   }
-  return hasRoundProof(request) ? ACCEPTED : rejectVerdict("ROUND_PROOF_MISSING", "crystalize gate is not bound to this invocation");
+  return hasRoundProof(request) ? ACCEPTED : rejectVerdict("ROUND_PROOF_MISSING", "crystalize gate not bound to this invocation");
 }
 
 // [::TICKET::] PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-524 --for-spec --no-implementation-order`.
@@ -672,7 +672,7 @@ function drillVerdict(request: CompletionRequest, deps: CompletionOracleDeps): C
   const beforeDigest = request.before.receipts?.drillReportDigest;
   const afterDigest = request.after.receipts?.drillReportDigest;
   if (typeof beforeDigest !== "string" || typeof afterDigest !== "string" || beforeDigest === afterDigest) {
-    return rejectVerdict("ROUND_PROOF_MISSING", "drill report was not rewritten during this invocation");
+    return rejectVerdict("ROUND_PROOF_MISSING", "drill report not rewritten this invocation");
   }
   void deps;
   return ACCEPTED;
@@ -696,7 +696,7 @@ function judgeOne(
 ): CompletionVerdict {
   const { command } = request;
   if (!ALL_COMMANDS.includes(command)) {
-    return rejectVerdict("UNKNOWN_COMMAND", `no completion oracle is registered for ${String(command)}`);
+    return rejectVerdict("UNKNOWN_COMMAND", `no completion oracle for ${String(command)}`);
   }
   const resultProvided = resultFor(command, request, deps) !== null;
   if (!capabilityAvailable && !resultProvided) {
@@ -720,7 +720,7 @@ function judgeOne(
     case "drill":
       return drillVerdict(request, deps);
     default:
-      return rejectVerdict("UNKNOWN_COMMAND", `no completion oracle is registered for ${String(command)}`);
+      return rejectVerdict("UNKNOWN_COMMAND", `no completion oracle for ${String(command)}`);
   }
 }
 

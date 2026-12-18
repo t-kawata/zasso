@@ -115,7 +115,7 @@ function readHistory(
     notAnalyzed.push({
       path: path.relative(root, file).split(path.sep).join("/"),
       reason: error instanceof Error ? error.message : String(error),
-      consequence: "history events in this file cannot be determined",
+      consequence: "history events here undetermined",
     });
     return;
   }
@@ -138,7 +138,7 @@ function readHistory(
       notAnalyzed.push({
         path: path.relative(root, file).split(path.sep).join("/"),
         reason: "malformed JSONL record",
-        consequence: "later history events in this file cannot be determined",
+        consequence: "later history events here undetermined",
       });
       return;
     }
@@ -159,7 +159,7 @@ function readSessions(root: string, notAnalyzed: NotAnalyzedAsset[]): SessionSum
       notAnalyzed.push({
         path: path.relative(root, file).split(path.sep).join("/"),
         reason: parsed.reason,
-        consequence: "session activity in this record cannot be determined",
+        consequence: "session activity here undetermined",
       });
       continue;
     }
@@ -315,7 +315,7 @@ function readCrimes(root: string, notAnalyzed: NotAnalyzedAsset[]): CrimeRecord[
     notAnalyzed.push({
       path: path.relative(root, file).split(path.sep).join("/"),
       reason: parsed.reason,
-      consequence: "open crime records cannot be determined",
+      consequence: "open crime records undetermined",
     });
     return [];
   }
@@ -560,7 +560,7 @@ function readLocks(root: string, notAnalyzed: NotAnalyzedAsset[]): LockRecord[] 
       notAnalyzed.push({
         path: path.relative(root, file).split(path.sep).join("/"),
         reason: parsed.reason,
-        consequence: "lock ownership and liveness hints cannot be determined",
+        consequence: "lock ownership/liveness hints undetermined",
       });
       continue;
     }
@@ -601,14 +601,14 @@ function readPackage(
       notAnalyzed.push({
         path: relativeTickets,
         reason: parsed.reason,
-        consequence: `ticket status, contracts and next actions for ${pkg.name} cannot be determined`,
+        consequence: `ticket status/contracts/next actions for ${pkg.name} undetermined`,
       });
     }
   } else {
     notAnalyzed.push({
       path: relativeTickets,
       reason: "Tickets.json is absent",
-      consequence: `ticket status, contracts and next actions for ${pkg.name} cannot be determined`,
+      consequence: `ticket status/contracts/next actions for ${pkg.name} undetermined`,
     });
   }
   const boundary = readBoundaryState(pkg.directory);
@@ -822,7 +822,7 @@ export function buildAssetIndex(root: string): AssetIndex {
       notAnalyzed.push({
         path: relative,
         reason: error instanceof Error ? error.message : String(error),
-        consequence: "facts that depend on this workspace asset are not determined",
+        consequence: "dependent facts undetermined",
       });
     }
   };
@@ -861,7 +861,7 @@ export function buildAssetIndex(root: string): AssetIndex {
       incomplete.push({
         path: path.relative(root, pkg.ticketsPath).split(path.sep).join("/"),
         reason: "Tickets.json is absent or unreadable",
-        consequence: `ticket status, contracts and next actions for ${pkg.name} cannot be determined`,
+        consequence: `ticket status/contracts/next actions for ${pkg.name} undetermined`,
       });
     }
   }
@@ -906,7 +906,7 @@ export function buildAssetIndex(root: string): AssetIndex {
         notAnalyzed.push({
           path: assetPath.split(path.sep).join("/"),
           reason: error instanceof Error ? error.message : String(error),
-          consequence: "this document could not be searched or summarized",
+          consequence: "document unsearchable/unsummarizable",
         });
       }
     }
@@ -919,7 +919,7 @@ export function buildAssetIndex(root: string): AssetIndex {
     incomplete.push({
       path: missing.path,
       reason: missing.reason,
-      consequence: missing.consequence ?? "this input could not be read, so facts that depend on it are not determined",
+      consequence: missing.consequence ?? "input unreadable; dependent facts undetermined",
     });
   }
   const completeness: ReportQualification["completeness"] =
@@ -931,7 +931,7 @@ export function buildAssetIndex(root: string): AssetIndex {
   const qualification: ReportQualification = {
     advisoryOnly: true,
     scopeLimit:
-      "Advisory observations are limited to the conver assets the advisor could read in the analyzed scope; the advisor does not execute commands or prove runtime behavior.",
+      "Advisory observations bounded to readable conver assets in analyzed scope; advisor executes no commands and proves no runtime behavior.",
     completeness,
     notDeterminable: [...new Set(incomplete.map((entry) => `${entry.path}: ${entry.consequence}`))],
   };

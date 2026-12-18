@@ -22,7 +22,7 @@ export function classifyFailure(message = '') {
     return {
       classification: 'deterministic',
       confidence: 'high',
-      why: `the error names a deterministic condition: ${deterministic}`,
+      why: `error names deterministic condition: ${deterministic}`,
       next: 'fix the named invariant; do not retry the same input',
     };
   }
@@ -31,7 +31,7 @@ export function classifyFailure(message = '') {
     return {
       classification: 'transient',
       confidence: 'high',
-      why: `the error names a transient condition: ${transient}`,
+      why: `error names transient condition: ${transient}`,
       next: 'retry after the condition clears',
     };
   }

@@ -1289,9 +1289,9 @@ if (require.main === module) {
       code: error.code ?? 'CONDENSE_FAILED',
       problem: error.message,
       cause: 'the condensation could not complete its archive, write or gate',
-      why: 'a partial condensation would leave the ticket identity inconsistent',
-      remedy: 'repair the named finding and rerun condense-tickets with the same arguments',
-      recheck: 'the command exits 0 and the ticket set is at its contiguous minimum',
+      why: 'partial condensation leaves ticket identity inconsistent',
+      remedy: 'repair named finding; rerun condense-tickets with same arguments',
+      recheck: 'command exits 0; ticket set at contiguous minimum',
     });
     process.exit(EXIT_FAILURE);
   });

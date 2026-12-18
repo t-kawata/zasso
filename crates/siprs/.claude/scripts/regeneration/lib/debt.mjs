@@ -183,10 +183,10 @@ export function assertNonWorsening({ baseline, staging }) {
     throw new RegenerationError(`the transaction adds debt: ${increaseDetail(increase)}`, {
       code: increase.code ?? 'DEBT_INCREASED',
       repair: increase.code === 'EVIDENCE_REGRESSION'
-        ? 'Restore the evidence the baseline closed, or change the input that made the obligation open.'
+        ? 'Restore baseline-closed evidence or change the input that opened the obligation.'
         : increase.code === 'NO_NEW_EVIDENCE'
-          ? 'Produce new evidence for the stuck obligation; another run with the same evidence cannot close it.'
-          : 'Resolve the new debt in the candidate, or open the transaction from the current baseline.',
+          ? 'Produce new evidence for stuck obligation; same evidence cannot close it.'
+          : 'Resolve new debt in candidate or open transaction from current baseline.',
     });
   }
   return increase;

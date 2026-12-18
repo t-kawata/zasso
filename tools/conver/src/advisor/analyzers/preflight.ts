@@ -148,7 +148,7 @@ function preflightPackage(context: AnalyzerContext, pkg: IndexedPackage): Findin
         `${pkg.name}: terminal ticket set is not an endpoint — ${endpointReason(pkg)}`,
         {
           evidence: [{ source: `${pkgPath}/.conver-boundary.json`, pointer: "reviewedSinceResolve" }],
-          obligations: ["Complete the missing boundary commands before moving to another package"],
+          obligations: ["Complete missing boundary commands before next package"],
         },
       ),
     );
@@ -230,7 +230,7 @@ function preflightTicket(context: AnalyzerContext, key: string): Finding[] {
           .join(", ")}`,
         {
           evidence: unmet.map((entry) => ({ source: `${pkgPath}/Tickets.json`, pointer: `${key}.prerequisites`, excerpt: entry.pointer })),
-          obligations: ["Verify prerequisite completion before advancing the ticket"],
+          obligations: ["Verify prerequisite completion before advancing ticket"],
         },
       ),
     );

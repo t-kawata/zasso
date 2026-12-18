@@ -254,8 +254,8 @@ function main() {
     emitValidationDiagnostic({
       code: 'MISSING_TICKETS',
       problem: 'Tickets.json not found: ' + resolvedPath,
-      cause: 'the split stage has not written the ticket set',
-      remedy: 'run /split-to-tickets for this package, then rerun the gate',
+      cause: 'split stage has not written ticket set',
+      remedy: 'run /split-to-tickets for this package; rerun gate',
       recheck: 'the file exists and the verdict line reports success',
     });
     emitVerdict({ success: false, error: 'Not found' }); process.exit(1);

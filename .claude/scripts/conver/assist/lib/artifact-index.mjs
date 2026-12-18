@@ -86,9 +86,9 @@ export function readLinkManifest(workspaceRoot) {
       finding: advisory({
         code: 'UNREADABLE_LINK_MANIFEST',
         subject: LINK_MANIFEST_NAME,
-        why: `the link manifest is not valid JSON: ${error.message}`,
+        why: `link manifest invalid JSON: ${error.message}`,
         fix: 'repair ASSIST-ARTIFACT-LINKS.json or remove it',
-        recheck: 'assist doctor exits 0 without an unreadable-link finding',
+        recheck: 'assist doctor exits 0; no unreadable-link finding',
       }),
     };
   }

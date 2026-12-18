@@ -14,7 +14,7 @@ const ACTION_BY_STATUS = Object.freeze({
 export function buildNextActions({ workspaceRoot }) {
   const loaded = readTickets(workspaceRoot);
   if (!loaded.ok) {
-    return { actions: [{ command: 'repair Tickets.json', why: 'the ticket document is not readable' }], findings: [] };
+    return { actions: [{ command: 'repair Tickets.json', why: 'ticket document unreadable' }], findings: [] };
   }
   const pending = allTickets(loaded.document)
     .filter((entry) => ACTION_BY_STATUS[entry.ticket.status ?? 'todo'] !== undefined)

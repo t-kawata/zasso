@@ -565,25 +565,30 @@ describe("runStagePlan — command contract", () => {
   });
 
   // [::TICKET::] PX-456 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-456 --for-spec --no-implementation-order`.
-  it("C004: a stage whose counter never advances stops instead of looping", async () => {
+  it("C004: a stage whose counter never advances becomes a repairable blocked action instead of looping", async () => {
     const records: StageCommandInput[] = [];
-    const fake = createFakeDeps(createFakeState());
+    const blocked: string[] = [];
+    const state = createFakeState();
+    const fake = createFakeDeps(state);
     const deps: StageEngineDeps = {
       ...fake.deps,
       runStageCommand: async (input) => {
         records.push(input);
+        const before = new Map(state.counts);
+        state.counts.clear();
+        for (const [countKey, value] of before) state.counts.set(countKey, value);
       },
     };
 
-    await assert.rejects(
-      runStagePlan({
-        plan: parseStagePlan("educe:2"),
-        workspace: workspace(),
-        options: loopOptions(),
-        deps,
-      }),
-      (error: unknown) => error instanceof StageEngineError && error.code === "STAGE_NOT_ADVANCING",
-    );
+    const reason = await runStagePlan({
+      plan: parseStagePlan("educe:2"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps,
+      onStageBlocked: (record) => blocked.push(record.code),
+    });
+    assert.equal(reason, "repair-required");
+    assert.deepStrictEqual(blocked, ["STAGE_NOT_ADVANCING"]);
     assert.strictEqual(records.filter((record) => record.stage === "educe").length, 1);
   });
 
@@ -2519,6 +2524,119 @@ describe("runStagePlan — downstream relative forced rounds", () => {
     assert.equal(blocked.includes("pkg-a"), true);
     assert.ok(fake.records.some((record) => record.stage === "graphify" && record.cwd === "/ws/b"));
     assert.ok(fake.records.some((record) => record.stage === "graphify" && record.cwd === "/ws/a"));
+  });
+
+  it("treats an unchanged stage counter after a completed action as repairable STAGE_NOT_ADVANCING with a diagnostic", async () => {
+    const state = createFakeState({
+      counts: new Map([
+        [key("grill", "/ws/a"), 1],
+        [key("grill", "/ws/b"), 2],
+      ]),
+    });
+    const fake = createFakeDeps(state, {
+      checkEvidence: true,
+      readProgress: () => "1",
+      escalationTracker: new StageEscalationTracker(),
+    });
+    const reason = await runStagePlan({
+      plan: parseStagePlan("grill:2"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+    assert.equal(reason, "repair-required");
+    const pkgARecords = fake.records.filter(
+      (record) => record.stage === "grill" && record.packageId === "pkg-a",
+    );
+    assert.equal(pkgARecords.length, MAX_ESCALATIONS + 1);
+    assert.ok(pkgARecords[1]?.repairDirective?.includes("recorded progress"));
+    assert.ok(pkgARecords[1]?.repairDirective?.includes("documented begin-run"));
+  });
+
+  it("mechanically reconciles a stale grill counter through the documented begin-run writer after a completed action", async () => {
+    const root = mkdtempSync(join(tmpdir(), "conver-stage-counter-wiring-"));
+    try {
+      const pkgDir = join(root, "crates", "a");
+      const scriptDir = join(root, ".claude", "scripts", "grill-me-for-rfc");
+      mkdirSync(pkgDir, { recursive: true });
+      mkdirSync(scriptDir, { recursive: true });
+      writeFileSync(join(pkgDir, "Status.json"), JSON.stringify({
+        state: "DONE",
+        grillGeneration: 1,
+        completedSessions: 1,
+      }));
+      writeFileSync(join(pkgDir, "RFC.md"), "# RFC\n");
+      writeFileSync(join(scriptDir, "update-status.js"), [
+        "const fs = require('node:fs');",
+        "const path = require('node:path');",
+        "const dir = process.argv[2];",
+        "if (process.argv[3] !== 'begin-run') process.exit(2);",
+        "const file = path.join(dir, 'Status.json');",
+        "const status = JSON.parse(fs.readFileSync(file, 'utf8'));",
+        "status.grillGeneration = (status.grillGeneration ?? 0) + 1;",
+        "fs.writeFileSync(file, JSON.stringify(status));",
+      ].join("\n"));
+      const pkg: WorkspacePackage = {
+        id: "pkg-a",
+        name: "pkg-a",
+        path: "crates/a",
+        directory: pkgDir,
+        ticketsPath: join(pkgDir, "Tickets.json"),
+        seedRequired: true,
+      };
+      const model: WorkspaceModel = { root, name: "ws", packages: [pkg] };
+      const state = createFakeState({
+        counts: new Map([[key("grill", pkgDir), 1]]),
+      });
+      const fake = createFakeDeps(state, { checkEvidence: true }, model);
+      const reason = await runStagePlan({
+        plan: parseStagePlan("grill:2"),
+        workspace: model,
+        options: loopOptions(),
+        deps: fake.deps,
+      });
+      assert.notEqual(reason, "repair-required");
+      const status = JSON.parse(readFileSync(join(pkgDir, "Status.json"), "utf8")) as { grillGeneration: number };
+      assert.equal(status.grillGeneration, 2);
+      assert.equal(fake.records.filter((record) => record.packageId === "pkg-a").length, 1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("isolates a package whose stage action repeats without advancing and lets other packages run", async () => {
+    const state = createFakeState({
+      counts: new Map([
+        [key("grill", "/ws/a"), 1],
+        [key("grill", "/ws/b"), 1],
+      ]),
+    });
+    const blocked: Array<{ packageId: string | null; code: string; diagnostic?: unknown }> = [];
+    const fake = createFakeDeps(state);
+    const originalRun = fake.deps.runStageCommand;
+    fake.deps.runStageCommand = async (input) => {
+      const countsBefore = new Map(state.counts);
+      await originalRun(input);
+      state.counts.clear();
+      for (const [countKey, value] of countsBefore) state.counts.set(countKey, value);
+    };
+    const reason = await runStagePlan({
+      plan: parseStagePlan("grill:2"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onStageBlocked: (record) => blocked.push({
+        packageId: record.packageId,
+        code: record.code,
+        ...(record.diagnostic === undefined ? {} : { diagnostic: record.diagnostic }),
+      }),
+    });
+    assert.equal(reason, "repair-required");
+    assert.deepStrictEqual(blocked.map((record) => record.packageId), ["pkg-a", "pkg-b"]);
+    for (const record of blocked) {
+      assert.equal(record.code, "STAGE_NOT_ADVANCING");
+      assert.ok(record.diagnostic !== undefined);
+    }
   });
 
   // @verifies C001

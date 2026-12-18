@@ -109,7 +109,7 @@ function limitSessionStartContext(additionalContext, maxChars = getSessionStartM
     return context;
   }
 
-  const marker = '\n\n[SessionStart truncated context. Set ECC_SESSION_START_MAX_CHARS to raise the cap or ECC_SESSION_START_CONTEXT=off to disable injected context.]';
+  const marker = '\n\n[SessionStart truncated context. Set ECC_SESSION_START_MAX_CHARS to raise cap or ECC_SESSION_START_CONTEXT=off to disable.]';
   const prefixLength = Math.max(0, maxChars - marker.length);
   log(`[SessionStart] Truncated additional context from ${context.length} to ${maxChars} chars`);
 

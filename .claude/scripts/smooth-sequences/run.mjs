@@ -361,7 +361,7 @@ function regenerationGate(root, stderr, { allowTransaction } = {}) {
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
         const codes = chain.links.filter((entry) => !entry.ok).map((entry) => `${entry.link}:${entry.code}`);
         stderr(`smooth-sequences: SILENT_CHANGE_DETECTED: ${codes.join(', ')}`);
-        stderr('next: restore the generation from the archive or open a regeneration; never edit a frozen input in place.');
+        stderr('next: restore generation from archive or open regeneration; never edit a frozen input in place.');
         return { active: committing, refused: true };
       }
       return { active: committing, refused: false };
@@ -386,7 +386,7 @@ function regenerationGate(root, stderr, { allowTransaction } = {}) {
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
     const codes = chain.links.filter((entry) => !entry.ok).map((entry) => `${entry.link}:${entry.code}`);
     stderr(`smooth-sequences: SILENT_CHANGE_DETECTED: ${codes.join(', ')}`);
-    stderr('next: restore the generation from the archive or open a regeneration; never edit a frozen input in place.');
+    stderr('next: restore generation from archive or open regeneration; never edit a frozen input in place.');
     return { active, refused: true };
   }
   return { active, refused: false };

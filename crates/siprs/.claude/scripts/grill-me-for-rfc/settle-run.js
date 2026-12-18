@@ -473,7 +473,7 @@ function runAnswers() {
   if (reading.unanswered.length === 0 && unsettled.length === 0) {
     process.stdout.write(
       reading.asked === 0
-        ? "answers OK: there was nothing to ask — no question stands and no recorded point is unsettled.\n"
+        ? "answers OK: nothing to ask — no question stands and no recorded point unsettled.\n"
         : `answers OK: ${reading.answered} of ${reading.asked} answered, none still open.\n`,
     );
     return EXIT_OK;

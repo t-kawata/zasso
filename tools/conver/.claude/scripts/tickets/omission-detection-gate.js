@@ -177,8 +177,8 @@ function runV3Gate({ cwd = process.cwd(), v3Artifacts = {}, repairs = [], openTi
   gates.push({
     name: 'convergence',
     ok: converged,
-    findings: converged ? [] : [{ code: 'CONVERGENCE_NOT_REACHED', problem: 'remainder, debt, digest stability or new tickets did not reach a fixed point' }],
-    problem: converged ? null : 'remainder, debt, digest stability or new tickets did not reach a fixed point',
+    findings: converged ? [] : [{ code: 'CONVERGENCE_NOT_REACHED', problem: 'remainder/debt/digest/new tickets did not reach fixed point' }],
+    problem: converged ? null : 'remainder/debt/digest/new tickets did not reach fixed point',
   });
 
   const calibration = runClauseCalibration();

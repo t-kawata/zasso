@@ -295,8 +295,8 @@ function printReport(report, json) {
       code: finding.code,
       problem: (finding.detail ?? '').trim(),
       cause: 'the package is not ready for split',
-      why: 'split must not start from a stale or incomplete distribution chain',
-      remedy: 'repair the named package artifact, then rerun verify-split-readiness',
+      why: 'split requires fresh, complete distribution chain',
+      remedy: 'repair named package artifact; rerun verify-split-readiness',
       recheck: 'the report lists no BLOCKED finding',
       stream: process.stderr,
     });

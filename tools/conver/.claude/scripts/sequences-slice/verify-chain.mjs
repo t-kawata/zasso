@@ -826,22 +826,22 @@ export function main(argv = process.argv.slice(2)) {
   if (inWorkspace && (artifactPath === null || artifactPath === '' || !existsSync(artifactPath))) {
     emitDiagnostic({
       code: 'MISSING_SIDECAR',
-      problem: 'the workspace has an allocate manifest, and the root *-sequences.json is missing, empty or unreadable',
-      cause: 'workspacify-allocate did not publish the root sequence artifact',
-      why: 'the distribution chain is proved from that artifact',
-      remedy: 'run /workspacify-allocate, then rerun this gate',
-      recheck: 'the root *-sequences.json parses and the gate reads it',
+      problem: 'allocate manifest present; root *-sequences.json missing, empty or unreadable',
+      cause: 'workspacify-allocate did not publish root sequence artifact',
+      why: 'distribution chain proves from that artifact',
+      remedy: 'run /workspacify-allocate; rerun this gate',
+      recheck: 'root *-sequences.json parses; gate reads it',
     });
     return 1;
   }
   if (inWorkspace && (registryPath === null || registryPath === '' || !existsSync(registryPath))) {
     emitDiagnostic({
       code: 'MISSING_REGISTRY',
-      problem: 'the workspace has an allocate manifest, and the contract_registry is missing, empty or unreadable',
-      cause: 'the allocate manifest carries no readable registry',
-      why: 'every boundary contract is projected from the registry',
-      remedy: 'repair the allocate manifest or rerun /workspacify-allocate',
-      recheck: 'the registry parses and the gate reads it',
+      problem: 'allocate manifest present; contract_registry missing, empty or unreadable',
+      cause: 'allocate manifest has no readable registry',
+      why: 'every boundary contract projects from registry',
+      remedy: 'repair allocate manifest or rerun /workspacify-allocate',
+      recheck: 'registry parses; gate reads it',
     });
     return 1;
   }
@@ -874,11 +874,11 @@ export function main(argv = process.argv.slice(2)) {
     if (graph === null || graphPath === null || dirsTree === null || (requireTickets && tickets === null)) {
       emitDiagnostic({
         code: 'MISSING_LAYER',
-        problem: 'graph, Dirs-Tree and the required Tickets.json are required for --formula-only',
-        cause: 'the formula-only gate was invoked before the layered artifacts exist',
-        why: 'formula coverage is measured against every layer',
-        remedy: 'run the missing upstream stage, then rerun the gate',
-        recheck: 'every required layer parses and the gate reads it',
+        problem: '--formula-only requires graph, Dirs-Tree, and required Tickets.json',
+        cause: 'formula-only gate ran before layered artifacts exist',
+        why: 'formula coverage measures against every layer',
+        remedy: 'run missing upstream stage; rerun gate',
+        recheck: 'every required layer parses; gate reads it',
       });
       return 1;
     }
@@ -911,32 +911,32 @@ export function main(argv = process.argv.slice(2)) {
     emitDiagnostic({
       code: 'MISSING_LAYER',
       problem: 'view, map and graph are required',
-      cause: 'the stage ran before the distribution layers were written',
-      why: 'the distribution chain is proved from these three layers',
-      remedy: 'run the missing upstream stage, then rerun the gate',
-      recheck: 'view, map and graph parse and the gate reads them',
+      cause: 'stage ran before distribution layers were written',
+      why: 'distribution chain proves from these three layers',
+      remedy: 'run missing upstream stage; rerun gate',
+      recheck: 'view, map, graph parse; gate reads them',
     });
     return 1;
   }
   if (stage !== 'graphify' && !preflight && dirsTree === null) {
     emitDiagnostic({
       code: 'MISSING_LAYER',
-      problem: 'Dirs-Tree is required for this stage',
-      cause: 'the directory-tree layer was not written',
-      why: 'the stage proves its units against the directory boundaries',
-      remedy: 'run /boundify-graph, then rerun the gate',
-      recheck: 'RFC-Dirs-Tree.json parses and the gate reads it',
+      problem: 'Dirs-Tree required for this stage',
+      cause: 'directory-tree layer not written',
+      why: 'stage proves units against directory boundaries',
+      remedy: 'run /boundify-graph; rerun gate',
+      recheck: 'RFC-Dirs-Tree.json parses; gate reads it',
     });
     return 1;
   }
   if (stage === 'split' && requireTickets && tickets === null) {
     emitDiagnostic({
       code: 'MISSING_LAYER',
-      problem: 'Tickets.json is required after 5-2',
-      cause: 'the split stage has not written the ticket set',
+      problem: 'Tickets.json required after 5-2',
+      cause: 'split stage has not written ticket set',
       why: 'every sequence step must reach exactly one implementing ticket',
-      remedy: 'complete Step 5-2 of /split-to-tickets, then rerun the gate',
-      recheck: 'Tickets.json parses and the gate reads it',
+      remedy: 'complete Step 5-2 of /split-to-tickets; rerun gate',
+      recheck: 'Tickets.json parses; gate reads it',
     });
     return 1;
   }

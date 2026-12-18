@@ -126,7 +126,7 @@ export function analyzeNextAction(context: AnalyzerContext): Finding[] {
           `next-action-${pkg.id}`,
           "next-action",
           "warn",
-          `${pkg.name}: Tickets.json is missing, so no action can be derived`,
+          `${pkg.name}: Tickets.json missing; no action derivable`,
           { evidence: [evidenceForPackage(pkg, "Tickets.json")], obligations: ["Run /split-to-tickets for this package before make"] },
         ),
       );
@@ -142,7 +142,7 @@ export function analyzeNextAction(context: AnalyzerContext): Finding[] {
         if (describeAction(alternative) !== describeAction(action)) {
           statement += ` (resolve-every=${DEFAULT_RESOLVE_EVERY} assumed; with ${reviewedSinceResolve} it is ${describeAction(alternative)})`;
           obligations.push(
-            "Confirm the watcher resolve cadence; the durable record does not store --resolve-every",
+            "Confirm watcher resolve cadence; durable record does not store --resolve-every",
           );
         }
       }

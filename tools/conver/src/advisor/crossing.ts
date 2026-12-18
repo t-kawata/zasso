@@ -149,7 +149,7 @@ function unknownPackageFinding(request: CrossingRequest): Finding {
     severity: "violation",
     statement: `crossing package not found: from=${request.from} to=${request.to}`,
     evidence: [{ source: "WORKSPACIFY-IMPLEMENTATION-ORDER.json", pointer: "implementationOrder.levels" }],
-    obligations: ["Name a package id or unique package name from the implementation order"],
+    obligations: ["Name a package id or unique name from implementation order"],
   };
 }
 
@@ -272,7 +272,7 @@ export function runCrossing(
     ...index.truncations,
   ];
   if (request.evidence.length === 0) {
-    unknowns.push("no evidence was supplied; the crossing is provisional");
+    unknowns.push("no evidence supplied; crossing is provisional");
   }
   if (!known) {
     unknowns.push(`package lookup failed: from=${request.from} to=${request.to}`);
@@ -326,8 +326,8 @@ function buildObligations(context: ObligationContext): string[] {
       obligations.push(`Realize or verify ${formula.id} at ${formulaDisplayTarget(formula)}`);
     }
   }
-  if (protectedState) obligations.push("Remove protected orchestration paths from the crossing");
-  if (!known) obligations.push("Name a target package before crossing");
+  if (protectedState) obligations.push("Remove protected orchestration paths from crossing");
+  if (!known) obligations.push("Name target package before crossing");
   for (const finding of findings) {
     if (finding.severity === "info") continue;
     for (const obligation of finding.obligations) {

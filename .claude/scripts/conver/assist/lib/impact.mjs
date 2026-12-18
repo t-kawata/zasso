@@ -17,8 +17,8 @@ export function buildImpact({ workspaceRoot, ticketKey }) {
       findings: [advisory({
         code: 'IMPACT_UNAVAILABLE',
         subject: ticketKey,
-        why: 'Tickets.json is not readable',
-        fix: 'repair Tickets.json and rerun assist impact',
+        why: 'Tickets.json unreadable',
+        fix: 'repair Tickets.json; rerun assist impact',
         recheck: 'assist impact exits 0 with a ticket estimate',
       })],
     };
@@ -36,7 +36,7 @@ export function buildImpact({ workspaceRoot, ticketKey }) {
       findings: [advisory({
         code: 'IMPACT_TICKET_NOT_FOUND',
         subject: ticketKey,
-        why: 'the ticket key is absent from Tickets.json',
+        why: 'ticket key absent from Tickets.json',
         fix: 'pass an existing ticket key',
         recheck: 'assist impact names the ticket',
       })],
@@ -61,8 +61,8 @@ export function buildImpact({ workspaceRoot, ticketKey }) {
     findings: [advisory({
       code: 'IMPACT_ESTIMATE',
       subject: selected.key,
-      why: 'the estimate uses declared target files and shared-file overlap, not a runtime call graph',
-      fix: 'confirm with the actual diff and run the recommended tests',
+      why: 'estimate uses declared target files and shared-file overlap, not runtime call graph',
+      fix: 'confirm with actual diff; run recommended tests',
       evidence: changedFiles,
       recheck: 'the recommended test set passes',
     })],

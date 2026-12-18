@@ -317,7 +317,7 @@ function editGateMsg(filePath) {
     '',
     '1. List ALL files that import/require this file (use Grep)',
     '2. List the public functions/classes affected by this change',
-    '3. If this file reads/writes data files, show field names, structure, and date format (use redacted or synthetic values, not raw production data)',
+    '3. If this file reads/writes data files, show field names, structure, date format (redacted/synthetic, never raw production data)',
     "4. Quote the user's current instruction verbatim",
     '',
     'Present the facts, then retry the same operation.'
@@ -333,7 +333,7 @@ function writeGateMsg(filePath) {
     '',
     '1. Name the file(s) and line(s) that will call this new file',
     '2. Confirm no existing file serves the same purpose (use Glob)',
-    '3. If this file reads/writes data files, show field names, structure, and date format (use redacted or synthetic values, not raw production data)',
+    '3. If this file reads/writes data files, show field names, structure, date format (redacted/synthetic, never raw production data)',
     "4. Quote the user's current instruction verbatim",
     '',
     'Present the facts, then retry the same operation.'
@@ -372,7 +372,7 @@ function withRecoveryHint(message, hookIds = [EDIT_WRITE_HOOK_ID]) {
   return [
     message,
     '',
-    `Recovery: if GateGuard is blocking setup or repair work, run this session with \`ECC_GATEGUARD=off\` or add ${disableTargets} to \`ECC_DISABLED_HOOKS\`.`
+    `Recovery: if GateGuard blocks setup/repair, run this session with \`ECC_GATEGUARD=off\` or add ${disableTargets} to \`ECC_DISABLED_HOOKS\`.`
   ].join('\n');
 }
 
@@ -395,7 +395,7 @@ function denyResult(reason, options = {}) {
 
 function allowWithStateWarning() {
   return {
-    stderr: '[Fact-Forcing Gate] GateGuard state could not be persisted; allowing this operation to avoid a permanent retry loop. Check GATEGUARD_STATE_DIR or filesystem permissions.',
+    stderr: '[Fact-Forcing Gate] GateGuard state could not be persisted; allowing operation to avoid permanent retry loop. Check GATEGUARD_STATE_DIR or filesystem permissions.',
     exitCode: 0
   };
 }

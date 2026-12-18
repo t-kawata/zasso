@@ -59,7 +59,7 @@ function helpText(): string {
     `Purposes: ${SUPPORTED_PURPOSES.join(", ")}`,
     "Scopes: workspace, package:<id-or-name>, file:<path>, glob:<pattern>",
     "",
-    "Advisory only: observations are limited to the analyzed scope and are not a confirmed fact base.",
+    "Advisory only; limited to the analyzed scope; not a confirmed fact base.",
     "",
   ].join("\n");
 }
@@ -233,7 +233,7 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
     ) {
       throw new AdvisorError(
         "INVALID_ARGUMENT",
-        "--workspace-of accepts only --json and cannot be combined with advisory flags",
+        "--workspace-of accepts only --json; cannot combine with advisory flags",
       );
     }
     return { kind: "workspace-of", target, json };
@@ -267,13 +267,13 @@ export function parseAdvisorArgs(argv: readonly string[]): ParsedArgs {
           : undefined;
   if (selfCheck) {
     if (hasDiffOption) {
-      throw new AdvisorError("INVALID_ARGUMENT", "diff flags are only valid for advice requests");
+      throw new AdvisorError("INVALID_ARGUMENT", "diff flags only valid for advice requests");
     }
     return { kind: "self-check", ...rootField };
   }
   if (flags.get("--preset") === "crossing") {
     if (hasDiffOption) {
-      throw new AdvisorError("INVALID_ARGUMENT", "diff flags are only valid for advice requests");
+      throw new AdvisorError("INVALID_ARGUMENT", "diff flags only valid for advice requests");
     }
     const from = flags.get("--from");
     const to = flags.get("--to");

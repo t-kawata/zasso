@@ -133,8 +133,8 @@ export function escalationExhaustedReason(
 ): { cause: string; why: string; remedy: string; recheck: string } {
   return {
     cause: reason,
-    why: "a fourth consecutive incomplete send cannot converge and must not advance the pipeline",
-    remedy: `inspect the ${command} result, repair its input, and rerun the command`,
-    recheck: `the completion oracle accepts ${command} within ${MAX_ESCALATIONS} resends`,
+    why: "fourth consecutive incomplete send cannot converge; must not advance the pipeline",
+    remedy: `inspect ${command} result; repair input; rerun command`,
+    recheck: `completion oracle accepts ${command} within ${MAX_ESCALATIONS} resends`,
   };
 }

@@ -58,14 +58,14 @@ export function closeFinding(workspaceRoot, finding, details = {}) {
     throw new SmoothSequencesError(`finding ${finding.checkId} carries no file`, {
       code: 'REPAIR_WITHOUT_FILE',
       path: workspaceRoot,
-      repair: 'Name the RFC.md or OBLIGATION.json that carries the repair.',
+      repair: 'Name the RFC.md or OBLIGATION.json carrying the repair.',
     });
   }
   if (typeof evidence !== 'string' || evidence.trim() === '') {
     throw new SmoothSequencesError(`finding ${finding.checkId} carries no evidence`, {
       code: 'REPAIR_WITHOUT_EVIDENCE',
       path: workspaceRoot,
-      repair: 'Cite the specification line, RFC section or registry clause the repair rests on.',
+      repair: 'Cite the spec line, RFC section, or registry clause supporting the repair.',
     });
   }
   const record = readRepairRecord(workspaceRoot);

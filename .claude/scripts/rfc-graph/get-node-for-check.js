@@ -23,9 +23,9 @@ const QUALITY_DIR = path.resolve(process.cwd(), "_quality");
 /** Check items template */
 const CHECK_ITEMS = `
 # Check Items
-1. Whether relationships with other nodes correctly reflect the design document description
-2. Whether each node's content covers the corresponding section of the design document completely
-3. Whether there is any missing information that /formulate-tickets and /formulate-tickets-for-next need when decomposing tickets from this graph
+1. Whether node relationships correctly reflect the design document
+2. Whether each node's content fully covers its design section
+3. Whether information needed by /formulate-tickets and /formulate-tickets-for-next is missing
 `;
 
 /**

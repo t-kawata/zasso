@@ -119,7 +119,7 @@ function discoverPackage(context: AnalyzerContext, pkg: IndexedPackage): Finding
         `build/test candidate (confidence=candidate): (cd ${cwd} && ${command})`,
         {
           evidence: [{ source, pointer }],
-          obligations: ["Run or verify this command manually; the advisor does not execute it"],
+          obligations: ["Run/verify this command manually; advisor does not execute it"],
         },
       ),
     );
@@ -228,7 +228,7 @@ function discoverPackage(context: AnalyzerContext, pkg: IndexedPackage): Finding
         }; verify coverage before running`,
         {
           evidence: [{ source: relative, pointer: "1" }],
-          obligations: ["Confirm this candidate test maps to the change before relying on it"],
+          obligations: ["Confirm candidate test maps to the change before relying on it"],
         },
       ),
     );

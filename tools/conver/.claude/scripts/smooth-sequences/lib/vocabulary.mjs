@@ -42,7 +42,7 @@ function invalidVocabulary(artifactPath, detail) {
   return new SmoothSequencesError(`${VOCABULARY_FIELD} is not valid in ${artifactPath}: ${detail}`, {
     code: 'INVALID_VOCABULARY',
     path: artifactPath,
-    repair: `Declare ${VOCABULARY_FIELD} as an object of non-empty string arrays, or remove it so the detector derives the names.`,
+    repair: `Declare ${VOCABULARY_FIELD} as an object of non-empty string arrays, or omit it so names are derived.`,
   });
 }
 

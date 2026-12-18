@@ -107,14 +107,14 @@ function deriveStep(state, nodes, openCount, loopCount, reentry) {
         step: "STEP 3",
         label: "STEP 3: Grill End Pending",
         action:
-          "All nodes resolved. Propose session end to user; transition to CHECKLIST_PENDING on approval",
+          "All nodes resolved. Propose session end to user; on approval transition to CHECKLIST_PENDING",
       };
     case "CHECKLIST_PENDING":
       return {
         step: "STEP 4",
         label: "STEP 4: Checklist Generation Pending",
         action:
-          "Run generate-checklist.js, visually verify, get user approval, then transition to CHECKLIST_APPROVED",
+          "Run generate-checklist.js; visually verify; get user approval; transition to CHECKLIST_APPROVED",
       };
     case "CHECKLIST_APPROVED":
       return {

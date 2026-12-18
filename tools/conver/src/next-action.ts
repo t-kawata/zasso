@@ -59,18 +59,18 @@ export class InvalidTicketStatusError extends Error {
     readonly ticketKey: string,
     readonly status: string,
   ) {
-    super(`Ticket ${ticketKey} has status "${status}", which has no next command`);
+    super(`Ticket ${ticketKey} status "${status}" has no next command`);
     this.name = "InvalidTicketStatusError";
   }
 
   /** The repair that returns the ticket to the command table. */
   get remedy(): string {
-    return `repair ${this.ticketKey} to a command-table status, or run /find-omissions to classify "${this.status}"`;
+    return `repair ${this.ticketKey} to a command-table status or run /find-omissions to classify "${this.status}"`;
   }
 
   /** The proof that the repair worked. */
   get recheck(): string {
-    return `the next derivation for ${this.ticketKey} returns a command`;
+    return `next derivation for ${this.ticketKey} returns a command`;
   }
 }
 
@@ -91,12 +91,12 @@ export class FindRoundLimitError extends Error {
 
   /** The repair that gives find a changed input. */
   get remedy(): string {
-    return "repair the find input or classify the remaining omissions, then rerun /find-omissions";
+    return "repair find input or classify remaining omissions; rerun /find-omissions";
   }
 
   /** The proof that the repair worked. */
   get recheck(): string {
-    return "a new find round changes the ticket set";
+    return "new find round changes the ticket set";
   }
 }
 

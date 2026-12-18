@@ -114,9 +114,9 @@ describe("tick failure routing (C002)", () => {
     assert.equal(policy.code, "SCOPE_VIOLATION");
   });
 
-  it("C002 postcondition: the failure maps to wait, repair or isolate with evidence", () => {
+  it("C002 postcondition: the failure maps to wait, repair or a hard-stop isolation with evidence", () => {
     const repair = resolveFailurePolicy({ code: "SCOPE_VIOLATION", message: "restore" });
-    const isolate = resolveFailurePolicy({ code: "FIND_ROUND_LIMIT", message: "limit" });
+    const isolate = resolveFailurePolicy({ code: "SESSION_LOCKED", message: "live lock" });
     const wait = resolveFailurePolicy({ code: null, message: "API Error" });
     assert.equal(repair.repair, "guard-repair");
     assert.equal(isolate.repair, "isolate");

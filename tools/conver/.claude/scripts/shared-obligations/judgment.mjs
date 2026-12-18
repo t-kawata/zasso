@@ -114,7 +114,7 @@ export function quoteDiscrimination(quote, candidates = []) {
 
 /** The falsifier a worklist item carries when the obligation does not state one. */
 // [::TICKET::] PX-295, PX-296 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-295, PX-296 --for-spec --no-implementation-order`.
-const DEFAULT_FALSIFIER = 'Name a concrete line, fact or conflict that makes this verdict false.';
+const DEFAULT_FALSIFIER = 'Name a concrete line, fact, or conflict falsifying this verdict.';
 
 /** The tier an obligation is attacked at when the registry does not state one. */
 // [::TICKET::] PX-291, PX-292, PX-293, PX-297 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-291|PX-292|PX-293|PX-297) --for-spec --no-implementation-order`.
@@ -181,7 +181,7 @@ export function buildWorklist(obligations = [], contextByObligation = {}, option
         schemaVersion: RECORD_SCHEMA_VERSION,
         falsifier: entry.falsifier ?? DEFAULT_FALSIFIER,
         answerVocabulary: [...vocabulary],
-        basisRequirements: 'a kind-specific basis whose quote occurs on the cited line and whose line is inside the obligation anchors',
+        basisRequirements: 'kind-specific basis: quote occurs on cited line inside obligation anchors',
         changes: entry.producer ?? 'the obligation stays open until a held judgment is recorded',
         attackTier: defaultAttackTier(entry),
       };

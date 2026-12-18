@@ -191,10 +191,10 @@ export function denominatorOf({ artifact = null, allocateManifest = null, treeMa
 /** The structure to supply for an axis, and what supplying it would settle. */
 // [::TICKET::] PX-262 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-262 --for-spec --no-implementation-order`.
 const REPAIR_BY_AXIS = Object.freeze({
-  operations: 'supply the census for the operations role beside the run, so the operation list answers to a reading of the specification rather than to itself',
+  operations: 'supply the census for the operations role beside the run so the operation list answers a spec reading, not itself',
   sequences: 'supply a census for the sequences role, or an entries census whose members are the realized sequence ids',
-  boundaries: 're-run the allocation so the contract registry carries every boundary the tree manifest declares',
-  surfaces: 'declare the interfaces in the allocation manifest or in a package record, so the candidate columns answer to a declaration',
+  boundaries: 're-run allocation so contract registry carries every tree-manifest boundary',
+  surfaces: 'declare interfaces in allocation manifest or package record so candidate columns answer a declaration',
 });
 
 /** Why an axis is unstated, in the terms of the structure that is missing. */
@@ -202,8 +202,8 @@ const REPAIR_BY_AXIS = Object.freeze({
 const REASON_BY_AXIS = Object.freeze({
   operations: 'no census is borrowed for the operations role, so the artifact is its own denominator',
   sequences: 'no census names the realized sequences, so the artifact is its own denominator',
-  boundaries: 'the contract registry does not account for the boundaries the tree manifest declares, so the boundary list answers to nothing',
-  surfaces: 'no interface is declared anywhere, so the candidate columns are only what the artifact read for itself',
+  boundaries: 'contract registry lacks tree-manifest boundaries; boundary list answers to nothing',
+  surfaces: 'no interface declared; candidate columns are only what artifact read for itself',
 });
 
 /**

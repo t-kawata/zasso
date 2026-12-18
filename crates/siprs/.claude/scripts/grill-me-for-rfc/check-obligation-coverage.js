@@ -214,7 +214,7 @@ function renderUnboundDeclarationLines(views) {
 export const GUARANTEE_LINES = Object.freeze([
   'guarantees: every demand is placed by a named package, by a route that resolves, and every placement is traceable to an RFC section anchor and a ledger row',
   'does not guarantee: that a judgment is the right one, or that the specification names every procedure the project needs',
-  'measured elsewhere: the design node and the ticket are measured by drill-rfc-down Step 5; the implementation header is not measured by this gate',
+  'measured elsewhere: design node and ticket measured by drill-rfc-down Step 5; implementation header not measured here',
 ]);
 
 // [::TICKET::] PX-263 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-263 --for-spec --no-implementation-order`.

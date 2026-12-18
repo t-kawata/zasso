@@ -183,7 +183,7 @@ function resolveDependencyClosure({ cwd, mutationFile, testFile, adapter }) {
     return packageFallback({
       cwd,
       adapter,
-      finding: { code: 'CLOSURE_INVALID', problem: 'dependency closure must return a known scope and a non-empty file list' },
+      finding: { code: 'CLOSURE_INVALID', problem: 'dependency closure must return known scope and non-empty file list' },
     });
   }
 
