@@ -133,6 +133,31 @@ describe('install.js mirrors the .claude tree into the target', () => {
     });
   });
 
+  it('mirrors settings.json with LICENSE Read denials into the target', () => {
+    withTemporaryRoot('install-settings-', (root) => {
+      const target = path.join(root, '.claude');
+      fs.mkdirSync(target, { recursive: true });
+      fs.writeFileSync(path.join(target, 'settings.json'), '{"permissions":{"deny":[]}}\n');
+
+      const result = installInto(target);
+
+      assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+      const installed = fs.readFileSync(path.join(target, 'settings.json'), 'utf8');
+      assert.deepEqual(
+        installed,
+        fs.readFileSync(path.join(SOURCE_TREE, 'settings.json'), 'utf8'),
+        'settings.json must be mirrored from the source tree',
+      );
+      const parsed = JSON.parse(installed);
+      assert.deepEqual(parsed.permissions.deny, [
+        'Read(./LICENSE.txt)',
+        'Read(./LICENSE.gif)',
+        'Read(./**/LICENSE.txt)',
+        'Read(./**/LICENSE.gif)',
+      ]);
+    });
+  });
+
   it('never touches project-owned files: settings.local.json, node_modules, .DS_Store', () => {
     withTemporaryRoot('install-owned-', (root) => {
       const target = path.join(root, '.claude');

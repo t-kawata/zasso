@@ -389,3 +389,24 @@ describe('updateWorkspaceReadmes', () => {
     }
   });
 });
+
+describe('license notice sidecar', () => {
+  it('keeps the full notice out of gen-license.cjs and loads it from a sidecar file', () => {
+    const scriptPath = path.join(
+      __dirname,
+      '..',
+      '..',
+      '.claude',
+      'scripts',
+      'conver',
+      'gen-license.cjs',
+    );
+    const sidecarPath = path.join(path.dirname(scriptPath), 'gen-license-notice.txt');
+    const script = fs.readFileSync(scriptPath, 'utf8');
+
+    assert.equal(fs.existsSync(sidecarPath), true, 'sidecar notice file must exist');
+    const sidecar = fs.readFileSync(sidecarPath, 'utf8').replace(/\r?\n$/, '');
+    assert.equal(sidecar, NOTICE_TEXT);
+    assert.equal(script.includes('NOT OPEN SOURCE SOFTWARE / NO AI TRAINING'), false);
+  });
+});

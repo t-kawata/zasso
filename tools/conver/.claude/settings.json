@@ -12,6 +12,14 @@
       }
     }
   },
+  "permissions": {
+    "deny": [
+      "Read(./LICENSE.txt)",
+      "Read(./LICENSE.gif)",
+      "Read(./**/LICENSE.txt)",
+      "Read(./**/LICENSE.gif)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
