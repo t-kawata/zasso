@@ -18,6 +18,7 @@ const { spawnSync } = require('child_process');
 const SCRIPT = path.resolve(__dirname, '../../.claude/scripts/crystalize-readme/backfill-confirmed-content.js');
 const { MARKER_README_RESIDUE, MARKER_TEMPLATE_EXAMPLES } = require(path.resolve(__dirname, '../../.claude/scripts/crystalize-readme/validate-marker-grammar.js'));
 const { backfillStatus, backfillReadme } = require(SCRIPT);
+const { writeLicenseRootFixture } = require('./fixtures/license-root.cjs');
 
 const EXAMPLES_HEADING = '## Examples (implementation samples) spec and design';
 
@@ -37,6 +38,7 @@ let tmpDir;
 
 before(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'px156-bcc-'));
+  writeLicenseRootFixture(tmpDir);
 });
 
 after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));

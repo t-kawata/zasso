@@ -24,6 +24,7 @@ const {
   validateWorkspaceBlocks,
   countBlocks,
 } = require('../../.claude/scripts/crystalize-readme/workspace-readme.js');
+const { writeLicenseRootFixture } = require('./fixtures/license-root.cjs');
 
 describe('C004 — workspace README managed blocks', () => {
   it('creates one workspace block and one package block', () => {
@@ -110,13 +111,18 @@ describe('C002 — workspace lock and serialized updates', () => {
   it('serializes two writers without losing the first package block', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'px452-writers-'));
     try {
+      writeLicenseRootFixture(dir);
       const file = path.join(dir, 'README.md');
       fs.writeFileSync(file, '# Human workspace notes\n', 'utf8');
       updateWorkspaceFile(file, { unitId: 'pkg-a', packageBlock: 'Package A', workspaceBlock: 'Workspace' });
       const second = updateWorkspaceFile(file, { unitId: 'pkg-b', packageBlock: 'Package B', workspaceBlock: 'Workspace' });
       assert.equal(countBlocks(second, 'PACKAGE:pkg-a'), 1);
       assert.equal(countBlocks(second, 'PACKAGE:pkg-b'), 1);
-      assert.ok(second.startsWith('# Human workspace notes\n'));
+      assert.ok(second.startsWith(
+        '![PROPRIETARY & CONFIDENTIAL — ALL RIGHTS RESERVED](./LICENSE.gif)\n\n'
+        + '[LICENSE.txt](./LICENSE.txt)\n\n'
+        + '# Human workspace notes\n',
+      ));
       assert.equal(fs.existsSync(path.join(dir, '.crystalize-workspace.lock')), false);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

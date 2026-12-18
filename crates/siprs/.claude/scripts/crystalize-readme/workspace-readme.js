@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const { validateReadmeLanguage } = require('./validate-readme-language.js');
+const { stampLicenseOnReadme } = require('../conver/gen-license.cjs');
 
 const WORKSPACE_BLOCK_ID = 'WORKSPACE';
 const PACKAGE_BLOCK_PREFIX = 'PACKAGE:';
@@ -306,7 +307,7 @@ function updateWorkspaceFile(filePath, content, lockOptions = {}) {
   const release = acquireWorkspaceLock(lockPath, lockOptions);
   try {
     const text = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
-    const next = updateWorkspaceReadme(text, content);
+    const next = stampLicenseOnReadme(filePath, updateWorkspaceReadme(text, content));
     const temporaryPath = `${filePath}.tmp.${process.pid}`;
     fs.writeFileSync(temporaryPath, next, 'utf8');
     fs.renameSync(temporaryPath, filePath);

@@ -30,11 +30,13 @@ const {
   parseArguments,
   backupHumanReadme,
 } = require(SCRIPT);
+const { writeLicenseRootFixture } = require('./fixtures/license-root.cjs');
 
 let tmpDir;
 
 before(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'px156-ers-'));
+  writeLicenseRootFixture(tmpDir);
 });
 
 after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));

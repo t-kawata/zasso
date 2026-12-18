@@ -61,6 +61,7 @@ const {
   validateMarkerGrammar,
 } = require('./validate-marker-grammar.js');
 const { assertReadmeLanguage } = require('./validate-readme-language.js');
+const { licenseHeaderStatus, stampLicenseOnReadme } = require('../conver/gen-license.cjs');
 const { registerResidue, validateRegistry, detectOverDetection } = require('./residue-registry.js');
 const { validateRequirementRetirement, evaluateFileTextCondition, findRequirementGraphFile } = require('../drill-rfc-down/lib/residue-lifecycle.mjs');
 
@@ -337,10 +338,16 @@ function checkSummary(verdict) {
   if (verdict.violations && verdict.violations.length > 0) {
     reasons.push(`marker grammar violation(s): ${verdict.violations.join('; ')}`);
   }
+  if (verdict.license && !verdict.license.ok) {
+    reasons.push(`license header violation: ${verdict.license.reason}`);
+  }
   const detail = reasons.length > 0 ? reasons.join('; ').replace(/\.$/, '') : 'the README is not in a converged state';
-  const fix = verdict.violations && verdict.violations.length > 0
-    ? 'Fix the marker grammar violation(s), then re-run --check.'
-    : "Resolve each writable section with 'resolve-section', or record its evidence with 'mark-residue', then re-run --check.";
+  let fix = "Resolve each writable section with 'resolve-section', or record its evidence with 'mark-residue', then re-run --check.";
+  if (verdict.license && !verdict.license.ok) {
+    fix = 'Restore the license header with gen-license.cjs or re-emit the README skeleton, then re-run --check.';
+  } else if (verdict.violations && verdict.violations.length > 0) {
+    fix = 'Fix the marker grammar violation(s), then re-run --check.';
+  }
   return `Loop not converged: ${detail}. ${fix}`;
 }
 
@@ -603,9 +610,14 @@ function examplesSummary(verdict) {
   if (verdict.violations && verdict.violations.length > 0) {
     reasons.push(`marker grammar violation(s): ${verdict.violations.join('; ')}`);
   }
+  if (verdict.license && !verdict.license.ok) {
+    reasons.push(`license header violation: ${verdict.license.reason}`);
+  }
   const detail = reasons.length > 0 ? reasons.join('; ').replace(/\.$/, '') : 'the examples step is not in a resolved state';
   let fix;
-  if (verdict.unresolved.length > 0) {
+  if (verdict.license && !verdict.license.ok) {
+    fix = 'Restore the license header with gen-license.cjs or re-emit the README skeleton, then re-run --check-examples.';
+  } else if (verdict.unresolved.length > 0) {
     fix = "Resolve each writable usage section with 'resolve-section', or record its evidence with 'mark-residue', then re-run --check-examples.";
   } else if (verdict.violations && verdict.violations.length > 0) {
     fix = 'Fix the marker grammar violation(s), then re-run --check-examples.';
@@ -664,7 +676,7 @@ function executeSectionTransition(parsed) {
     ? resolveSection(text, heading, `${sectionHeadingLine(text, heading)}\n\n${lead ? `${lead}\n\n${body}` : body}`)
     : markResidue(text, heading, `${residueComment}${body}`, lead);
 
-  atomicWrite(readmePath, next);
+  atomicWrite(readmePath, stampLicenseOnReadme(readmePath, next));
   updateSectionState(status, id, heading, isResolve ? 'complete' : 'residue');
   atomicWrite(statusPath, JSON.stringify(status, null, 2));
   process.stdout.write(isResolve
@@ -726,7 +738,7 @@ function executeExamplesTransition(parsed) {
     ? resolveSection(text, TRAILING_SECTION_TITLE, `${headingLine}\n\n${body}`)
     : markExamplesResidue(text, TRAILING_SECTION_TITLE, `${residueComment}${body}`);
 
-  atomicWrite(readmePath, next);
+  atomicWrite(readmePath, stampLicenseOnReadme(readmePath, next));
   status.grill.examplesApproved = isResolve;
   updateSectionState(status, EXAMPLES_SECTION_ID, TRAILING_SECTION_TITLE, isResolve ? 'complete' : 'residue');
   atomicWrite(statusPath, JSON.stringify(status, null, 2));
@@ -812,6 +824,7 @@ function main() {
     const status = readStatus(statusPath);
     const readmePath = deriveReadmePath(status, { packageRoot: parsed.packageRoot });
     const text = fs.readFileSync(readmePath, 'utf8');
+    const licenseStatus = licenseHeaderStatus(readmePath, text);
     if (parsed.checkResidues) {
       const previousDigest = status.grill.evidence ? status.grill.evidence.digest : null;
       const overDetection = detectOverDetection({
@@ -830,6 +843,10 @@ function main() {
         verdict.ok = false;
         verdict.errors = [...(verdict.errors || []), ...retirementVerdict.errors];
       }
+      if (!licenseStatus.ok) {
+        verdict.ok = false;
+        verdict.errors = [...(verdict.errors || []), `license header violation: ${licenseStatus.reason}`];
+      }
       process.stdout.write(`${JSON.stringify(verdict)}\n`);
       process.stderr.write(verdict.ok
         ? 'Residues valid: every record has evidence and reinforcement, ids are unique, and resolved ids are absent from the README.\n'
@@ -838,13 +855,15 @@ function main() {
       process.exit(verdict.ok ? 0 : 1);
     }
     if (parsed.check) {
-      const verdict = checkLoopReady(text);
+      const verdict = { ...checkLoopReady(text), license: licenseStatus };
+      if (!licenseStatus.ok) verdict.ready = false;
       process.stdout.write(JSON.stringify(verdict) + '\n');
       process.stderr.write(checkSummary(verdict) + '\n');
       process.exit(verdict.ready ? 0 : 1);
     }
     if (parsed.checkExamples) {
-      const verdict = checkExamplesReady(text);
+      const verdict = { ...checkExamplesReady(text), license: licenseStatus };
+      if (!licenseStatus.ok) verdict.ready = false;
       process.stdout.write(JSON.stringify(verdict) + '\n');
       process.stderr.write(examplesSummary(verdict) + '\n');
       if (require.main === module && verdict.ready) {

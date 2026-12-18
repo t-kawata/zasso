@@ -24,8 +24,10 @@ const {
   materializeFixture,
   rmrf,
 } = require('./fixtures/helpers.cjs');
+const { writeLicenseRootFixture } = require('./fixtures/license-root.cjs');
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'px156-e2e-'));
+writeLicenseRootFixture(tmpRoot);
 
 after(() => rmrf(tmpRoot));
 

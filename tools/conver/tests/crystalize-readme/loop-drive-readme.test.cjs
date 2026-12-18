@@ -20,6 +20,8 @@ const {
   MARKER_TEMPLATE_EXAMPLES,
   MARKER_EXAMPLES_RESIDUE,
 } = require(path.resolve(__dirname, '../../.claude/scripts/crystalize-readme/validate-marker-grammar.js'));
+const { stampLicenseOnReadme } = require('../../.claude/scripts/conver/gen-license.cjs');
+const { writeLicenseRootFixture } = require('./fixtures/license-root.cjs');
 const {
   parseArguments,
   scanMarkers,
@@ -51,7 +53,8 @@ function materialize(dirName, readmeText, tocNodes = []) {
   fs.mkdirSync(dir, { recursive: true });
   const sourceFile = path.join(dir, 'RFC-ROOT.md');
   fs.writeFileSync(sourceFile, '# RFC Root\n', 'utf8');
-  fs.writeFileSync(path.join(dir, 'README.md'), readmeText, 'utf8');
+  const readmePath = path.join(dir, 'README.md');
+  fs.writeFileSync(readmePath, stampLicenseOnReadme(readmePath, readmeText), 'utf8');
   const graphPath = path.join(dir, 'RFC-ROOT-GRAPH.json');
   fs.writeFileSync(graphPath, JSON.stringify({ sourceFile, mainLanguage: 'rust', nodes: [], edges: [] }), 'utf8');
   fs.writeFileSync(path.join(dir, 'CRYSTALIZE-Status.json'), JSON.stringify({
@@ -61,13 +64,14 @@ function materialize(dirName, readmeText, tocNodes = []) {
     steps: {},
     grill: { tocApproved: true, examplesApproved: false, toc: { nodes: tocNodes }, sections: [] },
   }), 'utf8');
-  return { dir, sourceFile, graphPath, readmePath: path.join(dir, 'README.md') };
+  return { dir, sourceFile, graphPath, readmePath };
 }
 
 let tmpDir;
 
 before(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'px156-ldr-'));
+  writeLicenseRootFixture(tmpDir);
 });
 
 after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));

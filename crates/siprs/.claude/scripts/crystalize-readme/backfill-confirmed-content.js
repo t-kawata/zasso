@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const { TRAILING_SECTION_TITLE, splitSections } = require('./validate-marker-grammar.js');
 const { confirmedContentOf, replaceSection } = require('./loop-drive-readme.js');
+const { stampLicenseOnReadme } = require('../conver/gen-license.cjs');
 
 const README_FILENAME = 'README.md';
 
@@ -119,7 +120,7 @@ function main() {
   backfillStatus(status);
   const readmePath = deriveReadmePath(status);
   const readmeText = fs.readFileSync(readmePath, 'utf8');
-  const nextReadme = backfillReadme(readmeText, status);
+  const nextReadme = stampLicenseOnReadme(readmePath, backfillReadme(readmeText, status));
   atomicWrite(statusPath, JSON.stringify(status, null, 2));
   atomicWrite(readmePath, nextReadme);
   process.stdout.write('Backfilled confirmedContent into CRYSTALIZE-Status.json and README.md.\n');

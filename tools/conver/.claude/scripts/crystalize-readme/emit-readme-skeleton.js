@@ -28,6 +28,7 @@ const {
   TRAILING_SECTION_TITLE,
 } = require('./validate-marker-grammar.js');
 const { assertReadmeLanguage } = require('./validate-readme-language.js');
+const { stampLicenseOnReadme } = require('../conver/gen-license.cjs');
 
 /** CLI flag: explicit status file path */
 const FLAG_STATUS = '--status=';
@@ -251,8 +252,9 @@ function emitSkeleton(status, options = {}) {
 // [::TICKET::] PX-156, PX-451, PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-156|PX-451|PX-452) --for-spec --no-implementation-order`.
 function emitSkeletonToFile(status, options = {}) {
   const readmePath = deriveReadmePath(status, options);
-  const text = emitSkeleton(status, options);
-  if (options.englishOnly) assertReadmeLanguage(text);
+  const skeleton = emitSkeleton(status, options);
+  if (options.englishOnly) assertReadmeLanguage(skeleton);
+  const text = stampLicenseOnReadme(readmePath, skeleton);
   backupHumanReadme(readmePath);
   const tmpPath = `${readmePath}.tmp.${process.pid}`;
   fs.writeFileSync(tmpPath, text, 'utf8');
