@@ -1715,6 +1715,20 @@ are uppercase and set larger so they stay readable when the GIF is scaled down.
   classifier is read-only; `auditWorkspaceResidues` reports package transitions
   without writing any workspace file.
 
+## License バナーとライセンス内容の変更
+
+workspace root と全パッケージの `README.md` は、先頭に `LICENSE.gif` バナーと `LICENSE.txt` へのリンクを持つ。挿入と検証は `.claude/scripts/conver/gen-license.cjs` が行い、`/crystalize-readme` の作成・更新時も `stampLicenseOnReadme` が自動で適用する。ヘッダーを手作業で編集・削除しない。
+
+ライセンス本文を変更するときは、正本の **`.claude/scripts/conver/gen-license-notice.txt`** を編集する。編集後に次を実行すると `LICENSE.txt` と `LICENSE.gif` が再生成され、全対象 README の先頭ヘッダーが更新・検証される：
+
+```bash
+node .claude/scripts/conver/gen-license.cjs
+```
+
+- 編集対象（正本）: `.claude/scripts/conver/gen-license-notice.txt`
+- 生成物（直接編集禁止）: workspace root の `LICENSE.txt` / `LICENSE.gif`。次回実行時に不整合が検出され再生成される
+- バナー文言・alt テキスト・相対リンク・挿入検証ロジック: `.claude/scripts/conver/gen-license.cjs`
+
 ## Appendix
 - skills や plugin は、完全に内容を理解しているもの以外は絶対に入れるな
 - context-mode だけは予め入れておけ
