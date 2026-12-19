@@ -1,3 +1,4 @@
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 // stage-guard.ts — the same protected-state guard for stage-mode commands.
 //
@@ -6,6 +7,7 @@
 // that the ticket commands receive. A second violation is a REPAIRABLE stage
 // error: the existing stage repair loop owns escalation and finally isolation.
 import { createCommandScope } from "./advisor/scope.js";
+import { workspaceOutputPathsFor } from "./advisor/workspace-outputs.js";
 import {
   repairInvalidProtectedTickets,
   restoreBackupRoot,
@@ -37,10 +39,12 @@ function composeOverride(...fragments: Array<string | undefined>): string {
     .join("\n\n");
 }
 
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
 export async function runGuardedStageCommand(input: StageGuardInput): Promise<string> {
   const scope = createCommandScope(input.cwd, input.command);
   const root = scope.workspaceRoot ?? input.cwd;
   const backupRoot = restoreBackupRoot(root, input.nowMs());
+  const contractPaths = new Set(workspaceOutputPathsFor(input.command));
   for (const repair of repairInvalidProtectedTickets(root, scope, { backupRoot })) {
     const backup = repair.backup === null ? "" : ` (backup: ${repair.backup})`;
     process.stderr.write(
@@ -75,7 +79,7 @@ export async function runGuardedStageCommand(input: StageGuardInput): Promise<st
       journalPaths,
     });
     const protectedPaths = diff.violations
-      .filter((violation) => violation.reason === "PROTECTED_STATE")
+      .filter((violation) => violation.reason === "PROTECTED_STATE" || contractPaths.has(violation.path))
       .map((violation) => violation.path);
     if (protectedPaths.length === 0) {
       if (failure !== undefined) throw failure;

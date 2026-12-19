@@ -1,3 +1,4 @@
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // runner.ts — the strict 5-layer execution loop.
 //
@@ -20,6 +21,7 @@ import { isCommandRefusal } from "./stage-acceptance.js";
 import { withSession, runCommand, drainScopeJournal } from "./session.js";
 import type { RunCommandOptions, AcpSession, SessionConfig } from "./session.js";
 import { createCommandScope } from "./advisor/scope.js";
+import { workspaceOutputPathsFor } from "./advisor/workspace-outputs.js";
 import {
   repairInvalidProtectedTickets,
   restoreBackupRoot,
@@ -1422,9 +1424,11 @@ export class ScopeViolationError extends Error {
  * packages can progress.
  */
 // [::TICKET::] PX-449, PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-449|PX-509|PX-512) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
 export async function runDisplayedCommand(input: DisplayedCommandInput): Promise<GuardedCommandOutcome> {
   const root = input.options.workspace.root;
   const scope = createCommandScope(input.pkg.directory, input.command);
+  const contractPaths = new Set(workspaceOutputPathsFor(input.command));
   const backupRoot = restoreBackupRoot(root, input.deps.now());
   reportTicketsRepairs(repairInvalidProtectedTickets(root, scope, { backupRoot }));
   const snapshot = snapshotWorkspace(root, scope);
@@ -1457,7 +1461,7 @@ export async function runDisplayedCommand(input: DisplayedCommandInput): Promise
         journalPaths,
       });
       const protectedViolations = diff.violations.filter(
-        (violation) => violation.reason === "PROTECTED_STATE",
+        (violation) => violation.reason === "PROTECTED_STATE" || contractPaths.has(violation.path),
       );
       if (protectedViolations.length === 0) break;
       backups = diff.violations
@@ -1518,7 +1522,7 @@ export async function runDisplayedCommand(input: DisplayedCommandInput): Promise
         command: input.command,
         tool: null,
         path: violation.path,
-        verdict: violation.reason === "PROTECTED_STATE" ? "reject" : "allow",
+        verdict: violation.reason === "PROTECTED_STATE" || contractPaths.has(violation.path) ? "reject" : "allow",
         reason: violation.reason,
       });
     }
@@ -1526,7 +1530,7 @@ export async function runDisplayedCommand(input: DisplayedCommandInput): Promise
 
   if (blocked !== undefined) throw new ActionBlockedError(blocked);
   const lastProtected = diff.violations.some(
-    (violation) => violation.reason === "PROTECTED_STATE",
+    (violation) => violation.reason === "PROTECTED_STATE" || contractPaths.has(violation.path),
   );
   if (failure !== undefined && !lastProtected) throw failure;
   return { repair, attempts, backups };
@@ -1572,7 +1576,7 @@ interface TicketStepInput {
 }
 
 // [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-413, P28-1, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|P28-1|PX-512)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, P28-1, PX-512, PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|P28-1|PX-512|PX-530)' --for-spec --no-implementation-order`.
 async function runTicketStep(input: TicketStepInput): Promise<void> {
   const { pkg, options, action, state, deps } = input;
   await waitForWindowOf(deps)(options.watcherConfig);
@@ -1583,8 +1587,8 @@ async function runTicketStep(input: TicketStepInput): Promise<void> {
   const rederiveFor = (
     target: Extract<NextAction, { kind: "command" }>,
   ): (() => Promise<RedriveResult>) => async () => {
-    const data = readTicketsOrThrow(pkg.ticketsPath);
-    const next = deriveNextAction(data, state.progress);
+    const ticketsDocument = readTicketsOrThrow(pkg.ticketsPath);
+    const next = deriveNextAction(ticketsDocument, state.progress);
     const advanced = next.kind !== "command"
       || next.ticketKey !== target.ticketKey
       || next.status !== target.status;

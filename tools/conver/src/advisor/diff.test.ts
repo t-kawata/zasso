@@ -10,7 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
-import { repairInvalidProtectedTickets, snapshotWorkspace, verifyWorkspace } from "./diff.js";
+import { repairInvalidProtectedTickets, restoreBackupRoot, snapshotWorkspace, verifyWorkspace } from "./diff.js";
 import { createCommandScope } from "./scope.js";
 import { createScopeWorkspace } from "./test-fixture.js";
 
@@ -486,5 +486,163 @@ describe("corrupt Tickets.json recovery before a command", () => {
     });
     assert.equal(repairs.length, 0);
     assert.equal(existsSync(join(root, ".conver", "restore-backups", "2023-11-14T22-13-20-000Z")), false);
+  });
+});
+
+const ORDER_SIDECAR = "WORKSPACIFY-IMPLEMENTATION-ORDER.json";
+const SMOOTH_RECEIPT = "SMOOTH-VERDICT.json";
+
+/** A valid implementation-order document for the two-package fixture tree. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+function validOrderSidecar(): string {
+  return JSON.stringify({
+    schemaVersion: 1,
+    buildOrder: { levels: [["pkg-0001"], ["pkg-0002"]] },
+    implementationOrder: { levels: [["pkg-0001"], ["pkg-0002"]] },
+    prerequisites: [],
+  });
+}
+
+/** A valid smooth-verdict receipt for the two-package fixture tree. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+function validSmoothReceipt(): string {
+  return JSON.stringify({
+    schemaVersion: 4,
+    verdictPass: true,
+    formulaCompleteness: { status: "pass" },
+    statusDigest: "a".repeat(64),
+    inputDigest: "b".repeat(64),
+    artifactDigest: "c".repeat(64),
+    worklistDigest: "d".repeat(64),
+    viewDigests: { "pkg-0001": "e".repeat(64), "pkg-0002": "f".repeat(64) },
+    mapDigests: { "pkg-0001": "1".repeat(64), "pkg-0002": "2".repeat(64) },
+    formulaDigests: { "pkg-0001": null, "pkg-0002": "3".repeat(64) },
+  });
+}
+
+// @verifies C002
+describe("workspace output contracts (PX-530 C002)", () => {
+  it("C002: keeps a new valid implementation-order sidecar written by an owning package command", () => {
+    for (const command of ["/split-to-tickets", "/condense-tickets"]) {
+      const { root, core } = createScopeWorkspace({ seedOrderSidecar: false });
+      const sidecar = join(root, ORDER_SIDECAR);
+      const scope = createCommandScope(core, command);
+      const snapshot = snapshotWorkspace(root, scope);
+      const content = validOrderSidecar();
+      writeFileSync(sidecar, content);
+      const result = verifyWorkspace(snapshot, root, scope, { command });
+      assert.equal(result.violations.length, 0);
+      assert.equal(readFileSync(sidecar, "utf8"), content);
+      assert.equal(existsSync(join(root, ".conver", "restore-backups")), false);
+    }
+  });
+
+  it("C002: keeps a new valid smooth-verdict receipt written by /graphify-rfc", () => {
+    const { root, core } = createScopeWorkspace();
+    const receiptPath = join(root, SMOOTH_RECEIPT);
+    const scope = createCommandScope(core, "/graphify-rfc");
+    const snapshot = snapshotWorkspace(root, scope);
+    const content = validSmoothReceipt();
+    writeFileSync(receiptPath, content);
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/graphify-rfc" });
+    assert.equal(result.violations.length, 0);
+    assert.equal(readFileSync(receiptPath, "utf8"), content);
+    assert.equal(existsSync(join(root, ".conver", "restore-backups")), false);
+  });
+
+  it("C002: keeps a valid update to an existing tracked sidecar instead of restoring HEAD", () => {
+    const { root, core } = createScopeWorkspace();
+    const sidecar = join(root, ORDER_SIDECAR);
+    const scope = createCommandScope(core, "/split-to-tickets");
+    const snapshot = snapshotWorkspace(root, scope);
+    const content = validOrderSidecar();
+    writeFileSync(sidecar, content);
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/split-to-tickets" });
+    assert.equal(result.violations.length, 0);
+    assert.equal(readFileSync(sidecar, "utf8"), content);
+  });
+
+  it("C002: allows an owning command to leave the declared sidecar absent fail-closed", () => {
+    const { root, core } = createScopeWorkspace();
+    const sidecar = join(root, ORDER_SIDECAR);
+    const scope = createCommandScope(core, "/split-to-tickets");
+    const snapshot = snapshotWorkspace(root, scope);
+    rmSync(sidecar);
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/split-to-tickets" });
+    assert.equal(result.violations.length, 0);
+    assert.equal(existsSync(sidecar), false);
+  });
+});
+
+// @verifies C003
+describe("workspace output contracts (PX-530 C003)", () => {
+  it("C003: restores an invalid update to a pre-existing dirty sidecar and backs up the invalid bytes", () => {
+    const { root, core } = createScopeWorkspace();
+    const sidecar = join(root, ORDER_SIDECAR);
+    const prior = validOrderSidecar();
+    writeFileSync(sidecar, prior);
+    const scope = createCommandScope(core, "/split-to-tickets");
+    const snapshot = snapshotWorkspace(root, scope);
+    const backupRoot = restoreBackupRoot(root, 1_700_000_000_000);
+    writeFileSync(sidecar, "{invalid");
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/split-to-tickets", backupRoot });
+    const violation = result.violations.find((entry) => entry.path === ORDER_SIDECAR);
+    assert.ok(violation);
+    assert.equal(violation.reason, "OUT_OF_SCOPE");
+    assert.equal(readFileSync(sidecar, "utf8"), prior);
+    assert.equal(readFileSync(join(backupRoot, ORDER_SIDECAR), "utf8"), "{invalid");
+  });
+
+  it("C003: removes a new invalid sidecar after backing up its bytes", () => {
+    const { root, core } = createScopeWorkspace({ seedOrderSidecar: false });
+    const sidecar = join(root, ORDER_SIDECAR);
+    const scope = createCommandScope(core, "/split-to-tickets");
+    const snapshot = snapshotWorkspace(root, scope);
+    const backupRoot = restoreBackupRoot(root, 1_700_000_000_000);
+    writeFileSync(sidecar, "{invalid");
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/split-to-tickets", backupRoot });
+    assert.ok(result.violations.some((entry) => entry.path === ORDER_SIDECAR && entry.reason === "OUT_OF_SCOPE"));
+    assert.equal(existsSync(sidecar), false);
+    assert.equal(readFileSync(join(backupRoot, ORDER_SIDECAR), "utf8"), "{invalid");
+  });
+
+  it("C003: restores a sidecar deleted by a non-owning command and reports OUT_OF_SCOPE", () => {
+    const { root, core } = createScopeWorkspace();
+    const sidecar = join(root, ORDER_SIDECAR);
+    const prior = readFileSync(sidecar, "utf8");
+    const scope = createCommandScope(core, "/resolve-ticket");
+    const snapshot = snapshotWorkspace(root, scope);
+    rmSync(sidecar);
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/resolve-ticket" });
+    assert.ok(result.violations.some((entry) => entry.path === ORDER_SIDECAR && entry.reason === "OUT_OF_SCOPE"));
+    assert.equal(readFileSync(sidecar, "utf8"), prior);
+  });
+
+  it("C003: deletes a sidecar created by a non-owning command", () => {
+    const { root, core } = createScopeWorkspace({ seedOrderSidecar: false });
+    const sidecar = join(root, ORDER_SIDECAR);
+    const scope = createCommandScope(core, "/resolve-ticket");
+    const snapshot = snapshotWorkspace(root, scope);
+    writeFileSync(sidecar, validOrderSidecar());
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/resolve-ticket" });
+    assert.ok(result.violations.some((entry) => entry.path === ORDER_SIDECAR && entry.reason === "OUT_OF_SCOPE"));
+    assert.equal(existsSync(sidecar), false);
+  });
+
+  it("C003: restores an invalid update to a pre-existing dirty smooth-verdict receipt", () => {
+    const { root, core } = createScopeWorkspace();
+    const receiptPath = join(root, SMOOTH_RECEIPT);
+    const prior = validSmoothReceipt();
+    writeFileSync(receiptPath, prior);
+    const scope = createCommandScope(core, "/graphify-rfc");
+    const snapshot = snapshotWorkspace(root, scope);
+    const backupRoot = restoreBackupRoot(root, 1_700_000_000_000);
+    writeFileSync(receiptPath, "{\"verdictPass\":false}");
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/graphify-rfc", backupRoot });
+    const violation = result.violations.find((entry) => entry.path === SMOOTH_RECEIPT);
+    assert.ok(violation);
+    assert.equal(violation.reason, "OUT_OF_SCOPE");
+    assert.equal(readFileSync(receiptPath, "utf8"), prior);
+    assert.equal(readFileSync(join(backupRoot, SMOOTH_RECEIPT), "utf8"), "{\"verdictPass\":false}");
   });
 });

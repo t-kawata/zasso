@@ -154,3 +154,102 @@ describe("PX-515 drill documented writer", () => {
     assert.equal(readFileSync(readmePath, "utf8"), "# Updated\n");
   });
 });
+
+// @verifies C005
+describe("workspace output contracts (PX-530 C005)", () => {
+  const ORDER_SIDECAR = "WORKSPACIFY-IMPLEMENTATION-ORDER.json";
+  const SMOOTH_RECEIPT = "SMOOTH-VERDICT.json";
+
+  /** A valid implementation-order document for the two-package fixture tree. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+  function validOrderSidecar(): string {
+    return JSON.stringify({
+      schemaVersion: 1,
+      implementationOrder: { levels: [["pkg-0001"], ["pkg-0002"]] },
+    });
+  }
+
+  /** A valid smooth-verdict receipt for the two-package fixture tree. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+  function validSmoothReceipt(): string {
+    return JSON.stringify({
+      schemaVersion: 4,
+      verdictPass: true,
+      formulaCompleteness: { status: "pass" },
+      statusDigest: "a".repeat(64),
+      inputDigest: "b".repeat(64),
+      artifactDigest: "c".repeat(64),
+      worklistDigest: "d".repeat(64),
+      viewDigests: { "pkg-0001": "e".repeat(64), "pkg-0002": "f".repeat(64) },
+      mapDigests: { "pkg-0001": "1".repeat(64), "pkg-0002": "2".repeat(64) },
+      formulaDigests: { "pkg-0001": null, "pkg-0002": "3".repeat(64) },
+    });
+  }
+
+  it("C005: completes a split stage with a valid root sidecar on the first attempt", async () => {
+    const { root, core } = createScopeWorkspace();
+    const sidecar = join(root, ORDER_SIDECAR);
+    const content = validOrderSidecar();
+    let calls = 0;
+    const response = await runGuardedStageCommand({
+      cwd: core,
+      command: "/split-to-tickets",
+      nowMs: () => NOW_MS,
+      execute: async () => {
+        calls += 1;
+        writeFileSync(sidecar, content);
+        return "split-complete";
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(response, "split-complete");
+    assert.equal(readFileSync(sidecar, "utf8"), content);
+    assert.equal(existsSync(join(restoreBackupRoot(root, NOW_MS), ORDER_SIDECAR)), false);
+  });
+
+  it("C005: completes a graphify stage with a valid root receipt on the first attempt", async () => {
+    const { root, core } = createScopeWorkspace();
+    const receiptPath = join(root, SMOOTH_RECEIPT);
+    const content = validSmoothReceipt();
+    let calls = 0;
+    const response = await runGuardedStageCommand({
+      cwd: core,
+      command: "/graphify-rfc",
+      nowMs: () => NOW_MS,
+      execute: async () => {
+        calls += 1;
+        writeFileSync(receiptPath, content);
+        return "graphify-complete";
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(response, "graphify-complete");
+    assert.equal(readFileSync(receiptPath, "utf8"), content);
+  });
+
+  it("C005: refuses invalid root sidecar output after the bounded retry", async () => {
+    const { root, core } = createScopeWorkspace({ seedOrderSidecar: false });
+    const sidecar = join(root, ORDER_SIDECAR);
+    let calls = 0;
+    await assert.rejects(
+      () => runGuardedStageCommand({
+        cwd: core,
+        command: "/split-to-tickets",
+        nowMs: () => NOW_MS,
+        execute: async () => {
+          calls += 1;
+          writeFileSync(sidecar, "{invalid");
+          return "never";
+        },
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof StageEngineError);
+        assert.equal(error.code, "STAGE_COMMAND_REFUSED");
+        assert.equal(error.classification, "REPAIRABLE");
+        return true;
+      },
+    );
+    assert.equal(calls, 2);
+    assert.equal(existsSync(sidecar), false);
+  });
+});

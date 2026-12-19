@@ -11,8 +11,15 @@ export interface ScopeWorkspace {
   readonly store: string;
 }
 
+/** Options controlling which workspace-root artifacts the fixture seeds. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+export interface ScopeWorkspaceOptions {
+  /** Seed the tracked implementation-order sidecar. Defaults to true for existing tests. */
+  readonly seedOrderSidecar?: boolean;
+}
+
 /** Build a two-package workspace with the protected files the scope guards. */
-export function createScopeWorkspace(): ScopeWorkspace {
+export function createScopeWorkspace(options: ScopeWorkspaceOptions = {}): ScopeWorkspace {
   const root = mkdtempSync(join(tmpdir(), "conver-scope-"));
   writeFileSync(
     join(root, "WORKSPACIFY-TREE-MANIFEST.json"),
@@ -27,10 +34,12 @@ export function createScopeWorkspace(): ScopeWorkspace {
     }),
   );
   writeFileSync(join(root, "WORKSPACIFY-ALLOCATE-MANIFEST.json"), JSON.stringify({ status: "COMPLETE" }));
-  writeFileSync(
-    join(root, "WORKSPACIFY-IMPLEMENTATION-ORDER.json"),
-    JSON.stringify({ implementationOrder: { levels: [["pkg-0001"], ["pkg-0002"]] } }),
-  );
+  if (options.seedOrderSidecar !== false) {
+    writeFileSync(
+      join(root, "WORKSPACIFY-IMPLEMENTATION-ORDER.json"),
+      JSON.stringify({ implementationOrder: { levels: [["pkg-0001"], ["pkg-0002"]] } }),
+    );
+  }
   const core = join(root, "crates", "core");
   const store = join(root, "crates", "store");
   mkdirSync(core, { recursive: true });

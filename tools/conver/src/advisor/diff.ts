@@ -19,14 +19,22 @@ import { writeFileAtomically } from "../atomic-write.js";
 import { readTicketsTextWithRetry } from "../tickets.js";
 import type { TicketsReadOptions } from "../tickets.js";
 import type { CommandScope } from "./scope.js";
+import {
+  WORKSPACE_OUTPUT_CONTRACTS,
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+  type WorkspaceOutputContract,
+  workspaceOutputContractsFor,
+} from "./workspace-outputs.js";
 import { validateHistoryRecord } from "../../.claude/scripts/conver/progress-gif/history.js";
 
-// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-509, PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-530)' --for-spec --no-implementation-order`.
 export interface WorkspaceSnapshot {
   readonly head: string;
   readonly statusPaths: readonly string[];
   readonly protectedContents: Readonly<Record<string, string>>;
   readonly protectedIdentities: Readonly<Record<string, string | null>>;
+  /** Pre-command bytes of declared workspace-root outputs, keyed by relative path. */
+  readonly workspaceOutputContents: Readonly<Record<string, string>>;
 }
 
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
@@ -257,6 +265,29 @@ function isValidNewHistoryFile(content: string): boolean {
   }
   return true;
 }
+/** Root-relative path normalized to forward slashes for cross-platform matching. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+function relativeWorkspacePath(root: string, absolutePath: string): string {
+  return path.relative(root, absolutePath).split(path.sep).join("/");
+}
+
+/** Capture the current bytes of every declared workspace-root output that exists. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+function snapshotWorkspaceOutputContents(root: string): Record<string, string> {
+  const contents: Record<string, string> = {};
+  const relativePaths = new Set(WORKSPACE_OUTPUT_CONTRACTS.map((contract) => contract.relativePath));
+  for (const relative of relativePaths) {
+    const file = path.join(root, relative);
+    try {
+      if (!statSync(file).isFile()) continue;
+      contents[relative] = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+  }
+  return contents;
+}
+
 /** Capture the workspace before a command runs. */
 export function snapshotWorkspace(
   root: string,
@@ -266,7 +297,7 @@ export function snapshotWorkspace(
   const protectedContents: Record<string, string> = {};
   const protectedIdentities: Record<string, string | null> = {};
   for (const file of collectProtectedFiles(scope)) {
-    const relative = path.relative(root, file).split(path.sep).join("/");
+    const relative = relativeWorkspacePath(root, file);
     let content: string;
     if (isTicketsJsonPath(relative)) {
       content = snapshotTicketsText(file, relative, options.ticketsRead);
@@ -280,11 +311,13 @@ export function snapshotWorkspace(
     protectedContents[relative] = content;
     if (isHeartbeatFile(relative)) protectedIdentities[relative] = readIdentity(relative, content);
   }
+  const workspaceOutputContents = scope.workspaceRoot === null ? {} : snapshotWorkspaceOutputContents(root);
   return {
     head: runGit(root, ["rev-parse", "HEAD"]),
     statusPaths: readStatusPaths(root),
     protectedContents,
     protectedIdentities,
+    workspaceOutputContents,
   };
 }
 
@@ -470,6 +503,117 @@ function repairOutOfScope(
   return { backup };
 }
 
+/** Current state of one declared workspace-root output path. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+interface InspectedWorkspaceOutput {
+  readonly exists: boolean;
+  readonly isFile: boolean;
+  readonly content: string | null;
+}
+
+/** Read one declared workspace-root output without following errors into content. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+function inspectWorkspaceOutput(file: string): InspectedWorkspaceOutput {
+  if (!existsSync(file)) return { exists: false, isFile: false, content: null };
+  try {
+    if (!statSync(file).isFile()) return { exists: true, isFile: false, content: null };
+    return { exists: true, isFile: true, content: readFileSync(file, "utf8") };
+  } catch {
+    return { exists: true, isFile: false, content: null };
+  }
+}
+
+/** The snapshot bytes for one relative workspace output path, or null when absent. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+function readWorkspaceOutputSnapshot(
+  contents: Readonly<Record<string, string>>,
+  relative: string,
+): string | null {
+  return Object.prototype.hasOwnProperty.call(contents, relative) ? (contents[relative] ?? null) : null;
+}
+
+/** Result of enforcing the declared workspace-root output contracts for one command. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+interface WorkspaceOutputVerification {
+  readonly violations: readonly DiffViolation[];
+  readonly restored: readonly string[];
+  readonly handledPaths: ReadonlySet<string>;
+}
+
+/**
+ * Accept valid documented output for its owning command and repair every other
+ * change to a declared workspace-root output before the generic out-of-scope scan.
+ */
+/** Inputs needed to verify one command's workspace-root output contracts. */
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+interface WorkspaceOutputVerificationInput {
+  readonly snapshot: WorkspaceSnapshot;
+  readonly root: string;
+  readonly scope: CommandScope;
+  readonly options: VerifyOptions;
+  readonly journalPaths: readonly string[];
+  readonly recordBackup: (relative: string, content: string) => string | null;
+}
+
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+function verifyWorkspaceOutputContracts(
+  input: WorkspaceOutputVerificationInput,
+): WorkspaceOutputVerification {
+  const { snapshot, root, scope, options, journalPaths, recordBackup } = input;
+  const violations: DiffViolation[] = [];
+  const restored: string[] = [];
+  const handledPaths = new Set<string>();
+  if (scope.workspaceRoot === null) return { violations, restored, handledPaths };
+
+  const contractsByPath = new Map<string, WorkspaceOutputContract>();
+  for (const contract of workspaceOutputContractsFor(options.command)) {
+    contractsByPath.set(contract.relativePath, contract);
+  }
+  const declaredPaths = new Set(WORKSPACE_OUTPUT_CONTRACTS.map((contract) => contract.relativePath));
+
+  for (const relative of declaredPaths) {
+    const file = path.join(root, relative);
+    const ownerContract = contractsByPath.get(relative);
+    const before = readWorkspaceOutputSnapshot(snapshot.workspaceOutputContents, relative);
+    const current = inspectWorkspaceOutput(file);
+    const provenance = classifyProvenance(journalPaths, file);
+
+    if (!current.exists) {
+      if (before === null) continue;
+      if (ownerContract !== undefined) {
+        // The documented writer removes the sidecar fail-closed on gate findings;
+        // restoring stale bytes would publish an order the writer rejected.
+        handledPaths.add(relative);
+        continue;
+      }
+      const backup = recordBackup(relative, before);
+      restore(root, relative, before);
+      restored.push(relative);
+      handledPaths.add(relative);
+      violations.push({ path: relative, reason: "OUT_OF_SCOPE", backup, provenance });
+      continue;
+    }
+
+    const after = current.isFile ? current.content : null;
+    if (current.isFile && after === before) continue;
+    if (ownerContract !== undefined && current.isFile && after !== null && ownerContract.validate(root, after)) {
+      handledPaths.add(relative);
+      continue;
+    }
+
+    const backup = after !== null ? recordBackup(relative, after) : null;
+    if (before !== null && current.isFile) {
+      restore(root, relative, before);
+      restored.push(relative);
+    } else if (before === null && current.isFile) {
+      rmSync(file, { force: true });
+    }
+    handledPaths.add(relative);
+    violations.push({ path: relative, reason: "OUT_OF_SCOPE", backup, provenance });
+  }
+  return { violations, restored, handledPaths };
+}
+
 /** Compare the workspace after the command and restore protected state. */
 export function verifyWorkspace(
   snapshot: WorkspaceSnapshot,
@@ -523,10 +667,22 @@ export function verifyWorkspace(
     violations.push({ path: relative, reason: "PROTECTED_STATE", backup, provenance });
   }
 
+  const workspaceOutputs = verifyWorkspaceOutputContracts({
+    snapshot,
+    root,
+    scope,
+    options,
+    journalPaths,
+    recordBackup,
+  });
+  violations.push(...workspaceOutputs.violations);
+  restored.push(...workspaceOutputs.restored);
+
   const known = new Set(Object.keys(snapshot.protectedContents));
   for (const file of collectProtectedFiles(scope)) {
-    const relative = path.relative(root, file).split(path.sep).join("/");
+    const relative = relativeWorkspacePath(root, file);
     if (known.has(relative)) continue;
+    if (workspaceOutputs.handledPaths.has(relative)) continue;
     let content: string | null = null;
     try {
       content = readFileSync(file, "utf8");
@@ -562,6 +718,8 @@ export function verifyWorkspace(
   for (const absolutePath of readStatusPaths(root)) {
     if (beforePaths.has(absolutePath)) continue;
     if (!isOutOfScope(root, absolutePath, scope)) continue;
+    const relative = relativeWorkspacePath(root, absolutePath);
+    if (workspaceOutputs.handledPaths.has(relative)) continue;
     const repair = repairOutOfScope(root, absolutePath, beforePaths, options.backupRoot);
     violations.push({
       path: path.relative(root, absolutePath),

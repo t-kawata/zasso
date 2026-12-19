@@ -225,3 +225,51 @@ describe("PX-515 documented writers", () => {
     assert.equal(decideToolCall(other, createWriteCall(join(root, "README.md")), new GrantRegistry()).reason, "OUT_OF_SCOPE");
   });
 });
+
+// @verifies C004
+// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+describe("workspace output contracts (PX-530 C004)", () => {
+  it("C004: keeps direct writes and shell redirection to root sidecars OUT_OF_SCOPE", () => {
+    const { root, core } = createScopeWorkspace();
+    const sidecar = join(root, "WORKSPACIFY-IMPLEMENTATION-ORDER.json");
+    const scope = createCommandScope(core, "/split-to-tickets");
+    assert.equal(scope.writeRoots.includes(sidecar), false);
+    const writeDecision = decideToolCall(scope, createWriteCall(sidecar), new GrantRegistry());
+    assert.equal(writeDecision.verdict, "reject");
+    assert.equal(writeDecision.reason, "OUT_OF_SCOPE");
+    const redirectDecision = decideToolCall(
+      scope,
+      createBashCall(`printf '{}' > ${sidecar}`),
+      new GrantRegistry(),
+    );
+    assert.equal(redirectDecision.verdict, "reject");
+    assert.equal(redirectDecision.reason, "OUT_OF_SCOPE");
+  });
+
+  it("C004: allows the documented writer Bash invocation under the owning package command", () => {
+    const { root, core } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/split-to-tickets");
+    const writer = createBashCall(
+      `node .claude/scripts/sequences-slice/verify-implementation-order.mjs --workspace=${root} --write`,
+    );
+    assert.equal(decideToolCall(scope, writer, new GrantRegistry()).verdict, "allow");
+    const receiptWriter = createBashCall(
+      `node .claude/scripts/rfc-graph/verify-smooth-verdict.mjs --package=${core} --write`,
+    );
+    const graphify = createCommandScope(core, "/graphify-rfc");
+    assert.equal(decideToolCall(graphify, receiptWriter, new GrantRegistry()).verdict, "allow");
+  });
+
+  it("C004: keeps protecting protected state and other packages unchanged", () => {
+    const { root, core, store } = createScopeWorkspace();
+    const scope = createCommandScope(core, "/split-to-tickets");
+    assert.equal(
+      decideToolCall(scope, createWriteCall(join(root, ".conver", "workspace.lock")), new GrantRegistry()).reason,
+      "PROTECTED_STATE",
+    );
+    assert.equal(
+      decideToolCall(scope, createWriteCall(join(store, "src", "port.rs")), new GrantRegistry()).reason,
+      "OUT_OF_SCOPE",
+    );
+  });
+});
