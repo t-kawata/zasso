@@ -1,3 +1,4 @@
+// [::TICKET::] PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-532 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
@@ -567,6 +568,10 @@ mock.module("./checkpoint-push.js", {
 mock.module("./stage-engine.js", {
   exports: {
     promptOverrideFor: () => undefined,
+    defaultAssertPrecondition: () => {},
+    defaultAssertArtifact: () => {},
+    defaultAssertAcceptance: () => {},
+    runSharedStageAttempt: async () => ({ outcome: "accepted", response: "", attempts: 1 }),
     StageEngineError: class extends Error {
       readonly code: string;
 // [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.

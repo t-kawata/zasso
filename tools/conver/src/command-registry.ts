@@ -178,14 +178,16 @@ export function isExcludedCommand(token: string): boolean {
   return EXCLUDED_COMMANDS.includes(token);
 }
 
-// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-531, PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-531|PX-532)' --for-spec --no-implementation-order`.
 export type PromptClassification =
   | { readonly kind: "registered"; readonly spec: CommandSpec; readonly token: string }
+  | { readonly kind: "excluded"; readonly token: string }
   | { readonly kind: "arbitrary"; readonly token: string | null };
 
 export function classifyPrompt(prompt: string): PromptClassification {
   const token = firstCommandToken(prompt);
   if (token === null) return { kind: "arbitrary", token: null };
+  if (isExcludedCommand(token)) return { kind: "excluded", token };
   const spec = findCommandSpec(token);
   if (spec === null) return { kind: "arbitrary", token };
   return { kind: "registered", spec, token };

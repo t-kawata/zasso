@@ -7,13 +7,14 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { classifyPrompt } from "./command-registry.js";
 
 export const LIST_PLAN_SCHEMA_VERSION = 1 as const;
 export const LIST_PROMPT_MESSAGE_SEPARATOR = "\n";
 const LIST_TOP_LEVEL_KEYS = new Set(["schemaVersion", "entries"]);
 const LIST_ENTRY_KEYS = new Set(["id", "cwd", "prompt", "messages"]);
 
-// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-531, PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-531|PX-532)' --for-spec --no-implementation-order`.
 export type ListPlanErrorCode =
   | "LIST_INVALID_JSON"
   | "LIST_SCHEMA_INVALID"
@@ -24,7 +25,10 @@ export type ListPlanErrorCode =
   | "LIST_CWD_NOT_FOUND"
   | "LIST_CWD_NOT_DIRECTORY"
   | "LIST_PROMPT_EMPTY"
-  | "LIST_MESSAGES_INVALID";
+  | "LIST_MESSAGES_INVALID"
+  | "LIST_PROMPT_LEADING_BLANK"
+  | "LIST_UNKNOWN_COMMAND"
+  | "LIST_SOURCE_READ_ERROR";
 
 // [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
 export class ListPlanError extends Error {
@@ -121,11 +125,12 @@ export function composeEntryPrompt(prompt: string, messages: readonly string[]):
 
 /** Stable digest of the ordered, resolved entries. */
 export function computeListDigest(
-  entries: readonly Pick<ListEntryPlan, "cwd" | "prompt" | "messages">[],
+  entries: readonly Pick<ListEntryPlan, "id" | "cwd" | "prompt" | "messages">[],
 ): string {
   const canonical = JSON.stringify({
     schemaVersion: LIST_PLAN_SCHEMA_VERSION,
     entries: entries.map((entry) => ({
+      id: entry.id,
       cwd: entry.cwd,
       prompt: entry.prompt,
       messages: [...entry.messages],
@@ -134,7 +139,7 @@ export function computeListDigest(
   return "sha256:" + createHash("sha256").update(canonical).digest("hex");
 }
 
-// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-531, PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-531|PX-532)' --for-spec --no-implementation-order`.
 function validateRawEntry(
   raw: unknown,
   index: number,
@@ -149,20 +154,33 @@ function validateRawEntry(
       throw new ListPlanError("LIST_ENTRY_INVALID", `entries[${index}] has unknown field: ${key}`);
     }
   }
-  if (raw.id !== undefined) {
-    if (!isNonEmptyString(raw.id)) {
-      throw new ListPlanError("LIST_ENTRY_INVALID", `entries[${index}].id must be a non-empty string`);
-    }
-    if (seenIds.has(raw.id)) {
-      throw new ListPlanError("LIST_DUPLICATE_ID", `duplicate entry id: ${raw.id}`);
-    }
-    seenIds.add(raw.id);
+  if (raw.id !== undefined && !isNonEmptyString(raw.id)) {
+    throw new ListPlanError("LIST_ENTRY_INVALID", `entries[${index}].id must be a non-empty string`);
   }
+  const id = typeof raw.id === "string" ? raw.id : `entry-${index}`;
+  if (seenIds.has(id)) {
+    throw new ListPlanError("LIST_DUPLICATE_ID", `duplicate entry id: ${id}`);
+  }
+  seenIds.add(id);
   if (!isNonEmptyString(raw.cwd)) {
     throw new ListPlanError("LIST_ENTRY_INVALID", `entries[${index}].cwd must be a non-empty string`);
   }
   if (!isNonEmptyString(raw.prompt)) {
     throw new ListPlanError("LIST_PROMPT_EMPTY", `entries[${index}].prompt must be a non-empty string`);
+  }
+  const firstLine = raw.prompt.split("\n", 1)[0] ?? "";
+  if (firstLine.trim() === "" && raw.prompt.trimStart().startsWith("/")) {
+    throw new ListPlanError(
+      "LIST_PROMPT_LEADING_BLANK",
+      `entries[${index}].prompt has a blank line before a slash command`,
+    );
+  }
+  const classification = classifyPrompt(raw.prompt);
+  if (classification.kind === "arbitrary" && classification.token !== null && classification.token.startsWith("/")) {
+    throw new ListPlanError(
+      "LIST_UNKNOWN_COMMAND",
+      `entries[${index}].prompt names an unknown slash command: ${classification.token}`,
+    );
   }
   const messagesInput = raw.messages === undefined ? [] : raw.messages;
   if (!Array.isArray(messagesInput)) {
@@ -192,7 +210,7 @@ function validateRawEntry(
   const canonicalCwd = path.resolve(io.realpath(resolvedCwd));
   return {
     index,
-    id: typeof raw.id === "string" ? raw.id : `entry-${index}`,
+    id,
     cwd: canonicalCwd,
     prompt: raw.prompt,
     messages,
@@ -240,9 +258,16 @@ export function validateListPlan(
 /** Read, parse and validate one list JSON file. */
 export function loadListPlan(filePath: string, io?: Partial<ListPlanIo>): ListPlan {
   const resolvedIo = mergeIo(io);
+  let rawText: string;
+  try {
+    rawText = resolvedIo.readFile(filePath);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new ListPlanError("LIST_SOURCE_READ_ERROR", `cannot read list JSON ${filePath}: ${message}`);
+  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(resolvedIo.readFile(filePath));
+    parsed = JSON.parse(rawText);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new ListPlanError("LIST_INVALID_JSON", `cannot parse list JSON ${filePath}: ${message}`);

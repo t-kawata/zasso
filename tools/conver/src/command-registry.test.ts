@@ -1,3 +1,4 @@
+// [::TICKET::] PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-532 --for-spec --no-implementation-order`.
 // @verifies C003
 // command-registry.test.ts — PX-531 complete command registry and exact slash prefix detection.
 import assert from "node:assert/strict";
@@ -36,7 +37,7 @@ describe("command registry PX-531", () => {
     assert.equal(classifyPrompt("/explain-seed").kind, "registered");
     assert.equal(classifyPrompt("/explain-seed extra\nfree text").kind, "registered");
     assert.equal(classifyPrompt("/explain-seedFOO").kind, "arbitrary");
-    assert.equal(classifyPrompt("/plan").kind, "arbitrary");
+    assert.equal(classifyPrompt("/plan").kind, "excluded");
     assert.equal(classifyPrompt("plain arbitrary message").kind, "arbitrary");
     assert.equal(classifyPrompt("\n/sessions").kind, "arbitrary");
   });

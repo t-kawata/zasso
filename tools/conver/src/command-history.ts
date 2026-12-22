@@ -1,6 +1,9 @@
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
+import { findCommandSpec } from "./command-registry.js";
+import type { EscalationFamily } from "./command-registry.js";
+
 // command-history.ts — the last ten command executions and the fail-stop rule.
 //
 // The loop re-reads Tickets.json before every execution, so an unchanged
@@ -152,6 +155,39 @@ export const STAGE_ESCALATION_MESSAGES: readonly [string, string, string] = Obje
     "Complete cross-package work where required using existing design and information; " +
     "reach the stage's terminal completion condition immediately.",
 ]);
+/**
+ * Workspace-scoped command escalation texts.
+ *
+ * These commands own design/integration artifacts rather than a ticket status,
+ * so they must never instruct the agent to emit a ticket status transition.
+ */
+export const WORKSPACE_ESCALATION_MESSAGES: readonly [string, string, string] = Object.freeze([
+  "Same workspace command already sent; its terminal condition is unreached. " +
+    "Complete cross-package work wherever required to prevent omissions, contradictions, " +
+    "deficiencies, or hazards involving other packages, or any possibility of them. " +
+    "The design and information needed for accurate, safe work already exist in full. " +
+    "Never ask or consult a human; decide everything yourself and finish this command now.",
+  "Repeated workspace command execution. Do not stop, defer, or ask a human. " +
+    "Cross-package work is mandatory wherever omission, contradiction, deficiency, or hazard could arise. " +
+    "All necessary design and information exist. " +
+    "Decide and complete the command now; reach its terminal completion condition.",
+  "FINAL ATTEMPT. If this workspace command does not reach its terminal completion condition after this execution, " +
+    "conver stops and reports the failure. Do not ask a human or defer. " +
+    "Complete cross-package work where required using existing design and information; " +
+    "reach the terminal condition immediately.",
+]);
+
+/** Select the escalation message set for a registry family. */
+export function escalationMessagesForFamily(
+// [::TICKET::] PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-532 --for-spec --no-implementation-order`.
+  family: EscalationFamily,
+): readonly [string, string, string] {
+  if (family === "workspace") return WORKSPACE_ESCALATION_MESSAGES;
+  if (family === "package") return PACKAGE_ESCALATION_MESSAGES;
+  if (family === "stage") return STAGE_ESCALATION_MESSAGES;
+  return ESCALATION_MESSAGES;
+}
+
 /** Commands whose completion unit is a package, not one ticket. */
 const PACKAGE_SCOPED_COMMANDS: ReadonlySet<string> = new Set([
   "/consolidate-stubs",
@@ -177,6 +213,8 @@ const STAGE_SCOPED_COMMANDS: ReadonlySet<string> = new Set([
 /** Select the escalation message set for the command's completion unit. */
 export function escalationMessagesForCommand(command: string): readonly [string, string, string] {
   const firstToken = command.trim().split(/\s+/, 1)[0] ?? "";
+  const spec = findCommandSpec(firstToken);
+  if (spec !== null) return escalationMessagesForFamily(spec.escalationFamily);
   if (PACKAGE_SCOPED_COMMANDS.has(firstToken)) return PACKAGE_ESCALATION_MESSAGES;
   if (STAGE_SCOPED_COMMANDS.has(firstToken)) return STAGE_ESCALATION_MESSAGES;
   return ESCALATION_MESSAGES;

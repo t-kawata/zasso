@@ -348,7 +348,7 @@ export function parseCliOptions(argv: string[]): CliOptions {
 }
 
 /** A CLI-level session or stage-hook mistake, reported before any stage command. */
-// [::TICKET::] PX-474, PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-531)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-531, PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-531|PX-532)' --for-spec --no-implementation-order`.
 export class SessionCliError extends Error {
   constructor(
     readonly code:
@@ -357,7 +357,8 @@ export class SessionCliError extends Error {
       | "INVALID_SESSION_ID"
       | "INVALID_STAGE_HOOK"
       | "LIST_WATCHER_REQUIRED"
-      | "LIST_FLAG_CONFLICT",
+      | "LIST_FLAG_CONFLICT"
+      | "LIST_MUSE_UNSUPPORTED",
     message: string,
   ) {
     super(message);
@@ -405,6 +406,7 @@ export function validateListModeInvocation(input: {
   listPath?: string;
   watcherConfig?: string;
   sessionId?: string;
+  mode?: ProviderMode;
   argv: readonly string[];
 }): void {
   if (input.listPath === undefined) return;
@@ -428,6 +430,17 @@ export function validateListModeInvocation(input: {
         `${flag} is not valid with -l / --list; list entries carry their own prompts`,
       );
     }
+  }
+  const argvMuse = input.argv.some((token, index) => (
+    token === "--mode=muse"
+    || token === "-M=muse"
+    || (token === "--mode" || token === "-M") && input.argv[index + 1] === "muse"
+  ));
+  if (input.mode === "muse" || argvMuse) {
+    throw new SessionCliError(
+      "LIST_MUSE_UNSUPPORTED",
+      "-M muse is not supported with -l / --list; use the default deepseek provider",
+    );
   }
 }
 

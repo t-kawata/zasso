@@ -5,6 +5,7 @@
 // commands in an existing directory. Every failure is named and happens before an
 // ACP child is spawned.
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import type { DirectoryScope } from "./command-registry.js";
@@ -142,12 +143,18 @@ function readManifestPackages(root: string, io: DirectoryScopeIo): readonly Mani
   return result;
 }
 
-// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-531, PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-531|PX-532)' --for-spec --no-implementation-order`.
 function requireWorkspaceSentinel(
   commandName: string,
   cwd: string,
   io: DirectoryScopeIo,
 ): void {
+  if (isDeclaredPackageDirectory(cwd, io)) {
+    throw new DirectoryScopeError(
+      "PACKAGE_DIRECTORY_REQUIRED",
+      `${cwd} is a declared package directory; ${commandName} requires a workspace root`,
+    );
+  }
   if (fileExists(io, path.join(cwd, TREE_MANIFEST))) return;
   if (commandName === "/workspacify-tree") {
     if (fileExists(io, path.join(cwd, SYSTEM_DESIGN))) return;
@@ -176,7 +183,7 @@ function requireWorkspaceSentinel(
     if (fileExists(io, script) || io.isDirectory(path.join(cwd, ".claude", "scripts", "workspacify-reverse"))) return;
     throw new DirectoryScopeError("WORKSPACE_ROOT_REQUIRED", `/workspacify-reverse requires the reverse scripts under ${cwd}`);
   }
-  if (io.isDirectory(path.join(cwd, ".claude"))) return;
+  if (io.isDirectory(path.join(cwd, ".claude")) && fileExists(io, path.join(cwd, SYSTEM_DESIGN))) return;
   throw new DirectoryScopeError("WORKSPACE_ROOT_REQUIRED", `${commandName} must run at a workspace root: ${cwd}`);
 }
 
@@ -206,6 +213,43 @@ function inspectPackageDirectory(
     }
   }
   return { ok: true, cwd: canonicalCwd, workspaceRoot, packageId: matched.id };
+}
+
+/** Expand a leading ~ against the supplied home directory and resolve the token. */
+export function resolvePromptArguments(
+  prompt: string,
+  cwd: string,
+  homeDir: string = os.homedir(),
+): readonly string[] {
+  const firstLine = prompt.split("\n", 1)[0] ?? "";
+  return firstLine.trim().split(/\s+/).slice(1)
+    .filter((token) => !token.includes("="))
+    .map((token) => {
+      const expanded = token === "~"
+        ? homeDir
+        : token.startsWith("~/")
+          ? path.join(homeDir, token.slice(2))
+          : token;
+      return path.resolve(cwd, expanded);
+    });
+}
+
+// [::TICKET::] PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-532 --for-spec --no-implementation-order`.
+function isDeclaredPackageDirectory(cwd: string, io: DirectoryScopeIo): boolean {
+  const canonicalCwd = path.resolve(io.realpath(cwd));
+  let current = path.dirname(canonicalCwd);
+  for (;;) {
+    if (fileExists(io, path.join(current, TREE_MANIFEST))) {
+      const packages = readManifestPackages(current, io);
+      return packages.some((entry) => {
+        const candidate = path.resolve(current, entry.path);
+        return path.resolve(io.realpath(candidate)) === canonicalCwd;
+      });
+    }
+    const parent = path.dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
 }
 
 /** Inspect one cwd against a command directory scope. */

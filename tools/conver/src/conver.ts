@@ -1960,6 +1960,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
 
 // [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
 export async function main(): Promise<void> {
+// [::TICKET::] PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-532 --for-spec --no-implementation-order`.
   let options: CliOptions;
   try {
     options = parseCliOptions(process.argv);
@@ -1971,6 +1972,7 @@ export async function main(): Promise<void> {
       ...(options.listPath === undefined ? {} : { listPath: options.listPath }),
       ...(options.watcherConfig === undefined ? {} : { watcherConfig: options.watcherConfig }),
       ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+      mode: options.mode,
       argv: process.argv.slice(2),
     });
   } catch (error) {
@@ -2025,13 +2027,25 @@ export async function main(): Promise<void> {
     process.stdout.write(`  entries=${listPlan.entries.length}\n`);
     process.stdout.write(`  session=${options.sessionId ?? ""}\n`);
     process.stdout.write(`  watcherConfig=${options.watcherConfig ?? ""}\n`);
-    const result = await runListMode({
-      plan: listPlan,
-      config: listWatcherConfig,
-      sessionId: options.sessionId ?? "",
-      cli: options,
-      root: process.cwd(),
-    });
+    let result: Awaited<ReturnType<typeof runListMode>>;
+    try {
+      result = await runListMode({
+        plan: listPlan,
+        config: listWatcherConfig,
+        sessionId: options.sessionId ?? "",
+        cli: options,
+        root: process.cwd(),
+      });
+    } catch (error) {
+      const code = error !== null && typeof error === "object" && "code" in error
+        ? String((error as { code?: unknown }).code ?? "LIST_SESSION_ERROR")
+        : "LIST_SESSION_ERROR";
+      process.stderr.write(
+        `conver.js — list session error [${code}]: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+      process.exit(1);
+      return;
+    }
     if (result.outcome === "stopped") {
       if (result.detail !== undefined) {
         process.stderr.write(`${formatStopDetail(result.detail, listPlan.sourcePath)}\n`);

@@ -1,3 +1,4 @@
+// [::TICKET::] PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-532 --for-spec --no-implementation-order`.
 // @verifies C002
 // list-plan.test.ts — PX-531 list JSON schema, validation and messages composition.
 import assert from "node:assert/strict";
@@ -53,14 +54,14 @@ describe("list-plan PX-531", () => {
       {
         schemaVersion: 1,
         entries: [
-          { cwd: "~/shyme/loom", prompt: "/a", messages: [] },
-          { cwd: "~/shyme/loom", prompt: "/b", messages: ["m"] },
+          { cwd: "~/shyme/loom", prompt: "plain a", messages: [] },
+          { cwd: "~/shyme/loom", prompt: "plain b", messages: ["m"] },
         ],
       },
       { sourcePath: "/tmp/list.json", io: fixtureIo() },
     );
-    assert.deepEqual(plan.entries.map((entry) => entry.prompt), ["/a", "/b"]);
-    assert.equal(plan.entries[1].effectivePrompt, "/b\nm");
+    assert.deepEqual(plan.entries.map((entry) => entry.prompt), ["plain a", "plain b"]);
+    assert.equal(plan.entries[1].effectivePrompt, "plain b\nm");
     assert.equal(plan.digest, computeListDigest(plan.entries));
   });
 

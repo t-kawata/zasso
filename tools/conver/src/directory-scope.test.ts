@@ -1,3 +1,4 @@
+// [::TICKET::] PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-532 --for-spec --no-implementation-order`.
 // @verifies C004
 // directory-scope.test.ts — PX-531 workspace/package/any directory inspection.
 import assert from "node:assert/strict";
@@ -74,7 +75,7 @@ describe("directory scope PX-531", () => {
   });
 
   it("C004: rejects workspace command in package directory and package sibling prefixes", () => {
-    rejectsWith("/tmp/ws/crates/a", { name: "/educe-sequences", directoryScope: "workspace" }, "WORKSPACE_ROOT_REQUIRED");
+    rejectsWith("/tmp/ws/crates/a", { name: "/educe-sequences", directoryScope: "workspace" }, "PACKAGE_DIRECTORY_REQUIRED");
     rejectsWith("/tmp/ws/crates/abx", { name: "/explain-seed", directoryScope: "package" }, "PACKAGE_DIRECTORY_REQUIRED");
     rejectsWith("/tmp/ws/crates", { name: "/explain-seed", directoryScope: "package" }, "PACKAGE_DIRECTORY_REQUIRED");
   });
