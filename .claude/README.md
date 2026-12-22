@@ -737,7 +737,7 @@ node .claude/scripts/conver/advisor.js --root=<workspace> \
 
 ## conver.js — ACP ベースのチケット処理パイプライン
 
-`conver.js` はこのプロジェクトの中心的な成果物です。`@agentclientprotocol/claude-agent-acp` を通じて Claude Code のセッションをプログラムから制御します。既定では **workspacify から drill までの全段**を、ワークスペースルートとパッケージディレクトリを安全な実装順に移動しながら実行します。`-T` を渡すと、正準順序の任意の連続区間（例: 実装グループのみ `make,plan,start,review,resolve,consolidate,find`）を同じ順序で実行します。
+`conver.js` はこのプロジェクトの中心的な成果物です。`@agentclientprotocol/claude-agent-acp` を通じて Claude Code のセッションをプログラムから制御します。既定では **workspacify から drill までの全段**を、ワークスペースルートとパッケージディレクトリを安全な実装順に移動しながら実行します。`-T` を渡すと、正準順序の任意の連続区間（例: 実装グループのみ `make,plan,start,review,resolve,consolidate,find`）を同じ順序で実行します。`-l`/`--list` はパイプラインとは独立に、JSON に列挙した任意ディレクトリ・任意プロンプトを順番に実行します（下記「リストモード」）。
 
 ### 使用方法
 
@@ -777,16 +777,17 @@ workspacify 起点の計画は `SYSTEM-DESIGN.md` の存在だけを、educe 起
 | `-c`, `--count` | ワークスペース全体で処理するチケット数の上限 | `999999` |
 | `-r`, `--resolve-every` | パッケージごとに N チケット完了ごとに resolve | `3` |
 | `-p`, `--push` | resolve 後に `/epush-branch` を実行（0/1） | `1` |
-| `-M`, `--mode` | プロバイダープリセット。`muse` は Muse Ember 1.1（`https://api.meta.ai`）、`deepseek` は従来の DeepSeek（`deepseek-flash` / `https://api.deepseek.com/anthropic`）。`-m`/`-u` を併記した場合はその値がプリセットより優先され、指定していない項目だけプリセット値が使われます。未知の値は起動前に拒否されます | `muse` |
-| `-m`, `--model` | 使用モデル | `muse-ember-1.1`（`-M deepseek` 時は `deepseek-flash`） |
-| `-u`, `--url` | Anthropic 互換 base URL | `https://api.meta.ai`（`-M deepseek` 時は `https://api.deepseek.com/anthropic`） |
+| `-M`, `--mode` | プロバイダープリセット。`deepseek` は DeepSeek（`deepseek-flash` / `https://api.deepseek.com/anthropic`）、`muse` は Muse Ember 1.1（`https://api.meta.ai`）。`-m`/`-u` を併記した場合はその値がプリセットより優先され、指定していない項目だけプリセット値が使われます。未知の値は起動前に拒否されます | `deepseek` |
+| `-m`, `--model` | 使用モデル | `deepseek-flash`（`-M muse` 時は `muse-ember-1.1`） |
+| `-u`, `--url` | Anthropic 互換 base URL | `https://api.deepseek.com/anthropic`（`-M muse` 時は `https://api.meta.ai`） |
 | `-v`, `--verbose` | 詳細表示（0/1） | `1` |
 | `--timeout` | 各コマンドの総タイムアウト（秒）。無応答な待ち時間も含めて超過時に `CommandTimeoutError` で失敗し、セッション層では再試行しない（tick 層の間隔制御に委ねる） | `5400` |
 | `--idle-timeout` | コマンドの無活動（セッション更新なし）タイムアウト（秒）。`0` で無効。長い無言ツール実行を誤殺しないため既定は無効 | `0` |
 | `-b`, `--bind-review-in-one-session` | make/plan/start/review を同一セッションに結合（0/1） | `1` |
 | `-w`, `--watcher` | Watcher 設定ファイルのパス（指定時は Watcher モード起動。`runMode: "recurring"`（既定）は各 tick で選択した計画を実行し、計画完了で exit 0。`"once"` は窓内で1回だけ実行して終了） | — |
 | `-S`, `--session` | 明示的なセッションID。`-w` 指定時は必須、`-w` なしでは拒否。半角英数字・`-`・`_`、1..64文字（小文字に正規化）。同じ ID は進行中バッチを再開し、完了済み ID は拒否 | — |
-| `--notify-stages` | upstream 段のラウンド完了を Slack 通知。`off`（既定）/`all`/カンマ区切り（workspacify,educe,explain,grill,smooth,graphify,boundify,split） | `off` |
+| `-l`, `--list` | リスト JSON のパス。`-w` と `-S` が必須。`entries` を JSON 順に各エントリの `cwd` で ACP 実行する。`messages` は `\n` で連結してプロンプトに追加。`-M muse` は未対応（`LIST_MUSE_UNSUPPORTED`）。パイプライン専用フラグ（`-T`, `-P`, `--allow-workspace-scope`, `-c`, `-r`, `-p`, `-n`, `--max-find-rounds`, `--notify-stages`, `--push-stages`）とは併用不可 | — |
+| `--notify-stages` | upstream 段のラウンド完了を Slack 通知。`all`（既定）/`off`/カンマ区切り（workspacify,educe,explain,grill,smooth,graphify,boundify,split） | `all` |
 | `--push-stages` | upstream 段のラウンド完了後にチェックポイントを commit/push。`off`（既定）/`all`/カンマ区切り | `off` |
 | `--allow-protected-branch` | main/master/release/* へのチェックポイント push を許可（0/1） | `0` |
 | `-n`, `--no-find` | 全 reviewed 後の find をスキップ（consolidate は実行）（0/1） | `0` |
@@ -800,7 +801,7 @@ workspacify 起点の計画は `SYSTEM-DESIGN.md` の存在だけを、educe 起
 
 チケットはパッケージごとに導出し、再送は3回のエスカレーションに固定されています。
 
-プロバイダーは既定で Muse（`muse-ember-1.1` / `https://api.meta.ai`）です。従来の DeepSeek で実行したい場合は `-M deepseek` を指定してください（`-k` の API キーは使用するプロバイダーのものを渡します）。`-m` / `-u` は `-M` の有無にかかわらず効き、指定した項目だけプリセット値を上書きします（例: `-M deepseek -m deepseek-v4-pro`、モデルだけを変えて既定 URL のまま実行する `-m <model>`）。起動バナーに `mode=` / `model=` / `baseUrl=` が表示されるため、実際に解決された組み合わせを起動直後に確認できます。
+プロバイダーは既定で DeepSeek（`deepseek-flash` / `https://api.deepseek.com/anthropic`）です。Muse で実行したい場合は `-M muse` を指定してください（`-k` の API キーは使用するプロバイダーのものを渡します。Muse では `--meta-api-key` を省略すると `-k` をフォールバックします）。`-m` / `-u` は `-M` の有無にかかわらず効き、指定した項目だけプリセット値を上書きします（例: `-M muse -m muse-ember-1.1`、モデルだけを変えて既定 URL のまま実行する `-m <model>`）。起動バナーに `mode=` / `model=` / `baseUrl=` が表示されるため、実際に解決された組み合わせを起動直後に確認できます。
 
 ### `-T` — パイプライン全体の選択実行
 
@@ -868,7 +869,7 @@ make, plan, start, review, resolve, consolidate, find, crystalize, drill
 - `-r` の resolve はパッケージ単位で数え、次のチケットへ進む前に実行します（`-p 1` なら `/epush-branch` も）。
 - `/find-omissions` は引数なしで呼びます。グラフはパッケージ直下の `RFC-GRAPH.json` からコマンド側が導出します（コマンド側の変更は手作業で配布）。
 - 直近10件のコマンド実行を FIFO で保持し、同じチケット・同じコマンドの繰り返しを検知します。3回は英語の指示を強めて再送し、それでも status が進まなければ Slack に停止事由を通知して conver を終了します。
-- Slack は**フェーズ単位**です。フェーズ内の全チケットが reviewed になった時点で、ワークスペース／パッケージ／フェーズ／`n/N`／最後のチケット／パッケージ完了フラグを1行で送ります。進捗一覧や find の統合詳細は送りません。
+- Slack は**フェーズ単位**です。フェーズ内の全チケットが reviewed になった時点で、ワークスペース／パッケージ／フェーズ／`n/N`／最後のチケット／パッケージ完了フラグを1行で送ります。進捗一覧や find の統合詳細は送りません。upstream 段のラウンド完了通知は `--notify-stages` が既定で `all` のため有効です（`--notify-stages off` で抑止できます）。
 
 ### コンソール表示と進捗ヘッダー
 
@@ -1025,6 +1026,72 @@ flowchart TD
 - **`-n 1` の注意**: `-n 1` は find のみを省略し、consolidate は実行します。endpoint 判定では find を `SKIPPED` として記録します。
 
 > 日跨ぎ窓（`startTime` > `endTime`、例: 22:00〜06:00）では、`days` と `daysOfWeek` の両方を**その瞬間の現地暦日**で判定します。月曜夜から火曜未明まで連続して稼働させたい場合は `daysOfWeek: [1,2]` のように両方の曜日を列挙します。
+
+### リストモード — `-l`/`--list` による任意プロンプトの逐次実行
+
+`-l <list.json>` は、複数のワークスペースやパッケージにまたがる任意のプロンプトを JSON の順に ACP へ送る実行モードです。通常のパイプラインや `-T` は起動せず、既存の `-w` Watcher の窓判定とロックを再利用します。時間帯の安い枠（例: `.claude/scripts/conver/watcher-config-deepseek-off-peek.json`）に `deepseek-flash` で大量実行を予約する用途を想定しています。
+
+`-l` には `-w <config.json>` と `-S <session-id>` が必須です（`LIST_WATCHER_REQUIRED` / `SESSION_REQUIRED`）。各エントリが自前の `cwd` とプロンプトを持つため、パイプライン専用フラグ（`-T`, `-P`, `--allow-workspace-scope`, `-c`, `-r`, `-p`, `-n`, `--max-find-rounds`, `--notify-stages`, `--push-stages`）を明示すると `LIST_FLAG_CONFLICT` で起動前に拒否されます。`-M muse` は Meta proxy 未初期化のため list mode では `LIST_MUSE_UNSUPPORTED` で拒否されます（default の deepseek を使用）。
+
+```json
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "loom-expand",
+      "cwd": "~/shyme/loom",
+      "prompt": "/workspacify-expand ~/shyme/nanca/docs/amend-packets/loom/new-packages/loom-binding-p2pbx-workspacify-expand.md",
+      "messages": [
+        "補足メッセージ 1",
+        "改行も\nそのまま含めて渡す"
+      ]
+    },
+    {
+      "cwd": "~/shyme/loom/packages/loom-core",
+      "prompt": "/amend-rfc-up ~/shyme/nanca/docs/amend-packets/loom/core/amend.md"
+    }
+  ]
+}
+```
+
+| フィールド | 内容 | 制約 |
+|-----------|------|------|
+| `schemaVersion` | スキーマ版 | `1` 固定 |
+| `entries` | 実行エントリの配列 | 非空。JSON の記載順を実行順として保持 |
+| `entries[].id` | 通知・セッション記録で使う任意ID | 非空文字列。省略時は `entry-<index>`。明示IDの重複は `LIST_DUPLICATE_ID` |
+| `entries[].cwd` | そのエントリの実行ディレクトリ | 絶対パスまたは `~/` 先頭（`~` を展開）。存在するディレクトリであること。相対パスは拒否 |
+| `entries[].prompt` | ACP に送る主プロンプト | 非空文字列 |
+| `entries[].messages` | 主プロンプトに追加するメッセージ配列 | 省略可。各要素は非空文字列 |
+
+- **プロンプト合成**: 実効プロンプトは `[prompt, ...messages].join("\n")` です。JSON の `"\n"` エスケープで書かれた改行はそのまま保持され、`messages` の各要素は別行として主プロンプトの後ろに連結されます。`messages` 付きエントリには `BACKGROUND CONTEXT ONLY` ディレクティブを付加し、追加メッセージを設計変更の根拠にしないことを明示します（prompt-only エントリの合成は不変）。
+- **厳格な検証**: トップレベルとエントリの未知フィールドは拒否されます。JSON 不正・スキーマ不正・空 `entries`・重複ID（default `entry-N` と明示IDの衝突を含む）・相対/不存在 `cwd`・空プロンプト・先頭空行後の slash command・未知 slash command は、ACP セッションを1つも開始せず `conver.js — list error [CODE]: ...` で exit 1 します（`LIST_PROMPT_LEADING_BLANK`, `LIST_UNKNOWN_COMMAND`, `LIST_DUPLICATE_ID`, `LIST_SOURCE_READ_ERROR`）。`/plan`・`/sessions`・`/skill-health` は `excluded` として明示分類され、登録コマンド用のガード・oracle 対象外です。
+- **ディレクトリ事前検査**: 全エントリの `cwd` が、そのプロンプトの登録コマンドのディレクトリ契約に一致するかを、最初の送信前に全件検査します（`conver.js — list directory error [CODE]: ...`）。失敗時は先行エントリも含めて何も送信しません。workspace scope は `.claude` 単独の fallback を廃止し、tree manifest または command-specific canonical sentinel を要求し、祖先 manifest が宣言する package ディレクトリは `PACKAGE_DIRECTORY_REQUIRED` で拒否します。
+- **実行順と予約**: `entries` は JSON 順に実行され、各エントリの送信直前に watcher の窓判定（`waitForWindow`）を通します。ワークスペースの祖先に `WORKSPACIFY-TREE-MANIFEST.json` があるエントリは、そのワークスペースのロックを取得し、`DEFAULT_LOCK_STALE_MS / 2` 間隔で `touchLock` ハートビートを更新します。競合時は `SESSION_LOCKED` として失敗・Slack通知します。同一 `-S` は `acquireSessionLock` で排他され、ロック取得後に session record を再読込します。各エントリは ACP セッションで実行され、再試行・エスカレーション時は新しいセッションを開きます。
+- **`runMode` の扱い**: `"once"` は pending のエントリを順番に実行し、最初の非 `completed` で停止します（`exited`）。`"recurring"` は tick ごとに pending の先頭1件だけを実行し、同じく最初の非 `completed` で停止します（既定の interval で進め、全件完了で `complete`・exit 0）。例外は失敗 outcome に変換して session/Slack/stop detail に保存し、SIGINT/SIGTERM は scheduler 停止・lock 解放・session `exited` 保存の後 `terminated` で終了します。
+- **再開と永続化**: セッション記録は起動ルート配下 `.conver/list-sessions/<session-id>.json` に保存されます。リスト全体の digest（`id`・`cwd`・`prompt`・`messages`）が記録に束縛され、同じ `-S` は pending エントリから安全に再開しますが、完了済みセッションの再利用は `LIST_SESSION_COMPLETE`、別リストの digest は `LIST_SESSION_MISMATCH` で拒否されます。新しいリストには新しい `-S` を振ってください。session 書き込み失敗は `LIST_SESSION_WRITE_FAILED` の structured failure になります。
+- **Slack 通知**: エントリごとに終端結果（`completed` / `failed` / `stopped`）でちょうど1通、リストパス・セッションID・エントリ番号/ID・cwd・コマンド・所要時間・失敗時の code/reason/remedy を通知します（`sendSlackListEntry` が既存の HTTP リトライを使います）。通知送信の失敗は実行を止めません。watcher の劣化/回復通知も従来どおり送られます。
+
+#### 登録コマンドとディレクトリ契約
+
+`.claude/commands/*.md` の全33コマンドのうち、`/plan`・`/sessions`・`/skill-health` を除く **30コマンド**が、プロンプト先頭行の完全一致トークン（例: `/amend-rfc-up`）で登録されます。上記3つは登録コマンドとして特別扱いされず、通常の任意プロンプトとして実行されます。`/` で始まらない任意プロンプトも同じ一般経路で実行できます。
+
+| ディレクトリ契約 | 対象コマンド | 検査 |
+|------------------|--------------|------|
+| `workspace` | `/build-law-skill`, `/build-okf-skill`, `/condense-workspace`, `/educe-sequences`, `/pickup-conver-update-candidates`, `/prepare-conver-update`, `/smooth-sequences`, `/workspacify-allocate`, `/workspacify-expand`, `/workspacify-reverse`, `/workspacify-tree` | その `cwd` 自体がワークスペースルートであること（祖先への昇格はしない）。`WORKSPACIFY-TREE-MANIFEST.json` または各コマンドの正準 sentinel（例: `/workspacify-tree` は `SYSTEM-DESIGN.md`、`/build-law-skill` は `.claude/scripts/amend-rfc-up/verify-law-skill.mjs`、`/pickup-conver-update-candidates` はコマンド定義と git upstream）を要求 |
+| `package` | `/amend-rfc-up`, `/condense-tickets`, `/consolidate-stubs`, `/crystalize-readme`, `/drill-rfc-down`, `/epush-branch`, `/find-omissions`, `/graphify-rfc`, `/grill-me-for-rfc`, `/jpush-branch`, `/make-ticket`, `/plan-ticket`, `/resolve-ticket`, `/review-ticket`, `/split-to-tickets`, `/start-ticket`, `/boundify-graph`, `/explain-seed` | 祖先の `WORKSPACIFY-TREE-MANIFEST.json` の `workspace.packages[]` が宣言するパッケージディレクトリと realpath 一致すること。`/condense-tickets` は `Tickets.json` も必須 |
+| `any` | `/suggest-min-tickets` | 存在するディレクトリであればよい |
+
+ディレクトリ検査の失敗コードは `DIRECTORY_NOT_FOUND` / `DIRECTORY_NOT_DIRECTORY` / `WORKSPACE_ROOT_REQUIRED` / `PACKAGE_DIRECTORY_REQUIRED` / `MANIFEST_INVALID` / `REQUIRED_FILE_MISSING` / `GIT_UPSTREAM_REQUIRED` です。シンボリックリンクや兄弟名のプレフィックス一致（例: `pkg-ab` と `pkg-abc`）は realpath と完全一致で判定します。workspace の `.claude` 単独 fallback は廃止され、`.claude` と `SYSTEM-DESIGN.md` の併存または tree manifest / command-specific sentinel が必要です。
+
+#### 既存機能との共通化
+
+登録コマンドは既存 conver.js の強制機構を複製せず共有します。
+
+- **プロンプト**: `composePrompt` と `promptOverrideFor(stageForCommand(...))` を再利用し、既存 stage コマンド18種（workspacify-tree/allocate, educe-sequences, explain-seed, grill-me-for-rfc, smooth-sequences, graphify-rfc, boundify-graph, split-to-tickets, make/plan/start/review/resolve-ticket, consolidate-stubs, find-omissions, crystalize-readme, drill-rfc-down）は非対話上書き・共通ディレクティブがパイプライン実行と同一になります。
+- **完走判定**: stage コマンドは共有 `runSharedStageAttempt`（precondition / evidence digest / artifact / acceptance / repair directive / progress repair / packageReference / oracle / escalation）を使います。workspacify-tree/allocate と非stageコマンドは読み取り専用のコマンド別 oracle を持ち、`/amend-rfc-up` は実行前後で更新された `amend/amend-rfc-up-report.json` の `DESIGN_AMENDED|NO_CHANGE`（古い report は `STALE_AMEND_REPORT`）、`/workspacify-expand` は manifest の `extension_provenance.applied_requests` の request_id+digest と package 存在（READY のみは `EXPAND_NOT_APPLIED`）、`/workspacify-tree`/`allocate` は manifest の final_audit/handoff/semantic_review/self-hash、`/workspacify-reverse` は JSON+Markdown、`/build-law-skill`/`/build-okf-skill` は現行 `check_set_version` と dev/installed closure・installed SHA、`/condense-*` は gate 成功＋変更または `NO_CHANGE`、`/epush-branch`/`/jpush-branch` は応答＋git status＋未 push 0、`/pickup-conver-update-candidates` は更新された ledger+Markdown または `skipped:no-changes`、`/prepare-conver-update` は `~` 展開した全 target の ledger+Markdown と operated proof、`/suggest-min-tickets` は非空の成功応答を確認します。oracle は読み取り専用でワークスペースを書き換えません。
+- **エスカレーション**: `StageEscalationTracker` と `command-history` の再送指示を使い、3回まで英語指示を強めて再送し、4回目で停止します。workspace family（`/amend-rfc-up` 等）には ticket status transition を要求しない専用文言を使い、既存の package/stage/ticket 文言は不変です。
+- **ガード**: `runGuardedStageCommand` と `advisor/scope` のポリシーを使います。`/amend-rfc-up` は `workspace-wide`（宣言済みパッケージ・ルートへの文書化された書き込みを許可しつつ `.conver/**` 書き込みと不正な `Tickets.json` は保護・復元）、`/prepare-conver-update` は `multi-root`、`/workspacify-expand`/`/workspacify-reverse`/`/condense-workspace` は `workspace-root`、`/epush-branch`/`/jpush-branch` は `git` ポリシーです。通常のパイプライン呼び出しの既定ポリシーは変わりません。
+- **失敗と再試行**: 復旧可能エラーは既存 `retryWithBackoff`/`isRecoverableError` で再試行し、最終的に失敗したエントリは停止理由（code/reason/remedy）付きで Slack に1通通知します。
 
 ---
 
