@@ -278,6 +278,7 @@ class MockPackageSelectionError extends Error {
 }
 
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
 class MockSessionCliError extends Error {
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
   constructor(readonly code: string, message: string) {
@@ -292,6 +293,7 @@ mock.module("./cli.js", {
         throw new MockSessionCliError("SESSION_REQUIRED", "-S / --session is required with -w");
       }
     },
+    validateListModeInvocation: () => {},
     SessionCliError: MockSessionCliError,
     DEEPSEEK_BASE_URL: "https://api.deepseek.com/anthropic",
     parseStageHookSelection: (raw: string | undefined) => {
@@ -303,6 +305,7 @@ mock.module("./cli.js", {
 });
 mock.module("./workspace.js", {
   exports: {
+    TREE_MANIFEST: "WORKSPACIFY-TREE-MANIFEST.json",
     resolveWorkspaceRoot: () => {
       if (state.gateError) throw state.gateError;
       return state.workspace.root;
@@ -521,6 +524,8 @@ mock.module("./locks.js", {
   exports: {
     DEFAULT_LOCK_STALE_MS: 600000,
     acquireWorkspaceLock: () => ({ file: "/ws/.conver/workspace.lock", release: () => {} }),
+    acquireLock: () => ({ file: "/ws/.conver/workspace.lock", pid: 1, acquired: true }),
+    workspaceLockPath: (root: string) => `${root}/.conver/workspace.lock`,
     acquireSessionLock: () => ({ file: "/ws/.conver/sessions/s-test.lock", release: () => {} }),
     releaseLock: () => {},
     touchLock: () => {},
@@ -561,6 +566,7 @@ mock.module("./checkpoint-push.js", {
 // [::TICKET::] PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-466 --for-spec --no-implementation-order`.
 mock.module("./stage-engine.js", {
   exports: {
+    promptOverrideFor: () => undefined,
     StageEngineError: class extends Error {
       readonly code: string;
 // [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.

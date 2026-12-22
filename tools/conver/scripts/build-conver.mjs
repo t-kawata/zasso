@@ -60,7 +60,7 @@ function parseArguments(argv) {
   return options;
 }
 
-// [::TICKET::] PX-460, PX-497, PX-498, PX-508, PX-509, PX-527, PX-528, PX-529, PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-460|PX-497|PX-498|PX-508|PX-509|PX-527|PX-528|PX-529|PX-530)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-460, PX-497, PX-498, PX-508, PX-509, PX-527, PX-528, PX-529, PX-530, PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-460|PX-497|PX-498|PX-508|PX-509|PX-527|PX-528|PX-529|PX-530|PX-531)' --for-spec --no-implementation-order`.
 async function main() {
   const options = parseArguments(process.argv.slice(2));
   const currentVersion = readVersionFile(options.versionFile);
@@ -98,7 +98,7 @@ async function main() {
     // An ESM bundle has no require of its own, so esbuild's shim throws unless a real one
     // is in scope; it also makes any relative require resolve beside the installed bundle.
     banner: {
-      js: "// [::TICKET::] PX-526 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-526 --for-spec --no-implementation-order`.\n// [::TICKET::] PX-527 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-527 --for-spec --no-implementation-order`.\n// [::TICKET::] PX-528 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-528 --for-spec --no-implementation-order`.\n// [::TICKET::] PX-529 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-529 --for-spec --no-implementation-order`.\n// [::TICKET::] PX-530 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-530 --for-spec --no-implementation-order`.\nimport { createRequire as __converCreateRequire } from 'node:module'; const require = __converCreateRequire(import.meta.url);",
+      js: "// [::TICKET::] PX-526 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-526 --for-spec --no-implementation-order`.\n// [::TICKET::] PX-527 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-527 --for-spec --no-implementation-order`.\n// [::TICKET::] PX-528 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-528 --for-spec --no-implementation-order`.\n// [::TICKET::] PX-529 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-529 --for-spec --no-implementation-order`.\n// [::TICKET::] PX-530 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-530 --for-spec --no-implementation-order`.\n// [::TICKET::] PX-531 changes. Details: `node \"$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js\" --ticket-key=PX-531 --for-spec --no-implementation-order`.\nimport { createRequire as __converCreateRequire } from 'node:module'; const require = __converCreateRequire(import.meta.url);",
     },
     define: {
       __CONVER_VERSION__: JSON.stringify(`v${targetVersion}`),

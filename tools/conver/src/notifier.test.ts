@@ -455,3 +455,63 @@ describe("sendSlackWatcherDegraded (PX-493)", () => {
   });
 });
 
+// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
+describe("list entry Slack notifications (PX-531)", () => {
+  it("builds list entry message with entry identity, cwd, outcome and failure detail", async () => {
+    const { buildListEntryMessage } = await import("./notifier.js");
+    const message = buildListEntryMessage({
+      listPath: "/tmp/list.json",
+      sessionId: "S-0001",
+      entryIndex: 0,
+      entryId: "e1",
+      totalEntries: 3,
+      cwd: "/ws/a",
+      command: "/amend-rfc-up m.md",
+      outcome: "failed",
+      elapsedMs: 1200,
+      code: "ESCALATION_EXHAUSTED",
+      reason: "still incomplete",
+      remedy: "inspect command result",
+    });
+    assert.match(message, /S-0001/);
+    assert.match(message, /1\/3/);
+    assert.match(message, /e1/);
+    assert.match(message, /\/ws\/a/);
+    assert.match(message, /\/amend-rfc-up m\.md/);
+    assert.match(message, /failed/);
+    assert.match(message, /1200/);
+    assert.match(message, /ESCALATION_EXHAUSTED/);
+    assert.match(message, /still incomplete/);
+  });
+
+  it("sends one terminal notification through the retrying sender", async () => {
+    const { sendSlackListEntry } = await import("./notifier.js");
+    const bodies: string[] = [];
+    const server = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => { body += chunk; });
+      req.on("end", () => { bodies.push(body); res.writeHead(200); res.end("ok"); });
+    });
+    await new Promise<void>((resolve) => server.listen(0, () => resolve()));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    try {
+      await sendSlackListEntry(`http://localhost:${port}`, {
+        listPath: "/tmp/list.json",
+        sessionId: "S-0001",
+        entryIndex: 1,
+        entryId: "e2",
+        totalEntries: 2,
+        cwd: "/ws/b",
+        command: "/explain-seed",
+        outcome: "completed",
+        elapsedMs: 42,
+      });
+      assert.equal(bodies.length, 1);
+      assert.match(bodies[0] ?? "", /S-0001/);
+    } finally {
+      server.close();
+    }
+  });
+});
+

@@ -94,7 +94,7 @@ export function normalizeBaseUrl(rawUrl: string, fallbackBaseUrl: string = DEFAU
 }
 
 // [::TICKET::] PX-145, PX-146, PX-151, PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-145|PX-146|PX-151|PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454, PX-474, PX-493, PX-494, PX-500 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-474|PX-493|PX-494|PX-500)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-474, PX-493, PX-494, PX-500, PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-474|PX-493|PX-494|PX-500|PX-531)' --for-spec --no-implementation-order`.
 export interface CliOptions {
   apiKey: string;
   /** PX-500: Meta credential used only by the muse proxy, never by the client. */
@@ -133,6 +133,8 @@ export interface CliOptions {
   tasks?: string;
   /** Explicit session identity; required with -w and rejected without it. */
   sessionId?: string;
+  /** -l/--list JSON path for sequential list execution; requires -w. */
+  listPath?: string;
   /** Upstream stage rounds that send a Slack notification. Default off. */
   notifyStages: StageHookSelection;
   /** Upstream stage rounds that commit and push a checkpoint. Default off. */
@@ -185,12 +187,15 @@ Options:
   -w, --watcher <path>       Watcher config JSON path. runMode "recurring" (default)
                              ticks until the plan settles; "once" waits for the window,
                              runs the plan once and exits
+  -l, --list <path>          List JSON path for sequential ACP list execution; requires
+                             -w and -S. Entries run in JSON order with cwd, prompt and
+                             optional messages (joined by newline)
   -S, --session <id>         Explicit session identity. Required with -w, rejected
                              without it. Half-width alphanumerics, - and _, 1..64.
                              The same id resumes an in-progress batch; a completed
                              id is refused. Half-width ids are lowercased.
-  --notify-stages <sel>      Slack a completed upstream stage round: off (default),
-                             all, or a comma list (workspacify,educe,explain,grill,
+  --notify-stages <sel>      Slack a completed upstream stage round: all (default),
+                             off, or a comma list (workspacify,educe,explain,grill,
                              smooth,graphify,boundify,split)
   --push-stages <sel>        Commit and push a checkpoint after an upstream stage
                              round: off (default), all, or a comma list
@@ -259,6 +264,7 @@ export function parseCliOptions(argv: string[]): CliOptions {
       "no-dashboard": { type: "boolean", default: false },
       "dashboard-interval": { type: "string", default: "5" },
       watcher: { type: "string", short: "w" },
+      list: { type: "string", short: "l" },
       session: { type: "string", short: "S" },
       "notify-stages": { type: "string" },
       "push-stages": { type: "string" },
@@ -333,22 +339,25 @@ export function parseCliOptions(argv: string[]): CliOptions {
     dashboardIntervalSeconds: clampDashboardInterval(parsed.values["dashboard-interval"]),
     watcherConfig: parsed.values.watcher,
     tasks: parsed.values.tasks,
+    ...(parsed.values.list === undefined ? {} : { listPath: parsed.values.list }),
     ...(parsed.values.session === undefined ? {} : { sessionId: parsed.values.session }),
-    notifyStages: parseStageHookSelection(parsed.values["notify-stages"]),
+    notifyStages: parseStageHookSelection(parsed.values["notify-stages"] ?? "all"),
     pushStages: parseStageHookSelection(parsed.values["push-stages"]),
     allowProtectedBranch: parsed.values["allow-protected-branch"] === "1",
   };
 }
 
 /** A CLI-level session or stage-hook mistake, reported before any stage command. */
-// [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-531)' --for-spec --no-implementation-order`.
 export class SessionCliError extends Error {
   constructor(
     readonly code:
       | "SESSION_REQUIRED"
       | "SESSION_UNEXPECTED"
       | "INVALID_SESSION_ID"
-      | "INVALID_STAGE_HOOK",
+      | "INVALID_STAGE_HOOK"
+      | "LIST_WATCHER_REQUIRED"
+      | "LIST_FLAG_CONFLICT",
     message: string,
   ) {
     super(message);
@@ -376,6 +385,50 @@ export function parseStageHookSelection(raw: string | undefined): StageHookSelec
   }
   if (names.length === 0) return "off";
   return names;
+}
+
+const LIST_CONFLICT_FLAGS = new Set([
+  "-T", "--tasks",
+  "-P", "--package",
+  "--allow-workspace-scope",
+  "-c", "--count",
+  "-r", "--resolve-every",
+  "-p", "--push",
+  "-n", "--no-find",
+  "--max-find-rounds",
+  "--notify-stages",
+  "--push-stages",
+]);
+
+/** Require -w and -S with -l/--list and reject explicitly supplied pipeline-only flags. */
+export function validateListModeInvocation(input: {
+  listPath?: string;
+  watcherConfig?: string;
+  sessionId?: string;
+  argv: readonly string[];
+}): void {
+  if (input.listPath === undefined) return;
+  if (input.watcherConfig === undefined || input.watcherConfig.trim() === "") {
+    throw new SessionCliError(
+      "LIST_WATCHER_REQUIRED",
+      "-l / --list requires -w / --watcher (reserved execution)",
+    );
+  }
+  if (input.sessionId === undefined || input.sessionId.trim() === "") {
+    throw new SessionCliError(
+      "SESSION_REQUIRED",
+      "-S / --session <id> is required with -w; the session is the resume identity",
+    );
+  }
+  for (const token of input.argv) {
+    const flag = token.includes("=") ? token.slice(0, token.indexOf("=")) : token;
+    if (LIST_CONFLICT_FLAGS.has(flag)) {
+      throw new SessionCliError(
+        "LIST_FLAG_CONFLICT",
+        `${flag} is not valid with -l / --list; list entries carry their own prompts`,
+      );
+    }
+  }
 }
 
 /** Require -S with -w, reject it without -w, and validate its grammar. */

@@ -25,13 +25,28 @@ export interface CommandContext {
   currentCommand: string | null;
 }
 
-// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-512, PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-531)' --for-spec --no-implementation-order`.
+export type CommandScopePolicy =
+  | { readonly kind: "package" }
+  | {
+    readonly kind: "workspace-wide";
+    readonly workspaceRoot: string;
+    readonly allowCrossPackageTicketWrites?: boolean;
+  }
+  | {
+    readonly kind: "multi-root";
+    readonly workspaceRoots: readonly string[];
+    readonly allowCrossPackageTicketWrites?: boolean;
+  };
+
+// [::TICKET::] PX-512, PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-531)' --for-spec --no-implementation-order`.
 export interface CommandScope {
   readonly packageDirectory: string;
   readonly workspaceRoot: string | null;
   readonly writeRoots: readonly string[];
   readonly protectedPaths: readonly string[];
   readonly command?: CommandContext;
+  readonly policy?: CommandScopePolicy;
 }
 
 // [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
@@ -113,8 +128,28 @@ function readPackageDirectories(root: string): string[] {
   }
 }
 
+/** Protected orchestration paths rooted at one workspace root. */
+// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
+function protectedPathsForRoot(workspaceRoot: string): string[] {
+  return [
+    path.join(workspaceRoot, ".conver"),
+    ...readPackageDirectories(workspaceRoot).flatMap((directory) => [
+      path.join(directory, "Tickets.json"),
+      path.join(directory, ".conver-boundary.json"),
+      path.join(directory, ".conver-history.jsonl"),
+    ]),
+  ];
+}
+
 /** Build the write scope for one command. */
-export function createCommandScope(cwd: string, command?: string): CommandScope {
+export function createCommandScope(
+  cwd: string,
+  command?: string,
+  policy?: CommandScopePolicy,
+): CommandScope {
+  if (policy !== undefined && policy.kind !== "package") {
+    return createListCommandScope(cwd, command, policy);
+  }
   const packageDirectory = path.resolve(cwd);
   const workspaceRoot = findWorkspaceRoot(packageDirectory);
   const writeRoots: string[] =
@@ -127,14 +162,7 @@ export function createCommandScope(cwd: string, command?: string): CommandScope 
   const protectedPaths =
     workspaceRoot === null
       ? []
-      : [
-          path.join(workspaceRoot, ".conver"),
-          ...readPackageDirectories(workspaceRoot).flatMap((directory) => [
-            path.join(directory, "Tickets.json"),
-            path.join(directory, ".conver-boundary.json"),
-            path.join(directory, ".conver-history.jsonl"),
-          ]),
-        ];
+      : protectedPathsForRoot(workspaceRoot);
   return {
     packageDirectory,
     workspaceRoot,
@@ -142,6 +170,51 @@ export function createCommandScope(cwd: string, command?: string): CommandScope 
     protectedPaths,
     command: { currentCommand: command ?? null },
   };
+}
+
+/** Build an additive list-mode scope with explicit workspace-wide or multi-root policy. */
+export function createListCommandScope(
+  cwd: string,
+  command: string | undefined,
+  policy: CommandScopePolicy,
+): CommandScope {
+  if (policy.kind === "package") return createCommandScope(cwd, command);
+  const packageDirectory = path.resolve(cwd);
+  const roots = policy.kind === "workspace-wide"
+    ? [path.resolve(policy.workspaceRoot)]
+    : policy.workspaceRoots.map((root) => path.resolve(root));
+  const writeRoots = [
+    ...new Set([
+      packageDirectory,
+      ...roots.flatMap((root) => [root, path.join(root, ".git")]),
+    ]),
+  ];
+  const protectedPaths = roots.flatMap(protectedPathsForRoot);
+  return {
+    packageDirectory,
+    workspaceRoot: roots[0] ?? null,
+    writeRoots,
+    protectedPaths,
+    command: { currentCommand: command ?? null },
+    policy,
+  };
+}
+
+/** True when a list policy explicitly allows valid ticket-state writes across packages. */
+// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
+function policyAllowsTicketWrite(scope: CommandScope, absolutePath: string): boolean {
+  const policy = scope.policy;
+  if (policy === undefined || policy.kind === "package" || policy.allowCrossPackageTicketWrites !== true) {
+    return false;
+  }
+  const roots = policy.kind === "workspace-wide"
+    ? [path.resolve(policy.workspaceRoot)]
+    : policy.workspaceRoots.map((root) => path.resolve(root));
+  const normalized = path.resolve(absolutePath);
+  if (!roots.some((root) => normalized === root || normalized.startsWith(root + path.sep))) return false;
+  return normalized.endsWith(`${path.sep}Tickets.json`)
+    || normalized.endsWith(".conver-boundary.json")
+    || normalized.endsWith(".conver-history.jsonl");
 }
 
 /** Set the conver command the permission handler should attribute writes to. */
@@ -313,7 +386,7 @@ export function extractPaths(call: ToolCallView, scope: CommandScope): string[] 
 }
 
 /** True when the command is a documented writer for this protected path. */
-// [::TICKET::] PX-509, PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-509, PX-512, PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512|PX-531)' --for-spec --no-implementation-order`.
 function isDocumentedWriter(
   command: string | null,
   absolutePath: string,
@@ -321,6 +394,7 @@ function isDocumentedWriter(
 ): boolean {
   if (command === null) return false;
   if (/\bgit\s+(?:checkout|reset|clean)\b/.test(command)) return false;
+  if (policyAllowsTicketWrite(scope, absolutePath)) return true;
   if (absolutePath.endsWith(`${path.sep}Tickets.json`)) {
     if (path.dirname(path.resolve(absolutePath)) !== scope.packageDirectory) return false;
     const topLevel = scope.command?.currentCommand ?? null;

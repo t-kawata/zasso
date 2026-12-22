@@ -536,3 +536,46 @@ export async function sendSlackCheckpointFailure(
     text,
   });
 }
+
+/** One list entry terminal outcome for Slack reporting. */
+// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
+export interface ListEntrySlackContext {
+  listPath: string;
+  sessionId: string;
+  entryIndex: number;
+  entryId: string;
+  totalEntries: number;
+  cwd: string;
+  command: string;
+  outcome: "completed" | "failed" | "stopped";
+  elapsedMs: number;
+  code?: string;
+  reason?: string;
+  remedy?: string;
+}
+
+/** Build the single-line list entry message; failure detail stays on continuation lines. */
+export function buildListEntryMessage(context: ListEntrySlackContext): string {
+  const lines = [
+    `[list ${context.sessionId}] entry ${context.entryIndex + 1}/${context.totalEntries} ` +
+      `${context.entryId} ${context.outcome}: ${context.cwd} — ${context.command} (${context.elapsedMs}ms)`,
+    `list: ${context.listPath}`,
+  ];
+  if (context.code !== undefined && context.code !== "") lines.push(`code: ${context.code}`);
+  if (context.reason !== undefined && context.reason !== "") lines.push(`reason: ${context.reason}`);
+  if (context.remedy !== undefined && context.remedy !== "") lines.push(`remedy: ${context.remedy}`);
+  return lines.join("\n");
+}
+
+/** Send one terminal notification per list entry using the shared retrying transport. */
+export async function sendSlackListEntry(
+  webhookUrl: string,
+  context: ListEntrySlackContext,
+): Promise<void> {
+  const icon = context.outcome === "completed" ? ":white_check_mark:" : ":octagonal_sign:";
+  await sendSlackWithRetry(webhookUrl, {
+    username: "conver",
+    icon_emoji: icon,
+    text: buildListEntryMessage(context),
+  });
+}

@@ -1,5 +1,16 @@
 // conver.ts — process entry: the 5-layer workspace gate, watcher and loop.
-import { parseCliOptions, validateSessionFlag, SessionCliError, DEEPSEEK_BASE_URL } from "./cli.js";
+import {
+  parseCliOptions,
+  validateListModeInvocation,
+  validateSessionFlag,
+  SessionCliError,
+  DEEPSEEK_BASE_URL,
+} from "./cli.js";
+import { loadListPlan, ListPlanError } from "./list-plan.js";
+import type { ListPlan } from "./list-plan.js";
+import { runListMode } from "./list-mode.js";
+import { validateListPlanDirectories } from "./command-execution.js";
+import { DirectoryScopeError } from "./directory-scope.js";
 import type { CliOptions } from "./cli.js";
 import {
   allPackagesAreEndpoint,
@@ -1947,6 +1958,7 @@ async function runWatcherMode(input: WatcherModeInput): Promise<WatcherModeOutco
   };
 }
 
+// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
 export async function main(): Promise<void> {
   let options: CliOptions;
   try {
@@ -1955,6 +1967,12 @@ export async function main(): Promise<void> {
       ...(options.watcherConfig === undefined ? {} : { watcherConfig: options.watcherConfig }),
       ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
     });
+    validateListModeInvocation({
+      ...(options.listPath === undefined ? {} : { listPath: options.listPath }),
+      ...(options.watcherConfig === undefined ? {} : { watcherConfig: options.watcherConfig }),
+      ...(options.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+      argv: process.argv.slice(2),
+    });
   } catch (error) {
     if (error instanceof SessionCliError) {
       process.stderr.write(`conver.js — ${error.message}\n`);
@@ -1962,6 +1980,67 @@ export async function main(): Promise<void> {
       return;
     }
     throw error;
+  }
+
+  if (options.listPath !== undefined) {
+    let listWatcherConfig: WatcherConfig;
+    try {
+      listWatcherConfig = loadWatcherConfig(options.watcherConfig ?? "");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`conver.js — watcher config error: ${message}\n`);
+      process.exit(1);
+      return;
+    }
+    let listPlan: ListPlan;
+    try {
+      listPlan = loadListPlan(options.listPath);
+    } catch (error) {
+      if (error instanceof ListPlanError) {
+        process.stderr.write(`conver.js — list error [${error.code}]: ${error.message}\n`);
+        process.exit(1);
+        return;
+      }
+      throw error;
+    }
+    try {
+      validateListPlanDirectories(listPlan);
+    } catch (error) {
+      if (error instanceof DirectoryScopeError) {
+        process.stderr.write(`conver.js — list directory error [${error.code}]: ${error.message}\n`);
+        process.exit(1);
+        return;
+      }
+      throw error;
+    }
+    const runtimeDependencies = checkRuntimeDependencies();
+    if (runtimeDependencies.blocked) {
+      process.stderr.write(runtimeDependencies.message);
+      process.exit(1);
+      return;
+    }
+    if (runtimeDependencies.message !== "") process.stderr.write(runtimeDependencies.message);
+    process.stdout.write("conver.js — リスト実行を開始します\n");
+    process.stdout.write(`  list=${listPlan.sourcePath}\n`);
+    process.stdout.write(`  entries=${listPlan.entries.length}\n`);
+    process.stdout.write(`  session=${options.sessionId ?? ""}\n`);
+    process.stdout.write(`  watcherConfig=${options.watcherConfig ?? ""}\n`);
+    const result = await runListMode({
+      plan: listPlan,
+      config: listWatcherConfig,
+      sessionId: options.sessionId ?? "",
+      cli: options,
+      root: process.cwd(),
+    });
+    if (result.outcome === "stopped") {
+      if (result.detail !== undefined) {
+        process.stderr.write(`${formatStopDetail(result.detail, listPlan.sourcePath)}\n`);
+      }
+      process.exit(1);
+      return;
+    }
+    process.exit(0);
+    return;
   }
 
   // -T has one initial value in every mode: the pipeline's full canonical plan.

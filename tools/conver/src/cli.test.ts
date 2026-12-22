@@ -458,6 +458,7 @@ describe("relative -T help", () => {
 });
 
 // [::TICKET::] PX-474 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-474 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
 describe("session and upstream hook flags", () => {
   it("C001: parses -S and the opt-in notify/push selections", () => {
     const parsed = parseCliOptions([
@@ -473,12 +474,53 @@ describe("session and upstream hook flags", () => {
     assert.equal(parsed.allowProtectedBranch, true);
   });
 
-  it("C001: defaults the notify and push selections off", () => {
+  it("C001: defaults notifyStages to all and keeps pushStages off", () => {
     const parsed = parseCliOptions(["node", "conver.js", "-k", "k", "-s", "s"]);
     assert.equal(parsed.sessionId, undefined);
-    assert.equal(parsed.notifyStages, "off");
+    assert.equal(parsed.notifyStages, "all");
     assert.equal(parsed.pushStages, "off");
     assert.equal(parsed.allowProtectedBranch, false);
+  });
+
+  it("C001: parses -l/--list and rejects list without watcher or with conflicting flags", () => {
+    const { validateListModeInvocation } = cliModule as {
+      validateListModeInvocation: (input: {
+        listPath?: string;
+        watcherConfig?: string;
+        sessionId?: string;
+        argv: readonly string[];
+      }) => void;
+    };
+    const listed = parseCliOptions([
+      "node", "conver.js", "-k", "k", "-s", "s",
+      "-l", "/tmp/list.json", "-w", "/tmp/w.json", "-S", "S-0001",
+    ]);
+    assert.equal(listed.listPath, "/tmp/list.json");
+    assert.equal(parseCliOptions(["node", "conver.js", "-k", "k", "-s", "s"]).listPath, undefined);
+    assert.throws(
+      () => validateListModeInvocation({
+        listPath: "/tmp/list.json",
+        watcherConfig: undefined,
+        sessionId: "S-0001",
+        argv: ["-l", "/tmp/list.json"],
+      }),
+      (error: unknown) => error instanceof Error && (error as { code?: string }).code === "LIST_WATCHER_REQUIRED",
+    );
+    assert.throws(
+      () => validateListModeInvocation({
+        listPath: "/tmp/list.json",
+        watcherConfig: "/tmp/w.json",
+        sessionId: "S-0001",
+        argv: ["-l", "/tmp/list.json", "-T", "make"],
+      }),
+      (error: unknown) => error instanceof Error && (error as { code?: string }).code === "LIST_FLAG_CONFLICT",
+    );
+    assert.doesNotThrow(() => validateListModeInvocation({
+      listPath: "/tmp/list.json",
+      watcherConfig: "/tmp/w.json",
+      sessionId: "S-0001",
+      argv: ["-l", "/tmp/list.json", "-w", "/tmp/w.json", "-S", "S-0001"],
+    }));
   });
 
   it("C001: requires -S with -w and rejects -S without -w", () => {

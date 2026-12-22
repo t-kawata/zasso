@@ -615,6 +615,7 @@ function verifyWorkspaceOutputContracts(
 }
 
 /** Compare the workspace after the command and restore protected state. */
+// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
 export function verifyWorkspace(
   snapshot: WorkspaceSnapshot,
   root: string,
@@ -624,6 +625,9 @@ export function verifyWorkspace(
   const violations: DiffViolation[] = [];
   const restored: string[] = [];
   const ticketCommand = TICKET_COMMANDS.has(options.command);
+  const policyAllowsTickets = scope.policy !== undefined
+    && scope.policy.kind !== "package"
+    && scope.policy.allowCrossPackageTicketWrites === true;
   const packageTicketsPath = path.resolve(scope.packageDirectory, "Tickets.json");
   const journalPaths = options.journalPaths ?? [];
   const recordBackup = (relative: string, content: string): string | null =>
@@ -651,8 +655,7 @@ export function verifyWorkspace(
     // a valid Tickets document; cross-package or malformed writes are violations.
     if (
       relative.endsWith("Tickets.json")
-      && ticketCommand
-      && path.resolve(file) === packageTicketsPath
+      && ((ticketCommand && path.resolve(file) === packageTicketsPath) || policyAllowsTickets)
       && isValidTicketsDocument(after)
     ) {
       continue;
@@ -696,8 +699,7 @@ export function verifyWorkspace(
     // created valid document is legitimate work rather than a protected write.
     if (
       relative.endsWith("Tickets.json")
-      && ticketCommand
-      && path.resolve(file) === packageTicketsPath
+      && ((ticketCommand && path.resolve(file) === packageTicketsPath) || policyAllowsTickets)
       && content !== null
       && isValidTicketsDocument(content)
     ) {
