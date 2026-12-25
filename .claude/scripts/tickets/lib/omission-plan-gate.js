@@ -119,7 +119,7 @@ function ticketedClauses(ticket) {
  *
  * @returns {{ok:boolean, findings:object[]}}
  */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-443, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-443|PX-533)' --for-spec --no-implementation-order`.
 function verifyOmissionPlan({ before, candidate, addedKeys = [], artifacts = {} }) {
   const findings = [];
   const context = artifacts.context ?? {};
@@ -199,6 +199,8 @@ function verifyOmissionPlan({ before, candidate, addedKeys = [], artifacts = {} 
     const plan = condensePlan(phase, context, artifacts.budget, {
       components,
       mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+      minContracts: artifacts.minContracts ?? null,
+      maxContracts: artifacts.maxContracts ?? null,
     });
     if (plan.after !== (phase.tickets ?? []).length) {
       findings.push(finding(OMISSION_PLAN_CODES.NOT_MINIMAL, ticketKeyOf(phaseId, 1), plan.after + ' partition group(s) for ' + (phase.tickets ?? []).length + ' ticket(s)'));

@@ -94,6 +94,18 @@ test('C005 a missing prerequisite is PREREQUISITE_SET_MISMATCH', () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+test('C005 completed tickets are history and are not compared with re-derived prerequisites', () => {
+  const root = workspace();
+  const document = tickets(undefined);
+  for (const ticket of document.phases[0].tickets) ticket.status = 'reviewed';
+  writeTickets(root, document);
+  const result = verifyPackage({ packageDir: join(root, 'crates/pkg-1'), write: false });
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.findings, []);
+  rmSync(root, { recursive: true, force: true });
+});
+
 test('C005 an inverted placement is PREREQUISITE_NOT_BEFORE', () => {
   const root = workspace();
   writeTickets(root, tickets(expected, true));

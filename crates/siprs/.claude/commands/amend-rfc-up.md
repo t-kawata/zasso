@@ -417,3 +417,5 @@ node "$AMEND_DIR/report.js" write --package="$PACKAGE_DIR" --report=@"$AMEND_OUT
 | `DESIGN_AMENDED` | every change applied, owners rederived, rule/surface/impact coverage total, verification converged twice |
 | `NO_CHANGE` | every instruction clause is a no-op or the exact amendment digest already applied |
 | `BLOCKED` | an external blocker (material, canon, unwritable artifact, tool crash) stopped the run; a design finding never selects it; no false COMPLETE |
+
+- range policy: version 5 budget applies inclusive 8-16 distinct contracts per mergeable ticket (maxContracts 16); only a trailing remainder may be below 8; locked non-todo, record and excluded tickets stay untouched and lossless split preserves all ticket information and references.

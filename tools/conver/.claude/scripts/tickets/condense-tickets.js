@@ -54,7 +54,7 @@ const {
   planPhaseMerges,
   collectPhaseFloorFindings,
 } = require('./lib/phase-consolidation.js');
-const { normalizeContractRange } = require('./lib/ticket-contract-range.js');
+const { normalizeContractRange, isMergeableTicket, remapRangeValue } = require('./lib/ticket-contract-range.js');
 const { validateTickets } = require('../lib/validate-tickets.js');
 const { emitDiagnostic } = require('../lib/diagnostic');
 const { buildNodeToFileMap } = require('../rfc-graph/validate-phasify.js');
@@ -951,13 +951,101 @@ function condenseToFixedPoint(artifacts, startDocument) {
   return { ok: true, document: current, changed, renumbered, firstPlan, rangeAudits };
 }
 
-// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407) --for-spec --no-implementation-order`.
+/** Remove aliases whose target is not a live ticket key. */
+// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+function pruneInvalidIdentityAliases(document) {
+  const liveKeys = new Set((document.phases ?? []).flatMap((phase) => (
+    (phase.tickets ?? []).map((ticket) => ticketKeyOf({ ...ticket, phaseId: phase.id }))
+  )));
+  const previous = document.identity?.aliases ?? {};
+  const aliases = {};
+  let changed = false;
+  for (const [aliasKey, target] of Object.entries(previous)) {
+    if (typeof target === 'string' && liveKeys.has(target)) aliases[aliasKey] = target;
+    else changed = true;
+  }
+  if (!changed) return { document, changed: false };
+  return { document: { ...document, identity: { ...(document.identity ?? {}), aliases } }, changed: true };
+}
+
+/** Original locked tickets that range normalization must leave byte-identical. */
+// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+function snapshotLockedTickets(document, mergeStatusPolicy) {
+  const snapshots = [];
+  for (const phase of document?.phases ?? []) {
+    for (const ticket of phase.tickets ?? []) {
+      if (isMergeableTicket(ticket, mergeStatusPolicy)) continue;
+      snapshots.push({
+        key: ticketKeyOf({ ...ticket, phaseId: phase.id }),
+        phaseId: phase.id,
+        ticket: JSON.parse(JSON.stringify(ticket)),
+      });
+    }
+  }
+  return snapshots;
+}
+
+/** Restore locked tickets after rehydration while remapping their live references. */
+// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+function restoreLockedTickets(document, snapshots, originalDocument, fixedDocument) {
+  if (snapshots.length === 0) return;
+  const aliases = fixedDocument.identity?.aliases ?? {};
+  const currentGeneration = fixedDocument.identity?.generation ?? 0;
+  const liveKeys = new Set((fixedDocument.phases ?? []).flatMap((phase) => (
+    (phase.tickets ?? []).map((ticket) => ticketKeyOf({ ...ticket, phaseId: phase.id }))
+  )));
+  const resolveCurrentKey = (key) => {
+    const current = aliases[`${key}@g${currentGeneration}`];
+    if (typeof current === 'string' && liveKeys.has(current)) return current;
+    if (liveKeys.has(key)) return key;
+    let best = null;
+    for (const [aliasKey, target] of Object.entries(aliases)) {
+      const match = String(aliasKey).match(/^(.+?)@g(\d+)$/);
+      if (match === null || match[1] !== key) continue;
+      const generation = parseInt(match[2], 10);
+      if (generation > currentGeneration || !liveKeys.has(target)) continue;
+      if (best === null || generation > best.generation) best = { generation, target };
+    }
+    return best === null ? key : best.target;
+  };
+  const rangeKeyMap = new Map();
+  for (const phase of originalDocument.phases ?? []) {
+    for (const ticket of phase.tickets ?? []) {
+      const key = ticketKeyOf({ ...ticket, phaseId: phase.id });
+      rangeKeyMap.set(key, resolveCurrentKey(key));
+    }
+  }
+  const splitAliases = new Map(Object.entries(fixedDocument.identity?.splitAliases ?? {}));
+  const restoredByKey = new Map();
+  for (const snapshot of snapshots) {
+    const targetKey = resolveCurrentKey(snapshot.key);
+    restoredByKey.set(targetKey, {
+      ticket: remapRangeValue(snapshot.ticket, rangeKeyMap, splitAliases, `$.locked.${snapshot.key}`),
+      phaseId: snapshot.phaseId,
+    });
+  }
+  for (const phase of document.phases ?? []) {
+    phase.tickets = (phase.tickets ?? []).map((ticket) => {
+      const key = ticketKeyOf({ ...ticket, phaseId: phase.id });
+      const snapshot = restoredByKey.get(key);
+      if (snapshot === undefined) return ticket;
+      const restored = { ...snapshot.ticket, id: ticket.id, phaseId: ticket.phaseId };
+      return restored;
+    });
+  }
+}
+
+// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-533) --for-spec --no-implementation-order`.
 async function applyPlan(options = {}) {
   const artifacts = await loadArtifacts(options);
   artifacts.preserveCompleted = options.preserveCompleted !== false;
   artifacts.mergeStatusPolicy = options.mergeStatusPolicy ?? 'todo';
   const generationBefore = artifacts.ticketsDocument.identity?.generation ?? 0;
   const identityBefore = validateIdentity(artifacts.ticketsDocument, { requireDense: true });
+  const rangeMode = Number.isInteger(artifacts.minContracts) || Number.isInteger(artifacts.maxContracts);
+  const lockedSnapshots = rangeMode
+    ? snapshotLockedTickets(artifacts.ticketsDocument, artifacts.mergeStatusPolicy)
+    : [];
 
   const fixedPoint = condenseToFixedPoint(artifacts, artifacts.ticketsDocument);
   if (!fixedPoint.ok) return fixedPoint;
@@ -978,8 +1066,50 @@ async function applyPlan(options = {}) {
       postCondenseDigest: computeTicketSetDigest(artifacts.ticketsDocument),
     };
   }
+  if (!fixedPoint.changed) {
+    const repairedIdentity = pruneInvalidIdentityAliases(artifacts.ticketsDocument);
+    const repairedValidation = validateIdentity(repairedIdentity.document, { requireDense: true });
+    if (!repairedIdentity.changed || !repairedValidation.ok) {
+      return { ok: false, code: repairedValidation.findings[0]?.code ?? identityBefore.findings[0]?.code ?? 'IDENTITY_INVALID', findings: repairedValidation.findings };
+    }
+    const archivePath = path.join(artifacts.directory, `${ARCHIVE_PREFIX}${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+    fs.copyFileSync(artifacts.ticketsPath, archivePath);
+    writeJsonAtomically(artifacts.ticketsPath, repairedIdentity.document);
+    try {
+      if (typeof options.verify === 'function') {
+        const verdict = await options.verify({ artifacts, document: repairedIdentity.document });
+        if (verdict !== undefined && verdict !== null && verdict.ok === false) {
+          throw Object.assign(new Error('verification returned not ok'), { code: verdict.code ?? 'CONDENSE_GATE_FAILED' });
+        }
+      } else {
+        runGates(artifacts, repairedIdentity.document);
+      }
+    } catch (error) {
+      restoreArchive(archivePath, artifacts.ticketsPath);
+      return { ok: false, code: error.code ?? 'CONDENSE_GATE_FAILED', error: error.message };
+    }
+    return {
+      ok: true,
+      noChange: false,
+      identityRepaired: true,
+      renumbered: false,
+      generationBefore,
+      generationAfter: repairedIdentity.document.identity?.generation ?? generationBefore,
+      before: plan.totalBefore,
+      after: plan.totalAfter,
+      digest: plan.digest,
+      archivePath,
+      skipped: plan.skipped,
+      ledgerRecords: countLedgerRecords(repairedIdentity.document),
+      repaired: 0,
+      keyMap: new Map(),
+      acceptanceMap: new Map(),
+      postCondenseDigest: computeTicketSetDigest(repairedIdentity.document),
+    };
+  }
 
   let document = fixedPoint.document;
+  const originalDocument = artifacts.ticketsDocument;
 
   try {
     await rehydrate(artifacts, document, { keyMap: new Map() });
@@ -1005,6 +1135,11 @@ async function applyPlan(options = {}) {
   const remainingFindings = repairContractsFromLedger(allTickets, contractFindings, ledgerTickets, document);
   if (remainingFindings.length > 0) {
     return { ok: false, code: 'CONTRACT_NOT_REBUILT', findings: remainingFindings };
+  }
+
+  restoreLockedTickets(document, lockedSnapshots, originalDocument, fixedPoint.document);
+  if (artifacts.graph !== null && artifacts.dirsTree !== null && artifacts.view !== null) {
+    writeTicketDistributionAggregate(document);
   }
 
   const validation = validateTickets(document);

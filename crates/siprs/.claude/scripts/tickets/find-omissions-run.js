@@ -89,12 +89,12 @@ function readJson(filePath, fallback) {
 }
 
 /** The calibrated work budget and the components it declares. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-443 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-443, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-443|PX-533)' --for-spec --no-implementation-order`.
 function resolveFindBudgetArtifacts() {
   const parsed = parseWorkBudget(readJson(path.join(__dirname, 'ticket-work-budget.json'), null));
   return parsed.valid
-    ? { budget: parsed.budget, components: parsed.components }
-    : { budget: null, components: WORKLOAD_COMPONENTS };
+    ? { budget: parsed.budget, components: parsed.components, minContracts: parsed.minContracts, maxContracts: parsed.maxContracts }
+    : { budget: null, components: WORKLOAD_COMPONENTS, minContracts: null, maxContracts: null };
 }
 
 /** The key of one ticket record. */
@@ -343,7 +343,7 @@ function applyRepairLadder({ cwd, gate, reportOnly, worklist = null }) {
 }
 
 /** CLI entry point. */
-// [::TICKET::] PX-437, PX-440, PX-441, PX-442, PX-443, PX-444, PX-486, PX-491, PX-517 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-437|PX-440|PX-441|PX-442|PX-443|PX-444|PX-486|PX-491|PX-517)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-437, PX-440, PX-441, PX-442, PX-443, PX-444, PX-486, PX-491, PX-517, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-437|PX-440|PX-441|PX-442|PX-443|PX-444|PX-486|PX-491|PX-517|PX-533)' --for-spec --no-implementation-order`.
 function main() {
   const args = process.argv.slice(2);
   const cwd = path.resolve(argumentValue(args, 'cwd') ?? process.cwd());
@@ -508,6 +508,8 @@ function main() {
       inventory,
       budget: budgetArtifacts.budget,
       components: budgetArtifacts.components,
+      minContracts: budgetArtifacts.minContracts,
+      maxContracts: budgetArtifacts.maxContracts,
       context: {},
       ticketsData,
       phases: ticketsData.phases ?? [],
@@ -527,6 +529,8 @@ function main() {
           designQueue: readJson(path.join(cwd, 'DESIGN-AMENDMENT-QUEUE.json'), { findings: [] }),
           budget: budgetArtifacts.budget,
           components: budgetArtifacts.components,
+          minContracts: budgetArtifacts.minContracts,
+          maxContracts: budgetArtifacts.maxContracts,
           context: {},
           mergeStatusPolicy: 'todo',
         },

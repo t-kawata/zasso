@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "components": [
     "operations",
     "sequenceSteps",
@@ -15,20 +15,22 @@
     "sequenceSteps": 8,
     "ownedContracts": 4,
     "files": 15,
-    "testUnit": 24,
+    "testUnit": 96,
     "testIntegration": 6,
     "modules": 4,
-    "contractCount": 8
+    "contractCount": 16
   },
   "excluded": [
     "providerBoundaryContracts",
     "kinds",
     "graphNodes"
   ],
-  "partitionPolicy": "contiguous-minimum",
+  "partitionPolicy": "contiguous-contract-range",
   "splitReasons": [
     "budget",
     "ownership-boundary"
   ],
-  "provenance": "Initial v4 calibration: testUnit 24 and contractCount 8 keep one ticket within eight standard three-element contracts, replacing the v3 testUnit 18 / implicit six-contract ceiling. The graph-derived ceilings remain the v2 values. Replace every ceiling with the measured P75 via calibrate-work-budget.js after the first reviewed v3 tickets."
+  "provenance": "Version 5 range policy: inclusive contract range 8..16 and testUnit 96 cover up to sixteen contracts at the measured six-clause density; v1-v4 documents keep their old semantics. Replace ceilings with measured P75 via calibrate-work-budget.js after the first reviewed v5 tickets.",
+  "minContracts": 8,
+  "maxContracts": 16
 }

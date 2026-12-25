@@ -137,21 +137,25 @@ function isCompleted(ticket) {
  * @param {{ components?: string[], preserveCompleted?: boolean }} [options]
  * @returns {{ count: number, groups: Array<object>, forcedBoundaries: Array<object>, irreducible: Array<object>, skippedGroups: Array<object>, workloads: Array<object> }}
  */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-443) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-443, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-443|PX-533)' --for-spec --no-implementation-order`.
 function minimumContiguousPartition(tickets, context, budget, options = {}) {
   const components = options.components ?? WORKLOAD_COMPONENTS;
   const preserveCompleted = options.preserveCompleted === true;
   const mergeStatusPolicy = options.mergeStatusPolicy ?? MERGE_STATUS_POLICY_TODO;
+  const minContracts = Number.isInteger(options.minContracts) ? options.minContracts : null;
+  const maxContracts = Number.isInteger(options.maxContracts) ? options.maxContracts : null;
+  const bounded = minContracts !== null || maxContracts !== null;
   const workloads = tickets.map((ticket) => workloadOfTicket(ticket, context));
   const count = tickets.length;
   if (count === 0) {
     return { count: 0, groups: [], forcedBoundaries: [], irreducible: [], skippedGroups: [], workloads };
   }
 
-  const locked = tickets.map((ticket) => (
-    mergeStatusPolicy === MERGE_STATUS_POLICY_NON_COMPLETED
+  const locked = tickets.map((ticket, index) => (
+    (mergeStatusPolicy === MERGE_STATUS_POLICY_NON_COMPLETED
       ? preserveCompleted && isCompleted(ticket)
-      : !isMergeableStatus(ticket?.status)
+      : !isMergeableStatus(ticket?.status))
+    || (bounded && (workloads[index]?.contractCount ?? 0) === 0)
   ));
   const lockedPrefix = [0];
   for (const entry of locked) lockedPrefix.push(lockedPrefix[lockedPrefix.length - 1] + (entry ? 1 : 0));
@@ -192,11 +196,28 @@ function minimumContiguousPartition(tickets, context, budget, options = {}) {
       const workload = workloadOfRange(start, end);
       const fits = fitsBudget(workload, budget, components);
       if (!fits && groupSize > 1) break;
+      if (bounded && !hasLocked) {
+        const contractCount = workload.contractCount ?? 0;
+        const zeroContract = contractCount === 0;
+        if (!zeroContract && maxContracts !== null && contractCount > maxContracts && groupSize > 1) break;
+        if (!zeroContract && maxContracts !== null && contractCount > maxContracts) continue;
+        const isTrailing = end === count;
+        if (!zeroContract && minContracts !== null && contractCount < minContracts && !isTrailing) continue;
+        if (!zeroContract && minContracts !== null && contractCount < minContracts && isTrailing && groupSize > 1 && start > 0) {
+          // A trailing remainder is the last group; smaller prefixes may still form a valid final group.
+        }
+      }
       if (best[start] + 1 < best[end]) {
         best[end] = best[start] + 1;
         from[end] = start;
       }
     }
+  }
+
+  if (bounded && best[count] === Number.POSITIVE_INFINITY) {
+    const error = new Error('no contiguous partition satisfies the contract range ' + minContracts + '..' + maxContracts);
+    error.code = 'CONDENSE_CONTRACT_RANGE_INFEASIBLE';
+    throw error;
   }
 
   const ranges = [];
@@ -236,7 +257,17 @@ function minimumContiguousPartition(tickets, context, budget, options = {}) {
 
   const irreducible = groups.filter((group) => group.irreducible);
   const skippedGroups = groups.filter((group) => group.locked);
-  return { count: groups.length, groups, forcedBoundaries, irreducible, skippedGroups, workloads };
+  return {
+    count: groups.length,
+    groups,
+    forcedBoundaries,
+    irreducible,
+    skippedGroups,
+    workloads,
+    feasible: true,
+    minContracts,
+    maxContracts,
+  };
 }
 
 /** The least advanced status in a group; `remanded` outranks every other status. */
@@ -391,7 +422,7 @@ function mergeDefect(code, message) {
 }
 
 /** Union contract arrays by id; identical clauses collapse, different clauses fail. */
-// [::TICKET::] PX-394 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-394 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-394, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-394|PX-533)' --for-spec --no-implementation-order`.
 function mergeContractsForGroup(members) {
   const byId = new Map();
   for (const ticket of members) {
@@ -403,7 +434,12 @@ function mergeContractsForGroup(members) {
       const serialized = stableStringify(contract);
       const existing = byId.get(id);
       if (existing !== undefined && existing !== serialized) {
-        throw mergeDefect('DUPLICATE_CONTRACT_ID', `contract ${id} has different clauses in the merged group`);
+        const existingContract = JSON.parse(existing);
+        const sameClauses = ['precondition', 'postcondition', 'invariant', 'boundaryId', 'registryContractId', 'clauseDigest', 'clauses', 'satisfiedBy']
+          .every((field) => stableStringify(existingContract[field] ?? null) === stableStringify(contract[field] ?? null));
+        if (!sameClauses) {
+          throw mergeDefect('DUPLICATE_CONTRACT_ID', `contract ${id} has different clauses in the merged group`);
+        }
       }
       if (existing === undefined) byId.set(id, serialized);
     }
@@ -563,10 +599,13 @@ function mergeTicketGroup(tickets, group, options = {}) {
 }
 
 /** Condense one phase and return the plan, the merged tickets and the digest. */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-396 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-396) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-533)' --for-spec --no-implementation-order`.
 function condensePlan(phase, context, budget, options = {}) {
   const tickets = Array.isArray(phase?.tickets) ? phase.tickets : [];
-  const partition = minimumContiguousPartition(tickets, context, budget, options);
+  const partitionOptions = { ...options };
+  if (Number.isInteger(options.minContracts)) partitionOptions.minContracts = options.minContracts;
+  if (Number.isInteger(options.maxContracts)) partitionOptions.maxContracts = options.maxContracts;
+  const partition = minimumContiguousPartition(tickets, context, budget, partitionOptions);
   const digest = partitionDigest(partition);
   const keyMap = new Map();
   for (const group of partition.groups) {

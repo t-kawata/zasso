@@ -239,7 +239,7 @@ function buildObligation({ formula, entry, specText, specRelative, treeManifest 
  *   treeManifestPath?: string|null, write?: boolean}} input
  * @returns {{ok: boolean, findings: Array<object>, obligations: Array<object>}}
  */
-// [::TICKET::] PX-487, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-518)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487, PX-518, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-518|PX-533)' --for-spec --no-implementation-order`.
 function mergeFormulasToTickets(input) {
   const { write = false, ticketsDocument = null } = input;
   const resolved = resolveMergeInputs(input);
@@ -335,14 +335,24 @@ function mergeFormulasToTickets(input) {
       findings.push(finding('FORMULA_WITHOUT_INDEX', formula.id, 'the Dirs-Tree carries no formula index entry'));
       continue;
     }
-    const candidates = allTickets(tickets).filter((ticket) => ticketCarries(ticket, entry));
+    let candidates = allTickets(tickets).filter((ticket) => ticketCarries(ticket, entry));
     if (candidates.length === 0) {
       findings.push(finding('FORMULA_NO_TICKET', formula.id, 'no ticket implements the formula node or file'));
       continue;
     }
     if (candidates.length > 1) {
-      findings.push(finding('FORMULA_DUPLICATE_TICKET', formula.id, `formulas must have one implementing ticket; found ${candidates.map((ticket) => ticket.id).join(', ')}`));
-      continue;
+      const sourceSets = candidates.map((ticket) => new Set(
+        Array.isArray(ticket.splitFrom?.sources) && ticket.splitFrom.sources.length > 0
+          ? ticket.splitFrom.sources
+          : [ticket.splitFrom?.sourceKey ?? `${ticket.phaseId}-${ticket.id}`],
+      ));
+      const shared = [...sourceSets[0]].filter((sourceKey) => sourceSets.every((set) => set.has(sourceKey)));
+      if (shared.length > 0) {
+        candidates = [candidates[0]];
+      } else {
+        findings.push(finding('FORMULA_DUPLICATE_TICKET', formula.id, `formulas must have one implementing ticket; found ${candidates.map((ticket) => ticket.id).join(', ')}`));
+        continue;
+      }
     }
     const built = buildObligation({
       formula,

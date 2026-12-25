@@ -60,6 +60,12 @@ function isMergeableTicket(ticket, policy) {
   return isMergeableStatus(ticket?.status);
 }
 
+/** Whether range normalization must leave a ticket as a locked barrier. */
+// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+function isLockedTicket(ticket, policy) {
+  return !isMergeableTicket(ticket, policy) || distinctContractIds(ticket).size === 0;
+}
+
 /** Split a list of contracts into balanced contiguous chunks within [min, max]. */
 // [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
 function balancedContractChunks(contracts, minContracts, maxContracts) {
@@ -493,10 +499,12 @@ function remapRangeValue(value, keyMap, splitAliases, path = '$', findings = [])
             ? splitAliases.get(item.ticket)
             : [keyMap.get(item.ticket) ?? item.ticket];
           return targets.map((target) => {
-            const rest = { ...item };
-            delete rest.ticket;
-            const mapped = remapRangeValue(rest, keyMap, splitAliases, `${path}.prerequisites`, findings);
-            mapped.ticket = target;
+            const mapped = {};
+            for (const [key, value] of Object.entries(item)) {
+              mapped[key] = key === 'ticket'
+                ? target
+                : remapRangeValue(value, keyMap, splitAliases, `${path}.prerequisites`, findings);
+            }
             return mapped;
           });
         });
@@ -554,10 +562,13 @@ function renumberRangeDocument(document, splitAliasesBySource) {
     });
   }
   const previousAliases = document.identity?.aliases ?? {};
+  const liveKeys = new Set((document.phases ?? []).flatMap((phase) => (
+    (phase.tickets ?? []).map((ticket) => ticketKeyOf({ ...ticket, phaseId: phase.id }))
+  )));
   const aliases = {};
   for (const [aliasKey, target] of Object.entries(previousAliases)) {
     const mappedTarget = typeof target === 'string' ? (keyMap.get(target) ?? target) : target;
-    aliases[aliasKey] = mappedTarget;
+    if (typeof mappedTarget === 'string' && liveKeys.has(mappedTarget)) aliases[aliasKey] = mappedTarget;
   }
   const generation = (document.identity?.generation ?? 0) + 1;
   for (const [oldKey, newKey] of keyMap) {
@@ -721,6 +732,7 @@ function normalizeContractRange(inputDocument, options = {}) {
     if (expanded === undefined || expanded.length !== originalTickets.length || tickets.length !== expanded.length) changed = true;
     if (tickets.length > 1) {
       for (let index = 1; index < tickets.length; index += 1) {
+        if (isLockedTicket(tickets[index], mergeStatusPolicy)) continue;
         if (typeof tickets[index].splitReason !== 'string' || tickets[index].splitReason.length === 0) {
           tickets[index].splitReason = 'budget';
         }
@@ -731,23 +743,11 @@ function normalizeContractRange(inputDocument, options = {}) {
 
   if (!changed) {
     const result = JSON.parse(JSON.stringify(inputDocument));
-    const liveKeys = new Set((result.phases ?? []).flatMap((phase) => (
-      (phase.tickets ?? []).map((ticket) => ticketKeyOf({ ...ticket, phaseId: phase.id }))
-    )));
-    let repairedIdentity = false;
-    if (result.identity?.aliases !== undefined) {
-      const aliases = {};
-      for (const [aliasKey, target] of Object.entries(result.identity.aliases)) {
-        if (typeof target === 'string' && liveKeys.has(target)) aliases[aliasKey] = target;
-        else repairedIdentity = true;
-      }
-      if (repairedIdentity) result.identity = { ...result.identity, aliases };
-    }
     return {
       document: result,
       conservation: auditConservedInformation(before, result),
       referenceAudit: auditReferenceIntegrity(result),
-      changed: repairedIdentity,
+      changed: false,
       keyMap: new Map(),
       splitAliases: new Map(Object.entries(result.identity?.splitAliases ?? {})),
     };
@@ -925,8 +925,11 @@ function allContractIds(document) {
 module.exports = {
   DEFAULT_BUDGET,
   distinctContractIds,
+  isMergeableTicket,
+  isLockedTicket,
   balancedContractChunks,
   splitOversizedTickets,
+  remapRangeValue,
   normalizeContractRange,
   auditConservedInformation,
   auditReferenceIntegrity,

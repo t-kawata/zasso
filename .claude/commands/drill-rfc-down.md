@@ -718,3 +718,5 @@ node "$CLAUDE_DIR/scripts/workspacify-reverse/lib/staleness.mjs" \
 
 **Amendment route (gate only):** amend through `design-amendment.js`; run `verify-amendment.js --report`; findings feed the repair loop.
 absent artifact = skip, exit 0, never a block.
+
+- range policy: version 5 budget applies inclusive 8-16 distinct contracts per mergeable ticket (maxContracts 16); only a trailing remainder may be below 8; locked non-todo, record and excluded tickets stay untouched and lossless split preserves all ticket information and references.
