@@ -25,14 +25,27 @@ function writeJson(filePath, data) {
 }
 
 /** Write an empty graph so the closure and coverage gates can read the package. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
 function writeGraph(directory) {
   writeJson(path.join(directory, 'RFC-GRAPH.json'), {
     sourceFile: 'RFC.md',
     nodes: [],
-    edges: [],
+    edges: [{ type: 'depends_on', from: 'N0002', to: 'N0003' }],
   });
 }
 
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function contracts(start, count) {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `C${String(start + index).padStart(3, '0')}`,
+    sourceEdge: 'N0002→N0003',
+    precondition: 'p',
+    postcondition: 'q',
+    invariant: 'r',
+  }));
+}
+
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
 function setupProject() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'split-step-condense-'));
   const ticketsPath = path.join(directory, 'Tickets.json');
@@ -107,9 +120,9 @@ test('C003: --approve --condense merges the staged additions to the partition mi
     assert.equal(stage.status, 0, stage.stderr);
 
     const staging = `${ticketsPath}.staging.json`;
-    addTicket(staging, 'P0', { title: 'Session storage', nodeIds: ['N0002'], scope: [], testUnit: [], testIntegration: [], testExceptions: [], changes: [] });
-    addTicket(staging, 'P0', { title: 'Session cache', nodeIds: ['N0003'], scope: [], testUnit: [], testIntegration: [], testExceptions: [], changes: [] });
-    addTicket(staging, 'P0', { title: 'Session expiry', nodeIds: ['N0004'], scope: [], testUnit: [], testIntegration: [], testExceptions: [], changes: [] });
+    addTicket(staging, 'P0', { title: 'Session storage', nodeIds: ['N0002'], contracts: contracts(1, 12), scope: [], testUnit: ['UT: storage'], testIntegration: [], testExceptions: [], changes: [] });
+    addTicket(staging, 'P0', { title: 'Session cache', nodeIds: ['N0003'], contracts: contracts(13, 12), scope: [], testUnit: ['UT: cache'], testIntegration: [], testExceptions: [], changes: [] });
+    addTicket(staging, 'P0', { title: 'Session expiry', nodeIds: ['N0004'], contracts: contracts(25, 12), scope: [], testUnit: ['UT: expiry'], testIntegration: [], testExceptions: [], changes: [] });
 
     const approve = runStep(['--approve', '--condense'], ticketsPath);
     assert.equal(approve.status, 0, approve.stderr);

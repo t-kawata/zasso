@@ -20,7 +20,7 @@ const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 const { isCompletedStatus } = require('./lib/ticket-status.js');
 const { findTicketRecord, resolveRootTicketKey } = require('./add-omission-ticket.js');
 const { atomsOfImplementation } = require('./lib/omission-work-unit.js');
-const { minimumContiguousPartition } = require('./lib/ticket-partition.js');
+const { minimumContiguousPartition, resolveCondensePolicy } = require('./lib/ticket-partition.js');
 const { WORKLOAD_COMPONENTS, parseWorkBudget } = require('./lib/ticket-workload.js');
 const { loadProjectTicketDocument } = require('./lib/project-ticket-notes.js');
 
@@ -413,7 +413,7 @@ function materializeOmissionTicket({ atoms, unitKey, phaseId, id, ticketNotes, p
 }
 
 /** Plan the contiguous partition minimum for measured implementation work. */
-// [::TICKET::] PX-487, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function planWorkUnitTickets({ remainder, inventory, ticketsData, phases = null, budget = null, components = WORKLOAD_COMPONENTS, context = {}, projectDir = null, ticketNotes = null, minContracts = null, maxContracts = null }) {
   const workingPhases = (phases ?? ticketsData?.phases ?? []).map((phase) => ({ ...phase, tickets: [...(phase.tickets ?? [])] }));
   const projectDocument = projectDir === null
@@ -440,11 +440,17 @@ function planWorkUnitTickets({ remainder, inventory, ticketsData, phases = null,
     testUnit: [atom.plannedTest.id],
     testIntegration: [],
   }));
-  const partition = minimumContiguousPartition(pseudoTickets, context ?? {}, budgetValue, {
+  const policy = resolveCondensePolicy(workingData, {
     components,
     mergeStatusPolicy: 'todo',
     minContracts,
     maxContracts,
+  });
+  const partition = minimumContiguousPartition(pseudoTickets, context ?? {}, budgetValue, {
+    components,
+    mergeStatusPolicy: policy.mergeStatusPolicy,
+    minContracts: policy.minContracts,
+    maxContracts: policy.maxContracts,
   });
 
   const omissionPhaseId = nextOmissionPhaseId(workingPhases);

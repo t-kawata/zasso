@@ -633,7 +633,7 @@ node "$DRILL_DIR/split-step.js" --tickets="$TICKETS_PATH" --approve --condense
 node "$DRILL_DIR/split-step.js" --tickets="$TICKETS_PATH" --reject
 ```
 
-- `--approve --condense`: does not re-run the analyzer; validates the exact AI-designed staging Tickets, promotes it, then runs the shared `condense-tickets.js --apply --merge-status=todo` and `--gate`. A refusal restores the pre-approve `Tickets.json` and keeps the staging design. Without `--condense`, the promote is unchanged.
+- `--approve --condense`: does not re-run the analyzer; validates the exact AI-designed staging Tickets, promotes it, then runs the shared `condense-tickets.js --apply --merge-status=todo` and `--gate`, including the shared 32..64/excluded-phase policy and derived-state preflight. A refusal restores the pre-approve `Tickets.json` and keeps the staging design. Without `--condense`, the promote is unchanged.
 - formula delta: after the ticket edits, project the RFC formulas onto the staging Tickets before approve. No sidecar → skip this block:
   ```bash
   node "$DRILL_DIR/../tickets/merge-formulas-to-tickets.js" --tickets="$TICKETS_PATH.staging.json" --dirs-tree="$DIRS_TREE_PATH" --sidecar="$RFC_DIR/RFC-FORMULAS.json" --spec="$SPEC_PATH" --tree-manifest="$WORKSPACE_ROOT/WORKSPACIFY-TREE-MANIFEST.json" --write

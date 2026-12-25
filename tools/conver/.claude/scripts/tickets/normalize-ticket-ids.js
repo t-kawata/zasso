@@ -31,6 +31,7 @@ const {
   IDENTITY_FIELD,
   DEFAULT_EXCLUDED_PHASES,
 } = require('./lib/ticket-identity-renumber.js');
+const { resolveCondensePolicy } = require('./lib/ticket-partition.js');
 const { validateTickets } = require('../lib/validate-tickets.js');
 const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 const {
@@ -51,11 +52,15 @@ const EXIT_ARG_ERROR = 2;
 const STAMP_PATTERN = /[:.]/g;
 
 /** Parse and normalize the excluded phase list. */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-402, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-534)' --for-spec --no-implementation-order`.
 function excludedPhasesOf(options = {}) {
-  const list = new Set(DEFAULT_EXCLUDED_PHASES);
+  const list = new Set(resolveCondensePolicy({}, {
+    excludedPhases: [...DEFAULT_EXCLUDED_PHASES],
+  }).excludedPhases);
   if (options.includePx === true) list.delete(-1);
-  for (const phaseId of options.excludePhases ?? []) list.add(phaseId);
+  for (const phaseId of options.excludePhases ?? []) {
+    if (Number.isInteger(phaseId)) list.add(phaseId);
+  }
   return [...list];
 }
 
@@ -133,9 +138,10 @@ function unresolvedReplacement(text, key, fileOwners) {
  * key; the repair command may replace it with a current owner or a non-key label, and
  * records every replacement in `identity.legacyReferences`.
  */
-// [::TICKET::] PX-402, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-402, PX-503, PX-504, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-503|PX-504|PX-534)' --for-spec --no-implementation-order`.
 function neutralizeUnresolvedReferences(document, options = {}) {
   const excluded = new Set(options.excludedPhases ?? excludedPhasesOf(options));
+  const preserveExcluded = options.preserveExcluded === true;
   const plan = buildDenseRenumberMap(document?.phases ?? [], { excludedPhases: [...excluded] });
   const resolvable = new Set(plan.keyMap.keys());
   for (const key of options.archiveAliases?.keys?.() ?? []) resolvable.add(key);
@@ -143,6 +149,16 @@ function neutralizeUnresolvedReferences(document, options = {}) {
   const fileOwners = fileOwnersOf(document);
   const generation = document?.identity?.generation ?? 0;
   const legacyReferences = { ...(document?.identity?.legacyReferences ?? {}) };
+  const aliases = document?.identity?.aliases ?? {};
+  const liveKeys = new Set();
+  const excludedLiveKeys = new Set();
+  for (const phase of document?.phases ?? []) {
+    for (const ticket of phase?.tickets ?? []) {
+      const key = ticketKeyOf({ ...ticket, phaseId: phase.id });
+      liveKeys.add(key);
+      if (excluded.has(phase.id)) excludedLiveKeys.add(key);
+    }
+  }
   let changed = false;
 
   const transformValue = (value, path) => {
@@ -173,21 +189,30 @@ function neutralizeUnresolvedReferences(document, options = {}) {
   const clone = JSON.parse(JSON.stringify(document));
   // A dangling key is dangling in every phase. An excluded phase keeps its ids
   // and statuses, but its prose still gets the same non-key label as any other.
-  clone.phases = (clone.phases ?? []).map((phase, index) => ({
-    ...phase,
-    tickets: transformValue(phase.tickets ?? [], `$.phases[${index}].tickets`),
-  }));
+  clone.phases = (clone.phases ?? []).map((phase, index) => {
+    if (preserveExcluded && excluded.has(phase.id)) return phase;
+    return {
+      ...phase,
+      tickets: transformValue(phase.tickets ?? [], `$.phases[${index}].tickets`),
+    };
+  });
 
   // Historical text is not rewritten, but a key whose owner is lost still needs a
   // resolution. Record it as a legacy label so the identity gate can distinguish
   // "recorded history" from "a live reference that points at nothing".
+  const historicalResolves = (key, entryGeneration) => {
+    if (excludedLiveKeys.has(key)) return true;
+    if (liveKeys.has(key) && entryGeneration === generation) return true;
+    if (resolvable.has(key) && entryGeneration === generation) return true;
+    const alias = aliases[`${key}@g${entryGeneration}`];
+    if (typeof alias === 'string' && (liveKeys.has(alias) || resolvable.has(alias))) return true;
+    return typeof legacyReferences[`${key}@g${entryGeneration}`] === 'string';
+  };
   const recordHistorical = (value, entryGeneration) => {
     if (typeof value === 'string') {
       for (const match of value.matchAll(new RegExp(KEY_TOKEN_PATTERN.source, 'g'))) {
         const key = match[2];
-        if (resolvable.has(key)) continue;
-        const alreadyRecorded = Object.keys(legacyReferences).some((entry) => entry.startsWith(`${key}@g`));
-        if (alreadyRecorded) continue;
+        if (historicalResolves(key, entryGeneration)) continue;
         legacyReferences[`${key}@g${entryGeneration}`] = unresolvedReplacement(value, key, fileOwners);
         changed = true;
       }
@@ -202,12 +227,14 @@ function neutralizeUnresolvedReferences(document, options = {}) {
     }
   };
   for (const phase of clone.phases ?? []) {
+    if (preserveExcluded && excluded.has(phase.id)) continue;
     for (const ticket of phase.tickets ?? []) {
+      const historicalGeneration = ticket?.condensedFrom?.generation ?? generation;
       for (const entry of ticket.changes ?? []) {
-        recordHistorical(entry, entry?.generation ?? generation);
+        recordHistorical(entry, entry?.generation ?? historicalGeneration);
       }
       if (ticket.condensedFrom !== undefined) {
-        recordHistorical(ticket.condensedFrom, ticket.condensedFrom?.generation ?? generation);
+        recordHistorical(ticket.condensedFrom, historicalGeneration);
       }
     }
   }

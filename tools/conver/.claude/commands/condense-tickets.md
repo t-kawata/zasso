@@ -27,7 +27,10 @@ Invariants:
 - prose: preserved, not authored. Absorbed ticket → `### From <key>: <title>` under `background` / `notes` / `invariants` / `scope`.
 - identity: every non-excluded phase ends dense `1..N` in implementation order. Absorbed keys → `condensedFrom`; history keeps its old keys with the generation they belong to; `identity.aliases` resolves every historical key. `identity.excludedPhases` (default `[-1]`, the PX phase) is byte-identical.
 - repair: an existing gapped package is fixed by `normalize-ticket-ids.js --apply`; it uses the same shared renumber function and never re-condenses.
+- derived repair: preflight reconciles non-excluded `phase.nodeIds` against ticket ownership with a global-ownership guard and relocates existing distribution unit records to graph-carrier tickets; ambiguous, conflicting or missing records fail named, excluded phases and authored fields stay byte-identical, and a second run is `NO_CHANGE`. Standalone preview/apply: `repair-ticket-derived-state.js --tickets=Tickets.json [--apply]`.
+- shared policy: every condense caller uses the same 32..64 range, excluded-phase, merge-barrier and derived-repair policy; no workspace/package branch exists in production.
 - distribution: merged from split-time per-ticket records, never re-derived from a newer view; only absorbed keys remapped.
+- owner metadata: stale `RFC-FORMULAS.json` digests refresh only when rows/bodies/locations match current spec+ledger; smooth status/receipts regenerate through owner commands before final verification; no gate is weakened.
 - phase floor: condensation is per phase, so it can leave a phase below three tickets. After the partition, every non-excluded phase below `MIN_TICKETS_PER_PHASE` merges with its neighbour (the following phase; the last merges backward), and a sole phase is exempt. The merge moves whole tickets, preserves status and authored fields, and records every moved key in `identity.aliases`. This runs in fresh and evolve mode, so an existing package is repaired by the same command.
 - boundary: only `budget`-proven or proven `ownership-boundary` survives in a v3 phase; legacy `cohesion` / `tdd-order` replaced by the partition.
 - derived fields: never copied without remap; package gates prove the result.
@@ -70,7 +73,7 @@ fi
    ```bash
    node "$CLAUDE_DIR/scripts/tickets/condense-tickets.js" --plan --tickets=Tickets.json
    ```
-2. Apply the same plan: archive → merge contiguous groups → merge phases below the floor → remap absorbed and moved keys → recompute contracts / formulas / prerequisites / related ids → atomic write → coverage, closure, chain, implementation-order gates. Failing gate restores the archive; exit 1. A phase merge is re-condensed in the same apply, so one run reaches the fixed point and the second run reports `NO_CHANGE`.
+2. Apply the same plan: derived-state preflight (non-excluded `phase.nodeIds` and distribution unit relocation, fail closed) → archive → merge contiguous groups → merge phases below the floor → remap absorbed and moved keys → recompute contracts / formulas / prerequisites / related ids → atomic write → coverage, closure, chain, implementation-order gates. Failing gate restores the archive; exit 1. A phase merge is re-condensed in the same apply, so one run reaches the fixed point and the second run reports `NO_CHANGE`.
    ```bash
    node "$CLAUDE_DIR/scripts/tickets/condense-tickets.js" --apply --tickets=Tickets.json --merge-status=todo
    ```
@@ -104,6 +107,18 @@ and restores the archive if any package gate fails. A second run prints `NO_CHAN
 `--archives=<dir>` adds old documents whose `nodeIds` resolve a pre-consolidation key.
 The PX phase stays excluded unless `--include-px` is supplied together with an annotation
 update.
+
+Derived graph metadata repairs separately, with preview first:
+
+```bash
+node "$CLAUDE_DIR/scripts/tickets/repair-ticket-derived-state.js" --tickets=Tickets.json
+node "$CLAUDE_DIR/scripts/tickets/repair-ticket-derived-state.js" --tickets=Tickets.json --apply
+```
+
+`--apply` archives `Tickets.pre-derived-repair-<stamp>.json`, writes atomically, and
+leaves `Tickets.json` untouched on any named finding (`DERIVED_PHASE_NODE_UNOWNED`,
+`DERIVED_UNIT_RECORD_MISSING`, `DERIVED_UNIT_RECORD_CONFLICT`,
+`DERIVED_UNIT_TARGET_UNRESOLVED`).
 
 ## Done
 

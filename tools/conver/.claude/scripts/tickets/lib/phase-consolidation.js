@@ -145,7 +145,7 @@ function nextPhase(phases, index) {
  * @param {{ minTicketsPerPhase?: number, excludedPhases?: number[] }} [options]
  * @returns {{ phases, keyMap, changed, mergedCount, beforeCounts, afterCounts }}
  */
-// [::TICKET::] PX-415, PX-416, PX-407, PX-486, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-407|PX-486|PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-407, PX-486, PX-503, PX-504, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-407|PX-486|PX-503|PX-504|PX-534)' --for-spec --no-implementation-order`.
 function mergeSmallPhases(phases, options = {}) {
   const minimum = options.minTicketsPerPhase ?? MIN_TICKETS_PER_PHASE;
   const excluded = new Set(options.excludedPhases ?? DEFAULT_EXCLUDED_PHASES);
@@ -166,14 +166,16 @@ function mergeSmallPhases(phases, options = {}) {
   const mergedCount = mergePhaseOrder(working, minimum, barriers);
   const survivors = working.filter((phase) => phase !== null);
   const phaseSetChanged = mergedCount > 0 || pruned.changed;
-  const { keyMap, changed } = assignDenseKeys(base, excluded, survivors, {
+  const { keyMap, absorbedAliases, changed } = assignDenseKeys(base, excluded, survivors, {
     renumberPhases: phaseSetChanged,
+    generation: options.generation ?? 0,
   });
   const result = rebuildPhaseOrder(base, excluded, survivors);
 
   return {
     phases: result,
     keyMap,
+    absorbedAliases,
     changed: changed || mergedCount > 0 || pruned.changed,
     mergedCount,
     droppedEmptyCount: pruned.removed.length,
@@ -200,7 +202,7 @@ function tagWorkingPhases(original, excluded) {
 }
 
 /** Merge the last phase backward, then scan right-to-left. Returns the count moved. */
-// [::TICKET::] PX-415, PX-416 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-534)' --for-spec --no-implementation-order`.
 function mergePhaseOrder(working, minimum, barriers = new Set()) {
   let mergedCount = 0;
 
@@ -217,15 +219,27 @@ function mergePhaseOrder(working, minimum, barriers = new Set()) {
   }
 
   // Right-to-left: every phase to the right is already final, so a small phase
-  // can move into it without revisiting the phases already passed.
+  // can move into it without revisiting the phases already passed. When the next
+  // phase is a locked barrier, the adjacent plan-free phase backward is the target.
   for (let index = working.length - 2; index >= 0; index -= 1) {
     if (working[index] === null) continue;
     if (barriers.has(working[index]?.id)) continue;
-    const targetIndex = nextPhase(working, index);
-    if (targetIndex === -1) continue;
-    if (barriers.has(working[targetIndex]?.id)) continue;
     if (ticketCount(working[index]) >= minimum) continue;
-    prependPhase(working[targetIndex], working[index]);
+    const targetIndex = nextPhase(working, index);
+    if (targetIndex !== -1 && !barriers.has(working[targetIndex]?.id)) {
+      prependPhase(working[targetIndex], working[index]);
+      working[index] = null;
+      mergedCount += 1;
+      continue;
+    }
+    let previousIndex = -1;
+    for (let previous = index - 1; previous >= 0; previous -= 1) {
+      if (working[previous] === null) continue;
+      previousIndex = previous;
+      break;
+    }
+    if (previousIndex === -1 || barriers.has(working[previousIndex]?.id)) continue;
+    appendPhase(working[previousIndex], working[index]);
     working[index] = null;
     mergedCount += 1;
   }
@@ -238,9 +252,21 @@ function mergePhaseOrder(working, minimum, barriers = new Set()) {
  *
  * Excluded-phase keys map to themselves so a caller's lookup stays total.
  */
-// [::TICKET::] PX-415, PX-416, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-503|PX-504)' --for-spec --no-implementation-order`.
-function assignDenseKeys(original, excluded, survivors, { renumberPhases = true } = {}) {
+// [::TICKET::] PX-415, PX-416, PX-503, PX-504, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-503|PX-504|PX-534)' --for-spec --no-implementation-order`.
+function assignDenseKeys(original, excluded, survivors, { renumberPhases = true, generation = 0 } = {}) {
   const keyMap = new Map();
+  const absorbedAliases = new Map();
+  const absorbedOwners = new Map();
+  const survivorNewKeyBySource = new Map();
+  survivors.forEach((phase, phaseIndex) => {
+    const targetPhaseId = renumberPhases ? phaseIndex : phase.id;
+    (phase.tickets ?? []).forEach((ticket, ticketIndex) => {
+      const sourceKey = typeof ticket.__sourceKey === 'string'
+        ? ticket.__sourceKey
+        : ticketKeyOf({ phaseId: phase.id, id: ticket.id });
+      survivorNewKeyBySource.set(sourceKey, ticketKeyOf({ phaseId: targetPhaseId, id: ticketIndex + 1 }));
+    });
+  });
   for (const phase of original) {
     if (!phase || !excluded.has(phase.id)) continue;
     for (const ticket of phase.tickets ?? []) {
@@ -256,6 +282,27 @@ function assignDenseKeys(original, excluded, survivors, { renumberPhases = true 
   const liveSourceKeys = new Set(
     survivors.flatMap((phase) => (phase.tickets ?? []).map((ticket) => ticket.__sourceKey)),
   );
+  const registerAbsorbed = (oldKey, newKey, generation) => {
+    const generations = absorbedOwners.get(oldKey) ?? new Map();
+    const prior = generations.get(generation);
+    if (prior !== undefined && prior !== newKey) {
+      throw Object.assign(
+        new Error(`ticket key ${oldKey} is owned by ${prior} and ${newKey}`),
+        { code: 'IDENTITY_DUPLICATE_KEY' },
+      );
+    }
+    generations.set(generation, newKey);
+    absorbedOwners.set(oldKey, generations);
+    const distinctOwners = new Set([...generations.values()]);
+    if (distinctOwners.size > 1) {
+      keyMap.delete(oldKey);
+      for (const [entryGeneration, owner] of generations) {
+        absorbedAliases.set(`${oldKey}@g${entryGeneration}`, owner);
+      }
+      return;
+    }
+    registerKey(keyMap, oldKey, newKey);
+  };
 
   let changed = false;
   survivors.forEach((phase, phaseIndex) => {
@@ -278,15 +325,23 @@ function assignDenseKeys(original, excluded, survivors, { renumberPhases = true 
         const absorbedKey = entry.key !== null
           ? entry.key
           : ticketKeyOf({ phaseId: oldPhaseId, id: entry.id });
+        const entryGeneration = entry.generation ?? generation;
+        const originNewKey = entry.originKey === null
+          ? null
+          : survivorNewKeyBySource.get(entry.originKey);
+        if (originNewKey !== null && originNewKey !== undefined && originNewKey !== newKey) {
+          absorbedAliases.set(`${absorbedKey}@g${entryGeneration}`, originNewKey);
+          continue;
+        }
         if (liveSourceKeys.has(absorbedKey)) continue;
-        registerKey(keyMap, absorbedKey, newKey);
+        registerAbsorbed(absorbedKey, newKey, entryGeneration);
       }
       const { __sourceKey, ...rest } = ticket;
       return { ...rest, id: newId, phaseId: phase.id };
     });
   });
 
-  return { keyMap, changed };
+  return { keyMap, absorbedAliases, changed };
 }
 
 /** Record one old-key owner; a key may not point at two different survivors. */
@@ -358,17 +413,27 @@ function planPhaseMerges(phases, counts, options = {}) {
  * A sole phase is exempt because it has no merge target. A small final phase is
  * not exempt while an earlier phase exists: it merges backward.
  */
-// [::TICKET::] PX-415, PX-416, PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-407) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-407, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-407|PX-534)' --for-spec --no-implementation-order`.
 function collectPhaseFloorFindings(document, options = {}) {
   const minimum = options.minTicketsPerPhase ?? MIN_TICKETS_PER_PHASE;
   const excluded = new Set(options.excludedPhases ?? DEFAULT_EXCLUDED_PHASES);
   const mergeStatusPolicy = options.mergeStatusPolicy ?? 'todo';
   const phases = (document?.phases ?? []).filter((phase) => phase && !excluded.has(phase.id));
   if (phases.length <= 1) return [];
+  const barriers = new Set(
+    mergeStatusPolicy === 'todo'
+      ? phases.filter((phase) => (phase.tickets ?? []).some((ticket) => ticket.status !== 'todo')).map((phase) => phase.id)
+      : [],
+  );
   return phases
-    .filter((phase) => {
-      if (mergeStatusPolicy === 'todo' && (phase.tickets ?? []).some((ticket) => ticket.status !== 'todo')) return false;
-      return ticketCount(phase) < minimum;
+    .filter((phase, index) => {
+      if (barriers.has(phase.id)) return false;
+      if (ticketCount(phase) >= minimum) return false;
+      const previous = index > 0 ? phases[index - 1] : null;
+      const next = index + 1 < phases.length ? phases[index + 1] : null;
+      // A small phase isolated between two locked barriers has no legal merge target.
+      if (previous !== null && next !== null && barriers.has(previous.id) && barriers.has(next.id)) return false;
+      return true;
     })
     .map((phase) => ({
       code: 'PHASE_BELOW_MIN_TICKETS',

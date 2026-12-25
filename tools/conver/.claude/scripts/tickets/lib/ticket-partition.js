@@ -31,6 +31,35 @@ const LEDGER_RECORD_FIELD = 'record';
 const LEDGER_ORIGIN_FIELD = 'originKey';
 const MERGE_STATUS_POLICY_TODO = 'todo';
 const MERGE_STATUS_POLICY_NON_COMPLETED = 'non-completed';
+const DEFAULT_EXCLUDED_PHASES = Object.freeze([-1]);
+
+/** Resolve the shared condensation policy for one ticket document. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function resolveCondensePolicy(document, options = {}) {
+  const rawExcluded = options.excludedPhases ?? document?.identity?.excludedPhases ?? DEFAULT_EXCLUDED_PHASES;
+  const excludedPhases = new Set(
+    (rawExcluded instanceof Set ? [...rawExcluded] : (Array.isArray(rawExcluded) ? rawExcluded : []))
+      .filter((phaseId) => Number.isInteger(phaseId)),
+  );
+  return {
+    minContracts: Number.isInteger(options.minContracts) ? options.minContracts : null,
+    maxContracts: Number.isInteger(options.maxContracts) ? options.maxContracts : null,
+    mergeStatusPolicy: options.mergeStatusPolicy ?? MERGE_STATUS_POLICY_TODO,
+    preserveCompleted: options.preserveCompleted === true,
+    excludedPhases,
+  };
+}
+
+/** Whether a phase id is outside condensation, renumber and range checks. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function isExcludedPhase(phaseId, policy = {}) {
+  const excluded = policy instanceof Set
+    ? policy
+    : (policy?.excludedPhases instanceof Set
+      ? policy.excludedPhases
+      : new Set(Array.isArray(policy?.excludedPhases) ? policy.excludedPhases : DEFAULT_EXCLUDED_PHASES));
+  return excluded.has(phaseId);
+}
 
 /** Fields that are recomputed after the partition changes. */
 const RECOMPUTED_FIELDS = Object.freeze([
@@ -601,9 +630,31 @@ function mergeTicketGroup(tickets, group, options = {}) {
 }
 
 /** Condense one phase and return the plan, the merged tickets and the digest. */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function condensePlan(phase, context, budget, options = {}) {
   const tickets = Array.isArray(phase?.tickets) ? phase.tickets : [];
+  if (isExcludedPhase(phase?.id, options)) {
+    const groups = tickets.map((ticket, index) => ({
+      start: index,
+      end: index + 1,
+      members: [ticketKeyOf({ ...ticket, phaseId: phase.id })],
+      locked: true,
+      excluded: true,
+      workload: workloadOfTicket(ticket, context),
+    }));
+    return {
+      phaseId: phase?.id,
+      before: tickets.length,
+      after: tickets.length,
+      groups,
+      forcedBoundaries: [],
+      irreducible: [],
+      skippedGroups: groups,
+      digest: partitionDigest({ groups }),
+      tickets: JSON.parse(JSON.stringify(tickets)),
+      excluded: true,
+    };
+  }
   const partitionOptions = { ...options };
   if (Number.isInteger(options.minContracts)) partitionOptions.minContracts = options.minContracts;
   if (Number.isInteger(options.maxContracts)) partitionOptions.maxContracts = options.maxContracts;
@@ -645,6 +696,9 @@ function condensePlan(phase, context, budget, options = {}) {
 module.exports = {
   STATUS_RANKS,
   COMPLETED_STATUSES,
+  DEFAULT_EXCLUDED_PHASES,
+  resolveCondensePolicy,
+  isExcludedPhase,
   RECOMPUTED_FIELDS,
   LEDGER_EXCLUDED_FIELDS,
   MACHINE_ARRAY_FIELDS,

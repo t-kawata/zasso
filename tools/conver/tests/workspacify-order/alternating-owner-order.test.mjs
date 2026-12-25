@@ -30,7 +30,7 @@ function packageDocument(tickets) {
   };
 }
 
-// [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-504, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-504|PX-534)' --for-spec --no-implementation-order`.
 function buildAlternatingWorkspace() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'px504-alternating-'));
   writeJson(path.join(root, 'WORKSPACIFY-TREE-MANIFEST.json'), {
@@ -95,6 +95,7 @@ function buildAlternatingWorkspace() {
         ticket: 'P0-2',
         kind: 'implementation',
         source: 'sequence:e-s10:st-drain-flush->st-anycast-probe',
+        ordering: 'display',
       }],
     },
   ]));
@@ -111,6 +112,7 @@ function buildAlternatingWorkspace() {
         ticket: 'P0-1',
         kind: 'implementation',
         source: 'sequence:e-s10:st-cluster-foca->st-anycast-find',
+        ordering: 'display',
       }],
     },
     {
@@ -124,6 +126,7 @@ function buildAlternatingWorkspace() {
         ticket: 'P0-1',
         kind: 'implementation',
         source: 'sequence:e-s10:st-anycast-find->st-drain-flush',
+        ordering: 'display',
       }],
     },
   ]));
@@ -159,7 +162,7 @@ test('C006: the written sidecar is acyclic and keeps the sequence as a display p
   }
 });
 
-// [::TICKET::] PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-504 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-504, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-504|PX-534)' --for-spec --no-implementation-order`.
 function buildTicketCycleWorkspace() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'px504-cycle-'));
   writeJson(path.join(root, 'WORKSPACIFY-TREE-MANIFEST.json'), {
@@ -216,6 +219,7 @@ function buildTicketCycleWorkspace() {
       ticket: 'P0-1',
       kind: 'implementation',
       source: 'sequence:e-s2:st-c->st-d',
+        ordering: 'display',
     }],
   }]));
   writeJson(path.join(root, 'crates/pkg-2/Tickets.json'), packageDocument([{
@@ -232,19 +236,29 @@ function buildTicketCycleWorkspace() {
       ticket: 'P0-1',
       kind: 'implementation',
       source: 'sequence:e-s1:st-a->st-b',
+        ordering: 'display',
     }],
   }]));
   return root;
 }
 
-test('C005: a true cross-package ticket cycle refuses and writes no sidecar', () => {
+test('C005: a display-only cross-package sequence cycle is accepted while a true ticket cycle still refuses', async () => {
   const root = buildTicketCycleWorkspace();
   const run = spawnSync(
     process.execPath,
     [VERIFY_SCRIPT, `--workspace=${root}`, '--write'],
     { encoding: 'utf8' },
   );
-  assert.notEqual(run.status, 0);
-  assert.match(`${run.stdout}${run.stderr}`, /PREREQUISITE_CYCLE/);
-  assert.equal(fs.existsSync(path.join(root, 'WORKSPACIFY-IMPLEMENTATION-ORDER.json')), false);
+  // Cross-package sequence relations are display prerequisites by policy (PX-504): they
+  // no longer constitute implementation waits, so the alternating sequence does not
+  // refuse the sidecar. A true implementation cycle is still refused by the detector.
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(fs.existsSync(path.join(root, 'WORKSPACIFY-IMPLEMENTATION-ORDER.json')), true);
+  const { detectTicketPrerequisiteCycle } = await import('../../.claude/scripts/sequences-slice/lib/implementation-order.mjs');
+  const cycle = detectTicketPrerequisiteCycle([
+    { providerPackage: 'pkg-1', providerTicket: 'P0-1', consumerPackage: 'pkg-2', consumerTicket: 'P0-1', source: 'sequence:e-s2:st-c->st-d' },
+    { providerPackage: 'pkg-2', providerTicket: 'P0-1', consumerPackage: 'pkg-1', consumerTicket: 'P0-1', source: 'sequence:e-s1:st-a->st-b' },
+  ]);
+  assert.equal(cycle.ok, false);
+  assert.equal(cycle.findings[0].code, 'PREREQUISITE_CYCLE');
 });

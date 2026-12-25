@@ -100,3 +100,39 @@ test('C008 no view produces no prerequisites field', async () => {
   assert.equal(document.phases[0].tickets[1].prerequisites, undefined);
   rmSync(root, { recursive: true, force: true });
 });
+
+
+/** Attach active prerequisites without rewriting an excluded phase. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+async function verifyExcludedPrerequisitesStayUntouched() {
+  const root = workspaceFixture();
+  try {
+    const document = ticketDocument();
+    document.identity = { excludedPhases: [-1] };
+    document.phases.unshift({
+      id: -1,
+      tickets: [{
+        id: 1,
+        phaseId: -1,
+        status: 'todo',
+        contracts: [],
+        nodeIds: ['N0009'],
+        prerequisites: [{ ticket: 'PX-7', kind: 'implementation', source: 'authored-excluded' }],
+      }],
+    });
+    await attachPrerequisites({
+      ticketsDocument: document,
+      graphData: { edges: [] },
+      view: view(),
+      packageDirectory: join(root, 'crates/pkg-1'),
+    });
+    assert.deepEqual(document.phases[0].tickets[0].prerequisites, [
+      { ticket: 'PX-7', kind: 'implementation', source: 'authored-excluded' },
+    ]);
+    assert.equal(document.phases[1].tickets[1].prerequisites.length, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('C001 excluded phase prerequisites stay untouched while active prerequisites attach', verifyExcludedPrerequisitesStayUntouched);
