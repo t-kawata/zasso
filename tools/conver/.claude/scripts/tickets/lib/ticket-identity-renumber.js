@@ -582,8 +582,21 @@ function validateIdentity(document, options = {}) {
   return { ok: findings.length === 0, findings };
 }
 
+/** Map prior one-to-many split aliases through a ticket key map. */
+// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+function mapSplitAliases(document, keyMap) {
+  const result = {};
+  for (const [sourceKey, targets] of Object.entries(document?.identity?.splitAliases ?? {})) {
+    if (!Array.isArray(targets)) continue;
+    const mappedSource = keyMap.get(sourceKey) ?? sourceKey;
+    const mappedTargets = targets.map((target) => keyMap.get(target) ?? target);
+    if (mappedTargets.length > 0) result[mappedSource] = mappedTargets;
+  }
+  return result;
+}
+
 /** Apply a pre-computed key map; used by phase consolidation. */
-// [::TICKET::] PX-402, PX-505, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-505|PX-506)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-402, PX-505, PX-506, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-505|PX-506|PX-533)' --for-spec --no-implementation-order`.
 function remapDocumentWithKeyMap(document, keyMap, options = {}) {
   const generationBefore = options.generationBefore ?? document?.identity?.[GENERATION_FIELD] ?? 0;
   const excluded = excludedPhasesOf(document, options);
@@ -605,17 +618,19 @@ function remapDocumentWithKeyMap(document, keyMap, options = {}) {
     ...(document?.identity?.legacyReferences ?? {}),
     ...(options.legacyReferences ?? {}),
   };
+  const splitAliases = mapSplitAliases(document, keyMap);
   clone.identity = {
     generation,
     aliases: buildAliasTable(document, keyMap, generationBefore, new Map(), excludedKeysOf(document?.phases, excluded)),
     excludedPhases: [...excluded],
+    ...(Object.keys(splitAliases).length > 0 ? { splitAliases } : {}),
     ...(Object.keys(legacyReferences).length > 0 ? { legacyReferences } : {}),
   };
   return { document: clone, keyMap, generationBefore, generation, changed, findings, stats };
 }
 
 /** Renumber a whole document and rewrite every live reference. */
-// [::TICKET::] PX-415, PX-416, PX-402, PX-505, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-402|PX-505|PX-506)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-402, PX-505, PX-506, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-402|PX-505|PX-506|PX-533)' --for-spec --no-implementation-order`.
 function renumberDocument(document, options = {}) {
   const excluded = excludedPhasesOf(document, options);
   const generationBefore = document?.identity?.[GENERATION_FIELD] ?? 0;
@@ -673,10 +688,12 @@ function renumberDocument(document, options = {}) {
   for (const [aliasKey, target] of plan.absorbedAliases ?? []) {
     aliases[aliasKey] = target;
   }
+  const splitAliases = mapSplitAliases(document, plan.keyMap);
   clone.identity = {
     generation,
     aliases,
     excludedPhases: [...excluded],
+    ...(Object.keys(splitAliases).length > 0 ? { splitAliases } : {}),
     ...(Object.keys(legacyReferences).length > 0 ? { legacyReferences } : {}),
   };
   return { document: clone, keyMap: plan.keyMap, generationBefore, generation, changed: true, findings, stats };

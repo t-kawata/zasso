@@ -258,7 +258,7 @@ function registryContractsForTicket(ticket, registry) {
  * @returns {Array<object>}
  */
 // [::TICKET::] PX-312, PX-313, PX-318 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-312|PX-313|PX-318) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-330, PX-344, PX-431 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-330|PX-344|PX-431) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-330, PX-344, PX-431, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-330|PX-344|PX-431|PX-533)' --for-spec --no-implementation-order`.
 function mergeContracts(tickets, graph, registryContracts = [], stepSidecar = null) {
   const edges = graph.edges || [];
   // A contract id the graph derives is rebuilt from the graph. Any other existing
@@ -281,6 +281,9 @@ function mergeContracts(tickets, graph, registryContracts = [], stepSidecar = nu
   }
 
   for (const ticket of tickets) {
+    if (Array.isArray(ticket.splitFrom?.contractIds) || Array.isArray(ticket.splitFrom?.sources)) {
+      continue;
+    }
     const nodeIds = ticket.nodeIds || [];
     const nodeSet = new Set(nodeIds);
     const mergedContracts = [];
@@ -363,7 +366,13 @@ function mergeContracts(tickets, graph, registryContracts = [], stepSidecar = nu
       existingById.delete(derived.id);
     }
     for (const remaining of existingById.values()) finalContracts.push(remaining);
-    if (finalContracts.length > 0) ticket.contracts = finalContracts;
+    const assignedContracts = Array.isArray(ticket.splitFrom?.contractIds)
+      ? new Set(ticket.splitFrom.contractIds)
+      : null;
+    const keptContracts = assignedContracts === null
+      ? finalContracts
+      : finalContracts.filter((contract) => assignedContracts.has(contract.id));
+    if (keptContracts.length > 0) ticket.contracts = keptContracts;
     else delete ticket.contracts;
   }
 

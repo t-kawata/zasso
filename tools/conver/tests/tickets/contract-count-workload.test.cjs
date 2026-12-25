@@ -59,6 +59,7 @@ function clause(scope, contractId, element, index) {
 }
 
 /** A package with one complete three-element contract per entry. */
+// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
 function packageFixture(contractCount) {
   const inventoryClauses = [];
   const coverageClauses = [];
@@ -109,16 +110,18 @@ test('C003: parseWorkBudget accepts v4 with contractCount and rejects a v4 witho
 });
 
 // @verifies C003
-test('C003: the shipped budget is v4 and declares the contract ceiling', () => {
+test('C003: the shipped budget is v5 and declares the contract range', () => {
   const document = JSON.parse(fs.readFileSync(
     path.resolve(__dirname, '../../.claude/scripts/tickets/ticket-work-budget.json'),
     'utf8',
   ));
   const parsed = parseWorkBudget(document);
   assert.equal(parsed.valid, true);
-  assert.equal(document.version, 4);
+  assert.equal(document.version, 5);
   assert.equal(parsed.components.includes('contractCount'), true);
-  assert.equal(parsed.budget.contractCount >= 1, true);
+  assert.equal(parsed.minContracts, 8);
+  assert.equal(parsed.maxContracts, 16);
+  assert.equal(parsed.budget.contractCount, 16);
 });
 
 // @verifies C003

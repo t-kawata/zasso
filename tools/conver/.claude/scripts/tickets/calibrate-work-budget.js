@@ -72,7 +72,7 @@ function isSample(ticket, context) {
  *
  * @returns {{document:object, sampleSize:number, calibrated:string[], preserved:string[]}}
  */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-443 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-443, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-443|PX-533)' --for-spec --no-implementation-order`.
 function calibrateBudget({
   ticketsDocument,
   baseBudget,
@@ -112,16 +112,24 @@ function calibrateBudget({
     + '; preserved: ' + (preserved.join(', ') || 'none')
     + '. Run again after the next review round.';
 
+  const version = Number.isInteger(baseDocument.version) ? baseDocument.version : 4;
+  const bounded = version >= 5;
   return {
     sampleSize: samples.length,
     calibrated,
     preserved,
     document: {
-      version: 4,
+      version,
       components: [...components],
       budget,
       excluded: Array.isArray(baseDocument.excluded) ? baseDocument.excluded : [],
-      partitionPolicy: 'contiguous-minimum',
+      partitionPolicy: bounded
+        ? (baseDocument.partitionPolicy ?? 'contiguous-contract-range')
+        : 'contiguous-minimum',
+      ...(bounded ? {
+        minContracts: Number.isInteger(baseDocument.minContracts) ? baseDocument.minContracts : 8,
+        maxContracts: Number.isInteger(baseDocument.maxContracts) ? baseDocument.maxContracts : 16,
+      } : {}),
       splitReasons: Array.isArray(baseDocument.splitReasons)
         ? baseDocument.splitReasons
         : ['budget', 'ownership-boundary'],

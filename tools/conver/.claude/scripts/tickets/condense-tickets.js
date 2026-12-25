@@ -54,6 +54,7 @@ const {
   planPhaseMerges,
   collectPhaseFloorFindings,
 } = require('./lib/phase-consolidation.js');
+const { normalizeContractRange } = require('./lib/ticket-contract-range.js');
 const { validateTickets } = require('../lib/validate-tickets.js');
 const { emitDiagnostic } = require('../lib/diagnostic');
 const { buildNodeToFileMap } = require('../rfc-graph/validate-phasify.js');
@@ -217,7 +218,7 @@ function discoverWorkspacePackages(root) {
 const discoverPackages = discoverFilesystemPackages;
 
 /** The budget document supplied as an option, a path, or the shipped default. */
-// [::TICKET::] PX-394 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-394 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-394, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-394|PX-533)' --for-spec --no-implementation-order`.
 function resolveBudget(options = {}) {
   if (options.budget !== undefined && options.budget !== null) {
     return {
@@ -225,6 +226,8 @@ function resolveBudget(options = {}) {
       components: options.components ?? WORKLOAD_COMPONENTS,
       mode: options.mode ?? 'v2',
       policy: options.policy ?? 'contiguous-minimum',
+      minContracts: Number.isInteger(options.minContracts) ? options.minContracts : null,
+      maxContracts: Number.isInteger(options.maxContracts) ? options.maxContracts : null,
       path: null,
     };
   }
@@ -235,7 +238,15 @@ function resolveBudget(options = {}) {
     error.code = 'WORK_BUDGET_INVALID';
     throw error;
   }
-  return { budget: parsed.budget, components: parsed.components, mode: parsed.mode, policy: parsed.policy ?? 'merge-evidence', path: budgetPath };
+  return {
+    budget: parsed.budget,
+    components: parsed.components,
+    mode: parsed.mode,
+    policy: parsed.policy ?? 'merge-evidence',
+    minContracts: parsed.minContracts ?? null,
+    maxContracts: parsed.maxContracts ?? null,
+    path: budgetPath,
+  };
 }
 
 /** Load the artifacts a package's condensation reads. */
@@ -284,7 +295,7 @@ function buildWorkloadContext(artifacts) {
 }
 
 /** Build the condensation plan without writing anything. */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-402, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-402|PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-402, PX-503, PX-504, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-402|PX-503|PX-504|PX-533)' --for-spec --no-implementation-order`.
 function buildPlan(artifacts, options = {}) {
   if (artifacts.ticketsDocument === null || artifacts.ticketsDocument === undefined) {
     const error = new Error('Tickets.json is unreadable');
@@ -300,6 +311,8 @@ function buildPlan(artifacts, options = {}) {
       components: artifacts.components,
       preserveCompleted: artifacts.preserveCompleted === true,
       mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+      minContracts: artifacts.minContracts ?? null,
+      maxContracts: artifacts.maxContracts ?? null,
       merge: options.merge !== false,
       rebuildContracts: options.rebuildContracts === true,
       generation: options.generation ?? 0,
@@ -620,7 +633,7 @@ async function rehydrate(artifacts, document, decisions = {}) {
 }
 
 /** The version-3 partition findings for every phase of a document. */
-// [::TICKET::] PX-415, PX-416, PX-394 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-533)' --for-spec --no-implementation-order`.
 function partitionFindingsForDocument(artifacts, document) {
   if (artifacts.graph === null || artifacts.dirsTree === null || artifacts.view === null) return [];
   const context = buildWorkloadContext(artifacts);
@@ -630,6 +643,8 @@ function partitionFindingsForDocument(artifacts, document) {
       components: artifacts.components,
       preserveCompleted: artifacts.preserveCompleted !== false,
       mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+      minContracts: artifacts.minContracts ?? null,
+      maxContracts: artifacts.maxContracts ?? null,
     }));
   }
   return findings;
@@ -745,7 +760,7 @@ function computeTicketSetDigest(document) {
  * pass condenses that set; the loop stops when a pass merges nothing. Phase
  * count never grows, so the pass bound is the starting phase count plus one.
  */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-486, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-486|PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-486, PX-503, PX-504, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-486|PX-503|PX-504|PX-533)' --for-spec --no-implementation-order`.
 function condenseToFixedPoint(artifacts, startDocument) {
   let current = JSON.parse(JSON.stringify(startDocument));
   let changed = false;
@@ -753,6 +768,28 @@ function condenseToFixedPoint(artifacts, startDocument) {
   let lastMergeCount = 0;
   let firstPlan = null;
   const maxPasses = Math.max(1, (startDocument.phases ?? []).length + 1);
+  let rangeAudits = null;
+  if (Number.isInteger(artifacts.minContracts) || Number.isInteger(artifacts.maxContracts)) {
+    const context = buildWorkloadContext(artifacts);
+    const normalized = normalizeContractRange(current, {
+      minContracts: artifacts.minContracts,
+      maxContracts: artifacts.maxContracts,
+      budget: artifacts.budget,
+      components: artifacts.components,
+      mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+      preserveCompleted: artifacts.preserveCompleted === true,
+      context,
+    });
+    if (normalized.changed && !normalized.conservation.ok) {
+      return { ok: false, code: 'CONDENSE_INFORMATION_LOST', findings: normalized.conservation.findings, error: JSON.stringify(normalized.conservation.findings.slice(0, 3)) };
+    }
+    if (normalized.changed && !normalized.referenceAudit.ok) {
+      return { ok: false, code: 'CONDENSE_REFERENCE_DANGLING', findings: normalized.referenceAudit.findings, error: JSON.stringify(normalized.referenceAudit.findings.slice(0, 3)) };
+    }
+    current = normalized.document;
+    changed = changed || normalized.changed;
+    rangeAudits = { conservation: normalized.conservation, referenceAudit: normalized.referenceAudit };
+  }
 
   for (let pass = 0; pass < maxPasses; pass += 1) {
     // The plan and the renumber below read every phase. A shell that survived a
@@ -845,7 +882,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
       excludedPhases: next.identity?.excludedPhases,
     });
     if (renumber.findings.length > 0) {
-      return { ok: false, code: renumber.findings[0].code, findings: renumber.findings };
+      return { ok: false, code: renumber.findings[0].code, findings: renumber.findings, error: JSON.stringify(renumber.findings.slice(0, 3)) };
     }
     let condensed = renumber.document;
 
@@ -865,7 +902,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
         },
       );
       if (remapped.findings.length > 0) {
-        return { ok: false, code: remapped.findings[0].code, findings: remapped.findings };
+        return { ok: false, code: remapped.findings[0].code, findings: remapped.findings, error: JSON.stringify(remapped.findings.slice(0, 3)) };
       }
       condensed = remapped.document;
       // A later condensation flattens every nested record under one generation.
@@ -911,7 +948,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
       error: `phases still need merging after ${maxPasses} passes`,
     };
   }
-  return { ok: true, document: current, changed, renumbered, firstPlan };
+  return { ok: true, document: current, changed, renumbered, firstPlan, rangeAudits };
 }
 
 // [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407) --for-spec --no-implementation-order`.
@@ -1245,7 +1282,7 @@ function renderWorkspaceReport(summary, workspaceRoot) {
 }
 
 // [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-394, PX-395 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-394|PX-395) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-394, PX-395, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-394|PX-395|PX-533)' --for-spec --no-implementation-order`.
 async function main(argv = process.argv) {
   const options = parseArgs(argv);
   if (options.workspace !== null) {
@@ -1256,7 +1293,20 @@ async function main(argv = process.argv) {
   const packageOptions = { ...options };
   if (options.plan) {
     const artifacts = await loadArtifacts(packageOptions);
-    const plan = buildPlan(artifacts, { merge: false });
+    let planDocument = artifacts.ticketsDocument;
+    if (Number.isInteger(artifacts.minContracts) || Number.isInteger(artifacts.maxContracts)) {
+      const normalized = normalizeContractRange(artifacts.ticketsDocument, {
+        minContracts: artifacts.minContracts,
+        maxContracts: artifacts.maxContracts,
+        budget: artifacts.budget,
+        components: artifacts.components,
+        mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+        preserveCompleted: artifacts.preserveCompleted === true,
+        context: buildWorkloadContext(artifacts),
+      });
+      planDocument = normalized.document;
+    }
+    const plan = buildPlan({ ...artifacts, ticketsDocument: planDocument }, { merge: false });
     const markdown = renderPlan(plan, artifacts.directory);
     if (options.out !== null) fs.writeFileSync(options.out, markdown);
     else process.stdout.write(markdown);

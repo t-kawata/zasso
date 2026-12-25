@@ -43,6 +43,11 @@ const CALIBRATED_WORKLOAD_COMPONENTS = Object.freeze([
   'contractCount',
 ]);
 
+/** Inclusive contract range for the version 5 contiguous contract-range policy. */
+const MIN_CONTRACTS_PER_TICKET = 8;
+const MAX_CONTRACTS_PER_TICKET = 16;
+const CONTRACT_RANGE_POLICY = 'contiguous-contract-range';
+
 /** The five components a version-1 budget still measures. */
 const LEGACY_WORKLOAD_COMPONENTS = Object.freeze([
   'operations',
@@ -80,6 +85,7 @@ const WORKLOAD_CODES = Object.freeze({
   ACCEPTED_IRREDUCIBLE_OVERAGE: 'ACCEPTED_IRREDUCIBLE_OVERAGE',
   TICKET_COUNT_ABOVE_PARTITION_MINIMUM: 'TICKET_COUNT_ABOVE_PARTITION_MINIMUM',
   SPLIT_REASON_NOT_PROVEN: 'SPLIT_REASON_NOT_PROVEN',
+  TICKET_CONTRACT_RANGE_INVALID: 'TICKET_CONTRACT_RANGE_INVALID',
 });
 
 const GRAPH_NODE_ID_PATTERN = /^N[0-9]{4}$/;
@@ -556,21 +562,24 @@ function feasibilityOf(phase, budget, context = {}, options = {}) {
  * Version 1 keeps the five legacy components. Version 2 uses the seven
  * implementation-work components. Version 3 is the contiguous-minimum policy
  * over those seven. Version 4 adds the calibrated contract-count component.
+ * Version 5 adds the inclusive contract-range policy and bounds.
  * Any other version is invalid.
  */
-// [::TICKET::] PX-347, PX-394, PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-347|PX-394|PX-443) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-347, PX-394, PX-443, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-347|PX-394|PX-443|PX-533)' --for-spec --no-implementation-order`.
 function parseWorkBudget(document) {
   if (document === null || typeof document !== 'object' || Array.isArray(document)) {
-    return { valid: false, errors: ['budget document must be an object'], budget: null, mode: null, components: null, excluded: [] };
+    return { valid: false, errors: ['budget document must be an object'], budget: null, mode: null, components: null, excluded: [], policy: null, minContracts: null, maxContracts: null };
   }
   const errors = [];
   const version = document.version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4) errors.push('version must be 1, 2, 3 or 4');
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) errors.push('version must be 1, 2, 3, 4 or 5');
   const mode = version === 1 ? 'v1' : 'v2';
-  const policy = version === 3 || version === 4 ? 'contiguous-minimum' : (version === 2 ? 'merge-evidence' : 'legacy');
+  const policy = version === 5
+    ? CONTRACT_RANGE_POLICY
+    : (version === 3 || version === 4 ? 'contiguous-minimum' : (version === 2 ? 'merge-evidence' : 'legacy'));
   const components = mode === 'v1'
     ? LEGACY_WORKLOAD_COMPONENTS
-    : (version === 4 ? CALIBRATED_WORKLOAD_COMPONENTS : WORKLOAD_COMPONENTS);
+    : ((version === 4 || version === 5) ? CALIBRATED_WORKLOAD_COMPONENTS : WORKLOAD_COMPONENTS);
 
   const declared = Array.isArray(document.components) ? document.components : [];
   for (const component of components) {
@@ -597,9 +606,24 @@ function parseWorkBudget(document) {
     }
   }
 
-  if ((version === 3 || version === 4) && document.splitReasons !== undefined) {
+  if ((version === 3 || version === 4 || version === 5) && document.splitReasons !== undefined) {
     if (!Array.isArray(document.splitReasons) || document.splitReasons.some((entry) => !SPLIT_REASONS.includes(entry))) {
       errors.push(`splitReasons must be a subset of ${SPLIT_REASONS.join(', ')}`);
+    }
+  }
+
+  let minContracts = null;
+  let maxContracts = null;
+  if (version === 5) {
+    minContracts = document.minContracts;
+    maxContracts = document.maxContracts;
+    if (!Number.isInteger(minContracts) || minContracts < 1) errors.push('minContracts must be a positive integer');
+    if (!Number.isInteger(maxContracts) || maxContracts < 1) errors.push('maxContracts must be a positive integer');
+    if (Number.isInteger(minContracts) && Number.isInteger(maxContracts) && minContracts > maxContracts) {
+      errors.push('minContracts must not exceed maxContracts');
+    }
+    if (document.partitionPolicy !== CONTRACT_RANGE_POLICY) {
+      errors.push(`partitionPolicy must be ${CONTRACT_RANGE_POLICY}`);
     }
   }
 
@@ -612,6 +636,8 @@ function parseWorkBudget(document) {
     policy,
     components,
     excluded,
+    minContracts: version === 5 && Number.isInteger(minContracts) ? minContracts : null,
+    maxContracts: version === 5 && Number.isInteger(maxContracts) ? maxContracts : null,
   };
 }
 
@@ -824,18 +850,68 @@ function hasExternalIoSurface(ticket, context) {
  * actually exceeds a ceiling, or when `ownership-boundary` is proven by foreign
  * ownership. Versions 1 and 2 never call this function.
  */
-// [::TICKET::] PX-415, PX-416, PX-394 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-533)' --for-spec --no-implementation-order`.
 function collectPartitionFindings(phase, budget, context = {}, options = {}) {
   const components = options.components ?? WORKLOAD_COMPONENTS;
   const tickets = Array.isArray(phase?.tickets) ? phase.tickets : [];
   if (tickets.length <= 1) return [];
-  const partition = options.partition ?? require('./ticket-partition.js').minimumContiguousPartition(
-    tickets,
-    context,
-    budget,
-    { components, preserveCompleted: options.preserveCompleted !== false, mergeStatusPolicy: options.mergeStatusPolicy },
-  );
+  let partition;
+  try {
+    partition = options.partition ?? require('./ticket-partition.js').minimumContiguousPartition(
+      tickets,
+      context,
+      budget,
+      {
+        components,
+        preserveCompleted: options.preserveCompleted !== false,
+        mergeStatusPolicy: options.mergeStatusPolicy,
+        minContracts: options.minContracts ?? null,
+        maxContracts: options.maxContracts ?? null,
+      },
+    );
+  } catch (error) {
+    if (error?.code === 'CONDENSE_CONTRACT_RANGE_INFEASIBLE') {
+      return [{
+        code: WORKLOAD_CODES.TICKET_CONTRACT_RANGE_INVALID,
+        phaseKey: phaseKeyOf(phase),
+        message: error.message,
+      }];
+    }
+    throw error;
+  }
   const findings = [];
+  const minContracts = Number.isInteger(options.minContracts) ? options.minContracts : null;
+  const maxContracts = Number.isInteger(options.maxContracts) ? options.maxContracts : null;
+  if (minContracts !== null || maxContracts !== null) {
+    const lastIndex = partition.groups.length - 1;
+    for (let index = 0; index < partition.groups.length; index += 1) {
+      const group = partition.groups[index];
+      if (group.locked) continue;
+      const contractCount = group.workload.contractCount ?? 0;
+      if (contractCount === 0) continue;
+      const ticketKey = ticketKeyOf(tickets[group.start]);
+      if (maxContracts !== null && contractCount > maxContracts) {
+        findings.push({
+          code: WORKLOAD_CODES.TICKET_CONTRACT_RANGE_INVALID,
+          ticketKey,
+          actual: contractCount,
+          minimum: minContracts,
+          maximum: maxContracts,
+          message: `${ticketKey} carries ${contractCount} contracts; the inclusive range maximum is ${maxContracts}`,
+        });
+      }
+      if (minContracts !== null && index < lastIndex && contractCount < minContracts) {
+        findings.push({
+          code: WORKLOAD_CODES.TICKET_CONTRACT_RANGE_INVALID,
+          ticketKey,
+          actual: contractCount,
+          minimum: minContracts,
+          maximum: maxContracts,
+          message: `${ticketKey} carries ${contractCount} contracts; every non-trailing ticket must carry at least ${minContracts}`,
+        });
+      }
+    }
+  }
   if (tickets.length > partition.count) {
     findings.push({
       code: WORKLOAD_CODES.TICKET_COUNT_ABOVE_PARTITION_MINIMUM,
@@ -1058,24 +1134,28 @@ function collectWorkloadFindings(phase, budget, context = {}, options = {}) {
 /**
  * Analyze one phase: all findings, accepted overages and the budget report.
  */
-// [::TICKET::] PX-415, PX-416, PX-347, PX-394 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-347|PX-394) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-347, PX-394, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-347|PX-394|PX-533)' --for-spec --no-implementation-order`.
 function analyzeTicketWorkload(phase, budget, context = {}, options = {}) {
   const mode = options.mode === 'v1' ? 'v1' : 'v2';
   const components = options.components
     ?? (mode === 'v1' ? LEGACY_WORKLOAD_COMPONENTS : WORKLOAD_COMPONENTS);
   const tickets = Array.isArray(phase?.tickets) ? phase.tickets : [];
+  const rangePolicy = options.policy === 'contiguous-contract-range';
+  const contiguousPolicy = options.policy === 'contiguous-minimum' || rangePolicy;
   const workloadFindings = collectWorkloadFindings(phase, budget, context, { mode, components });
-  const merge = mode === 'v2' && options.policy !== 'contiguous-minimum'
+  const merge = mode === 'v2' && !contiguousPolicy
     ? collectMergeFindings(phase, budget, context, { mode, components })
     : { findings: [], acceptedRefusals: [], forcedPairs: [], attempts: [] };
-  const reasonFindings = mode === 'v2' && options.policy !== 'contiguous-minimum'
+  const reasonFindings = mode === 'v2' && !contiguousPolicy
     ? collectReasonFindings(phase, context, { mode, components, forcedPairs: merge.forcedPairs })
     : [];
-  const partition = mode === 'v2' && options.policy === 'contiguous-minimum'
+  const partition = mode === 'v2' && contiguousPolicy
     ? require('./ticket-partition.js').minimumContiguousPartition(tickets, context, budget, {
       components,
       preserveCompleted: options.preserveCompleted !== false,
       mergeStatusPolicy: options.mergeStatusPolicy,
+      minContracts: rangePolicy ? options.minContracts ?? null : null,
+      maxContracts: rangePolicy ? options.maxContracts ?? null : null,
     })
     : null;
   const partitionFindings = partition === null
@@ -1085,6 +1165,8 @@ function analyzeTicketWorkload(phase, budget, context = {}, options = {}) {
       preserveCompleted: options.preserveCompleted !== false,
       mergeStatusPolicy: options.mergeStatusPolicy,
       partition,
+      minContracts: rangePolicy ? options.minContracts ?? null : null,
+      maxContracts: rangePolicy ? options.maxContracts ?? null : null,
     });
   const findings = [...workloadFindings, ...merge.findings, ...reasonFindings, ...partitionFindings];
 
@@ -1092,7 +1174,7 @@ function analyzeTicketWorkload(phase, budget, context = {}, options = {}) {
   const minimumWorkTickets = minimumTicketCount(phaseWorkload, budget, components);
   const upperBoundTickets = maximumTicketCount(minimumWorkTickets, merge.acceptedRefusals);
   const workloadOf = mode === 'v1' ? legacyWorkloadOfTicket : workloadOfTicket;
-  if (mode === 'v2' && options.policy !== 'contiguous-minimum' && tickets.length > upperBoundTickets) {
+  if (mode === 'v2' && !contiguousPolicy && tickets.length > upperBoundTickets) {
     findings.push({
       code: WORKLOAD_CODES.TICKET_COUNT_ABOVE_MERGE_EVIDENCE,
       phaseKey: phaseKeyOf(phase),
@@ -1159,6 +1241,9 @@ function partitionFindings(findings) {
 module.exports = {
   WORKLOAD_COMPONENTS,
   CALIBRATED_WORKLOAD_COMPONENTS,
+  MIN_CONTRACTS_PER_TICKET,
+  MAX_CONTRACTS_PER_TICKET,
+  CONTRACT_RANGE_POLICY,
   LEGACY_WORKLOAD_COMPONENTS,
   SPLIT_REASONS,
   WORKLOAD_CODES,

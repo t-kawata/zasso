@@ -413,8 +413,8 @@ function materializeOmissionTicket({ atoms, unitKey, phaseId, id, ticketNotes, p
 }
 
 /** Plan the contiguous partition minimum for measured implementation work. */
-// [::TICKET::] PX-487 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-487 --for-spec --no-implementation-order`.
-function planWorkUnitTickets({ remainder, inventory, ticketsData, phases = null, budget = null, components = WORKLOAD_COMPONENTS, context = {}, projectDir = null, ticketNotes = null }) {
+// [::TICKET::] PX-487, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-533)' --for-spec --no-implementation-order`.
+function planWorkUnitTickets({ remainder, inventory, ticketsData, phases = null, budget = null, components = WORKLOAD_COMPONENTS, context = {}, projectDir = null, ticketNotes = null, minContracts = null, maxContracts = null }) {
   const workingPhases = (phases ?? ticketsData?.phases ?? []).map((phase) => ({ ...phase, tickets: [...(phase.tickets ?? [])] }));
   const projectDocument = projectDir === null
     ? { notes: '', contracts: [] }
@@ -443,6 +443,8 @@ function planWorkUnitTickets({ remainder, inventory, ticketsData, phases = null,
   const partition = minimumContiguousPartition(pseudoTickets, context ?? {}, budgetValue, {
     components,
     mergeStatusPolicy: 'todo',
+    minContracts,
+    maxContracts,
   });
 
   const omissionPhaseId = nextOmissionPhaseId(workingPhases);
@@ -504,14 +506,15 @@ function planWorkUnitTickets({ remainder, inventory, ticketsData, phases = null,
  * Measured classes route through the work-unit partition. A caller that has no
  * inventory keeps the legacy per-entry path; the find gate refuses a legacy plan.
  */
-function planOmissionTickets({ remainder, inventory = null, ticketsData, phases = null, budget = null, components = WORKLOAD_COMPONENTS, context = {}, projectDir = null, ticketNotes = null }) {
+// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+function planOmissionTickets({ remainder, inventory = null, ticketsData, phases = null, budget = null, components = WORKLOAD_COMPONENTS, context = {}, projectDir = null, ticketNotes = null, minContracts = null, maxContracts = null }) {
   const measured = inventory !== null
     && Array.isArray(remainder)
     && remainder.every((entry) => typeof entry?.blockingClass === 'string');
   if (!measured) {
     return { ...planLegacyTickets({ remainder, ticketsData, phases }), repairs: [], classifications: [], unprojectable: [] };
   }
-  return planWorkUnitTickets({ remainder, inventory, ticketsData, phases, budget, components, context, projectDir, ticketNotes });
+  return planWorkUnitTickets({ remainder, inventory, ticketsData, phases, budget, components, context, projectDir, ticketNotes, minContracts, maxContracts });
 }
 
 /** CLI entry point. */
