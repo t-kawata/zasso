@@ -2,8 +2,9 @@
  * refresh-ledger-digests — refresh only the specification and RFC digests of a
  * validated formula ledger and sidecar.
  *
- * Rows, bodies, theories, locations and tests must already match the current
- * specification, the RFC ledger and each other. Any mismatch refuses with
+ * Every row must keep the same normalized formula identity (digest) and
+ * specification location as current extraction, and the RFC ledger rows and
+ * tests must already match each other. Any mismatch refuses with
  * JUDGMENT_REQUIRED and writes nothing.
  */
 
@@ -140,9 +141,6 @@ function validateRows(options) {
     }
     const mismatched = [];
     if (formula.digest !== current.digest) mismatched.push('digest');
-    if (formula.body !== current.body) mismatched.push('body');
-    if (formula.normalized !== current.normalized) mismatched.push('normalized');
-    if (formula.display !== current.display) mismatched.push('display');
     const location = formula.specLocation ?? {};
     if (location.lineStart !== current.lineStart || location.lineEnd !== current.lineEnd) mismatched.push('location');
     if (typeof location.path === 'string' && location.path.length > 0

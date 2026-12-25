@@ -192,6 +192,9 @@ export function inspectFormulaHandoff(input) {
   if (ownership.owned.length === 0 && sidecar === null) {
     return report({ className: HANDOFF_CLASS.NO_OWNED_FORMULAS, ok: true, ownership, ledger, sidecar, rfcText, sections });
   }
+  if (ownership.owned.length === 0 && sidecarRows.length === 0 && ledger === null) {
+    return report({ className: HANDOFF_CLASS.NO_OWNED_FORMULAS, ok: true, ownership, ledger, sidecar, rfcText, sections });
+  }
   if (ledger === null && sidecar !== null) {
     return report({
       className: HANDOFF_CLASS.SIDECAR_ONLY_CONTENT,

@@ -158,3 +158,67 @@ test('C007 error: a ledger RFC location with no matching heading refuses refresh
     rmSync(fixture.root, { recursive: true, force: true });
   }
 });
+
+test('C007: legacy sidecar rows without normalized/display fields refresh metadata only', () => {
+  const fixture = creationFixture();
+  try {
+    const legacyRow = { ...fixture.row };
+    delete legacyRow.normalized;
+    delete legacyRow.display;
+    writeFileSync(fixture.rfcPath, `${RFC_BODY}\n${renderLedgerAppendix({
+      specDigest: OLD_SPEC_DIGEST,
+      rfcDigest: OLD_RFC_DIGEST,
+      rows: [legacyRow],
+    })}\n`, 'utf8');
+    const sidecar = JSON.parse(readFileSync(fixture.sidecarPath, 'utf8'));
+    writeFileSync(fixture.sidecarPath, `${JSON.stringify({ ...sidecar, formulas: [legacyRow] }, null, 2)}\n`, 'utf8');
+
+    const result = refreshLedgerDigests({ packageDir: fixture.root, write: true });
+    assert.equal(result.ok, true, JSON.stringify(result.findings));
+    const afterSidecar = JSON.parse(readFileSync(fixture.sidecarPath, 'utf8'));
+    assert.deepEqual(afterSidecar.formulas, [legacyRow]);
+    assert.equal(afterSidecar.specDigest, sha256Hex(Buffer.from(fixture.specText, 'utf8')));
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test('C007: whitespace-formatted formula body refreshes when digest and location still match', () => {
+  const root = mkdtempSync(join(tmpdir(), 'px534-ledger-body-'));
+  try {
+    const oldSpec = '# Specification\n\n\\[ a = b \\]\n';
+    const newSpec = '# Specification\n\n\\[\na\n=\nb\n\\]\n';
+    const oldFormula = uniqueFormulas(extractFormulas(oldSpec))[0];
+    const currentFormula = uniqueFormulas(extractFormulas(newSpec))[0];
+    assert.equal(oldFormula.digest, currentFormula.digest);
+    assert.notEqual(oldFormula.body, currentFormula.body);
+    const row = {
+      ...formulaRow(oldFormula),
+      digest: currentFormula.digest,
+      body: oldFormula.body,
+      specLocation: { path: 'spec.md', lineStart: currentFormula.lineStart, lineEnd: currentFormula.lineEnd },
+    };
+    writeFileSync(join(root, 'spec.md'), newSpec, 'utf8');
+    writeFileSync(join(root, 'RFC.md'), `${RFC_BODY}\n${renderLedgerAppendix({
+      specDigest: OLD_SPEC_DIGEST,
+      rfcDigest: OLD_RFC_DIGEST,
+      rows: [row],
+    })}\n`, 'utf8');
+    writeFileSync(join(root, 'RFC-FORMULAS.json'), `${JSON.stringify({
+      version: 1,
+      specDigest: OLD_SPEC_DIGEST,
+      rfcDigest: OLD_RFC_DIGEST,
+      specPath: 'spec.md',
+      rfcPath: 'RFC.md',
+      formulas: [row],
+    }, null, 2)}\n`, 'utf8');
+
+    const result = refreshLedgerDigests({ packageDir: root, write: true });
+    assert.equal(result.ok, true, JSON.stringify(result.findings));
+    const afterSidecar = JSON.parse(readFileSync(join(root, 'RFC-FORMULAS.json'), 'utf8'));
+    assert.deepEqual(afterSidecar.formulas, [row]);
+    assert.equal(afterSidecar.specDigest, sha256Hex(Buffer.from(newSpec, 'utf8')));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -86,6 +86,241 @@ function balancedContractChunks(contracts, minContracts, maxContracts) {
   return chunks;
 }
 
+/** The boundary tokens a contract names, independent of which unit carries it. */
+function contractBoundaryTokens(contract) {
+  const tokens = new Set();
+  if (typeof contract?.id === 'string' && contract.id.startsWith('contract-')) {
+    tokens.add(contract.id.slice('contract-'.length));
+  }
+  if (typeof contract?.boundaryId === 'string' && contract.boundaryId.length > 0) {
+    tokens.add(contract.boundaryId);
+  }
+  if (typeof contract?.registryContractId === 'string' && contract.registryContractId.startsWith('contract-')) {
+    tokens.add(contract.registryContractId.slice('contract-'.length));
+  }
+  if (typeof contract?.id === 'string' && contract.id.startsWith('ctr-')) tokens.add(contract.id);
+  return tokens;
+}
+
+/** The graph nodes that carry each boundary unit inside one source ticket. */
+function buildTicketUnitIndex(ticket, graph) {
+  const graphNodeUnits = new Map();
+  for (const node of graph?.nodes ?? []) {
+    if (typeof node?.id === 'string' && Array.isArray(node.unitIds)) graphNodeUnits.set(node.id, node.unitIds);
+  }
+  const ticketNodes = new Set((ticket?.nodeIds ?? []).filter((nodeId) => (
+    typeof nodeId === 'string' && !nodeId.startsWith('ctr-')
+  )));
+  const unitToNodes = new Map();
+  const knownUnits = new Set();
+  const addUnit = (unitId, nodeId = null) => {
+    if (typeof unitId !== 'string' || unitId.length === 0) return;
+    knownUnits.add(unitId);
+    if (nodeId === null) return;
+    if (!unitToNodes.has(unitId)) unitToNodes.set(unitId, new Set());
+    unitToNodes.get(unitId).add(nodeId);
+  };
+  for (const nodeId of ticketNodes) {
+    for (const unitId of graphNodeUnits.get(nodeId) ?? []) addUnit(unitId, nodeId);
+  }
+  for (const unit of ticket?.distribution?.units ?? []) {
+    if (typeof unit?.unitId !== 'string') continue;
+    knownUnits.add(unit.unitId);
+    for (const nodeId of unit?.placement?.nodeIds ?? []) {
+      if (ticketNodes.has(nodeId) || graphNodeUnits.has(nodeId)) addUnit(unit.unitId, nodeId);
+    }
+  }
+  return { unitToNodes, knownUnits };
+}
+
+/** The atomic contract cluster key a contract has through a node's carried units. */
+function contractAtomicKey(contract, unitIndex) {
+  const tokens = contractBoundaryTokens(contract);
+  if (tokens.size === 0) return null;
+  const nodes = new Set();
+  const units = new Set();
+  for (const token of tokens) {
+    const unitId = token.startsWith('ctr-') ? token : `ctr-${token}`;
+    if (!unitIndex.knownUnits.has(unitId) && !unitIndex.unitToNodes.has(unitId)) continue;
+    units.add(unitId);
+    for (const nodeId of unitIndex.unitToNodes.get(unitId) ?? []) nodes.add(nodeId);
+  }
+  if (nodes.size > 0) return `node:${[...nodes].sort().join(',')}`;
+  if (units.size > 0) return `unit:${[...units].sort().join(',')}`;
+  return null;
+}
+
+/** Merge entry intervals sharing an atomic key into contiguous atoms. */
+function buildAtomicEntries(entries, keyOf) {
+  const keys = entries.map((entry, index) => keyOf(entry, index) ?? `__entry:${index}`);
+  const lastIndex = new Map();
+  keys.forEach((key, index) => lastIndex.set(key, index));
+  const atoms = [];
+  let index = 0;
+  while (index < entries.length) {
+    const key = keys[index];
+    let end = lastIndex.get(key);
+    for (let cursor = index + 1; cursor <= end; cursor += 1) {
+      end = Math.max(end, lastIndex.get(keys[cursor]));
+    }
+    const atomEntries = entries.slice(index, end + 1);
+    atoms.push({
+      key,
+      entries: atomEntries,
+      ids: new Set(atomEntries.map((entry) => entry.contract?.id).filter(Boolean)),
+    });
+    index = end + 1;
+  }
+  return atoms;
+}
+
+/** Repartition atomic contract atoms into groups within the inclusive range. */
+function partitionAtomicEntries(atoms, minContracts, maxContracts, options = {}) {
+  const groups = [];
+  let current = [];
+  let currentAtoms = [];
+  let ids = new Set();
+  const recount = (group) => new Set(group.entries.map((entry) => entry.contract?.id).filter(Boolean)).size;
+  for (const atom of atoms) {
+    if (atom.ids.size > maxContracts) {
+      throw Object.assign(
+        new Error(`atomic unit cluster ${atom.key} carries ${atom.ids.size} contracts, above ${maxContracts}`),
+        { code: 'CONDENSE_NODE_UNITS_EXCEED_RANGE' },
+      );
+    }
+    const nextIds = new Set([...ids, ...atom.ids]);
+    if (nextIds.size > maxContracts && current.length > 0) {
+      groups.push({ entries: current, atoms: currentAtoms, ids });
+      current = [];
+      currentAtoms = [];
+      ids = new Set();
+    }
+    current.push(...atom.entries);
+    currentAtoms.push(atom);
+    for (const id of atom.ids) ids.add(id);
+  }
+  if (current.length > 0) groups.push({ entries: current, atoms: currentAtoms, ids });
+  for (const group of groups) group.count = recount(group);
+
+  while (groups.length > 1 && groups.at(-1).count < minContracts) {
+    const last = groups.at(-1);
+    const previous = groups[groups.length - 2];
+    if (previous.atoms.length <= 1) break;
+    const moved = previous.atoms.pop();
+    previous.entries = previous.atoms.flatMap((atom) => atom.entries);
+    last.atoms.unshift(moved);
+    last.entries = last.atoms.flatMap((atom) => atom.entries);
+    const previousCount = recount(previous);
+    last.count = recount(last);
+    if (previousCount < minContracts) {
+      previous.atoms.push(moved);
+      previous.entries = previous.atoms.flatMap((atom) => atom.entries);
+      previous.count = previousCount;
+      last.atoms.shift();
+      last.entries = last.atoms.flatMap((atom) => atom.entries);
+      last.count = recount(last);
+      if (previous.count + last.count <= maxContracts) {
+        previous.atoms.push(...last.atoms);
+        previous.entries = previous.atoms.flatMap((atom) => atom.entries);
+        previous.count = recount(previous);
+        groups.pop();
+      }
+      break;
+    }
+    previous.count = previousCount;
+  }
+
+  for (let index = 0; index < groups.length; index += 1) {
+    groups[index].count = recount(groups[index]);
+    if (index < groups.length - 1 && groups[index].count < minContracts) {
+      const error = new Error('contract slice group is below minContracts');
+      error.code = options.infeasibleCode ?? 'CONDENSE_CONTRACT_RANGE_INFEASIBLE';
+      throw error;
+    }
+    if (groups[index].count > maxContracts) {
+      const error = new Error('contract slice group exceeds maxContracts');
+      error.code = options.infeasibleCode ?? 'CONDENSE_CONTRACT_RANGE_INFEASIBLE';
+      throw error;
+    }
+  }
+  return groups;
+}
+
+/** Split one ticket's contracts without cutting an atomic node-unit cluster. */
+function splitContractsByAtoms(contracts, ticket, graph, minContracts, maxContracts) {
+  const entries = contracts.map((contract) => ({ ticket, contract }));
+  if (graph === null || graph === undefined) return balancedContractChunks(contracts, minContracts, maxContracts);
+  const unitIndex = buildTicketUnitIndex(ticket, graph);
+  const atoms = buildAtomicEntries(entries, (entry) => contractAtomicKey(entry.contract, unitIndex));
+  if (atoms.every((atom) => atom.entries.length === 1)) {
+    return balancedContractChunks(contracts, minContracts, maxContracts);
+  }
+  for (const atom of atoms) {
+    if (atom.ids.size > maxContracts) {
+      throw Object.assign(
+        new Error(`atomic unit cluster ${atom.key} carries ${atom.ids.size} contracts, above ${maxContracts}`),
+        { code: 'CONDENSE_NODE_UNITS_EXCEED_RANGE' },
+      );
+    }
+  }
+  const total = distinctContractIds(ticket).size;
+  const minimumChunks = Math.max(1, Math.ceil(total / maxContracts));
+  for (let chunkCount = minimumChunks; chunkCount <= atoms.length; chunkCount += 1) {
+    const best = Array.from({ length: chunkCount + 1 }, () => new Array(atoms.length + 1).fill(null));
+    best[0][0] = { cost: 0, previous: -1 };
+    for (let used = 1; used <= chunkCount; used += 1) {
+      for (let end = 1; end <= atoms.length; end += 1) {
+        for (let start = end - 1; start >= 0; start -= 1) {
+          const prior = best[used - 1][start];
+          if (prior === null) continue;
+          const ids = new Set();
+          for (let cursor = start; cursor < end; cursor += 1) {
+            for (const id of atoms[cursor].ids) ids.add(id);
+          }
+          const count = ids.size === 0 ? end - start : ids.size;
+          if (count > maxContracts || count < minContracts) continue;
+          const cost = prior.cost + count * count;
+          const currentBest = best[used][end];
+          if (currentBest === null || cost < currentBest.cost) {
+            best[used][end] = { cost, previous: start };
+          }
+        }
+      }
+    }
+    if (best[chunkCount][atoms.length] === null) continue;
+    const bounds = [];
+    let end = atoms.length;
+    for (let used = chunkCount; used > 0; used -= 1) {
+      const start = best[used][end].previous;
+      bounds.unshift([start, end]);
+      end = start;
+    }
+    return bounds.map(([start, finish]) => atoms.slice(start, finish).flatMap((atom) => atom.entries.map((entry) => entry.contract)));
+  }
+  throw Object.assign(
+    new Error('contract chunks cannot preserve atomic node-unit clusters'),
+    { code: 'CONDENSE_NODE_UNITS_SPLIT' },
+  );
+}
+
+/** Verify that every graph node on a ticket keeps every unit it carries. */
+function assertNodeUnitCoherence(ticket, graph) {
+  if (graph === null || graph === undefined) return;
+  const nodeById = new Map((graph.nodes ?? []).map((node) => [node.id, node]));
+  const units = new Set((ticket?.distribution?.units ?? []).map((unit) => unit?.unitId).filter(Boolean));
+  for (const nodeId of ticket?.nodeIds ?? []) {
+    const node = nodeById.get(nodeId);
+    if (node === undefined) continue;
+    for (const unitId of node.unitIds ?? []) {
+      if (units.has(unitId)) continue;
+      throw Object.assign(
+        new Error(`ticket ${ticketKeyOf(ticket)} owns node ${nodeId} carrying ${unitId} without its unit record`),
+        { code: 'CONDENSE_NODE_UNITS_SPLIT' },
+      );
+    }
+  }
+}
+
 /** Split oversized mergeable tickets in one phase into balanced derived tickets. */
 // [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
 function splitOversizedTickets(phase, minContracts, maxContracts, graph = null) {
@@ -99,7 +334,7 @@ function splitOversizedTickets(phase, minContracts, maxContracts, graph = null) 
       continue;
     }
     const sourceKey = ticketKeyOf({ ...ticket, phaseId: phase.id });
-    const chunks = balancedContractChunks(contracts, minContracts, maxContracts);
+    const chunks = splitContractsByAtoms(contracts, ticket, graph, minContracts, maxContracts);
     const chunkNodes = allocateNodeIdsAcrossGroups(ticket, chunks, graph);
     validateSliceUnitCoverage(ticket, chunkNodes, graph);
     const chunkUnitLists = assignUnitsToGroups(ticket.distribution?.units ?? [], chunks, chunkNodes, { requireBoundaryTarget: true });
@@ -115,6 +350,7 @@ function splitOversizedTickets(phase, minContracts, maxContracts, graph = null) 
         const filteredUnits = chunkUnitLists[index] ?? [];
         derived.distribution = { ...derived.distribution, units: JSON.parse(JSON.stringify(filteredUnits)), digest: null };
       }
+      assertNodeUnitCoherence(derived, graph);
       if (index > 0) delete derived.formulaObligations;
       derived.splitFrom = {
         sourceKey,
@@ -234,6 +470,12 @@ function allocateNodeIdsAcrossGroups(ticket, groupContractsList, graph) {
         .map(({ index }) => index);
     }
     if (targets.length === 0) targets = [0];
+    if (targets.length > 1 && graph !== null && graph !== undefined && boundaryUnits.length > 0) {
+      throw Object.assign(
+        new Error(`node ${nodeId} carries boundary units whose contracts span ${targets.length} slices`),
+        { code: 'CONDENSE_NODE_UNITS_SPLIT' },
+      );
+    }
     return [targets[0]];
   };
   for (const nodeId of originalNodes) {
@@ -251,6 +493,12 @@ function allocateNodeIdsAcrossGroups(ticket, groupContractsList, graph) {
       const carrierTargets = new Set();
       for (const carrier of carriers) {
         for (const target of targetsByNode.get(carrier) ?? []) carrierTargets.add(target);
+      }
+      if (carrierTargets.size > 1) {
+        throw Object.assign(
+          new Error(`boundary node ${nodeId} follows carriers assigned to ${carrierTargets.size} slices`),
+          { code: 'CONDENSE_NODE_UNITS_SPLIT' },
+        );
       }
       targets = carrierTargets.size > 0 ? [...carrierTargets] : assignTargets(nodeId);
     }
@@ -342,7 +590,7 @@ function filterDistributionForNodes(ticket, nodeIds) {
 
 /** Group a mergeable run's contracts into contiguous 32..64 chunks. */
 // [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
-function partitionRunContracts(tickets, minContracts, maxContracts) {
+function partitionRunContracts(tickets, minContracts, maxContracts, graph = null) {
   const entries = [];
   const seenContracts = new Map();
   for (const ticket of tickets) {
@@ -367,67 +615,18 @@ function partitionRunContracts(tickets, minContracts, maxContracts) {
       entries.push({ ticket, contract });
     }
   }
-  const groups = [];
-  let current = [];
-  let ids = new Set();
-  for (const entry of entries) {
-    const nextIds = new Set(ids);
-    if (typeof entry.contract?.id === 'string') nextIds.add(entry.contract.id);
-    if (nextIds.size > maxContracts) {
-      groups.push({ entries: current, ids });
-      current = [];
-      ids = new Set();
-    }
-    current.push(entry);
-    if (typeof entry.contract?.id === 'string') ids.add(entry.contract.id);
-  }
-  if (current.length > 0) groups.push({ entries: current, ids });
-  const recount = (group) => new Set(group.entries.map((entry) => entry.contract?.id).filter(Boolean)).size;
-  for (const group of groups) group.count = recount(group);
-  // Move trailing contracts into a short final group while the previous group stays >= min.
-  while (groups.length > 1 && groups.at(-1).count < minContracts) {
-    const last = groups.at(-1);
-    const previous = groups[groups.length - 2];
-    if (previous.entries.length <= 1) break;
-    const moved = previous.entries.pop();
-    last.entries.unshift(moved);
-    const previousCount = recount(previous);
-    last.count = recount(last);
-    if (previousCount < minContracts) {
-      previous.entries.push(moved);
-      previous.count = previousCount;
-      last.entries.shift();
-      last.count = recount(last);
-      // Merge the short tail into the previous group when the combined distinct count fits.
-      if (previous.count + last.count <= maxContracts) {
-        previous.entries.push(...last.entries);
-        previous.count = recount(previous);
-        groups.pop();
-      }
-      break;
-    }
-    previous.count = previousCount;
-  }
-  for (let index = 0; index < groups.length; index += 1) {
-    groups[index].count = recount(groups[index]);
-    if (index < groups.length - 1 && groups[index].count < minContracts) {
-      const error = new Error('contract slice group is below minContracts');
-      error.code = 'CONDENSE_CONTRACT_RANGE_INFEASIBLE';
-      throw error;
-    }
-    if (groups[index].count > maxContracts) {
-      const error = new Error('contract slice group exceeds maxContracts');
-      error.code = 'CONDENSE_CONTRACT_RANGE_INFEASIBLE';
-      throw error;
-    }
-  }
-  return groups;
+  const unitIndexes = new Map();
+  for (const ticket of tickets) unitIndexes.set(ticket, buildTicketUnitIndex(ticket, graph));
+  const atoms = buildAtomicEntries(entries, (entry) => (
+    contractAtomicKey(entry.contract, unitIndexes.get(entry.ticket) ?? { unitToNodes: new Map(), knownUnits: new Set() })
+  ));
+  return partitionAtomicEntries(atoms, minContracts, maxContracts);
 }
 
 /** Repartition one contract-bearing segment of a mergeable run. */
 // [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
 function repartitionContractSegment(tickets, minContracts, maxContracts, graph, mergeGeneration, mergeStatusPolicy, initialNextId = null) {
-  const groups = partitionRunContracts(tickets, minContracts, maxContracts);
+  const groups = partitionRunContracts(tickets, minContracts, maxContracts, graph);
   let nextUniqueId = initialNextId ?? (Math.max(0, ...tickets.map((ticket) => Number(ticket.id) || 0)) + 1);
   const splitUse = new Map();
   const memberships = new Map();
@@ -483,6 +682,7 @@ function repartitionContractSegment(tickets, minContracts, maxContracts, graph, 
           sources: [...new Set([sourceKey, ...inheritedSplitSources(sourceTicket)])],
         };
       }
+      assertNodeUnitCoherence(slice, graph);
       return slice;
     });
     if (slices.length === 1) {
@@ -519,6 +719,7 @@ function repartitionContractSegment(tickets, minContracts, maxContracts, graph, 
         sources: contributingSources,
       };
     }
+    assertNodeUnitCoherence(merged, graph);
     output.push(merged);
   });
   return output;

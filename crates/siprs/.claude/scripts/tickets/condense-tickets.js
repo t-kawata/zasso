@@ -57,6 +57,7 @@ const {
 } = require('./lib/phase-consolidation.js');
 const { normalizeContractRange, isMergeableTicket, remapRangeValue } = require('./lib/ticket-contract-range.js');
 const { repairTicketDerivedState } = require('./lib/ticket-derived-repair.js');
+const { refreshOwnerMetadata } = require('./lib/owner-metadata-refresh.js');
 const { validateTickets } = require('../lib/validate-tickets.js');
 const { isCompletedStatus } = require('./lib/ticket-status.js');
 const { emitDiagnostic } = require('../lib/diagnostic');
@@ -662,6 +663,33 @@ async function rehydrate(artifacts, document, decisions = {}) {
   }
 }
 
+/**
+ * Recompute the graph-derived prerequisite and distribution metadata of a document
+ * whose tickets did not change shape.
+ *
+ * A derived-state repair can bring a new or relocated unit into a ticket without
+ * changing the ticket count. The implementation-order gate still expects the derived
+ * prerequisites and distribution digests, so this pass refreshes only those fields and
+ * restores excluded phases byte-for-byte.
+ */
+async function attachDerivedMetadata(artifacts, document) {
+  const hasDistribution = artifacts.graph !== null && artifacts.dirsTree !== null && artifacts.view !== null;
+  if (!hasDistribution) return { changed: false, document };
+  const before = JSON.stringify(document);
+  const excludedSnapshot = snapshotExcludedPhases(document);
+  await attachPrerequisites({
+    ticketsDocument: document,
+    graphData: artifacts.graph,
+    view: artifacts.view,
+    packageDirectory: artifacts.directory,
+    map: artifacts.map,
+  });
+  writeTicketDistributionAggregate(document);
+  refreshTicketDistributionDigests(document.phases ?? []);
+  restoreExcludedPhases(document, excludedSnapshot);
+  return { changed: before !== JSON.stringify(document), document };
+}
+
 /** The version-3 partition findings for every phase of a document. */
 // [::TICKET::] PX-415, PX-416, PX-394, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function partitionFindingsForDocument(artifacts, document) {
@@ -780,6 +808,7 @@ function resolveScriptRoot(relative) {
 function restoreArchive(archivePath, ticketsPath) {
   if (!fs.existsSync(archivePath)) return;
   writeTicketsJsonAtomically(ticketsPath, fs.readFileSync(archivePath));
+  fs.rmSync(archivePath, { force: true });
 }
 
 /** The ticket-set digest conver records at the package boundary. */
@@ -1004,6 +1033,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
     const passChanged = plan.totalBefore !== plan.totalAfter
       || renumber.changed
       || merge.changed;
+    if (passChanged) stampCurrentGenerationIdentity(condensed);
     changed = changed || passChanged;
     ticketChanged = ticketChanged || passChanged;
     renumbered = renumbered || renumber.changed || merge.changed;
@@ -1020,6 +1050,22 @@ function condenseToFixedPoint(artifacts, startDocument) {
     };
   }
   return { ok: true, document: current, changed, ticketChanged, renumbered, firstPlan, rangeAudits, derivedRepair };
+}
+
+/** Copy every historical alias label onto the document's current generation. */
+function stampCurrentGenerationIdentity(document) {
+  const generation = document?.identity?.generation;
+  if (!Number.isInteger(generation)) return;
+  const identity = document.identity;
+  for (const field of ['aliases', 'legacyReferences']) {
+    const table = identity?.[field];
+    if (table === null || typeof table !== 'object') continue;
+    for (const [key, value] of Object.entries({ ...table })) {
+      if (!/@g\d+$/.test(key)) continue;
+      const historicalKey = key.replace(/@g\d+$/, '');
+      table[`${historicalKey}@g${generation}`] = value;
+    }
+  }
 }
 
 /** Remove aliases whose target is not a live ticket key. */
@@ -1171,32 +1217,53 @@ async function applyPlan(options = {}) {
   const artifacts = await loadArtifacts(options);
   artifacts.preserveCompleted = options.preserveCompleted !== false;
   artifacts.mergeStatusPolicy = options.mergeStatusPolicy ?? 'todo';
+  if (options.refreshOwnerMetadata !== false) {
+    const workspaceRoot = artifacts.workspaceRoot ?? artifacts.directory;
+    const owner = await refreshOwnerMetadata({
+      workspaceRoot,
+      targets: [artifacts.directory],
+      services: options.ownerMetadataServices,
+    });
+    if (owner.ok !== true) {
+      const findings = owner.findings ?? (owner.failures ?? []).flatMap((failure) => failure.findings ?? []);
+      return {
+        ok: false,
+        code: owner.code ?? owner.failures?.[0]?.code ?? 'OWNER_METADATA_FAILED',
+        error: findings.map((finding) => (typeof finding === 'string' ? finding : `${finding.code}: ${finding.message ?? ''}`.trim())).join('; '),
+        findings,
+      };
+    }
+  }
   const excludedSnapshot = snapshotExcludedPhases(artifacts.ticketsDocument);
   const generationBefore = artifacts.ticketsDocument.identity?.generation ?? 0;
   const identityBefore = validateIdentity(artifacts.ticketsDocument, { requireDense: true });
-  const rangeMode = Number.isInteger(artifacts.minContracts) || Number.isInteger(artifacts.maxContracts);
-  const lockedSnapshots = rangeMode
-    ? snapshotLockedTickets(artifacts.ticketsDocument, artifacts.mergeStatusPolicy)
-    : [];
+  const derivedLockedSnapshots = snapshotLockedTickets(artifacts.ticketsDocument, artifacts.mergeStatusPolicy);
 
   const fixedPoint = condenseToFixedPoint(artifacts, artifacts.ticketsDocument);
   if (!fixedPoint.ok) return fixedPoint;
   const plan = fixedPoint.firstPlan;
   if (!fixedPoint.changed && identityBefore.ok) {
-    return {
-      ok: true,
-      noChange: true,
-      renumbered: false,
-      before: plan.totalBefore,
-      after: plan.totalAfter,
-      digest: plan.digest,
-      skipped: plan.skipped,
-      ledgerRecords: countLedgerRecords(artifacts.ticketsDocument),
-      repaired: 0,
-      keyMap: new Map(),
-      acceptanceMap: new Map(),
-      postCondenseDigest: computeTicketSetDigest(artifacts.ticketsDocument),
-    };
+    const attached = await attachDerivedMetadata(artifacts, JSON.parse(JSON.stringify(fixedPoint.document)));
+    restoreLockedTickets(attached.document, derivedLockedSnapshots, artifacts.ticketsDocument, fixedPoint.document);
+    const unchanged = JSON.stringify(attached.document) === JSON.stringify(artifacts.ticketsDocument);
+    if (!attached.changed || unchanged) {
+      return {
+        ok: true,
+        noChange: true,
+        renumbered: false,
+        before: plan.totalBefore,
+        after: plan.totalAfter,
+        digest: plan.digest,
+        skipped: plan.skipped,
+        ledgerRecords: countLedgerRecords(artifacts.ticketsDocument),
+        repaired: 0,
+        keyMap: new Map(),
+        acceptanceMap: new Map(),
+        postCondenseDigest: computeTicketSetDigest(artifacts.ticketsDocument),
+      };
+    }
+    fixedPoint.document = attached.document;
+    fixedPoint.changed = true;
   }
   if (!fixedPoint.changed) {
     const repairedIdentity = pruneInvalidIdentityAliases(artifacts.ticketsDocument);
@@ -1278,6 +1345,9 @@ async function applyPlan(options = {}) {
       };
     }
     restoreExcludedPhases(document, excludedSnapshot);
+    const attached = await attachDerivedMetadata(artifacts, document);
+    document = attached.document;
+    restoreLockedTickets(document, derivedLockedSnapshots, artifacts.ticketsDocument, fixedPoint.document);
     const derivedIdentity = validateIdentity(document, { requireDense: true });
     if (!derivedIdentity.ok) {
       return { ok: false, code: derivedIdentity.findings[0].code, findings: derivedIdentity.findings };
@@ -1367,7 +1437,7 @@ async function applyPlan(options = {}) {
     return { ok: false, code: 'CONTRACT_NOT_REBUILT', findings: remainingFindings };
   }
 
-  restoreLockedTickets(document, lockedSnapshots, originalDocument, fixedPoint.document);
+  restoreLockedTickets(document, derivedLockedSnapshots, artifacts.ticketsDocument, fixedPoint.document);
   const neutralizedAfterRestore = neutralizeUnresolvedReferences(document, {
     excludedPhases: document.identity?.excludedPhases,
     preserveExcluded: true,
@@ -1443,11 +1513,49 @@ async function gateTickets(options = {}) {
   const artifacts = await loadArtifacts(options);
   artifacts.preserveCompleted = options.preserveCompleted !== false;
   artifacts.mergeStatusPolicy = options.mergeStatusPolicy ?? 'todo';
-  const plan = buildPlan(artifacts, { merge: false });
-  if (plan.totalBefore !== plan.totalAfter) {
+  let planDocument = artifacts.ticketsDocument;
+  let rangeChanged = false;
+  if (Number.isInteger(artifacts.minContracts) || Number.isInteger(artifacts.maxContracts)) {
+    let normalized;
+    try {
+      normalized = normalizeContractRange(artifacts.ticketsDocument, {
+        minContracts: artifacts.minContracts,
+        maxContracts: artifacts.maxContracts,
+        budget: artifacts.budget,
+        components: artifacts.components,
+        mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+        preserveCompleted: artifacts.preserveCompleted === true,
+        context: buildWorkloadContext(artifacts),
+      });
+    } catch (error) {
+      if (error?.code === 'CONDENSE_CONTRACT_RANGE_INFEASIBLE') {
+        return { ok: false, code: 'CONDENSE_REQUIRED', findings: [`range normalization infeasible: ${error.message}`], plan: null };
+      }
+      if (typeof error?.code === 'string' && error.code.length > 0) {
+        return { ok: false, code: error.code, findings: [error.message], plan: null };
+      }
+      throw error;
+    }
+    planDocument = normalized.document;
+    rangeChanged = normalized.changed === true;
+  }
+  let plan;
+  try {
+    plan = buildPlan({ ...artifacts, ticketsDocument: planDocument }, { merge: false });
+  } catch (error) {
+    if (error?.code === 'CONDENSE_CONTRACT_RANGE_INFEASIBLE') {
+      return { ok: false, code: 'CONDENSE_REQUIRED', findings: [`range partition infeasible: ${error.message}`], plan: null };
+    }
+    if (typeof error?.code === 'string' && error.code.length > 0) {
+      return { ok: false, code: error.code, findings: [error.message], plan: null };
+    }
+    throw error;
+  }
+  if (rangeChanged || plan.totalBefore !== plan.totalAfter) {
     const findings = plan.phases
-      .filter((phase) => phase.before !== phase.after)
+      .filter((phase) => phase.before !== phase.after || rangeChanged)
       .map((phase) => `P${phase.phaseId}: ${phase.before} -> ${phase.after}`);
+    if (rangeChanged) findings.unshift('range normalization required');
     return { ok: false, code: 'CONDENSE_REQUIRED', findings, plan };
   }
   if (artifacts.graph !== null && artifacts.graph !== undefined) {
@@ -1647,8 +1755,39 @@ async function runWorkspace(options) {
     results: [],
     orderWritten: false,
   };
+  const ownerBlocked = new Map();
+  let ownerBlockedAll = false;
+  if (options.apply && options.refreshOwnerMetadata !== false) {
+    const owner = await refreshOwnerMetadata({
+      workspaceRoot,
+      targets: discovery.targets,
+      services: options.ownerMetadataServices,
+    });
+    summary.ownerMetadata = owner.report;
+    if (owner.ok !== true && owner.code) {
+      ownerBlockedAll = true;
+      summary.failed.push({
+        directory: workspaceRoot,
+        code: owner.code,
+        error: (owner.findings ?? []).join('; '),
+      });
+    } else {
+      for (const failure of owner.failures ?? []) ownerBlocked.set(failure.directory, failure);
+    }
+  }
   for (const directory of discovery.targets) {
-    const packageOptions = { ...options, ticketsPath: path.join(directory, 'Tickets.json') };
+    if (ownerBlockedAll) break;
+    const blocked = ownerBlocked.get(directory);
+    if (blocked !== undefined) {
+      const detail = (blocked.findings ?? []).map((finding) => (typeof finding === 'string' ? finding : `${finding.code ?? ''} ${finding.message ?? ''}`.trim())).join('; ');
+      summary.failed.push({ directory, code: blocked.code ?? 'OWNER_METADATA_FAILED', error: detail });
+      continue;
+    }
+    const packageOptions = {
+      ...options,
+      ticketsPath: path.join(directory, 'Tickets.json'),
+      refreshOwnerMetadata: false,
+    };
     try {
       const entry = await runPackageAction(packageOptions, directory);
       summary.results.push(entry);
@@ -1699,6 +1838,9 @@ function renderWorkspaceReport(summary, workspaceRoot) {
     `workspace ${workspaceRoot}: source=${summary.source} targets=${summary.targetCount} skipped=${summary.skipped.length} unlisted=${summary.unlisted.length}`,
   ];
   for (const entry of summary.results) lines.push(renderWorkspaceEntry(entry));
+  if (summary.ownerMetadata && (summary.ownerMetadata.formulaRefreshed.length > 0 || summary.ownerMetadata.smoothRun || summary.ownerMetadata.receiptWritten)) {
+    lines.push(`owner-metadata: formulaRefreshed=${summary.ownerMetadata.formulaRefreshed.length} smoothRun=${summary.ownerMetadata.smoothRun} receiptWritten=${summary.ownerMetadata.receiptWritten}`);
+  }
   for (const entry of summary.skipped) lines.push(`skipped ${entry.path}: ${entry.reason}`);
   for (const directory of summary.unlisted) lines.push(`unlisted ${directory}`);
   for (const failure of summary.failed) lines.push(`FAILED ${failure.directory} ${failure.code}: ${failure.error}`);

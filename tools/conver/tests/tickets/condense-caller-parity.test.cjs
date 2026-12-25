@@ -22,6 +22,7 @@ const SCRIPT_INVENTORY = Object.freeze([
   '.claude/scripts/tickets/consolidate-phase-tickets.js',
   '.claude/scripts/tickets/lib/condense-after-write.js',
   '.claude/scripts/tickets/lib/omission-plan-gate.js',
+  '.claude/scripts/tickets/lib/owner-metadata-refresh.js',
   '.claude/scripts/tickets/lib/ticket-contract-range.js',
   '.claude/scripts/tickets/lib/ticket-partition.js',
   '.claude/scripts/tickets/lib/ticket-workload.js',

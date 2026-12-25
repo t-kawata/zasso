@@ -12,13 +12,13 @@
 
 const path = require('node:path');
 
-const { discoverPackages, gateTickets } = require('./condense-tickets.js');
+const { discoverWorkspacePackages, gateTickets } = require('./condense-tickets.js');
 
 /** Run the read-only gate for every discovered package. */
 // [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-443 --for-spec --no-implementation-order`.
 async function checkTicketSet({ root }) {
-  const discovered = discoverPackages(root);
-  const targets = Array.isArray(discovered) ? discovered : discovered.targets;
+  const discovered = discoverWorkspacePackages(root);
+  const targets = discovered.targets;
   const failures = [];
   for (const target of targets) {
     const result = await gateTickets({ cwd: target });
@@ -29,12 +29,18 @@ async function checkTicketSet({ root }) {
       findings: result.findings ?? [],
     });
   }
-  return { targets, failures };
+  return {
+    targets,
+    failures,
+    skipped: discovered.skipped ?? [],
+    unlisted: discovered.unlisted ?? [],
+    source: discovered.source,
+  };
 }
 
 /** Render the result as the stable report the command prints. */
 // [::TICKET::] PX-443, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-443|PX-534)' --for-spec --no-implementation-order`.
-function renderReport({ targets, failures }) {
+function renderReport({ targets, failures, skipped = [], unlisted = [] }) {
   const lines = [];
   for (const failure of failures) {
     lines.push('FAIL ' + failure.package + ' ' + failure.code);
@@ -47,6 +53,8 @@ function renderReport({ targets, failures }) {
       }
     }
   }
+  for (const entry of skipped) lines.push('skipped ' + entry.path + ': ' + entry.reason);
+  for (const directory of unlisted) lines.push('unlisted ' + directory + ' (not checked)');
   lines.push((failures.length === 0 ? 'OK' : 'FAILED') + ' ' + targets.length + ' package(s)');
   return lines.join('\n') + '\n';
 }

@@ -383,6 +383,16 @@ test('C003 no owned formula is the only no-formula class', () => {
   assert.equal(report.ok, true);
 });
 
+test('C003 an empty sidecar without a ledger and no owned formula is no-owned', () => {
+  const report = inspectFormulaHandoff(baseInput({
+    seedText: seedText([]),
+    sidecar: sidecarFor([]),
+  }));
+
+  assert.equal(report.class, HANDOFF_CLASS.NO_OWNED_FORMULAS);
+  assert.equal(report.ok, true);
+});
+
 test('C003 a package that owns formulas without a ledger is not no-formula', () => {
   const report = inspectFormulaHandoff(baseInput());
 
