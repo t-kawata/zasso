@@ -39,7 +39,7 @@ import {
 } from "./stage-plan.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
 import { StageEngineError, classifyFailure, runStagePlan } from "./stage-engine.js";
-import { adoptLegacyPipelineState, serializePipelineState } from "./pipeline-action.js";
+import { adoptLegacyPipelineState, implementationOwed, serializePipelineState } from "./pipeline-action.js";
 import { PipelineSnapshotError, readPipelineSnapshot } from "./pipeline-snapshot.js";
 import { buildDiagnostic, formatDiagnostic, LoopRepairError } from "./error.js";
 import { detectHarnessDrift } from "./harness-drift.js";
@@ -407,7 +407,7 @@ function hasRelativeSelection(plan: StagePlan): boolean {
   return listRelativeStageNames(plan).length > 0;
 }
 
-// [::TICKET::] PX-515, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-515|PX-519)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-515, PX-519, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-515|PX-519|PX-536)' --for-spec --no-implementation-order`.
 function resolveInitialPipelineState(
   sessionRuntime: SessionRuntime | undefined,
   initialModel: WorkspaceModel,
@@ -427,9 +427,12 @@ function resolveInitialPipelineState(
   // the forced rounds before shipping.
   if (hasRelativeSelection(plan)) return undefined;
   const snapshot = readPipelineSnapshot({ root: initialModel.root, plan, workspace: initialModel });
+  // Adoption requires both axes: endpoint READY and fresh crystal COMPLETE per package.
+  // Pending tickets or stale README artifacts keep the run on the work path.
   const adopted = adoptLegacyPipelineState({ snapshot, budget: cli.maxCount });
+  const pendingImplementation = snapshot.packages.filter(implementationOwed).length;
   process.stdout.write(
-    `[pipeline-state] legacy-adoption phase=${adopted.phase} seals=${adopted.shipSeals.size}\n`,
+    `[pipeline-state] legacy-adoption phase=${adopted.phase} seals=${adopted.shipSeals.size} pending=${pendingImplementation}\n`,
   );
   return serializePipelineState(adopted);
 }

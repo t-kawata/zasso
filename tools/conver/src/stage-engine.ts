@@ -43,6 +43,7 @@ import {
   deriveNextPipelineStep,
   isForcedBoundaryStage,
   recordCrystalizeSeal,
+  workProgressFingerprint,
 } from "./pipeline-action.js";
 import type {
   InitialPipelineState,
@@ -832,6 +833,44 @@ function stageActionSignature(action: {
   return `${action.layer}:${action.stage}:${action.packageId ?? ""}:${action.round}`;
 }
 
+/** Work stages whose unchanged repetition means the loop is not advancing. */
+const WORK_PROGRESS_GUARDED_STAGES: ReadonlySet<StageName> = new Set(["crystalize", "drill"]);
+/** A work action may execute once per snapshot fingerprint before it is stalled. */
+const MAX_SAME_WORK_ACTION_EXECUTIONS = 1;
+
+/**
+ * Return the guard signature for an action that must change snapshot work, or
+ * null when the action is outside the guard or a relative forced rerun.
+ */
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+function guardedWorkActionSignature(
+  action: PipelineAction,
+  plan: StagePlan,
+): string | null {
+  if (action.kind === "implement") return "implement";
+  if (action.kind !== "stage") return null;
+  if (!WORK_PROGRESS_GUARDED_STAGES.has(action.stage)) return null;
+  if (isRelativeSelection(plan, action.stage)) return null;
+  return stageActionSignature(action);
+}
+
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+function workNoProgressDiagnostic(
+  signature: string,
+  fingerprint: string,
+  packageIds: readonly string[],
+): Diagnostic {
+  return buildDiagnostic({
+    code: "WORK_NO_PROGRESS",
+    problem: `action ${signature} repeated with unchanged work state (${packageIds.join(", ") || "no packages"})`,
+    cause: `work fingerprint ${fingerprint} did not change after the action`,
+    why: "repeating the same action over unchanged ticket, endpoint and crystal state cannot converge",
+    remedy: "inspect the named packages for blocked commands or stale artifacts, repair the work state, then rerun",
+    recheck: "the next derivation sees a changed ticketSetDigest, endpointCondition, crystal token or residue fingerprint",
+    evidence: `signature=${signature} fingerprint=${fingerprint}`,
+  });
+}
+
 // [::TICKET::] PX-455, PX-469, PX-475, PX-478, PX-524, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-475|PX-478|PX-524|PX-527)' --for-spec --no-implementation-order`.
 interface StageActionInput {
   action: Extract<PipelineAction, { kind: "stage" }>;
@@ -1341,6 +1380,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
   const mechanicalRepairAttempts = new Set<string>();
   let pendingRepairDirective: string | undefined = input.initialRepairDirective;
   let lastStageSignature: string | null = null;
+  const workActionFingerprints = new Map<string, { fingerprint: string; executions: number }>();
   const ranPairs = new Set<string>();
   const skippedPairs = new Set<string>();
 
@@ -1415,6 +1455,50 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
           runs,
           skips,
           cycles,
+        });
+      }
+
+      const workSignature = guardedWorkActionSignature(step.action, input.plan);
+      if (workSignature !== null) {
+        const fingerprint = workProgressFingerprint(snapshot);
+        const previous = workActionFingerprints.get(workSignature);
+        if (previous !== undefined
+          && previous.fingerprint === fingerprint
+          && previous.executions >= MAX_SAME_WORK_ACTION_EXECUTIONS) {
+          const diagnostic = workNoProgressDiagnostic(
+            workSignature,
+            fingerprint,
+            snapshot.packages.map((pkg) => pkg.id),
+          );
+          process.stdout.write(`${formatDiagnostic(diagnostic)}\n`);
+          const record: StageBlockedRecord = {
+            stage: step.action.kind === "stage" ? step.action.stage : "make",
+            packageId: step.action.kind === "stage" ? step.action.packageId : null,
+            round: step.action.kind === "stage" ? step.action.round : 0,
+            code: diagnostic.code,
+            evidence: diagnostic.problem,
+            diagnostic,
+          };
+          blockedActions.push(record);
+          input.onStageBlocked?.(record);
+          const completedRounds = roundTracker.flushAll(snapshot);
+          await commitAction(completedRounds, null, state, true);
+          input.onPipelineStep?.({
+            phase,
+            stage: null,
+            packageId: null,
+            command: null,
+            decision: "complete",
+            reason: "repair-required",
+            runs,
+            skips,
+            cycles,
+          });
+          return "repair-required";
+        }
+        workActionFingerprints.set(workSignature, {
+          fingerprint,
+          executions: previous?.fingerprint === fingerprint ? previous.executions + 1 : 1,
         });
       }
 

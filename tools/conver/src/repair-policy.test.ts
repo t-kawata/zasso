@@ -36,7 +36,9 @@ describe("classifyFailureForRepair", () => {
   });
 
   // @verifies C003
+  // @verifies C008
   it("C003 routes every repairable failure to AI repair and reserves stop for impossible-and-dangerous conditions", () => {
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
     for (const code of [
       "WORKSPACE_BLOCKED",
       "STAGE_NOT_ACCEPTED",
@@ -72,6 +74,7 @@ describe("classifyFailureForRepair", () => {
       "SESSION_LOCKED",
       "WATCHDOG_IDLE_TIMEOUT",
       "DRILL_WITHOUT_CRYSTALIZE",
+      "WORK_NO_PROGRESS",
     ]) {
       const classification = classifyFailureForRepair({ code, message: "stop" });
       assert.equal(classification.kind, "stop", code);

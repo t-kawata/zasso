@@ -62,6 +62,7 @@ export const RETRYABLE_AI_CODES: ReadonlySet<string> = new Set([
  * Only these end a run without a repair cycle.
  */
 export const HARD_STOP_REPAIR_CODES: ReadonlySet<string> = new Set([
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
   "SELECTION_BLOCKED",
   "selection-blocked",
   "BUDGET_EXHAUSTED",
@@ -82,6 +83,8 @@ export const HARD_STOP_REPAIR_CODES: ReadonlySet<string> = new Set([
   "CYCLE_REPORT_BLOCKED",
   "STALE_CYCLE_VERDICT",
   "UNRESOLVED_CYCLE",
+  // No-progress repeats need operator review; retrying would recreate the same cycle.
+  "WORK_NO_PROGRESS",
 ]);
 
 /** Backward-compatible name for the hard-stop set. */

@@ -9,6 +9,9 @@
 // conver.test.ts — workspace entry gate, normal mode, watcher mode and crash handlers.
 import { describe, it, mock, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import chalk from "chalk";
 
 // [::TICKET::] PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
@@ -2568,6 +2571,55 @@ describe("watcher session", () => {
       (state.stageInitialPipeline as { phase?: string }).phase,
       "ship",
     );
+  });
+
+  it("legacy adoption does not evolve when a package still has a pending ticket", async () => {
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+    mockExit();
+    const previousWorkspace = state.workspace;
+    const root = mkdtempSync(join(tmpdir(), "px536-conver-adopt-"));
+    try {
+      const packageDirectory = join(root, "pkg-a");
+      mkdirSync(packageDirectory, { recursive: true });
+      writeFileSync(join(packageDirectory, "README.md"), "# Doc\n", "utf8");
+      writeFileSync(
+        join(packageDirectory, "CRYSTALIZE-Status.json"),
+        JSON.stringify({ steps: { "3": "done" }, completed_at: "2026-12-14T10:00:00Z" }),
+        "utf8",
+      );
+      writeFileSync(
+        join(packageDirectory, "Tickets.json"),
+        JSON.stringify({ phases: [{ id: 0, tickets: [{ id: 1, status: "todo" }] }] }),
+        "utf8",
+      );
+      const later = new Date("2026-12-14T11:00:00Z");
+      utimesSync(join(packageDirectory, "Tickets.json"), later, later);
+      state.workspace = {
+        root,
+        name: "ws",
+        packages: [{
+          id: "pkg-a",
+          name: "pkg-a",
+          path: "pkg-a",
+          directory: packageDirectory,
+          ticketsPath: join(packageDirectory, "Tickets.json"),
+        }],
+      };
+      state.cli.watcherConfig = "/tmp/watcher.json";
+      state.cli.tasks = "crystalize,drill";
+      state.watcherRunMode = "once";
+      state.stageOutcome = "workspace-complete";
+      await main();
+      assert.equal(state.stagePlans.length, 1);
+      assert.notEqual(state.stageInitialPipeline, null);
+      assert.equal(
+        (state.stageInitialPipeline as { phase?: string }).phase,
+        "ship",
+      );
+    } finally {
+      state.workspace = previousWorkspace;
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("a resumed relative plan keeps its persisted pipeline cursor", async () => {

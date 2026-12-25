@@ -187,7 +187,7 @@ function createFakeState(overrides: Partial<FakeState> = {}): FakeState {
   };
 }
 
-// [::TICKET::] PX-455, PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-455|PX-483) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-536)' --for-spec --no-implementation-order`.
 function snapshotOf(
   state: FakeState,
   plan: StagePlan,
@@ -203,6 +203,7 @@ function snapshotOf(
     endpoint: state.endpoints.has(pkg.id),
     seedRequired: true,
     crystalToken: state.crystalComplete.has(pkg.id) ? CRYSTAL_TOKEN_COMPLETE : "C?",
+    crystalFresh: state.crystalComplete.has(pkg.id),
     counts: new Map(PACKAGE_STAGES.map((stage) => [stage, state.counts.get(key(stage, pkg.directory)) ?? 0])),
   }));
   return {
@@ -1009,6 +1010,43 @@ describe("runStagePlan — barriers and cycle", () => {
 
     assert.strictEqual(fake.records.length, 0);
     assert.strictEqual(fake.calls.filter((call) => call === "loop").length, 1);
+  });
+
+  // @verifies C008
+  it("stops with WORK_NO_PROGRESS when implementation work repeats unchanged", async () => {
+    const fakeState = createFakeState({ endpoints: new Set() });
+    const blocked: string[] = [];
+    const fake = createFakeDeps(fakeState, {
+      runImplementationLoop: async () => {
+        fake.calls.push("loop");
+        return { processed: 1, allSelectedComplete: false, blocked: [] };
+      },
+    });
+    const reason = await runStagePlan({
+      plan: parseStagePlan("find,crystalize"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onStageBlocked: (record) => blocked.push(record.code),
+    });
+    assert.equal(reason, "repair-required");
+    assert.deepEqual(blocked, ["WORK_NO_PROGRESS"]);
+    assert.equal(fake.calls.filter((call) => call === "loop").length, 1);
+  });
+
+  // @verifies C008
+  it("exempts relative crystalize and drill from the work-progress guard", async () => {
+    const fake = createFakeDeps(createFakeState({ crystalComplete: new Set(["pkg-a", "pkg-b"]) }));
+    await runStagePlan({
+      plan: parseStagePlan("crystalize+1,drill+1"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+    });
+    assert.deepEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}`),
+      ["crystalize:pkg-a", "crystalize:pkg-b", "drill:pkg-a", "drill:pkg-b"],
+    );
   });
 });
 
@@ -2354,6 +2392,80 @@ describe("runStagePlan — downstream relative forced rounds", () => {
       "stage:drill:pkg-a",
       "stage:drill:pkg-b",
     ]);
+  });
+
+  // @verifies C005
+  it("C005 clears relative drill progress after a drill-added ticket returns to implementation", async () => {
+    let endpoint = false;
+    let status = "todo";
+    let digest = "sha256:start";
+    let crystalFresh = true;
+    let drillCount = 0;
+    const model: WorkspaceModel = {
+      root: "/ws",
+      name: "ws",
+      packages: [packageEntry("pkg-a", "a")],
+    };
+    const fake = createFakeDeps(createFakeState({ endpoints: new Set(["pkg-a"]) }), {
+      readSnapshot: ({ root, plan }) => ({
+        root,
+        plan,
+        rootCounts: new Map(),
+        packages: [{
+          id: "pkg-a",
+          path: "a",
+          directory: "/ws/a",
+          tickets: {
+            phases: [{ id: 0, tickets: [{ id: 1, status }] }],
+          } as NonNullable<PipelinePackageSnapshot["tickets"]>,
+          ticketSetDigest: digest,
+          endpoint,
+          endpointCondition: endpoint ? "READY" : "TERMINAL_MISSING",
+          seedRequired: true,
+          crystalToken: CRYSTAL_TOKEN_COMPLETE,
+          crystalFresh,
+          counts: new Map(),
+        }],
+      }),
+      runImplementationLoop: async () => {
+        fake.calls.push("loop");
+        status = "reviewed";
+        endpoint = true;
+        digest = fake.calls.filter((call) => call === "loop").length === 1
+          ? "sha256:implemented-1"
+          : "sha256:implemented-2";
+        crystalFresh = false;
+        return { processed: 1, allSelectedComplete: true, blocked: [] };
+      },
+      runBoundaryStage: async () => {},
+    });
+    const baseRunStageCommand = fake.deps.runStageCommand;
+    fake.deps.runStageCommand = async (input) => {
+      await baseRunStageCommand(input);
+      if (input.stage === "crystalize") crystalFresh = true;
+      if (input.stage === "drill" && drillCount === 0) {
+        drillCount += 1;
+        status = "todo";
+        endpoint = false;
+        digest = "sha256:drill-added";
+        crystalFresh = false;
+      }
+    };
+
+    await runStagePlan({
+      plan: parseStagePlan(
+        "make,plan,start,review,resolve,consolidate+1,find+1,crystalize+1,drill+1",
+      ),
+      workspace: model,
+      options: loopOptions(model),
+      deps: fake.deps,
+    });
+
+    assert.deepEqual(
+      fake.records.map((record) => `${record.stage}:${record.packageId}`),
+      ["crystalize:pkg-a", "drill:pkg-a", "crystalize:pkg-a", "drill:pkg-a"],
+    );
+    assert.equal(fake.calls.filter((call) => call === "loop").length, 2);
   });
 
   it("C006: standalone combined relative slice stops repair-required when find leaves a package non-endpoint", async () => {

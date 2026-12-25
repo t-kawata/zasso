@@ -120,6 +120,9 @@ const CRYSTALIZE_STATUS_FILE_NAME = "CRYSTALIZE-Status.json";
 const CRYSTALIZE_README_FILE_NAME = "README.md";
 const CRYSTALIZE_FINAL_STEP = "3";
 const INSTANT_WITH_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+/** Package artifacts crystalize-readme reads; a newer one makes README stale. */
+const CRYSTALIZE_INPUT_FILES = ["RFC.md", "RFC-GRAPH.json", "RFC-Dirs-Tree.json"] as const;
+const CRYSTALIZE_STATUS_PATH_FIELDS = ["sourceFile", "graphFile"] as const;
 
 // [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -152,25 +155,47 @@ export function isCrystalizeArtifactFresh(input: {
   if (CRYSTALIZE_TEMPLATE_MARKERS.some((marker) => input.readmeText.includes(marker))) return false;
   const completionInstant = completionInstantOf(input.status);
   if (completionInstant === null) return false;
-  const changedAt = Number.isFinite(input.changedAtMs) ? input.changedAtMs : 0;
+  const changedAt = Number.isNaN(input.changedAtMs) ? 0 : input.changedAtMs;
   return completionInstant >= changedAt;
 }
 
-// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
-function latestChangeInstant(ticketsPath: string, packageDirectory: string): number {
+// [::TICKET::] PX-515, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-515|PX-536)' --for-spec --no-implementation-order`.
+function crystalizeInputPaths(
+  packageDirectory: string,
+  ticketsPath: string,
+  status: unknown,
+): string[] {
+  const inputs = [
+    ticketsPath,
+    boundaryStatePath(packageDirectory),
+    ...CRYSTALIZE_INPUT_FILES.map((name) => path.join(packageDirectory, name)),
+  ];
+  if (isPlainRecord(status)) {
+    for (const field of CRYSTALIZE_STATUS_PATH_FIELDS) {
+      const value = status[field];
+      if (typeof value !== "string" || value.length === 0) continue;
+      inputs.push(path.isAbsolute(value) ? value : path.resolve(packageDirectory, value));
+    }
+  }
+  return inputs;
+}
+
+// [::TICKET::] PX-515, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-515|PX-536)' --for-spec --no-implementation-order`.
+function latestChangeInstant(inputs: readonly string[]): number {
   let latest = 0;
-  for (const file of [ticketsPath, boundaryStatePath(packageDirectory)]) {
+  for (const file of inputs) {
     if (!existsSync(file)) continue;
     try {
       latest = Math.max(latest, statSync(file).mtimeMs);
     } catch {
-      // An unreadable timestamp is not evidence of freshness; failure falls through.
+      // An unreadable input cannot prove freshness; invalidate the artifact.
+      return Number.POSITIVE_INFINITY;
     }
   }
   return latest;
 }
 
-// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-515, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-515|PX-536)' --for-spec --no-implementation-order`.
 function readCrystalFreshness(packageDirectory: string, ticketsPath: string): CrystalFreshness {
   const readmePath = path.join(packageDirectory, CRYSTALIZE_README_FILE_NAME);
   if (!existsSync(readmePath)) return { completionInstant: null, fresh: false };
@@ -194,7 +219,7 @@ function readCrystalFreshness(packageDirectory: string, ticketsPath: string): Cr
     hasReadme: true,
     readmeText,
     status,
-    changedAtMs: latestChangeInstant(ticketsPath, packageDirectory),
+    changedAtMs: latestChangeInstant(crystalizeInputPaths(packageDirectory, ticketsPath, status)),
   });
   return { completionInstant, fresh };
 }

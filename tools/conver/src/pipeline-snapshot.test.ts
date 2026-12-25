@@ -5,7 +5,7 @@
 // counters. It never decides an action; the reducer does that from this snapshot.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -394,6 +394,68 @@ describe("PX-515 crystalize freshness", () => {
       status,
       changedAtMs: Date.parse("2026-12-14T11:00:00Z"),
     }), false);
+  });
+
+  // @verifies C007
+  it("invalidates freshness when Tickets, boundary, RFC, graph or dirs-tree changed after crystalize", () => {
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+    const root = mkdtempSync(join(tmpdir(), "px536-fresh-"));
+    try {
+      const pkg: WorkspacePackage = {
+        id: "pkg-a",
+        name: "pkg-a",
+        path: ".",
+        directory: root,
+        ticketsPath: join(root, "Tickets.json"),
+      };
+      writeFileSync(join(root, "README.md"), "# Doc\n", "utf8");
+      writeFileSync(
+        join(root, "CRYSTALIZE-Status.json"),
+        JSON.stringify({ steps: { "3": "done" }, completed_at: "2026-12-14T10:00:00Z" }),
+        "utf8",
+      );
+      writeFileSync(join(root, "Tickets.json"), JSON.stringify(reviewedTickets()), "utf8");
+      writeFileSync(join(root, "RFC.md"), "# RFC\n", "utf8");
+      writeFileSync(join(root, "RFC-GRAPH.json"), "{}\n", "utf8");
+      writeFileSync(join(root, "RFC-Dirs-Tree.json"), "{}\n", "utf8");
+      const earlier = new Date("2026-12-14T09:00:00Z");
+      const later = new Date("2026-12-14T11:00:00Z");
+      const inputs = [
+        "README.md",
+        "Tickets.json",
+        "RFC.md",
+        "RFC-GRAPH.json",
+        "RFC-Dirs-Tree.json",
+      ];
+      for (const name of inputs) utimesSync(join(root, name), earlier, earlier);
+      const readFresh = (): boolean | undefined =>
+        readPipelineSnapshot({
+          root,
+          plan: plan(["make"]),
+          workspace: workspace([pkg]),
+        }).packages[0]?.crystalFresh;
+
+      assert.equal(readFresh(), true);
+      for (const name of ["Tickets.json", "RFC.md", "RFC-GRAPH.json", "RFC-Dirs-Tree.json"]) {
+        utimesSync(join(root, name), later, later);
+        assert.equal(readFresh(), false, `${name} newer than completion must be stale`);
+        utimesSync(join(root, name), earlier, earlier);
+        assert.equal(readFresh(), true);
+      }
+
+      const boundary = join(root, ".conver-boundary.json");
+      writeFileSync(boundary, "{}\n", "utf8");
+      utimesSync(boundary, later, later);
+      assert.equal(readFresh(), false, "boundary newer than completion must be stale");
+      assert.equal(isCrystalizeArtifactFresh({
+        hasReadme: true,
+        readmeText: "# Doc\n",
+        status: { steps: { "3": "done" }, updated_at: "2026-12-14T10:00:00Z" },
+        changedAtMs: Number.POSITIVE_INFINITY,
+      }), false, "an unreadable input instant must invalidate freshness");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("exposes completionInstant and fresh through PipelineSnapshotIo", () => {

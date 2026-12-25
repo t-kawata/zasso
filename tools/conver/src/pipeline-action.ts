@@ -4,6 +4,8 @@
 // action and the state after it. A phase transition happens only when the cursor
 // has passed the last package, so the next step re-reads the workspace before any
 // command of the next phase is sent.
+import { createHash } from "node:crypto";
+
 import type { EndpointCondition } from "./boundary-state.js";
 import { CRYSTAL_TOKEN_COMPLETE } from "./pipeline-snapshot.js";
 import type { PipelinePackageSnapshot, PipelineSnapshot } from "./pipeline-snapshot.js";
@@ -14,7 +16,7 @@ import {
   stageDefinition,
 } from "./stage-plan.js";
 import type { StageName, StagePlan, StageSelection } from "./stage-plan.js";
-import { isKnownTicketStatus, ticketKeyOf } from "./ticket-status.js";
+import { isKnownTicketStatus, isTerminalStatus, ticketKeyOf } from "./ticket-status.js";
 import type { SelectionBlockInfo } from "./runner.js";
 
 /** The workspace-wide loops in execution order. */
@@ -338,12 +340,119 @@ export function recordCrystalizeSeal(
   return { ...state, shipSeals };
 }
 
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+function hasNonTerminalTicket(pkg: PipelinePackageSnapshot): boolean {
+  if (pkg.tickets === null) return false;
+  return pkg.tickets.phases.some((phase) =>
+    phase.tickets.some((ticket) => !isTerminalStatus(ticket.status)),
+  );
+}
+
+/** True when the package still needs the ticket loop or boundary repair. */
+export function implementationOwed(pkg: PipelinePackageSnapshot): boolean {
+  return !pkg.endpoint || hasNonTerminalTicket(pkg);
+}
+
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+function isCrystalFreshComplete(pkg: PipelinePackageSnapshot): boolean {
+  return pkg.crystalToken === CRYSTAL_TOKEN_COMPLETE && pkg.crystalFresh === true;
+}
+
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+function isStaleCompleteCrystal(pkg: PipelinePackageSnapshot): boolean {
+  return pkg.crystalToken === CRYSTAL_TOKEN_COMPLETE && pkg.crystalFresh !== true;
+}
+
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+function hasActiveCrystalResidue(pkg: PipelinePackageSnapshot): boolean {
+  if ((pkg.residueLifecycle?.activeIds.length ?? 0) > 0) return true;
+  return /^C[1-9]\d*$/.test(pkg.crystalToken ?? "");
+}
+
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+function allPackagesFreshComplete(snapshot: PipelineSnapshot): boolean {
+  return snapshot.packages.every((pkg) => !implementationOwed(pkg) && isCrystalFreshComplete(pkg));
+}
+
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+function planHasMakeEntry(plan: StagePlan): boolean {
+  return plan.selections.some((selection) => selection.name === "make");
+}
+
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+function planHasCrystalizeEntry(plan: StagePlan): boolean {
+  return plan.selections.some((selection) => selection.name === "crystalize");
+}
+
+/**
+ * Drop the forced drill cursor when entering a fresh work cycle.
+ *
+ * A relative drill selection counts executions for the current cycle. Returning
+ * to implementation (or re-crystalizing) starts a new cycle, so the old cursor
+ * must not suppress the drill that follows the new crystalize pass.
+ */
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+function clearDrillProgress(
+  progress: ReadonlyMap<StageName, RelativeStageProgress>,
+): Map<StageName, RelativeStageProgress> {
+  const next = new Map(progress);
+  next.delete("drill");
+  return next;
+}
+
+// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
+function enterImplementationForPendingWork(
+  snapshot: PipelineSnapshot,
+  state: PipelineRunState,
+): PipelineStep {
+  const issues = collectEndpointIssues(snapshot);
+  return {
+    action: { kind: "implement" },
+    nextState: {
+      ...state,
+      phase: "implement",
+      shipIndex: 0,
+      shipRound: 1,
+      evolveIndex: 0,
+      baseline: new Map(),
+      relativeProgress: clearDrillProgress(state.relativeProgress),
+      implementationRan: false,
+      implementationSettled: false,
+      stopReason: undefined,
+    },
+    skipped: [],
+    ...(issues.length === 0 ? {} : { endpointIssues: issues }),
+  };
+}
+
+/**
+ * Stable digest of the work state a pipeline action is expected to advance.
+ *
+ * Stage counters and cursors are deliberately absent: the guard needs to see
+ * whether the pending work changed, not whether a command was merely issued.
+ */
+export function workProgressFingerprint(snapshot: PipelineSnapshot): string {
+  const rows = snapshot.packages.map((pkg) => [
+    pkg.id,
+    pkg.ticketSetDigest,
+    pkg.endpoint ? "1" : "0",
+    pkg.endpointCondition ?? "",
+    pkg.crystalToken ?? "",
+    pkg.crystalFresh === true ? "1" : pkg.crystalFresh === false ? "0" : "-",
+    pkg.residueLifecycle?.fingerprint ?? "",
+  ].join("|"));
+  return createHash("sha256").update(rows.join("\n")).digest("hex");
+}
+
 export function adoptLegacyPipelineState(input: {
   readonly snapshot: PipelineSnapshot;
   readonly budget: number;
 }): PipelineRunState {
   const { snapshot, budget } = input;
-  const baseline = new Map(snapshot.packages.map((pkg) => [pkg.id, pkg.ticketSetDigest]));
+  const implementationPending = snapshot.packages.some(implementationOwed);
+  const baseline = implementationPending
+    ? new Map<string, string>()
+    : new Map(snapshot.packages.map((pkg) => [pkg.id, pkg.ticketSetDigest]));
   const residueBaseline = takeResidueBaseline(snapshot);
   const shipSeals = new Map<string, ShipSeal>();
   for (const pkg of snapshot.packages) {
@@ -352,7 +461,7 @@ export function adoptLegacyPipelineState(input: {
     }
   }
   const allFresh = snapshot.packages.length > 0
-    && snapshot.packages.every((pkg) => pkg.crystalToken === CRYSTAL_TOKEN_COMPLETE || pkg.crystalFresh === true);
+    && snapshot.packages.every((pkg) => !implementationOwed(pkg) && isCrystalFreshComplete(pkg));
   const base = createInitialPipelineState(snapshot.plan, budget);
   if (allFresh) {
     return {
@@ -494,7 +603,7 @@ function collectEndpointIssues(snapshot: PipelineSnapshot): EndpointIssue[] {
  * package is still not READY, the snapshot changed under the run; the step
  * completes with repair-required and the named condition instead of looping.
  */
-// [::TICKET::] PX-512, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-519)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-512, PX-519, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-519|PX-536)' --for-spec --no-implementation-order`.
 function settleOrRoute(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
@@ -514,6 +623,7 @@ function settleOrRoute(
       shipRound: 1,
       evolveIndex: 0,
       baseline: new Map(),
+      relativeProgress: clearDrillProgress(state.relativeProgress),
       implementationRan: false,
       implementationSettled: false,
       stopReason: undefined,
@@ -744,12 +854,6 @@ function resetEvolveCursorForRetry(state: PipelineRunState): PipelineRunState {
   return { ...state, phase: "evolve", evolveIndex: 0, relativeProgress };
 }
 
-/** True only when the shared crystal token proves a completed, residue-free README. */
-// [::TICKET::] PX-483 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-483 --for-spec --no-implementation-order`.
-function isCrystalComplete(pkg: PipelinePackageSnapshot): boolean {
-  return pkg.crystalToken === CRYSTAL_TOKEN_COMPLETE;
-}
-
 // [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
 function hasMatchingShipSeal(
   pkg: PipelinePackageSnapshot,
@@ -758,11 +862,6 @@ function hasMatchingShipSeal(
 ): boolean {
   const seal = seals?.get(pkg.id);
   return seal !== undefined && seal.shipRound === round && seal.ticketSetDigest === pkg.ticketSetDigest;
-}
-
-// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
-function allPackagesCrystalComplete(snapshot: PipelineSnapshot): boolean {
-  return snapshot.packages.every(isCrystalComplete);
 }
 
 /** The next package that still needs the stage, plus the packages passed over. */
@@ -780,7 +879,7 @@ interface NextStageTarget {
  * this cycle already crystalized it. Issuing the command again would rewrite the
  * README, so the scan returns the next package that still needs the stage.
  */
-// [::TICKET::] PX-483, PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-483|PX-515)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-483, PX-515, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-483|PX-515|PX-536)' --for-spec --no-implementation-order`.
 function advancePastCompletePackages(input: {
   readonly stage: StageName;
   readonly packages: readonly PipelinePackageSnapshot[];
@@ -793,8 +892,12 @@ function advancePastCompletePackages(input: {
   let index = startIndex;
   for (; index < packages.length; index += 1) {
     const pkg = packages[index]!;
-    const sealed = stage === "crystalize" && hasMatchingShipSeal(pkg, shipSeals, round);
-    if (!isCrystalComplete(pkg) && !sealed) break;
+    // A stale COMPLETE artifact no longer satisfies the documentation axis, so
+    // a same-round seal cannot suppress re-crystalizing it.
+    const sealed = stage === "crystalize"
+      && !isStaleCompleteCrystal(pkg)
+      && hasMatchingShipSeal(pkg, shipSeals, round);
+    if (!isCrystalFreshComplete(pkg) && !sealed) break;
     skipped.push({ stage, packageId: pkg.id, round });
   }
   return { index, skipped };
@@ -806,7 +909,7 @@ function shipPassesOf(counts: ReadonlyMap<StageName, number>): number {
   return Math.max(1, counts.get("crystalize") ?? 1);
 }
 
-// [::TICKET::] PX-455, PX-483, PX-512, PX-515, PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512|PX-515|PX-519)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-483, PX-512, PX-515, PX-519, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-483|PX-512|PX-515|PX-519|PX-536)' --for-spec --no-implementation-order`.
 function stepThroughShip(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
@@ -839,7 +942,12 @@ function stepThroughShip(
         skipped,
       );
     }
-    if (!hasDrill) return complete("workspace-complete", state, skipped);
+    if (!hasDrill) {
+      if (snapshot.packages.some(hasActiveCrystalResidue) || !allPackagesFreshComplete(snapshot)) {
+        return complete("residue-remaining", state, skipped);
+      }
+      return complete("workspace-complete", state, skipped);
+    }
     return stepThroughEvolve(
       snapshot,
       { ...state, phase: "evolve", evolveIndex: 0 },
@@ -855,15 +963,35 @@ function stepThroughShip(
   };
 }
 
-// [::TICKET::] PX-455, PX-478, PX-483, PX-515, PX-516, PX-519, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-478|PX-483|PX-515|PX-516|PX-519|PX-529)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-478, PX-483, PX-515, PX-516, PX-519, PX-529, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-478|PX-483|PX-515|PX-516|PX-519|PX-529|PX-536)' --for-spec --no-implementation-order`.
 function stepThroughEvolve(
   snapshot: PipelineSnapshot,
   state: PipelineRunState,
   hasImplementation: boolean,
   carriedSkips: readonly PipelineSkip[] = [],
 ): PipelineStep {
-  const drillSelection = snapshot.plan.selections.find((selection) => selection.name === "drill");
   let skipped = [...carriedSkips];
+  if (planHasMakeEntry(snapshot.plan)) {
+    const route = settleOrRoute(snapshot, state);
+    if (route !== null) return { ...route, skipped: [...carriedSkips, ...route.skipped] };
+  }
+  const staleIndex = planHasCrystalizeEntry(snapshot.plan)
+    ? snapshot.packages.findIndex(isStaleCompleteCrystal)
+    : -1;
+  if (staleIndex >= 0) {
+    const stalePackage = snapshot.packages[staleIndex]!;
+    return {
+      action: { kind: "stage", layer: "ship", stage: "crystalize", packageId: stalePackage.id, round: state.shipRound },
+      nextState: {
+        ...state,
+        phase: "ship",
+        shipIndex: staleIndex + 1,
+        relativeProgress: clearDrillProgress(state.relativeProgress),
+      },
+      skipped,
+    };
+  }
+  const drillSelection = snapshot.plan.selections.find((selection) => selection.name === "drill");
   if (drillSelection?.mode === "relative") {
     const wasCaptured = state.relativeProgress.has("drill");
     const derived = deriveRelativeAction(
@@ -913,7 +1041,7 @@ function stepThroughEvolve(
     };
   }
   if (!digestChanged(snapshot, state.baseline)) {
-    if (!allPackagesCrystalComplete(snapshot)) {
+    if (snapshot.packages.some(hasActiveCrystalResidue) || !allPackagesFreshComplete(snapshot)) {
       return {
         action: { kind: "complete", reason: "residue-remaining" },
         nextState: resetEvolveCursorForRetry(state),
@@ -926,19 +1054,16 @@ function stepThroughEvolve(
   // package is already at its endpoint. It cannot re-enter the ticket loop to
   // create work it did not select.
   // [::TICKET::] PX-478 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-478 --for-spec --no-implementation-order`.
-  const hasEntry = snapshot.plan.selections.some((selection) => selection.name === "make");
   const canImplement = hasImplementation
-    && (hasEntry || snapshot.packages.every((pkg) => pkg.endpoint));
+    && (planHasMakeEntry(snapshot.plan) || snapshot.packages.every((pkg) => pkg.endpoint));
   if (!canImplement) {
     return complete("implementation-not-selected", state, skipped);
   }
-  const nextProgress = new Map(state.relativeProgress);
-  nextProgress.delete("drill");
   return {
     action: { kind: "implement" },
     nextState: {
       ...state,
-      relativeProgress: nextProgress,
+      relativeProgress: clearDrillProgress(state.relativeProgress),
       phase: "implement",
       shipIndex: 0,
       shipRound: 1,
@@ -1022,6 +1147,14 @@ export function deriveNextPipelineStep(
   const hasDrill = counts.has("drill");
   const shipPasses = shipPassesOf(counts);
 
+  if (state.phase !== "upstream"
+    && state.phase !== "implement"
+    && hasImplementation
+    && planHasMakeEntry(snapshot.plan)
+    && snapshot.packages.some(implementationOwed)) {
+    return enterImplementationForPendingWork(snapshot, state);
+  }
+
   if (state.phase === "upstream") {
     const upstream = deriveUpstreamAction(snapshot, selections, state.relativeProgress);
     if (upstream.action !== null) {
@@ -1074,6 +1207,9 @@ export function deriveNextPipelineStep(
     assertKnownTicketStatuses(snapshot);
     if (state.implementationRan
       && (state.implementationSettled || snapshot.packages.every((pkg) => pkg.endpoint))) {
+      if (snapshot.packages.some(hasNonTerminalTicket)) {
+        return enterImplementationForPendingWork(snapshot, state);
+      }
       return enterShippingOrComplete(snapshot, state, { hasCrystalize, hasDrill, shipPasses, completionReason: "workspace-complete" });
     }
     return { action: { kind: "implement" }, nextState: state, skipped: [] };
@@ -1093,8 +1229,59 @@ export function deriveNextPipelineStep(
   }
 
   if (state.phase === "evolve") {
-    if (!hasDrill) return complete("workspace-complete", state);
+    if (!hasDrill) {
+      if (snapshot.packages.some(hasActiveCrystalResidue) || !allPackagesFreshComplete(snapshot)) {
+        return complete("residue-remaining", state);
+      }
+      return complete("workspace-complete", state);
+    }
     return stepThroughEvolve(snapshot, state, hasImplementation);
+  }
+
+  if (state.phase === "complete") {
+    const residueIssues = residueResolutionIssues(snapshot);
+    if (residueIssues.length > 0) {
+      return {
+        action: { kind: "complete", reason: "residue-resolution-required" },
+        nextState: state,
+        skipped: [],
+        residueResolutionIssues: residueIssues,
+      };
+    }
+    if (snapshot.packages.some(hasActiveCrystalResidue)) {
+      return {
+        action: { kind: "complete", reason: "residue-remaining" },
+        nextState: state,
+        skipped: [],
+      };
+    }
+    if (allPackagesFreshComplete(snapshot)) {
+      return complete("workspace-complete", state);
+    }
+    if (!hasCrystalize) {
+      const route = settleOrRoute(snapshot, state);
+      if (route !== null) return route;
+      if (hasDrill) {
+        return stepThroughEvolve(snapshot, {
+          ...state,
+          phase: "evolve",
+          evolveIndex: 0,
+          baseline: takeBaseline(snapshot),
+          relativeProgress: clearDrillProgress(state.relativeProgress),
+        }, hasImplementation);
+      }
+      return complete("workspace-complete", state);
+    }
+    const shipState: PipelineRunState = {
+      ...state,
+      phase: "ship",
+      shipIndex: 0,
+      shipRound: 1,
+      evolveIndex: 0,
+      baseline: takeBaseline(snapshot),
+      relativeProgress: clearDrillProgress(state.relativeProgress),
+    };
+    return stepThroughShip(snapshot, shipState, hasDrill, shipPasses);
   }
 
   return complete("workspace-complete", state);
