@@ -113,7 +113,7 @@ describe("forced boundary completion verification", () => {
     assert.equal(notifications.length, 1);
     assert.deepEqual(commands.map((entry) => entry.escalationLevel), [0, 1]);
     assert.equal(commands.every((entry) => entry.command.startsWith("/find-omissions")), true);
-    assert.match(commands[1]?.command ?? "", /Previous \/find-omissions detected incomplete/);
+    assert.match(commands[1]?.command ?? "", /Prior \/find-omissions detected incomplete/);
   });
 
   // @verifies C003

@@ -12,8 +12,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   CANONICAL_STAGE_DEFINITIONS,
+  COMPACT_STAGE_NAMES,
   DEFAULT_STAGE_PLAN_RAW,
   StagePlanError,
+  compactStageEnabled,
   isDefaultImplementationPlan,
   isImplementationGroupPlan,
   parseStagePlan,
@@ -345,5 +347,28 @@ describe("drill stage", () => {
       requiresTreeAndAllocate: false,
       requiresExistingWorkspaceGate: true,
     });
+  });
+});
+
+// @verifies C003
+// @verifies C004
+// [::TICKET::] PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-535 --for-spec --no-implementation-order`.
+describe("compact stage selection (PX-535)", () => {
+  it("C003: limits compactable stages to plan, start and review", () => {
+    assert.deepStrictEqual([...COMPACT_STAGE_NAMES], ["plan", "start", "review"]);
+    for (const stage of COMPACT_STAGE_NAMES) {
+      assert.strictEqual(compactStageEnabled("all", stage), true);
+    }
+    assert.strictEqual(compactStageEnabled("all", "make"), false);
+    assert.strictEqual(compactStageEnabled("all", "resolve"), false);
+    assert.strictEqual(compactStageEnabled("all", "workspacify"), false);
+  });
+
+  it("C004: returns false for off, undefined and unselected stages", () => {
+    assert.strictEqual(compactStageEnabled("off", "plan"), false);
+    assert.strictEqual(compactStageEnabled(undefined, "plan"), false);
+    assert.strictEqual(compactStageEnabled(["plan"], "plan"), true);
+    assert.strictEqual(compactStageEnabled(["plan"], "start"), false);
+    assert.strictEqual(compactStageEnabled(["start", "review"], "review"), true);
   });
 });

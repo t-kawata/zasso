@@ -88,7 +88,7 @@ import {
   InvalidTicketStatusError,
 } from "./next-action.js";
 import type { CommandName, NextAction, PackageProgress } from "./next-action.js";
-import { stageForCommand } from "./stage-plan.js";
+import { compactStageEnabled, stageForCommand } from "./stage-plan.js";
 import { defaultEscalationTracker } from "./command-completion.js";
 import { boundaryIdentity, escalationExhaustedReason } from "./command-completion.js";
 import type {
@@ -100,7 +100,7 @@ import type {
 import type { CommandCompletionOracle, CompletionOracleDeps } from "./command-completion-oracles.js";
 import { captureCompletionSnapshot, defaultCompletionOracle } from "./command-completion-oracles.js";
 import type { StageEscalationTracker } from "./command-completion.js";
-import type { StageName } from "./stage-plan.js";
+import type { CompactStageSelection, StageName } from "./stage-plan.js";
 import {
   commandHistory,
   StopRequestedError,
@@ -136,7 +136,7 @@ export interface DisplayHooks {
   onPackageScopeResolved?(packageNames: readonly string[]): void;
 }
 
-// [::TICKET::] PX-404, PX-454, PX-493, PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-404|PX-454|PX-493|PX-509)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-404, PX-454, PX-493, PX-509, PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-404|PX-454|PX-493|PX-509|PX-535)' --for-spec --no-implementation-order`.
 export interface LoopOptions {
   apiKey: string;
   model: string;
@@ -159,6 +159,8 @@ export interface LoopOptions {
    * outside this set. Undefined keeps the existing behavior exactly.
    */
   selectedImplementationStages?: ReadonlySet<StageName>;
+  /** Ticket stages preceded by an explicit /compact prompt in a continuing session. */
+  compactAt?: CompactStageSelection;
   watcherConfig?: WatcherConfig;
   display?: DisplayHooks;
   /** Receives scope decisions, grants and protected/out-of-scope violations. */
@@ -931,6 +933,34 @@ async function runResolve(
   }
 }
 
+const COMPACT_COMMAND = "/compact";
+const COMPACT_WARNING_PREFIX = "[compact] failed";
+
+/**
+ * Send a bare /compact prompt before the next ticket stage in the same session.
+ * Compaction is a cost optimization: a failure is reported and the stage continues.
+ */
+// [::TICKET::] PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-535 --for-spec --no-implementation-order`.
+async function sendCompactBeforeStage(input: {
+  session: AcpSession;
+  options: WorkspaceLoopOptions;
+  pkg: WorkspacePackage;
+  stage: StageName;
+  deps: PackageLoopDeps;
+}): Promise<void> {
+  const { session, options, pkg, stage, deps } = input;
+  process.stdout.write(`[compact] stage=${stage} package=${pkg.name} command=${COMPACT_COMMAND}\n`);
+  try {
+    await deps.runCommand(session, COMPACT_COMMAND, {
+      ...toRunCommandOptions(options),
+      rawPrompt: true,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`${COMPACT_WARNING_PREFIX} stage=${stage}: ${message}\n`);
+  }
+}
+
 function runWithDeps<T>(
   pkg: WorkspacePackage,
   config: SessionConfig,
@@ -1576,7 +1606,7 @@ interface TicketStepInput {
 }
 
 // [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-413, P28-1, PX-512, PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|P28-1|PX-512|PX-530)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-413, P28-1, PX-512, PX-530, PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-413|P28-1|PX-512|PX-530|PX-535)' --for-spec --no-implementation-order`.
 async function runTicketStep(input: TicketStepInput): Promise<void> {
   const { pkg, options, action, state, deps } = input;
   await waitForWindowOf(deps)(options.watcherConfig);
@@ -1618,12 +1648,19 @@ async function runTicketStep(input: TicketStepInput): Promise<void> {
   await runWithDeps(pkg, config, deps, async (session) => {
     let currentAction = action;
     let currentLevel = firstLevel;
+    let hasRunCommandInSession = false;
     for (;;) {
       // One session may carry several commands; each start is gated again so a
       // window that closes mid-session stops the next command, not the one in
       // flight.
       // [::TICKET::] P28-1 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=P28-1 --for-spec --no-implementation-order`.
       await waitForWindowOf(deps)(options.watcherConfig);
+      if (hasRunCommandInSession) {
+        const stage = stageForCommand(currentAction.command);
+        if (stage !== null && compactStageEnabled(options.compactAt, stage)) {
+          await sendCompactBeforeStage({ session, options, pkg, stage, deps });
+        }
+      }
       await executeCommand({
         session,
         options,
@@ -1633,6 +1670,7 @@ async function runTicketStep(input: TicketStepInput): Promise<void> {
         deps,
         rederive: rederiveFor(currentAction),
       });
+      hasRunCommandInSession = true;
       const ticketsData = readTicketsOrThrow(pkg.ticketsPath);
       const next = deriveNextAction(ticketsData, state.progress);
       if (next.kind !== "command" || next.ticketKey !== action.ticketKey) {

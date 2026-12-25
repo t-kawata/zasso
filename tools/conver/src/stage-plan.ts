@@ -5,7 +5,7 @@
 // silently skipped stage. Everything in this module is pure: it reads no file and
 // opens no session, which is what makes the refusal deterministic.
 // [::TICKET::] PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-454 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454, PX-455, PX-469 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-454|PX-455|PX-469) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-455, PX-469, PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-455|PX-469|PX-535)' --for-spec --no-implementation-order`.
 export type StageName =
   | "workspacify"
   | "educe"
@@ -176,6 +176,32 @@ export function stageHookEnabled(selection: StageHookSelection, stage: StageName
   if (selection === "off") return false;
   if (selection === "all") return true;
   return selection.includes(stage);
+}
+
+/** Ticket stages that may be preceded by an explicit /compact prompt. */
+// [::TICKET::] PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-535 --for-spec --no-implementation-order`.
+export type CompactStageName = "plan" | "start" | "review";
+
+/** The only stages `--compact-at` may select; make is deliberately absent. */
+export const COMPACT_STAGE_NAMES: readonly CompactStageName[] = Object.freeze([
+  "plan",
+  "start",
+  "review",
+]);
+
+/** Which ticket stages receive an explicit /compact prompt before their command. */
+// [::TICKET::] PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-535 --for-spec --no-implementation-order`.
+export type CompactStageSelection = "off" | "all" | readonly CompactStageName[];
+
+/** True when this stage should be preceded by /compact in a continuing session. */
+export function compactStageEnabled(
+  selection: CompactStageSelection | undefined,
+  stage: StageName,
+): boolean {
+  if (selection === undefined || selection === "off") return false;
+  if (!COMPACT_STAGE_NAMES.includes(stage as CompactStageName)) return false;
+  if (selection === "all") return true;
+  return selection.includes(stage as CompactStageName);
 }
 
 /** A relative count is bounded so a typo cannot become an unbounded run. */

@@ -27,6 +27,7 @@ function plan(): ListPlan {
   };
 }
 
+// [::TICKET::] PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-535 --for-spec --no-implementation-order`.
 describe("list mode PX-531", () => {
   it("C007: runs entries in order, gates each prompt, persists and sends one Slack per entry", async () => {
     const executed: string[] = [];
@@ -62,6 +63,7 @@ describe("list mode PX-531", () => {
         sessionId: "S-0001",
         notifyStages: "all",
         pushStages: "off",
+        compactAt: ["plan", "review"],
         allowProtectedBranch: false,
         listPath: "/tmp/list.json",
       },

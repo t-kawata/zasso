@@ -3,10 +3,16 @@ import { parseArgs } from "node:util";
 import { VERSION } from "./settings.js";
 import { MAX_FIND_ROUNDS } from "./find-policy.js";
 import {
+  COMPACT_STAGE_NAMES,
   DEFAULT_STAGE_PLAN_RAW,
   UPSTREAM_STAGE_NAMES,
 } from "./stage-plan.js";
-import type { StageHookSelection, StageName } from "./stage-plan.js";
+import type {
+  CompactStageName,
+  CompactStageSelection,
+  StageHookSelection,
+  StageName,
+} from "./stage-plan.js";
 import { SessionLedgerError, canonicalizeSessionId } from "./session-ledger.js";
 
 // Provider presets (PX-151, PX-494): -M/--mode selects the default model/baseUrl
@@ -94,7 +100,7 @@ export function normalizeBaseUrl(rawUrl: string, fallbackBaseUrl: string = DEFAU
 }
 
 // [::TICKET::] PX-145, PX-146, PX-151, PX-403, PX-404, PX-454 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-145|PX-146|PX-151|PX-403|PX-404|PX-454) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-454, PX-474, PX-493, PX-494, PX-500, PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-474|PX-493|PX-494|PX-500|PX-531)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-454, PX-474, PX-493, PX-494, PX-500, PX-531, PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-454|PX-474|PX-493|PX-494|PX-500|PX-531|PX-535)' --for-spec --no-implementation-order`.
 export interface CliOptions {
   apiKey: string;
   /** PX-500: Meta credential used only by the muse proxy, never by the client. */
@@ -139,6 +145,8 @@ export interface CliOptions {
   notifyStages: StageHookSelection;
   /** Upstream stage rounds that commit and push a checkpoint. Default off. */
   pushStages: StageHookSelection;
+  /** Ticket stages preceded by an explicit /compact prompt. Default plan and review. */
+  compactAt: CompactStageSelection;
   /** Permit a checkpoint push on a protected branch. Default false. */
   allowProtectedBranch: boolean;
 }
@@ -184,6 +192,10 @@ Options:
   --idle-timeout <seconds>   Per-command inactivity timeout in seconds; 0 disables (default: 0)
   -b, --bind-review-in-one-session <0|1>
                              Bind review in same session (default: 1)
+  -C, --compact-at <sel>     Run /compact before selected ticket stages in the same
+                             session: pr (default: plan and review), none, off, all,
+                             or a comma list of plan,start,review (short forms p/s/r;
+                             case-insensitive)
   -w, --watcher <path>       Watcher config JSON path. runMode "recurring" (default)
                              ticks until the plan settles; "once" waits for the window,
                              runs the plan once and exits
@@ -258,6 +270,7 @@ export function parseCliOptions(argv: string[]): CliOptions {
       timeout: { type: "string", default: String(DEFAULT_COMMAND_TIMEOUT_SECONDS) },
       "idle-timeout": { type: "string", default: "0" },
       "bind-review-in-one-session": { type: "string", short: "b", default: "1" },
+      "compact-at": { type: "string", short: "C" },
       "no-find": { type: "string", short: "n", default: "0" },
       tasks: { type: "string", short: "T" },
       "max-find-rounds": { type: "string", default: String(MAX_FIND_ROUNDS) },
@@ -343,12 +356,13 @@ export function parseCliOptions(argv: string[]): CliOptions {
     ...(parsed.values.session === undefined ? {} : { sessionId: parsed.values.session }),
     notifyStages: parseStageHookSelection(parsed.values["notify-stages"] ?? "all"),
     pushStages: parseStageHookSelection(parsed.values["push-stages"]),
+    compactAt: parseCompactSelection(parsed.values["compact-at"] ?? "pr"),
     allowProtectedBranch: parsed.values["allow-protected-branch"] === "1",
   };
 }
 
 /** A CLI-level session or stage-hook mistake, reported before any stage command. */
-// [::TICKET::] PX-474, PX-531, PX-532 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-531|PX-532)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-474, PX-531, PX-532, PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-474|PX-531|PX-532|PX-535)' --for-spec --no-implementation-order`.
 export class SessionCliError extends Error {
   constructor(
     readonly code:
@@ -356,6 +370,7 @@ export class SessionCliError extends Error {
       | "SESSION_UNEXPECTED"
       | "INVALID_SESSION_ID"
       | "INVALID_STAGE_HOOK"
+      | "INVALID_COMPACT_SELECTION"
       | "LIST_WATCHER_REQUIRED"
       | "LIST_FLAG_CONFLICT"
       | "LIST_MUSE_UNSUPPORTED",
@@ -388,6 +403,56 @@ export function parseStageHookSelection(raw: string | undefined): StageHookSelec
   return names;
 }
 
+const COMPACT_SHORT_STAGE_BY_CHAR: Readonly<Record<string, CompactStageName>> = Object.freeze({
+  p: "plan",
+  s: "start",
+  r: "review",
+});
+
+/** Expand one lowercase compact token into the compactable stages it names. */
+// [::TICKET::] PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-535 --for-spec --no-implementation-order`.
+function expandCompactToken(token: string, raw: string): CompactStageName[] {
+  if (token.length === 0) {
+    throw new SessionCliError(
+      "INVALID_COMPACT_SELECTION",
+      `compact selection has an empty entry: ${raw}`,
+    );
+  }
+  if (COMPACT_STAGE_NAMES.includes(token as CompactStageName)) {
+    return [token as CompactStageName];
+  }
+  const stages: CompactStageName[] = [];
+  for (const character of token) {
+    const stage = COMPACT_SHORT_STAGE_BY_CHAR[character];
+    if (stage === undefined) {
+      throw new SessionCliError(
+        "INVALID_COMPACT_SELECTION",
+        `compact stage is not plan, start or review: ${token}`,
+      );
+    }
+    stages.push(stage);
+  }
+  return stages;
+}
+
+const DEFAULT_COMPACT_STAGES: readonly CompactStageName[] = Object.freeze(["plan", "review"]);
+
+/** Parse `none`, `off`, `all`, p/s/r short forms or a comma list of ticket stages. */
+export function parseCompactSelection(raw: string | undefined): CompactStageSelection {
+  if (raw === undefined) return [...DEFAULT_COMPACT_STAGES];
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "none" || normalized === "off") return "off";
+  if (normalized === "all") return [...COMPACT_STAGE_NAMES];
+  if (normalized === "") {
+    throw new SessionCliError("INVALID_COMPACT_SELECTION", "compact selection must not be empty");
+  }
+  const selected = new Set<CompactStageName>();
+  for (const token of normalized.split(",")) {
+    for (const stage of expandCompactToken(token.trim(), raw)) selected.add(stage);
+  }
+  return COMPACT_STAGE_NAMES.filter((stage) => selected.has(stage));
+}
+
 const LIST_CONFLICT_FLAGS = new Set([
   "-T", "--tasks",
   "-P", "--package",
@@ -399,6 +464,7 @@ const LIST_CONFLICT_FLAGS = new Set([
   "--max-find-rounds",
   "--notify-stages",
   "--push-stages",
+  "-C", "--compact-at",
 ]);
 
 /** Require -w and -S with -l/--list and reject explicitly supplied pipeline-only flags. */

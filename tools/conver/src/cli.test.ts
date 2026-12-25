@@ -10,6 +10,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   parseCliOptions,
+  parseCompactSelection,
+  SessionCliError,
   normalizeBaseUrl,
   resolveProviderPreset,
   ProviderModeError,
@@ -607,5 +609,87 @@ describe("PX-500 credential flags", () => {
     assert.ok(usage.includes("deepseek-flash"));
     assert.ok(usage.includes("api.deepseek.com/anthropic"));
     assert.match(usage, /muse-ember-1\.1 is forced to max/i);
+  });
+});
+
+// @verifies C001
+// @verifies C006
+// [::TICKET::] PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-535 --for-spec --no-implementation-order`.
+describe("-C/--compact-at (PX-535)", () => {
+  const base = ["node", "conver.js", "-k", "k", "-s", "s"];
+
+  it("C001: defaults to plan and review and accepts every documented spelling", () => {
+    assert.deepStrictEqual(parseCliOptions(base).compactAt, ["plan", "review"]);
+    assert.deepStrictEqual(parseCompactSelection(undefined), ["plan", "review"]);
+    assert.strictEqual(parseCompactSelection("none"), "off");
+    assert.strictEqual(parseCompactSelection("OFF"), "off");
+    assert.strictEqual(parseCompactSelection(" off "), "off");
+    assert.deepStrictEqual(parseCompactSelection("all"), ["plan", "start", "review"]);
+    assert.deepStrictEqual(parseCompactSelection("PR"), ["plan", "review"]);
+    assert.deepStrictEqual(parseCompactSelection("sr"), ["start", "review"]);
+    assert.deepStrictEqual(parseCompactSelection("psr"), ["plan", "start", "review"]);
+    assert.deepStrictEqual(parseCompactSelection("r"), ["review"]);
+    assert.deepStrictEqual(parseCompactSelection("s"), ["start"]);
+    assert.deepStrictEqual(parseCompactSelection("p"), ["plan"]);
+    assert.deepStrictEqual(parseCompactSelection("PLAN,START,REVIEW"), ["plan", "start", "review"]);
+    assert.deepStrictEqual(parseCompactSelection("review,plan,review"), ["plan", "review"]);
+    assert.deepStrictEqual(parseCompactSelection("p,r"), ["plan", "review"]);
+    assert.deepStrictEqual(
+      parseCliOptions([...base, "-C", "psr"]).compactAt,
+      ["plan", "start", "review"],
+    );
+    assert.deepStrictEqual(
+      parseCliOptions([...base, "--compact-at", "PLAN,START,REVIEW"]).compactAt,
+      ["plan", "start", "review"],
+    );
+    assert.deepStrictEqual(parseCliOptions([...base, "-C", "none"]).compactAt, "off");
+  });
+
+  it("C001: rejects make, unknown stages and empty selections without fallback", () => {
+    for (const invalid of ["make", "resolve", "xyz", "", "plan,", ",pr", "pm"]) {
+      assert.throws(
+        () => parseCompactSelection(invalid),
+        (error: unknown) =>
+          error instanceof SessionCliError && error.code === "INVALID_COMPACT_SELECTION",
+        `expected invalid selection to throw: ${invalid}`,
+      );
+    }
+    assert.throws(
+      () => parseCliOptions([...base, "-C", "make"]),
+      (error: unknown) => error instanceof SessionCliError && error.code === "INVALID_COMPACT_SELECTION",
+    );
+  });
+
+  it("C006: lists compact flags in usage and rejects them in list mode", () => {
+    const usage = usageText().replace(/\s+/g, " ");
+    assert.ok(usage.includes("-C, --compact-at <sel>"));
+    assert.ok(usage.includes("default"));
+    assert.ok(usage.includes("plan"));
+    assert.ok(usage.includes("review"));
+    assert.ok(usage.includes("-P, --package"));
+    assert.ok(usage.includes("-T, --tasks"));
+    const { validateListModeInvocation } = cliModule as {
+      validateListModeInvocation: (input: {
+        listPath?: string;
+        watcherConfig?: string;
+        sessionId?: string;
+        argv: readonly string[];
+      }) => void;
+    };
+    for (const argv of [
+      ["-l", "/tmp/list.json", "-C", "pr"],
+      ["-l", "/tmp/list.json", "--compact-at=pr"],
+    ]) {
+      assert.throws(
+        () => validateListModeInvocation({
+          listPath: "/tmp/list.json",
+          watcherConfig: "/tmp/w.json",
+          sessionId: "S-0001",
+          argv,
+        }),
+        (error: unknown) =>
+          error instanceof SessionCliError && error.code === "LIST_FLAG_CONFLICT",
+      );
+    }
   });
 });

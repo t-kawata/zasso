@@ -71,7 +71,7 @@ export interface AcpSession {
 }
 
 // runCommand のオプション
-// [::TICKET::] PX-403, PX-404, PX-454, PX-466, P28-1, PX-493, PX-497 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-454|PX-466|P28-1|PX-493|PX-497)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-454, PX-466, P28-1, PX-493, PX-497, PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-454|PX-466|P28-1|PX-493|PX-497|PX-535)' --for-spec --no-implementation-order`.
 export interface RunCommandOptions {
   timeoutMs: number;
   /**
@@ -95,6 +95,8 @@ export interface RunCommandOptions {
   packageReference?: string;
   /** True when this send repeats a command that was already sent (undefined = first send). */
   isResume?: boolean;
+  /** Send the command text verbatim without composePrompt directives. */
+  rawPrompt?: boolean;
   /** Provider model id, carried for call-site parity; prompt composition is model-independent (see composePrompt). */
   model?: string;
   /** Receives every session/update notification before it is interpreted. */
@@ -573,16 +575,17 @@ export async function runCommand(
     // 未処理 rejection の発生だけを防ぐ（PX-150 C001）。
     // Promise.resolve で包むのは、テストのモック prompt が非 Promise を
     // 返す場合にも .catch を安全に呼べるようにするため。
-    void Promise.resolve(
-      acpSession.session.prompt(
-        composePrompt(
+    const promptText = options.rawPrompt === true
+      ? command
+      : composePrompt(
           command,
           options.escalationLevel ?? 0,
           options.promptOverride,
           options.packageReference,
           options.isResume ?? false,
-        ),
-      ),
+        );
+    void Promise.resolve(
+      acpSession.session.prompt(promptText),
     ).catch(() => {
       // エラーは nextUpdate() 経由で拾われるためここでは握りつぶさない。
     });

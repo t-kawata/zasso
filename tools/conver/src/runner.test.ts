@@ -162,10 +162,10 @@ function completionSourceOf(state: BoundaryState | null): string | undefined {
   return (state as unknown as { completionSource?: string } | null)?.completionSource;
 }
 
-// [::TICKET::] PX-403, PX-404, PX-413, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413|PX-466) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-413, PX-466, PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-413|PX-466|PX-535)' --for-spec --no-implementation-order`.
 interface Recorded {
   sessions: string[];
-  commands: Array<{ command: string; escalationLevel: number; packageReference?: string; isResume?: boolean }>;
+  commands: Array<{ command: string; escalationLevel: number; packageReference?: string; isResume?: boolean; rawPrompt?: boolean }>;
   phases: PhaseCompleteContext[];
   stops: StopContext[];
   boundaries: BoundaryCompleteContext[];
@@ -188,7 +188,7 @@ async function silently<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-// [::TICKET::] PX-403, PX-404, PX-413, PX-466 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-403|PX-404|PX-413|PX-466) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-403, PX-404, PX-413, PX-466, PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-403|PX-404|PX-413|PX-466|PX-535)' --for-spec --no-implementation-order`.
 function deps(
   fixture: Fixture,
   recorded: Recorded,
@@ -216,6 +216,7 @@ function deps(
         ...(runOptions.packageReference === undefined
           ? {}
           : { packageReference: runOptions.packageReference }),
+        ...(runOptions.rawPrompt === true ? { rawPrompt: true } : {}),
       });
       advance(command, fixture);
       return "";
@@ -2357,4 +2358,145 @@ describe("runForcedBoundaryCommand", () => {
     assert.strictEqual(readBoundaryState(fixture.directory)?.find?.status, "IN_PROGRESS");
   });
 
+});
+
+// @verifies C003
+// @verifies C004
+// @verifies C005
+describe("compact stage injection (PX-535)", () => {
+  it("C003: sends bare /compact before plan and review in one ticket session", async () => {
+    const fixture = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]));
+    const recorded = emptyRecorded();
+    await runPackageLoop(
+      fixture.packageEntry,
+      options({ compactAt: ["plan", "review"] }),
+      deps(fixture, recorded, advanceStatus),
+    );
+    assert.deepStrictEqual(
+      recorded.commands.map((entry) => entry.command).slice(0, 6),
+      [
+        "/make-ticket P0-1",
+        "/compact",
+        "/plan-ticket P0-1",
+        "/start-ticket P0-1",
+        "/compact",
+        "/review-ticket P0-1",
+      ],
+    );
+    for (const compact of recorded.commands.filter((entry) => entry.command === "/compact")) {
+      assert.strictEqual(compact.rawPrompt, true);
+    }
+    assert.ok(!commandHistory.snapshot().some((entry) => entry.command === "/compact"));
+  });
+
+  it("C003: skips compact before the first session command and never compacts make", async () => {
+    const madeFixture = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "made" }] }]));
+    const madeRecorded = emptyRecorded();
+    await runPackageLoop(
+      madeFixture.packageEntry,
+      options({ compactAt: "all" }),
+      deps(madeFixture, madeRecorded, advanceStatus),
+    );
+    assert.deepStrictEqual(
+      madeRecorded.commands.map((entry) => entry.command).slice(0, 5),
+      [
+        "/plan-ticket P0-1",
+        "/compact",
+        "/start-ticket P0-1",
+        "/compact",
+        "/review-ticket P0-1",
+      ],
+    );
+
+    const todoFixture = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]));
+    const todoRecorded = emptyRecorded();
+    await runPackageLoop(
+      todoFixture.packageEntry,
+      options({ compactAt: "all" }),
+      deps(todoFixture, todoRecorded, advanceStatus),
+    );
+    assert.deepStrictEqual(
+      todoRecorded.commands.map((entry) => entry.command).slice(0, 7),
+      [
+        "/make-ticket P0-1",
+        "/compact",
+        "/plan-ticket P0-1",
+        "/compact",
+        "/start-ticket P0-1",
+        "/compact",
+        "/review-ticket P0-1",
+      ],
+    );
+  });
+
+  it("C004: sends no compact when bindReviewInOneSession is false", async () => {
+    const fixture = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]));
+    const recorded = emptyRecorded();
+    await runPackageLoop(
+      fixture.packageEntry,
+      options({ bindReviewInOneSession: false, compactAt: "all" }),
+      deps(fixture, recorded, advanceStatus),
+    );
+    assert.deepStrictEqual(
+      recorded.commands.map((entry) => entry.command).slice(0, 4),
+      [
+        "/make-ticket P0-1",
+        "/plan-ticket P0-1",
+        "/start-ticket P0-1",
+        "/review-ticket P0-1",
+      ],
+    );
+    assert.ok(!recorded.commands.some((entry) => entry.command === "/compact"));
+    assert.ok(recorded.sessions.length >= 4);
+  });
+
+  it("C005: warns on compact failure and keeps the stage in the same session", async () => {
+    const fixture = writeFixture(tickets([{ id: 0, tickets: [{ id: 1, status: "todo" }] }]));
+    const recorded = emptyRecorded();
+    const sessionEvents: Array<{ session: number; command: string }> = [];
+    let sessionCounter = 0;
+    let warning = "";
+    const originalStderr = process.stderr.write;
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      warning += String(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      await runPackageLoop(
+        fixture.packageEntry,
+        options({ compactAt: ["plan"] }),
+        deps(fixture, recorded, advanceStatus, {
+          withSession: async <T>(
+            _cwd: string,
+            _config: SessionConfig,
+            run: (session: AcpSession) => Promise<T>,
+          ): Promise<T> => {
+            const id = ++sessionCounter;
+            return run({ id } as unknown as AcpSession);
+          },
+          runCommand: async (
+            session: AcpSession,
+            command: string,
+          ): Promise<string> => {
+            sessionEvents.push({
+              session: (session as unknown as { id: number }).id,
+              command,
+            });
+            if (command === "/compact") throw new Error("compact failed");
+            advanceStatus(command, fixture);
+            return "";
+          },
+        }),
+      );
+    } finally {
+      process.stderr.write = originalStderr;
+    }
+    const compactEvent = sessionEvents.find((event) => event.command === "/compact");
+    const planEvent = sessionEvents.find((event) => event.command === "/plan-ticket P0-1");
+    assert.strictEqual(sessionEvents.filter((event) => event.command === "/compact").length, 1);
+    assert.ok(warning.includes("[compact] failed"));
+    assert.ok(compactEvent !== undefined && planEvent !== undefined);
+    assert.strictEqual(compactEvent?.session, planEvent?.session);
+    assert.ok(sessionEvents.some((event) => event.command === "/review-ticket P0-1"));
+  });
 });

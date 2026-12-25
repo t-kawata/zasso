@@ -1114,3 +1114,47 @@ describe("runCommand deadline enforcement (PX-493)", () => {
   });
 });
 
+
+// @verifies C002
+// [::TICKET::] PX-535 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-535 --for-spec --no-implementation-order`.
+describe("runCommand rawPrompt (PX-535)", () => {
+  it("C002: sends exactly /compact with no directives or resume marker", async () => {
+    let promptText = "";
+    const session = mockSession({
+      session: mockSessionWithUpdates(
+        [{ kind: "stop", response: { stopReason: "end_turn" } }],
+        (command: string) => { promptText = command; },
+      ) as any,
+    });
+    await runCommand(session, "/compact", {
+      timeoutMs: 5000,
+      verbose: false,
+      rawPrompt: true,
+      escalationLevel: 2,
+      promptOverride: "DIRECTIVE",
+      packageReference: "REF: pkg",
+      isResume: true,
+    });
+    assert.strictEqual(promptText, "/compact");
+    assert.ok(!promptText.includes(CROSS_PACKAGE_DIRECTIVE));
+    assert.ok(!promptText.includes(RESUME_MARKER));
+    assert.ok(!promptText.includes("DIRECTIVE"));
+  });
+
+  it("C002: keeps directive composition for normal commands", async () => {
+    let promptText = "";
+    const session = mockSession({
+      session: mockSessionWithUpdates(
+        [{ kind: "stop", response: { stopReason: "end_turn" } }],
+        (command: string) => { promptText = command; },
+      ) as any,
+    });
+    await runCommand(session, "/plan-ticket P0-1", {
+      timeoutMs: 5000,
+      verbose: false,
+      promptOverride: "OVERRIDE",
+    });
+    assert.ok(promptText.includes(CROSS_PACKAGE_DIRECTIVE));
+    assert.ok(promptText.endsWith("\n\nOVERRIDE"));
+  });
+});
