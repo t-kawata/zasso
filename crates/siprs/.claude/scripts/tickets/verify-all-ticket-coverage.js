@@ -334,16 +334,21 @@ function verifyDistributionDigests(phase) {
  *   failedPhases: Array
  * }}
  */
-// [::TICKET::] PX-306, PX-307, PX-308, PX-309, PX-311, PX-312, PX-313, PX-321 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-306|PX-307|PX-308|PX-309|PX-311|PX-312|PX-313|PX-321) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-306, PX-307, PX-308, PX-309, PX-311, PX-312, PX-313, PX-321, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-306|PX-307|PX-308|PX-309|PX-311|PX-312|PX-313|PX-321|PX-534)' --for-spec --no-implementation-order`.
 function verifyAllTicketCoverage(ticketsData, material) {
   const phases = ticketsData.phases || [];
+  const excludedPhases = new Set(
+    (Array.isArray(ticketsData?.identity?.excludedPhases) ? ticketsData.identity.excludedPhases : [])
+      .filter((phaseId) => Number.isInteger(phaseId)),
+  );
   const phaseResults = [];
   let totalTickets = 0;
 
   for (const phase of phases) {
+    totalTickets += (phase.tickets || []).length;
+    if (excludedPhases.has(phase.id)) continue;
     const result = checkPhase(phase);
     phaseResults.push(result);
-    totalTickets += result.ticketCount;
   }
 
   const failedPhases = phaseResults.filter(function (r) { return !r.valid; });
@@ -385,6 +390,7 @@ function verifyAllTicketCoverage(ticketsData, material) {
     const { verifyTicketDistribution, verifySequenceSteps } = require("./add-tickets-for-phase.js");
     for (const phase of phases) {
       distributionFindings.push(...verifyDistributionDigests(phase));
+      if (excludedPhases.has(phase.id)) continue;
       distributionFindings.push(...verifyTicketDistribution(phase, material.view, material.graph, material.dirs));
       distributionFindings.push(...verifySequenceSteps(phase, material.view, material.graph, material.artifact ?? null));
     }

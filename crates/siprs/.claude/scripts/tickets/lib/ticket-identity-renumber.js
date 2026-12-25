@@ -45,7 +45,7 @@ function numericIdOfKey(key) {
 }
 
 /** The absorbed entries a ticket carries, with their numeric id and owner when present. */
-// [::TICKET::] PX-415, PX-416, PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-402) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-402, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-402|PX-534)' --for-spec --no-implementation-order`.
 function collectAbsorbedEntries(ticket) {
   const entries = ticket?.condensedFrom?.tickets;
   if (!Array.isArray(entries)) return [];
@@ -55,7 +55,7 @@ function collectAbsorbedEntries(ticket) {
       id: typeof entry?.id === 'number' ? entry.id : numericIdOfKey(entry?.key),
       generation: typeof entry?.generation === 'number'
         ? entry.generation
-        : (ticket?.condensedFrom?.generation ?? 0),
+        : (typeof ticket?.condensedFrom?.generation === 'number' ? ticket.condensedFrom.generation : null),
       originKey: typeof entry?.originKey === 'string' ? entry.originKey : null,
     }))
     .filter((entry) => entry.key !== null || entry.id !== null);
@@ -68,7 +68,7 @@ function excludedPhasesOf(document, options = {}) {
 }
 
 /** The dense map of a document: old live key and absorbed key -> current key. */
-// [::TICKET::] PX-415, PX-416, PX-402, PX-431 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-402|PX-431) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-402, PX-431, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-402|PX-431|PX-534)' --for-spec --no-implementation-order`.
 function buildDenseRenumberMap(phases, options = {}) {
   const excluded = new Set(options.excludedPhases ?? DEFAULT_EXCLUDED_PHASES);
   const currentGeneration = options.currentGeneration ?? 0;
@@ -83,6 +83,8 @@ function buildDenseRenumberMap(phases, options = {}) {
   const liveEmission = [];
   /** Absorbed key -> owner, collected so the owner can emit its absorbed ids. */
   const absorbedByOwner = new Map();
+  /** Absorbed key -> generation -> owner, so cross-generation reuse stays aliased. */
+  const absorbedOwners = new Map();
   let changed = false;
 
   // First pass: every live key owns its own dense id. This must finish before
@@ -133,6 +135,7 @@ function buildDenseRenumberMap(phases, options = {}) {
   // historical collision is resolved by the generation-qualified alias.
   for (const ticketRef of ticketRefs) {
     for (const entry of collectAbsorbedEntries(ticketRef.ticket)) {
+      const generation = entry.generation ?? currentGeneration;
       const absorbedKey = entry.key !== null
         ? entry.key
         : ticketKeyOf({ phaseId: ticketRef.phaseId, id: entry.id });
@@ -141,27 +144,45 @@ function buildDenseRenumberMap(phases, options = {}) {
       const ownerNewId = originRef?.newId ?? ticketRef.newId;
 
       if (originRef !== null && ownerNewKey !== ticketRef.newKey) {
-        absorbedAliases.set(`${absorbedKey}@g${entry.generation}`, ownerNewKey);
+        absorbedAliases.set(`${absorbedKey}@g${generation}`, ownerNewKey);
         continue;
       }
 
       const liveOwner = liveRefs.get(absorbedKey);
       if (liveOwner !== undefined) {
         if (liveOwner.newKey !== ownerNewKey) {
-          absorbedAliases.set(`${absorbedKey}@g${entry.generation}`, ownerNewKey);
+          absorbedAliases.set(`${absorbedKey}@g${generation}`, ownerNewKey);
         }
         continue;
       }
 
-      const existing = keyMap.get(absorbedKey);
-      if (existing !== undefined && existing !== ownerNewKey) {
-        throw Object.assign(new Error(`ticket key ${absorbedKey} is owned by ${existing} and ${ownerNewKey}`), { code: 'IDENTITY_DUPLICATE_KEY' });
+      const generations = absorbedOwners.get(absorbedKey) ?? new Map();
+      const prior = generations.get(generation);
+      if (prior !== undefined && prior.newKey !== ownerNewKey) {
+        throw Object.assign(new Error(`ticket key ${absorbedKey} is owned by ${prior.newKey} and ${ownerNewKey}`), { code: 'IDENTITY_DUPLICATE_KEY' });
       }
-      if (absorbedKey !== ownerNewKey && entry.generation >= currentGeneration) changed = true;
+      generations.set(generation, { newKey: ownerNewKey, newId: ownerNewId });
+      absorbedOwners.set(absorbedKey, generations);
+      const distinctOwners = new Set([...generations.values()].map((owner) => owner.newKey));
+      if (distinctOwners.size > 1) {
+        // The unqualified key is ambiguous; each generation keeps its own alias.
+        keyMap.delete(absorbedKey);
+        idMap.delete(absorbedKey);
+        for (const [absorbedGeneration, owner] of generations) absorbedAliases.set(`${absorbedKey}@g${absorbedGeneration}`, owner.newKey);
+        for (const [ownerKey, list] of absorbedByOwner) {
+          const remaining = list.filter((entry) => entry.oldKey !== absorbedKey);
+          if (remaining.length > 0) absorbedByOwner.set(ownerKey, remaining);
+          else absorbedByOwner.delete(ownerKey);
+        }
+        continue;
+      }
+      if (absorbedKey !== ownerNewKey && generation >= currentGeneration) changed = true;
       keyMap.set(absorbedKey, ownerNewKey);
       idMap.set(absorbedKey, ownerNewId);
       const ownerAbsorbed = absorbedByOwner.get(ownerNewKey) ?? [];
-      ownerAbsorbed.push({ oldKey: absorbedKey, newKey: ownerNewKey, newId: ownerNewId });
+      if (!ownerAbsorbed.some((entry) => entry.oldKey === absorbedKey)) {
+        ownerAbsorbed.push({ oldKey: absorbedKey, newKey: ownerNewKey, newId: ownerNewId });
+      }
       absorbedByOwner.set(ownerNewKey, ownerAbsorbed);
     }
   }
@@ -204,7 +225,7 @@ function buildDenseRenumberMap(phases, options = {}) {
  * @param {{ rewritten?: number }} [stats]
  * @returns {*}
  */
-// [::TICKET::] PX-402, PX-505, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-505|PX-506)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-402, PX-505, PX-506, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-505|PX-506|PX-534)' --for-spec --no-implementation-order`.
 function remapLiveReferences(value, keyMap, path = '$', findings = [], stats = null, options = {}) {
   if (typeof value === 'string') {
     return value.replace(KEY_TOKEN_PATTERN, (match, prefix, key) => {
@@ -234,6 +255,11 @@ function remapLiveReferences(value, keyMap, path = '$', findings = [], stats = n
         remapped[field] = entry;
         continue;
       }
+      // A prerequisite naming a foreign package owns its ticket key outside this document.
+      if (field === 'ticket' && typeof value.package === 'string' && value.package.length > 0) {
+        remapped[field] = entry;
+        continue;
+      }
       remapped[field] = remapLiveReferences(entry, keyMap, `${path}.${field}`, findings, stats, options);
     }
     return remapped;
@@ -242,15 +268,20 @@ function remapLiveReferences(value, keyMap, path = '$', findings = [], stats = n
 }
 
 /** Stamp the pre-renumber generation on every historical object that lacks one. */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
-function stampHistoricalGeneration(document, generation) {
+// [::TICKET::] PX-402, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-534)' --for-spec --no-implementation-order`.
+function stampHistoricalGeneration(document, generation, excluded = null) {
   let stamped = 0;
+  const excludedSet = excluded instanceof Set ? excluded : new Set(excluded ?? []);
   for (const phase of document?.phases ?? []) {
+    if (excludedSet.has(phase?.id)) continue;
     for (const ticket of phase?.tickets ?? []) {
       if (Array.isArray(ticket?.changes)) {
+        const changesGeneration = typeof ticket?.condensedFrom?.[GENERATION_FIELD] === 'number'
+          ? ticket.condensedFrom[GENERATION_FIELD]
+          : generation;
         for (const entry of ticket.changes) {
           if (entry && typeof entry === 'object' && entry[GENERATION_FIELD] === undefined) {
-            entry[GENERATION_FIELD] = generation;
+            entry[GENERATION_FIELD] = changesGeneration;
             stamped += 1;
           }
         }
@@ -327,10 +358,12 @@ function remapPhases(phases, keyMap, excluded, findings, stats, options = {}) {
 }
 
 /** Rewrite the numeric implementer id from the old numeric id, not the already-rewritten string. */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
-function remapImplementerIds(phases, keyMap) {
+// [::TICKET::] PX-402, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-534)' --for-spec --no-implementation-order`.
+function remapImplementerIds(phases, keyMap, excluded = null) {
   let changed = 0;
+  const excludedSet = excluded instanceof Set ? excluded : new Set(excluded ?? []);
   for (const phase of phases ?? []) {
+    if (excludedSet.has(phase?.id)) continue;
     for (const ticket of phase?.tickets ?? []) {
       for (const unit of ticket?.distribution?.units ?? []) {
         const obligation = unit?.obligation;
@@ -389,9 +422,11 @@ function remapImplementerIds(phases, keyMap) {
  * Two old keys can name the same survivor, so a ticket that carried both would now carry
  * the same prerequisite twice. The implementation-order gate compares canonical sets.
  */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
-function deduplicatePrerequisites(phases) {
+// [::TICKET::] PX-402, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-534)' --for-spec --no-implementation-order`.
+function deduplicatePrerequisites(phases, excluded = null) {
+  const excludedSet = excluded instanceof Set ? excluded : new Set(excluded ?? []);
   for (const phase of phases ?? []) {
+    if (excludedSet.has(phase?.id)) continue;
     for (const ticket of phase?.tickets ?? []) {
       if (!Array.isArray(ticket.prerequisites)) continue;
       const seen = new Set();
@@ -461,7 +496,7 @@ function buildArchiveAliasMap(archives, currentDocument) {
 }
 
 /** Every key token inside a value, with its JSON path. */
-// [::TICKET::] PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-402 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-402, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-534)' --for-spec --no-implementation-order`.
 function collectKeyTokens(value, path = '$', tokens = [], skipHistorical = false) {
   if (typeof value === 'string') {
     const pattern = new RegExp(KEY_TOKEN_PATTERN.source, 'g');
@@ -476,6 +511,8 @@ function collectKeyTokens(value, path = '$', tokens = [], skipHistorical = false
   if (value !== null && typeof value === 'object') {
     for (const [field, entry] of Object.entries(value)) {
       if (skipHistorical && (HISTORICAL_FIELDS.includes(field) || field === IDENTITY_FIELD)) continue;
+      // A prerequisite naming a foreign package owns its ticket key outside this document.
+      if (field === 'ticket' && typeof value.package === 'string' && value.package.length > 0) continue;
       collectKeyTokens(entry, `${path}.${field}`, tokens, skipHistorical);
     }
   }
@@ -483,7 +520,7 @@ function collectKeyTokens(value, path = '$', tokens = [], skipHistorical = false
 }
 
 /** Check density, live resolution, historical resolution and alias validity. */
-// [::TICKET::] PX-415, PX-416, PX-402, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-402|PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-402, PX-503, PX-504, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-402|PX-503|PX-504|PX-534)' --for-spec --no-implementation-order`.
 function validateIdentity(document, options = {}) {
   const requireDense = options.requireDense !== false;
   const excluded = excludedPhasesOf(document, options);
@@ -516,6 +553,7 @@ function validateIdentity(document, options = {}) {
   }
 
   for (const phase of document?.phases ?? []) {
+    if (excluded.has(phase.id)) continue;
     for (const ticket of phase?.tickets ?? []) {
       const liveTokens = collectKeyTokens(ticket, `$.phases[${phase.id}].tickets[${ticket.id}]`, [], true);
       for (const token of liveTokens) {
@@ -527,6 +565,7 @@ function validateIdentity(document, options = {}) {
   }
 
   for (const phase of document?.phases ?? []) {
+    if (excluded.has(phase.id)) continue;
     for (const ticket of phase?.tickets ?? []) {
       const historicalGeneration = ticket?.condensedFrom?.[GENERATION_FIELD] ?? currentGeneration;
       const historyTokens = [];
@@ -596,18 +635,18 @@ function mapSplitAliases(document, keyMap) {
 }
 
 /** Apply a pre-computed key map; used by phase consolidation. */
-// [::TICKET::] PX-402, PX-505, PX-506, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-505|PX-506|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-402, PX-505, PX-506, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-505|PX-506|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function remapDocumentWithKeyMap(document, keyMap, options = {}) {
   const generationBefore = options.generationBefore ?? document?.identity?.[GENERATION_FIELD] ?? 0;
   const excluded = excludedPhasesOf(document, options);
   const clone = JSON.parse(JSON.stringify(document));
-  stampHistoricalGeneration(clone, generationBefore);
+  stampHistoricalGeneration(clone, generationBefore, excluded);
   const findings = [];
   const stats = { rewritten: 0 };
   const remapOptions = { strictReferences: options.strictReferences !== false };
   clone.phases = remapPhases(clone.phases, keyMap, excluded, findings, stats, remapOptions);
-  const implementerChanges = remapImplementerIds(clone.phases, keyMap);
-  deduplicatePrerequisites(clone.phases);
+  const implementerChanges = remapImplementerIds(clone.phases, keyMap, excluded);
+  deduplicatePrerequisites(clone.phases, excluded);
   if (options.assignIds === true) assignDenseIds(clone.phases, excluded);
   const changed = stats.rewritten > 0 || implementerChanges > 0 || options.assignIds === true || options.idsMoved === true;
   const generation = changed ? generationBefore + 1 : generationBefore;
@@ -630,7 +669,7 @@ function remapDocumentWithKeyMap(document, keyMap, options = {}) {
 }
 
 /** Renumber a whole document and rewrite every live reference. */
-// [::TICKET::] PX-415, PX-416, PX-402, PX-505, PX-506, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-402|PX-505|PX-506|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-402, PX-505, PX-506, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-402|PX-505|PX-506|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function renumberDocument(document, options = {}) {
   const excluded = excludedPhasesOf(document, options);
   const generationBefore = document?.identity?.[GENERATION_FIELD] ?? 0;
@@ -645,13 +684,13 @@ function renumberDocument(document, options = {}) {
   }
 
   const clone = JSON.parse(JSON.stringify(document));
-  stampHistoricalGeneration(clone, generationBefore);
+  stampHistoricalGeneration(clone, generationBefore, excluded);
   const findings = [];
   const stats = { rewritten: 0 };
   const remapOptions = { strictReferences: options.strictReferences !== false };
   clone.phases = remapPhases(clone.phases, plan.keyMap, excluded, findings, stats, remapOptions);
-  const implementerChanges = remapImplementerIds(clone.phases, plan.keyMap);
-  deduplicatePrerequisites(clone.phases);
+  const implementerChanges = remapImplementerIds(clone.phases, plan.keyMap, excluded);
+  deduplicatePrerequisites(clone.phases, excluded);
 
   if (findings.length > 0) {
     return { document: clone, keyMap: plan.keyMap, generationBefore, generation: generationBefore, changed: false, findings, stats };

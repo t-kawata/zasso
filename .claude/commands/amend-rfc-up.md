@@ -324,8 +324,10 @@ node "$AMEND_DIR/verify.js" converge --first=@"$AMEND_OUT/cross-final-1-$PKG_ID.
 ```
 
 The condensation gate is read-only: every changed package must already be at the shared
-partition minimum. `CONDENSE_REQUIRED`, `PHASE_BELOW_MIN_TICKETS` or `OMISSION_TICKET_UNMEASURED`
-is a finding routed to `/condense-tickets` or `/split-to-tickets`, never an in-place merge here:
+partition minimum, and the shared 32..64/excluded-phase/derived-state policy applies to
+the amendment transaction's final apply and gate as it does to every other caller.
+`CONDENSE_REQUIRED`, `PHASE_BELOW_MIN_TICKETS`, `DERIVED_REPAIR_REQUIRED` or
+`OMISSION_TICKET_UNMEASURED` is a finding routed to `/condense-tickets` or `/split-to-tickets`, never an in-place merge here:
 
 ```bash
 node "$CLAUDE_DIR/scripts/tickets/condense-tickets.js" --gate --tickets="$PKG_TICKETS"

@@ -128,13 +128,18 @@ function ticketKeyOf(ticket) {
   return ticketIdentity(ticket);
 }
 
-/** The edge label a ticket contract records, without the merge suffix. */
-// [::TICKET::] PX-306 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-306 --for-spec --no-implementation-order`.
+/** The edge label a ticket contract records, without typed annotations and with a canonical arrow. */
+// [::TICKET::] PX-306, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-306|PX-534)' --for-spec --no-implementation-order`.
 function edgeLabelOf(contract) {
-  return String(contract.sourceEdge || '').replace(/\s*\((?:internal|inbound)\)\s*$/i, '').trim();
+  let label = String(contract?.sourceEdge || '').trim();
+  while (/\s*\([^)]*\)\s*$/.test(label)) {
+    label = label.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  }
+  const edge = /^(N\d{4})\s*(?:->|→)\s*(N\d{4})$/.exec(label);
+  return edge === null ? label : `${edge[1]}→${edge[2]}`;
 }
 
-// [::TICKET::] PX-306, PX-312, PX-313, PX-315, PX-318, PX-322, PX-343, PX-344, PX-346, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-306|PX-312|PX-313|PX-315|PX-318|PX-322|PX-343|PX-344|PX-346|PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-306, PX-312, PX-313, PX-315, PX-318, PX-322, PX-343, PX-344, PX-346, PX-503, PX-504, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-306|PX-312|PX-313|PX-315|PX-318|PX-322|PX-343|PX-344|PX-346|PX-503|PX-504|PX-534)' --for-spec --no-implementation-order`.
 function verifyClosure(tickets, graph, options = {}) {
   const errors = [];
   const edges = graph.edges || [];
@@ -301,6 +306,9 @@ function verifyClosure(tickets, graph, options = {}) {
   }
 
   const edgeLabels = new Set(edges.map((edge) => edge.from + '→' + edge.to));
+  const graphContractIds = new Set(
+    edges.flatMap((edge) => contractsOf(edge).map((contract) => contract?.id).filter(Boolean)),
+  );
   const registrySet = new Set([
     ...registry,
     ...(options.registryContracts ?? []).map((row) => row.boundary_id),
@@ -309,7 +317,9 @@ function verifyClosure(tickets, graph, options = {}) {
   for (const ticket of tickets) {
     for (const contract of Array.isArray(ticket.contracts) ? ticket.contracts : []) {
       if (isRepairContract(contract)) continue;
-      const edgeResolves = edgeLabels.has(edgeLabelOf(contract));
+      const label = edgeLabelOf(contract);
+      const nonNodeSourceLabel = label.length > 0 && !/^N\d{4}→N\d{4}$/.test(label);
+      const edgeResolves = edgeLabels.has(label) || (nonNodeSourceLabel && graphContractIds.has(contract.id));
       const registryResolves = registrySet.has(contract.boundaryId)
         || [...registrySet].some((boundaryId) => contract.id === 'contract-' + boundaryId || contract.id === boundaryId);
       const stepResolves = typeof contract.stepId === 'string' && stepIds.has(contract.stepId);

@@ -88,6 +88,33 @@ function flattenTickets(document) {
   })));
 }
 
+/** The phase ids outside implementation ordering. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function excludedPhasesOfDocument(document) {
+  return new Set(
+    (Array.isArray(document?.identity?.excludedPhases) ? document.identity.excludedPhases : [-1])
+      .filter((phaseId) => Number.isInteger(phaseId)),
+  );
+}
+
+/** Drop prerequisite entries that point at tickets in excluded phases. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function withoutExcludedPrerequisites(tickets, document) {
+  const excluded = excludedPhasesOfDocument(document);
+  const excludedKeys = new Set();
+  for (const phase of document?.phases ?? []) {
+    if (!excluded.has(phase.id)) continue;
+    for (const ticket of phase?.tickets ?? []) {
+      excludedKeys.add(ticketKeyOf({ ...ticket, phaseId: phase.id }));
+    }
+  }
+  return tickets.map((ticket) => ({
+    ...ticket,
+    prerequisites: (Array.isArray(ticket.prerequisites) ? ticket.prerequisites : [])
+      .filter((entry) => !(typeof entry?.ticket === 'string' && excludedKeys.has(entry.ticket))),
+  }));
+}
+
 /** The package ids and paths the tree manifest declares. */
 // [::TICKET::] PX-323 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-323 --for-spec --no-implementation-order`.
 function packagesOf(treeManifest) {
@@ -255,11 +282,15 @@ function workspaceSidecar(input) {
  *   document: object, artifact: object, registry: Array<object>, treeManifest: object }} packageDerivationInput
  * @returns {Array<object>} the named findings this package contributes
  */
-// [::TICKET::] PX-327, PX-328, PX-414, PX-417, PX-418, PX-419, PX-504, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-327|PX-328|PX-414|PX-417|PX-418|PX-419|PX-504|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-327, PX-328, PX-414, PX-417, PX-418, PX-419, PX-504, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-327|PX-328|PX-414|PX-417|PX-418|PX-419|PX-504|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function packagePrerequisiteFindings(packageDerivationInput) {
   const { workspaceRoot, pkg, view, graph, document, artifact, registry, treeManifest } = packageDerivationInput;
   const residualUnitIds = packageDerivationInput.residualUnitIds ?? new Set();
   const tickets = flattenTickets(document);
+  const excludedPhases = new Set(
+    (Array.isArray(document?.identity?.excludedPhases) ? document.identity.excludedPhases : [-1])
+      .filter((phaseId) => Number.isInteger(phaseId)),
+  );
   const activeOperationIds = activeOperationIdsOf(artifact, { residualUnitIds });
   const operationOwners = buildOperationOwners({ view, workspaceRoot, tickets, activeOperationIds });
   const derivation = ticketPrerequisites({
@@ -271,9 +302,12 @@ function packagePrerequisiteFindings(packageDerivationInput) {
     packageId: view.packageId ?? pkg.id,
     treeManifest,
     activeOperationIds,
+    excludedPhases: [...excludedPhases],
   });
   const findings = [...derivation.findings];
   for (const ticket of tickets) {
+    // Excluded phases stay byte-identical and are outside implementation ordering.
+    if (excludedPhases.has(ticket?.phaseId)) continue;
     // A completed record keeps the set it waited for; the current graph no longer
     // describes that finished round, so comparing the two would reject history forever.
     if (isCompleteStatus(ticket?.status)) continue;
@@ -304,7 +338,7 @@ function removeSidecar(filePath) {
 
 /** Run the workspace gate. */
 // [::TICKET::] PX-323, PX-325, PX-327, PX-328 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-325|PX-327|PX-328) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-330, PX-504, PX-506 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-330|PX-504|PX-506)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-330, PX-504, PX-506, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-330|PX-504|PX-506|PX-534)' --for-spec --no-implementation-order`.
 function verifyWorkspace({ workspaceRoot, write }) {
   const treeManifest = readJson(join(workspaceRoot, TREE_MANIFEST_FILE_NAME));
   const allocateManifest = readJson(join(workspaceRoot, ALLOCATE_MANIFEST_FILE_NAME));
@@ -382,8 +416,12 @@ function verifyWorkspace({ workspaceRoot, write }) {
   for (const pkg of packagesOf(treeManifest)) {
     const document = packageTickets[pkg.id];
     if (document === null) continue;
+    const packageExcluded = excludedPhasesOfDocument(document);
     const placement = checkPlacement({
-      tickets: flattenTickets(document),
+      tickets: withoutExcludedPrerequisites(
+        flattenTickets(document).filter((ticket) => !packageExcluded.has(ticket.phaseId)),
+        document,
+      ),
       packageId: pkg.id,
       packageOrder: Object.fromEntries(orderIndex),
       packageTickets,
@@ -418,7 +456,7 @@ function verifyWorkspace({ workspaceRoot, write }) {
 }
 
 /** Run the package gate. */
-// [::TICKET::] PX-323, PX-325, PX-327, PX-328, PX-343, PX-414, PX-417, PX-418, PX-419, PX-504, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-323|PX-325|PX-327|PX-328|PX-343|PX-414|PX-417|PX-418|PX-419|PX-504|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-323, PX-325, PX-327, PX-328, PX-343, PX-414, PX-417, PX-418, PX-419, PX-504, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-323|PX-325|PX-327|PX-328|PX-343|PX-414|PX-417|PX-418|PX-419|PX-504|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function verifyPackage({ packageDir, write }) {
   const ticketsPath = join(packageDir, 'Tickets.json');
   const document = readJson(ticketsPath);
@@ -483,12 +521,15 @@ function verifyPackage({ packageDir, write }) {
     treeManifest,
     activeOperationIds,
     localOperationIds: local.localOperationIds,
+    excludedPhases: [...excludedPhasesOfDocument(document)],
   });
   const prerequisites = derivation.prerequisites;
-  const attached = tickets.map((ticket) => ({
-    ...ticket,
-    prerequisites: prerequisites.get(ticketKeyOf(ticket)) ?? [],
-  }));
+  const excludedPhases = excludedPhasesOfDocument(document);
+  const attached = tickets.map((ticket) => (
+    excludedPhases.has(ticket.phaseId)
+      ? ticket
+      : { ...ticket, prerequisites: prerequisites.get(ticketKeyOf(ticket)) ?? [] }
+  ));
 
   const workspaceOwnersResult = workspaceRoot === null
     ? { owners: operationOwners, findings: [] }
@@ -529,6 +570,8 @@ function verifyPackage({ packageDir, write }) {
     }
   }
   for (const ticket of tickets) {
+    // Excluded phases stay byte-identical and are outside implementation ordering.
+    if (excludedPhases.has(ticket?.phaseId)) continue;
     // Completed records are history; only the active plan is compared with the graph.
     if (isCompleteStatus(ticket?.status)) continue;
     const derived = prerequisites.get(ticketKeyOf(ticket)) ?? [];
@@ -545,7 +588,10 @@ function verifyPackage({ packageDir, write }) {
     ? {}
     : Object.fromEntries(packages.map((pkg) => [pkg.id, readJson(join(workspaceRoot, pkg.path, 'Tickets.json'))]));
   const placement = checkPlacement({
-    tickets: attached,
+    tickets: withoutExcludedPrerequisites(
+      attached.filter((ticket) => !excludedPhases.has(ticket.phaseId)),
+      document,
+    ),
     packageId: view.packageId,
     packageOrder: Object.fromEntries(levelIndex(order.levels)),
     packageTickets,

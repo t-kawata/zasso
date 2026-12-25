@@ -682,6 +682,7 @@ function localRelevanceOf({ tickets, graphData }) {
  * The field is attached only when the distribution data exists; a package without a view,
  * graph or root artifact keeps the old ticket shape.
  */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
 async function attachPrerequisites({ ticketsDocument, graphData, view, packageDirectory, map = null }) {
   if (view === null || graphData === null) return;
   const {
@@ -723,12 +724,18 @@ async function attachPrerequisites({ ticketsDocument, graphData, view, packageDi
     treeManifest,
     activeOperationIds,
     localOperationIds: local.localOperationIds,
+    excludedPhases: ticketsDocument?.identity?.excludedPhases ?? [-1],
   });
   const localFindings = packageRelevantFindings(findings, local);
   if (localFindings.length > 0) {
     throw new Error(localFindings.map((entry) => `${entry.code}: ${entry.subject ?? ''} ${entry.message}`).join('\n'));
   }
+  const excluded = new Set(
+    (Array.isArray(ticketsDocument?.identity?.excludedPhases) ? ticketsDocument.identity.excludedPhases : [-1])
+      .filter((phaseId) => Number.isInteger(phaseId)),
+  );
   for (const ticket of tickets) {
+    if (Number.isInteger(ticket?.phaseId) && excluded.has(ticket.phaseId)) continue;
     const entries = prerequisites.get(ticketKeyOf(ticket)) ?? [];
     if (entries.length > 0) ticket.prerequisites = entries;
     else delete ticket.prerequisites;

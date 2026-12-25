@@ -784,9 +784,10 @@ workspacify 起点の計画は `SYSTEM-DESIGN.md` の存在だけを、educe 起
 | `--timeout` | 各コマンドの総タイムアウト（秒）。無応答な待ち時間も含めて超過時に `CommandTimeoutError` で失敗し、セッション層では再試行しない（tick 層の間隔制御に委ねる） | `5400` |
 | `--idle-timeout` | コマンドの無活動（セッション更新なし）タイムアウト（秒）。`0` で無効。長い無言ツール実行を誤殺しないため既定は無効 | `0` |
 | `-b`, `--bind-review-in-one-session` | make/plan/start/review を同一セッションに結合（0/1） | `1` |
+| `-C`, `--compact-at <sel>` | 同一セッション継続時、指定ステージの直前に bare `/compact` を送る。`pr`（plan/review）、`none`/`off`、`all`、`p`/`s`/`r` の組み合わせ、カンマ区切りステージ名（`plan,start,review`）。大小文字不問。セッション先頭ステージと `make`、`-b 0` では送らない。compact 失敗は警告して継続 | `pr` |
 | `-w`, `--watcher` | Watcher 設定ファイルのパス（指定時は Watcher モード起動。`runMode: "recurring"`（既定）は各 tick で選択した計画を実行し、計画完了で exit 0。`"once"` は窓内で1回だけ実行して終了） | — |
 | `-S`, `--session` | 明示的なセッションID。`-w` 指定時は必須、`-w` なしでは拒否。半角英数字・`-`・`_`、1..64文字（小文字に正規化）。同じ ID は進行中バッチを再開し、完了済み ID は拒否 | — |
-| `-l`, `--list` | リスト JSON のパス。`-w` と `-S` が必須。`entries` を JSON 順に各エントリの `cwd` で ACP 実行する。`messages` は `\n` で連結してプロンプトに追加。`-M muse` は未対応（`LIST_MUSE_UNSUPPORTED`）。パイプライン専用フラグ（`-T`, `-P`, `--allow-workspace-scope`, `-c`, `-r`, `-p`, `-n`, `--max-find-rounds`, `--notify-stages`, `--push-stages`）とは併用不可 | — |
+| `-l`, `--list` | リスト JSON のパス。`-w` と `-S` が必須。`entries` を JSON 順に各エントリの `cwd` で ACP 実行する。`messages` は `\n` で連結してプロンプトに追加。`-M muse` は未対応（`LIST_MUSE_UNSUPPORTED`）。パイプライン専用フラグ（`-T`, `-P`, `--allow-workspace-scope`, `-c`, `-r`, `-p`, `-n`, `--max-find-rounds`, `--notify-stages`, `--push-stages`, `-C`, `--compact-at`）とは併用不可 | — |
 | `--notify-stages` | upstream 段のラウンド完了を Slack 通知。`all`（既定）/`off`/カンマ区切り（workspacify,educe,explain,grill,smooth,graphify,boundify,split） | `all` |
 | `--push-stages` | upstream 段のラウンド完了後にチェックポイントを commit/push。`off`（既定）/`all`/カンマ区切り | `off` |
 | `--allow-protected-branch` | main/master/release/* へのチェックポイント push を許可（0/1） | `0` |
@@ -866,6 +867,7 @@ make, plan, start, review, resolve, consolidate, find, crystalize, drill
 
 - すべてのコマンドは **パッケージディレクトリを cwd** として実行します。make/plan/start/review だけでなく resolve/epush/consolidate/find も同じです。
 - `-b 1`（デフォルト）では make/plan/start/review を同一セッションに結合します。各コマンドの直前には必ず `Tickets.json` を読み直します。
+- `-C`/`--compact-at` の既定値は `pr`（`plan` と `review` の直前）。`-b 1` の同一セッションで 2 コマンド目以降にだけ bare `/compact` を送り、セッション先頭ステージ（`-T` で途中から開始した場合を含む）と `make` では送りません。`-b 0` は全コマンドが別セッションになるため一切送りません。`none`/`off` で無効化、`all` または `p`/`s`/`r` の組み合わせ、カンマ区切りのステージ名も受け付けます（大小文字不問）。compact の指示文は追加せず、失敗時は警告を出して次ステージへ進みます。
 - `-r` の resolve はパッケージ単位で数え、次のチケットへ進む前に実行します（`-p 1` なら `/epush-branch` も）。
 - `/find-omissions` は引数なしで呼びます。グラフはパッケージ直下の `RFC-GRAPH.json` からコマンド側が導出します（コマンド側の変更は手作業で配布）。
 - 直近10件のコマンド実行を FIFO で保持し、同じチケット・同じコマンドの繰り返しを検知します。3回は英語の指示を強めて再送し、それでも status が進まなければ Slack に停止事由を通知して conver を終了します。
@@ -1031,7 +1033,7 @@ flowchart TD
 
 `-l <list.json>` は、複数のワークスペースやパッケージにまたがる任意のプロンプトを JSON の順に ACP へ送る実行モードです。通常のパイプラインや `-T` は起動せず、既存の `-w` Watcher の窓判定とロックを再利用します。時間帯の安い枠（例: `.claude/scripts/conver/watcher-config-deepseek-off-peek.json`）に `deepseek-flash` で大量実行を予約する用途を想定しています。
 
-`-l` には `-w <config.json>` と `-S <session-id>` が必須です（`LIST_WATCHER_REQUIRED` / `SESSION_REQUIRED`）。各エントリが自前の `cwd` とプロンプトを持つため、パイプライン専用フラグ（`-T`, `-P`, `--allow-workspace-scope`, `-c`, `-r`, `-p`, `-n`, `--max-find-rounds`, `--notify-stages`, `--push-stages`）を明示すると `LIST_FLAG_CONFLICT` で起動前に拒否されます。`-M muse` は Meta proxy 未初期化のため list mode では `LIST_MUSE_UNSUPPORTED` で拒否されます（default の deepseek を使用）。
+`-l` には `-w <config.json>` と `-S <session-id>` が必須です（`LIST_WATCHER_REQUIRED` / `SESSION_REQUIRED`）。各エントリが自前の `cwd` とプロンプトを持つため、パイプライン専用フラグ（`-T`, `-P`, `--allow-workspace-scope`, `-c`, `-r`, `-p`, `-n`, `--max-find-rounds`, `--notify-stages`, `--push-stages`, `-C`, `--compact-at`）を明示すると `LIST_FLAG_CONFLICT` で起動前に拒否されます。`-M muse` は Meta proxy 未初期化のため list mode では `LIST_MUSE_UNSUPPORTED` で拒否されます（default の deepseek を使用）。
 
 ```json
 {

@@ -13,7 +13,7 @@
 
 const { PROVEN_STATUSES } = require('./blocker-plan.js');
 const { workKindOf } = require('./omission-work-unit.js');
-const { condensePlan } = require('./ticket-partition.js');
+const { condensePlan, resolveCondensePolicy } = require('./ticket-partition.js');
 const { WORKLOAD_COMPONENTS, workloadOfTicket } = require('./ticket-workload.js');
 const { isCompletedStatus } = require('./ticket-status.js');
 
@@ -119,7 +119,7 @@ function ticketedClauses(ticket) {
  *
  * @returns {{ok:boolean, findings:object[]}}
  */
-// [::TICKET::] PX-443, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-443|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-443, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-443|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function verifyOmissionPlan({ before, candidate, addedKeys = [], artifacts = {} }) {
   const findings = [];
   const context = artifacts.context ?? {};
@@ -189,7 +189,13 @@ function verifyOmissionPlan({ before, candidate, addedKeys = [], artifacts = {} 
   }
 
   const changedPhaseIds = new Set(added.map((entry) => entry.phaseId));
+  const policy = resolveCondensePolicy(candidate, {
+    mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+    minContracts: artifacts.minContracts ?? null,
+    maxContracts: artifacts.maxContracts ?? null,
+  });
   for (const phaseId of changedPhaseIds) {
+    if (policy.excludedPhases.has(phaseId)) continue;
     const phase = (candidate?.phases ?? []).find((entry) => entry.id === phaseId);
     if (phase === undefined) continue;
     if (artifacts.budget === null || artifacts.budget === undefined) {
@@ -201,6 +207,7 @@ function verifyOmissionPlan({ before, candidate, addedKeys = [], artifacts = {} 
       mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
       minContracts: artifacts.minContracts ?? null,
       maxContracts: artifacts.maxContracts ?? null,
+      excludedPhases: policy.excludedPhases,
     });
     if (plan.after !== (phase.tickets ?? []).length) {
       findings.push(finding(OMISSION_PLAN_CODES.NOT_MINIMAL, ticketKeyOf(phaseId, 1), plan.after + ' partition group(s) for ' + (phase.tickets ?? []).length + ' ticket(s)'));

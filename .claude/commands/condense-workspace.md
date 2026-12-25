@@ -29,7 +29,10 @@ Invariants:
 - unlisted: `Tickets.json` outside the manifest → report, never condense. Root aggregate without graph + Dirs-Tree is not unlisted.
 - failure: one package failure restores its archive, does not abort remaining targets, exit 1 after every target is attempted.
 - order: workspace implementation order written once after the loop, only when ≥1 package changed.
-- identity: every non-excluded package ends dense `1..N`; history keeps its old keys with a generation and `identity.aliases` resolves them. A package that was already gapped is repaired by the same renumber path, so the workspace is dense after one mechanical run. The PX phase stays excluded.
+- identity: every non-excluded package ends dense `1..N`; history keeps its old keys with a generation and `identity.aliases` resolves them. A package that was already gapped is repaired by the same renumber path, so the workspace is dense after one mechanical run. The PX phase stays excluded and byte-identical.
+- derived repair: every package runs the shared preflight before condense: non-excluded `phase.nodeIds` reconcile against ticket ownership with the global-ownership guard, existing distribution unit records relocate intact to graph-carrier tickets, digests refresh, and ambiguous/conflicting/missing records fail named with zero write. Excluded phases and authored fields stay byte-identical.
+- shared policy: all condense callers, omissions, split, drill, amend and assist paths use the same 32..64/excluded/derived-repair implementation; no workspace-specific branch exists.
+- owner metadata: stale formula sidecar digests refresh only with exact row/body/location parity (`spec-formula/refresh-ledger-digests.js --package=<pkg> --write`); stale smooth status/receipts regenerate through the owner `smooth-sequences/run.mjs` then `rfc-graph/verify-smooth-verdict.mjs --package=<pkg> --write`; never bypass a gate.
 - judgment: none. Failing gate → restore that package's archive. Pre-existing structural defect → fix separately; never relax a gate.
 
 **Path anchor.** `CMD: printf '%s/.claude\n' "$(git rev-parse --show-toplevel)"` → `CLAUDE_DIR`. MUST use that literal path in later blocks; do not re-run `git rev-parse`.
@@ -69,7 +72,7 @@ fi
    ```bash
    node "$CLAUDE_DIR/scripts/tickets/condense-tickets.js" --plan --workspace="$PWD"
    ```
-2. Apply the same plan to every package: per-package archive → merge → phase-floor merge → remap → recompute → atomic write → gates. The phase-floor merge is the same pass `/condense-tickets` runs; it repairs an existing package whose split left one-ticket phases, in evolve mode too. Failing package restores its archive; remaining packages still run; every failure reported; exit 1. After the loop, workspace implementation order regenerated once when ≥1 package changed.
+2. Apply the same plan to every package: per-package derived-state preflight → archive → merge → phase-floor merge → remap → recompute → atomic write → gates. The phase-floor merge is the same pass `/condense-tickets` runs; it repairs an existing package whose split left one-ticket phases, in evolve mode too. Failing package restores its archive; remaining packages still run; every failure reported; exit 1. Excluded phases stay byte-identical; after the loop, workspace implementation order is regenerated once when ≥1 package changed.
    ```bash
    node "$CLAUDE_DIR/scripts/tickets/condense-tickets.js" --apply --workspace="$PWD" --merge-status=todo
    ```

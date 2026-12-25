@@ -104,8 +104,12 @@ function resolveMergeInputs(input) {
   return { cwd, workspaceRoot, ticketsPath, dirsTreePath, sidecarPath, specPath, treeManifestPath, substitutions };
 }
 
-function allTickets(tickets) {
-  return (tickets?.phases ?? []).flatMap((phase) => phase?.tickets ?? []);
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function allTickets(tickets, excludedPhases = null) {
+  const excluded = new Set(excludedPhases instanceof Set ? excludedPhases : (Array.isArray(excludedPhases) ? excludedPhases : []));
+  return (tickets?.phases ?? [])
+    .filter((phase) => !excluded.has(phase?.id))
+    .flatMap((phase) => phase?.tickets ?? []);
 }
 
 function finding(code, subject, message) {
@@ -137,12 +141,14 @@ function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-/** The ticket that owns the formula's node or file. */
-function ticketCarries(ticket, entry) {
+/** The strongest ownership relation a ticket has to a formula index entry. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function formulaMatchKind(ticket, entry) {
   const nodeIds = new Set(ticket?.nodeIds ?? []);
-  if ((entry.nodeIds ?? []).some((nodeId) => nodeIds.has(nodeId))) return true;
+  if ((entry.nodeIds ?? []).some((nodeId) => nodeIds.has(nodeId))) return 'node';
   const files = new Set(ticket?.default_files ?? []);
-  return (entry.filePaths ?? []).some((filePath) => files.has(filePath));
+  if ((entry.filePaths ?? []).some((filePath) => files.has(filePath))) return 'file';
+  return null;
 }
 
 /** The segment id whose line range contains the formula line. */
@@ -239,9 +245,9 @@ function buildObligation({ formula, entry, specText, specRelative, treeManifest 
  *   treeManifestPath?: string|null, write?: boolean}} input
  * @returns {{ok: boolean, findings: Array<object>, obligations: Array<object>}}
  */
-// [::TICKET::] PX-487, PX-518, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-518|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487, PX-518, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-518|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function mergeFormulasToTickets(input) {
-  const { write = false, ticketsDocument = null } = input;
+  const { write = false, ticketsDocument = null, excludedPhases = null } = input;
   const resolved = resolveMergeInputs(input);
   const { cwd, ticketsPath, dirsTreePath, sidecarPath, specPath, treeManifestPath, substitutions } = resolved;
   const findings = [];
@@ -320,7 +326,7 @@ function mergeFormulasToTickets(input) {
   if (findings.length > 0) return done({ ok: false, findings, advisories, obligations: [] });
 
   const sidecarIds = new Set((sidecar.formulas ?? []).map((formula) => formula.id));
-  for (const ticket of allTickets(tickets)) {
+  for (const ticket of allTickets(tickets, excludedPhases)) {
     for (const existing of ticket.formulaObligations ?? []) {
       if (!sidecarIds.has(existing.id)) {
         findings.push(finding('FORMULA_INVENTED', existing.id, `ticket ${ticket.id} carries a formula absent from the sidecar`));
@@ -335,7 +341,11 @@ function mergeFormulasToTickets(input) {
       findings.push(finding('FORMULA_WITHOUT_INDEX', formula.id, 'the Dirs-Tree carries no formula index entry'));
       continue;
     }
-    let candidates = allTickets(tickets).filter((ticket) => ticketCarries(ticket, entry));
+    const matches = allTickets(tickets, excludedPhases)
+      .map((ticket) => ({ ticket, kind: formulaMatchKind(ticket, entry) }))
+      .filter((match) => match.kind !== null);
+    const nodeMatches = matches.filter((match) => match.kind === 'node');
+    let candidates = (nodeMatches.length > 0 ? nodeMatches : matches).map((match) => match.ticket);
     if (candidates.length === 0) {
       findings.push(finding('FORMULA_NO_TICKET', formula.id, 'no ticket implements the formula node or file'));
       continue;
@@ -385,7 +395,7 @@ function mergeFormulasToTickets(input) {
   // sidecar formula from every ticket before assigning the one owner. Otherwise
   // the source and the clone both claim the formula and verify-chain reports
   // FORMULA_DUPLICATE_TICKET.
-  for (const ticket of allTickets(tickets)) {
+  for (const ticket of allTickets(tickets, excludedPhases)) {
     ticket.formulaObligations = (ticket.formulaObligations ?? []).filter((existing) => !sidecarIds.has(existing.id));
   }
   for (const [ticket, rows] of byTicket) {

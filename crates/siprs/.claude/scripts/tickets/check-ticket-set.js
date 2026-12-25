@@ -33,12 +33,19 @@ async function checkTicketSet({ root }) {
 }
 
 /** Render the result as the stable report the command prints. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js --ticket-key=PX-443 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-443, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-443|PX-534)' --for-spec --no-implementation-order`.
 function renderReport({ targets, failures }) {
   const lines = [];
   for (const failure of failures) {
     lines.push('FAIL ' + failure.package + ' ' + failure.code);
-    for (const finding of failure.findings) lines.push('  - ' + finding);
+    for (const finding of failure.findings) {
+      if (typeof finding === 'string') {
+        lines.push('  - ' + finding);
+      } else {
+        const detail = [finding?.code, finding?.path, finding?.key ?? finding?.subject].filter(Boolean).join(' ');
+        lines.push('  - ' + (detail.length > 0 ? detail : JSON.stringify(finding)));
+      }
+    }
   }
   lines.push((failures.length === 0 ? 'OK' : 'FAILED') + ' ' + targets.length + ' package(s)');
   return lines.join('\n') + '\n';

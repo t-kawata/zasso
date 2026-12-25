@@ -27,6 +27,7 @@ const {
   partitionDigest,
   ticketKeyOf,
   LEDGER_RECORD_FIELD,
+  resolveCondensePolicy,
 } = require('./lib/ticket-partition.js');
 const { canonicalOrder, repairTicketOrderDetailed } = require('./lib/canonical-order.js');
 const { neutralizeUnresolvedReferences } = require('./normalize-ticket-ids.js');
@@ -55,7 +56,9 @@ const {
   collectPhaseFloorFindings,
 } = require('./lib/phase-consolidation.js');
 const { normalizeContractRange, isMergeableTicket, remapRangeValue } = require('./lib/ticket-contract-range.js');
+const { repairTicketDerivedState } = require('./lib/ticket-derived-repair.js');
 const { validateTickets } = require('../lib/validate-tickets.js');
+const { isCompletedStatus } = require('./lib/ticket-status.js');
 const { emitDiagnostic } = require('../lib/diagnostic');
 const { buildNodeToFileMap } = require('../rfc-graph/validate-phasify.js');
 const {
@@ -295,7 +298,7 @@ function buildWorkloadContext(artifacts) {
 }
 
 /** Build the condensation plan without writing anything. */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-402, PX-503, PX-504, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-402|PX-503|PX-504|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-402, PX-503, PX-504, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-402|PX-503|PX-504|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function buildPlan(artifacts, options = {}) {
   if (artifacts.ticketsDocument === null || artifacts.ticketsDocument === undefined) {
     const error = new Error('Tickets.json is unreadable');
@@ -306,6 +309,12 @@ function buildPlan(artifacts, options = {}) {
   const skipped = context.graph === null || context.dirsTree === null || context.view === null
     ? 'no-distribution'
     : null;
+  const policy = resolveCondensePolicy(artifacts.ticketsDocument, {
+    minContracts: artifacts.minContracts ?? null,
+    maxContracts: artifacts.maxContracts ?? null,
+    mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+    preserveCompleted: artifacts.preserveCompleted === true,
+  });
   const phases = (artifacts.ticketsDocument.phases ?? []).map((phase) => (
     condensePlan(phase, context, artifacts.budget, {
       components: artifacts.components,
@@ -313,6 +322,7 @@ function buildPlan(artifacts, options = {}) {
       mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
       minContracts: artifacts.minContracts ?? null,
       maxContracts: artifacts.maxContracts ?? null,
+      excludedPhases: policy.excludedPhases,
       merge: options.merge !== false,
       rebuildContracts: options.rebuildContracts === true,
       generation: options.generation ?? 0,
@@ -423,11 +433,13 @@ function mergeGroupDistribution(originalTicketsByKey, group) {
 }
 
 /** Attach the merged distribution to each planned survivor. */
-// [::TICKET::] PX-394 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-394 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-394, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-394|PX-534)' --for-spec --no-implementation-order`.
 function applyGroupDistributions(plan, originalTicketsByKey) {
   for (const phasePlan of plan.phases ?? []) {
     for (let index = 0; index < phasePlan.groups.length; index += 1) {
-      const distribution = mergeGroupDistribution(originalTicketsByKey, phasePlan.groups[index]);
+      const group = phasePlan.groups[index];
+      if ((group?.members ?? []).length <= 1) continue;
+      const distribution = mergeGroupDistribution(originalTicketsByKey, group);
       if (distribution !== null) phasePlan.tickets[index].distribution = distribution;
     }
   }
@@ -577,17 +589,30 @@ function auditLedgerCompleteness(document) {
 }
 
 /** Recompute every derived field after the partition changed. */
-// [::TICKET::] PX-394, PX-396 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-394|PX-396) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-394, PX-396, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-394|PX-396|PX-534)' --for-spec --no-implementation-order`.
 async function rehydrate(artifacts, document, decisions = {}) {
   const hasDistribution = artifacts.graph !== null && artifacts.dirsTree !== null && artifacts.view !== null;
   if ((decisions.keyMap ?? new Map()).size > 0) {
     document.phases = remapTicketKeyReferences(document, decisions.keyMap).phases;
   }
-
-  const allTickets = (document.phases ?? []).flatMap((phase) => (phase.tickets ?? []).map((ticket) => {
-    ticket.phaseId = phase.id;
-    return ticket;
-  }));
+  const policy = resolveCondensePolicy(document, {
+    mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+    preserveCompleted: true,
+  });
+  const excludedSnapshots = [];
+  for (const phase of document.phases ?? []) {
+    for (const ticket of phase.tickets ?? []) {
+      ticket.phaseId = phase.id;
+      if (!policy.excludedPhases.has(phase.id)) continue;
+      excludedSnapshots.push({ ticket, original: JSON.parse(JSON.stringify(ticket)) });
+    }
+  }
+  const allTickets = (document.phases ?? [])
+    .filter((phase) => !policy.excludedPhases.has(phase.id))
+    .flatMap((phase) => (phase.tickets ?? []).map((ticket) => {
+      ticket.phaseId = phase.id;
+      return ticket;
+    }));
 
   if (artifacts.graph !== null) {
     mergeContracts(allTickets, artifacts.graph, registryForPackage(artifacts.registry, artifacts.view), artifacts.stepSidecar);
@@ -611,6 +636,7 @@ async function rehydrate(artifacts, document, decisions = {}) {
       ticketsDocument: document,
       sidecarPath: artifacts.formulaSidecarPath,
       write: false,
+      excludedPhases: [...policy.excludedPhases],
     });
     if (formulaResult.ok === false) {
       const error = new Error(formulaResult.findings.map((entry) => `${entry.code}: ${entry.message}`).join('; '));
@@ -630,15 +656,26 @@ async function rehydrate(artifacts, document, decisions = {}) {
     writeTicketDistributionAggregate(document);
     refreshTicketDistributionDigests(document.phases ?? []);
   }
+  for (const snapshot of excludedSnapshots) {
+    for (const key of Object.keys(snapshot.ticket)) delete snapshot.ticket[key];
+    Object.assign(snapshot.ticket, JSON.parse(JSON.stringify(snapshot.original)));
+  }
 }
 
 /** The version-3 partition findings for every phase of a document. */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function partitionFindingsForDocument(artifacts, document) {
   if (artifacts.graph === null || artifacts.dirsTree === null || artifacts.view === null) return [];
   const context = buildWorkloadContext(artifacts);
+  const policy = resolveCondensePolicy(document, {
+    minContracts: artifacts.minContracts ?? null,
+    maxContracts: artifacts.maxContracts ?? null,
+    mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+    preserveCompleted: artifacts.preserveCompleted !== false,
+  });
   const findings = [];
   for (const phase of document.phases ?? []) {
+    if (policy.excludedPhases.has(phase.id)) continue;
     findings.push(...collectPartitionFindings(phase, artifacts.budget, context, {
       components: artifacts.components,
       preserveCompleted: artifacts.preserveCompleted !== false,
@@ -651,12 +688,18 @@ function partitionFindingsForDocument(artifacts, document) {
 }
 
 /** The omission tickets that carry no measured work or no live unit payload. */
-// [::TICKET::] PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-443 --for-spec --no-implementation-order`.
-function collectOmissionFindings(document) {
+// [::TICKET::] PX-443, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-443|PX-534)' --for-spec --no-implementation-order`.
+function collectOmissionFindings(document, options = {}) {
+  const policy = resolveCondensePolicy(document, {
+    mergeStatusPolicy: options.mergeStatusPolicy ?? 'todo',
+    excludedPhases: options.excludedPhases,
+  });
   const findings = [];
   for (const phase of document?.phases ?? []) {
+    if (policy.excludedPhases.has(phase.id)) continue;
     for (const ticket of phase.tickets ?? []) {
       if (ticket?.origin?.kind !== 'omission') continue;
+      if (isCompletedStatus(ticket?.status)) continue;
       const key = ticket.phaseId === -1 || phase.id === -1
         ? `PX-${ticket.id}`
         : `P${phase.id}-${ticket.id}`;
@@ -672,9 +715,11 @@ function collectOmissionFindings(document) {
 }
 
 /** Run the post-write gates for a package. */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-443, PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-443|PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-443, PX-503, PX-504, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-443|PX-503|PX-504|PX-534)' --for-spec --no-implementation-order`.
 function runGates(artifacts, document) {
-  const omissionFindings = collectOmissionFindings(document);
+  const omissionFindings = collectOmissionFindings(document, {
+    mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+  });
   if (omissionFindings.length > 0) {
     const error = new Error(omissionFindings.join('; '));
     error.code = 'CONDENSE_GATE_FAILED';
@@ -760,15 +805,31 @@ function computeTicketSetDigest(document) {
  * pass condenses that set; the loop stops when a pass merges nothing. Phase
  * count never grows, so the pass bound is the starting phase count plus one.
  */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-486, PX-503, PX-504, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-486|PX-503|PX-504|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-486, PX-503, PX-504, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-486|PX-503|PX-504|PX-533|PX-534)' --for-spec --no-implementation-order`.
 function condenseToFixedPoint(artifacts, startDocument) {
   let current = JSON.parse(JSON.stringify(startDocument));
   let changed = false;
+  let ticketChanged = false;
   let renumbered = false;
   let lastMergeCount = 0;
   let firstPlan = null;
   const maxPasses = Math.max(1, (startDocument.phases ?? []).length + 1);
   let rangeAudits = null;
+  let derivedRepair = { changed: false, changes: [] };
+  const repaired = repairTicketDerivedState(current, { graph: artifacts.graph ?? null });
+  if (!repaired.ok) {
+    return {
+      ok: false,
+      code: repaired.findings[0]?.code ?? 'DERIVED_REPAIR_FAILED',
+      findings: repaired.findings,
+      error: JSON.stringify(repaired.findings.slice(0, 3)),
+    };
+  }
+  if (repaired.changed) {
+    current = repaired.document;
+    changed = true;
+    derivedRepair = { changed: true, changes: repaired.changes };
+  }
   if (Number.isInteger(artifacts.minContracts) || Number.isInteger(artifacts.maxContracts)) {
     const context = buildWorkloadContext(artifacts);
     const normalized = normalizeContractRange(current, {
@@ -788,6 +849,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
     }
     current = normalized.document;
     changed = changed || normalized.changed;
+    ticketChanged = ticketChanged || normalized.changed;
     rangeAudits = { conservation: normalized.conservation, referenceAudit: normalized.referenceAudit };
   }
 
@@ -801,6 +863,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
     if (pruned.changed) {
       current = pruned.document;
       changed = true;
+      ticketChanged = true;
     }
     // The partition measures work in array order. Canonicalize before measuring so
     // a scrambled writer output never decides which tickets merge.
@@ -813,6 +876,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
     if (canonical.document !== current) {
       current = canonical.document;
       changed = true;
+      ticketChanged = true;
       // A canonical pass can densify ids before renumberDocument sees them; the
       // result is still a renumbering the caller must report.
       renumbered = true;
@@ -843,6 +907,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
     // replacement is a plain label, so the renumber sees no unresolved live key.
     const neutralized = neutralizeUnresolvedReferences(next, {
       excludedPhases: next.identity?.excludedPhases,
+      preserveExcluded: true,
     });
     if (neutralized.changed) {
       next = neutralized.document;
@@ -855,6 +920,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
           : {}),
       };
       changed = true;
+      ticketChanged = true;
     }
 
     // New condensedFrom records are stamped with this generation. Preserved
@@ -889,6 +955,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
     const merge = mergeSmallPhases(condensed.phases, {
       excludedPhases: condensed.identity?.excludedPhases,
       mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+      generation: condensed.identity?.generation ?? 0,
     });
     if (merge.changed) {
       const remapped = remapDocumentWithKeyMap(
@@ -920,6 +987,9 @@ function condenseToFixedPoint(artifacts, startDocument) {
         for (const [oldKey, newKey] of merge.keyMap) {
           aliases[`${oldKey}@g${mergedGeneration}`] = newKey;
         }
+        for (const [aliasKey, target] of merge.absorbedAliases ?? []) {
+          aliases[aliasKey] = target;
+        }
         const legacyReferences = condensed.identity.legacyReferences ?? {};
         for (const [legacyKey, label] of Object.entries(legacyReferences)) {
           const historicalKey = legacyKey.replace(/@g\d+$/, '');
@@ -935,6 +1005,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
       || renumber.changed
       || merge.changed;
     changed = changed || passChanged;
+    ticketChanged = ticketChanged || passChanged;
     renumbered = renumbered || renumber.changed || merge.changed;
     lastMergeCount = merge.mergedCount;
     current = condensed;
@@ -948,7 +1019,7 @@ function condenseToFixedPoint(artifacts, startDocument) {
       error: `phases still need merging after ${maxPasses} passes`,
     };
   }
-  return { ok: true, document: current, changed, renumbered, firstPlan, rangeAudits };
+  return { ok: true, document: current, changed, ticketChanged, renumbered, firstPlan, rangeAudits, derivedRepair };
 }
 
 /** Remove aliases whose target is not a live ticket key. */
@@ -986,15 +1057,35 @@ function snapshotLockedTickets(document, mergeStatusPolicy) {
 }
 
 /** Restore locked tickets after rehydration while remapping their live references. */
-// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
 function restoreLockedTickets(document, snapshots, originalDocument, fixedDocument) {
   if (snapshots.length === 0) return;
   const aliases = fixedDocument.identity?.aliases ?? {};
   const currentGeneration = fixedDocument.identity?.generation ?? 0;
-  const liveKeys = new Set((fixedDocument.phases ?? []).flatMap((phase) => (
-    (phase.tickets ?? []).map((ticket) => ticketKeyOf({ ...ticket, phaseId: phase.id }))
-  )));
+  const fixedByKey = new Map();
+  for (const phase of fixedDocument.phases ?? []) {
+    for (const ticket of phase.tickets ?? []) {
+      fixedByKey.set(ticketKeyOf({ ...ticket, phaseId: phase.id }), ticket);
+    }
+  }
+  const originalByKey = new Map();
+  for (const phase of originalDocument.phases ?? []) {
+    for (const ticket of phase.tickets ?? []) {
+      originalByKey.set(ticketKeyOf({ ...ticket, phaseId: phase.id }), ticket);
+    }
+  }
+  const liveKeys = new Set(fixedByKey.keys());
+  const hasSameTicketAtKey = (key) => {
+    const originalTicket = originalByKey.get(key);
+    const fixedTicket = fixedByKey.get(key);
+    return originalTicket !== undefined && fixedTicket !== undefined
+      && originalTicket.status === fixedTicket.status
+      && originalTicket.title === fixedTicket.title;
+  };
   const resolveCurrentKey = (key) => {
+    // A key that still names the same ticket in both documents is not a historical
+    // alias; a propagated old-generation alias cannot override that live ticket.
+    if (liveKeys.has(key) && hasSameTicketAtKey(key)) return key;
     const current = aliases[`${key}@g${currentGeneration}`];
     if (typeof current === 'string' && liveKeys.has(current)) return current;
     if (liveKeys.has(key)) return key;
@@ -1015,12 +1106,24 @@ function restoreLockedTickets(document, snapshots, originalDocument, fixedDocume
       rangeKeyMap.set(key, resolveCurrentKey(key));
     }
   }
+  for (const aliasKey of Object.keys(aliases)) {
+    const match = /^(.+?)@g\d+$/.exec(aliasKey);
+    if (match === null || rangeKeyMap.has(match[1])) continue;
+    rangeKeyMap.set(match[1], resolveCurrentKey(match[1]));
+  }
   const splitAliases = new Map(Object.entries(fixedDocument.identity?.splitAliases ?? {}));
   const restoredByKey = new Map();
+  const originalGeneration = originalDocument.identity?.generation ?? 0;
   for (const snapshot of snapshots) {
     const targetKey = resolveCurrentKey(snapshot.key);
+    const snapshotTicket = JSON.parse(JSON.stringify(snapshot.ticket));
+    if (snapshotTicket.condensedFrom !== null
+        && typeof snapshotTicket.condensedFrom === 'object'
+        && snapshotTicket.condensedFrom.generation === undefined) {
+      snapshotTicket.condensedFrom.generation = originalGeneration;
+    }
     restoredByKey.set(targetKey, {
-      ticket: remapRangeValue(snapshot.ticket, rangeKeyMap, splitAliases, `$.locked.${snapshot.key}`),
+      ticket: remapRangeValue(snapshotTicket, rangeKeyMap, splitAliases, `$.locked.${snapshot.key}`),
       phaseId: snapshot.phaseId,
     });
   }
@@ -1030,16 +1133,45 @@ function restoreLockedTickets(document, snapshots, originalDocument, fixedDocume
       const snapshot = restoredByKey.get(key);
       if (snapshot === undefined) return ticket;
       const restored = { ...snapshot.ticket, id: ticket.id, phaseId: ticket.phaseId };
+      for (const field of ['distribution', 'formulaObligations']) {
+        if (Object.prototype.hasOwnProperty.call(ticket, field)) restored[field] = ticket[field];
+        else delete restored[field];
+      }
       return restored;
     });
   }
 }
 
-// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-533) --for-spec --no-implementation-order`.
+/** Copy excluded phases out of the document before any condense pass. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function snapshotExcludedPhases(document) {
+  const excluded = new Set(
+    (Array.isArray(document?.identity?.excludedPhases) ? document.identity.excludedPhases : [-1])
+      .filter((phaseId) => Number.isInteger(phaseId)),
+  );
+  return new Map((document?.phases ?? [])
+    .filter((phase) => excluded.has(phase?.id))
+    .map((phase) => [phase.id, JSON.parse(JSON.stringify(phase))]));
+}
+
+/** Restore excluded phases byte-for-byte after internal passes and before gates. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function restoreExcludedPhases(document, snapshot) {
+  if (snapshot === null || snapshot === undefined || snapshot.size === 0) return document;
+  for (const [phaseId, original] of snapshot) {
+    const index = (document?.phases ?? []).findIndex((phase) => phase?.id === phaseId);
+    if (index === -1) continue;
+    document.phases[index] = JSON.parse(JSON.stringify(original));
+  }
+  return document;
+}
+
+// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-533|PX-534)' --for-spec --no-implementation-order`.
 async function applyPlan(options = {}) {
   const artifacts = await loadArtifacts(options);
   artifacts.preserveCompleted = options.preserveCompleted !== false;
   artifacts.mergeStatusPolicy = options.mergeStatusPolicy ?? 'todo';
+  const excludedSnapshot = snapshotExcludedPhases(artifacts.ticketsDocument);
   const generationBefore = artifacts.ticketsDocument.identity?.generation ?? 0;
   const identityBefore = validateIdentity(artifacts.ticketsDocument, { requireDense: true });
   const rangeMode = Number.isInteger(artifacts.minContracts) || Number.isInteger(artifacts.maxContracts);
@@ -1068,21 +1200,38 @@ async function applyPlan(options = {}) {
   }
   if (!fixedPoint.changed) {
     const repairedIdentity = pruneInvalidIdentityAliases(artifacts.ticketsDocument);
-    const repairedValidation = validateIdentity(repairedIdentity.document, { requireDense: true });
-    if (!repairedIdentity.changed || !repairedValidation.ok) {
+    let repairedDocument = repairedIdentity.document;
+    const neutralized = neutralizeUnresolvedReferences(repairedDocument, {
+      excludedPhases: repairedDocument.identity?.excludedPhases,
+      preserveExcluded: true,
+    });
+    const neutralizedChanged = neutralized.changed;
+    if (neutralizedChanged) {
+      repairedDocument = neutralized.document;
+      repairedDocument.identity = {
+        ...(repairedDocument.identity ?? {}),
+        legacyReferences: {
+          ...(repairedDocument.identity?.legacyReferences ?? {}),
+          ...neutralized.legacyReferences,
+        },
+      };
+    }
+    restoreExcludedPhases(repairedDocument, excludedSnapshot);
+    const repairedValidation = validateIdentity(repairedDocument, { requireDense: true });
+    if ((!repairedIdentity.changed && !neutralizedChanged) || !repairedValidation.ok) {
       return { ok: false, code: repairedValidation.findings[0]?.code ?? identityBefore.findings[0]?.code ?? 'IDENTITY_INVALID', findings: repairedValidation.findings };
     }
     const archivePath = path.join(artifacts.directory, `${ARCHIVE_PREFIX}${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
     fs.copyFileSync(artifacts.ticketsPath, archivePath);
-    writeJsonAtomically(artifacts.ticketsPath, repairedIdentity.document);
+    writeJsonAtomically(artifacts.ticketsPath, repairedDocument);
     try {
       if (typeof options.verify === 'function') {
-        const verdict = await options.verify({ artifacts, document: repairedIdentity.document });
+        const verdict = await options.verify({ artifacts, document: repairedDocument });
         if (verdict !== undefined && verdict !== null && verdict.ok === false) {
           throw Object.assign(new Error('verification returned not ok'), { code: verdict.code ?? 'CONDENSE_GATE_FAILED' });
         }
       } else {
-        runGates(artifacts, repairedIdentity.document);
+        runGates(artifacts, repairedDocument);
       }
     } catch (error) {
       restoreArchive(archivePath, artifacts.ticketsPath);
@@ -1094,17 +1243,82 @@ async function applyPlan(options = {}) {
       identityRepaired: true,
       renumbered: false,
       generationBefore,
-      generationAfter: repairedIdentity.document.identity?.generation ?? generationBefore,
+      generationAfter: repairedDocument.identity?.generation ?? generationBefore,
       before: plan.totalBefore,
       after: plan.totalAfter,
       digest: plan.digest,
       archivePath,
       skipped: plan.skipped,
-      ledgerRecords: countLedgerRecords(repairedIdentity.document),
+      ledgerRecords: countLedgerRecords(repairedDocument),
       repaired: 0,
       keyMap: new Map(),
       acceptanceMap: new Map(),
-      postCondenseDigest: computeTicketSetDigest(repairedIdentity.document),
+      postCondenseDigest: computeTicketSetDigest(repairedDocument),
+    };
+  }
+
+  if (!fixedPoint.ticketChanged) {
+    // Only graph-derived metadata changed; rehydrating the ticket bodies would
+    // rewrite authored formula/prerequisite fields that no condensation touched.
+    let document = fixedPoint.document;
+    const repairedAliases = pruneInvalidIdentityAliases(document);
+    if (repairedAliases.changed) document = repairedAliases.document;
+    const neutralized = neutralizeUnresolvedReferences(document, {
+      excludedPhases: document.identity?.excludedPhases,
+      preserveExcluded: true,
+    });
+    if (neutralized.changed) {
+      document = neutralized.document;
+      document.identity = {
+        ...(document.identity ?? {}),
+        legacyReferences: {
+          ...(document.identity?.legacyReferences ?? {}),
+          ...neutralized.legacyReferences,
+        },
+      };
+    }
+    restoreExcludedPhases(document, excludedSnapshot);
+    const derivedIdentity = validateIdentity(document, { requireDense: true });
+    if (!derivedIdentity.ok) {
+      return { ok: false, code: derivedIdentity.findings[0].code, findings: derivedIdentity.findings };
+    }
+    const validation = validateTickets(document);
+    if (!validation.valid) {
+      return { ok: false, code: 'CONDENSE_VALIDATION_FAILED', errors: validation.errors };
+    }
+    const archivePath = path.join(artifacts.directory, `${ARCHIVE_PREFIX}${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+    fs.copyFileSync(artifacts.ticketsPath, archivePath);
+    writeJsonAtomically(artifacts.ticketsPath, document);
+    try {
+      if (typeof options.verify === 'function') {
+        const verdict = await options.verify({ artifacts, document });
+        if (verdict !== undefined && verdict !== null && verdict.ok === false) {
+          throw Object.assign(new Error('verification returned not ok'), { code: verdict.code ?? 'CONDENSE_GATE_FAILED' });
+        }
+      } else {
+        runGates(artifacts, document);
+      }
+    } catch (error) {
+      restoreArchive(archivePath, artifacts.ticketsPath);
+      return { ok: false, code: error.code ?? 'CONDENSE_GATE_FAILED', error: error.message };
+    }
+    return {
+      ok: true,
+      noChange: false,
+      renumbered: false,
+      generationBefore,
+      generationAfter: document.identity?.generation ?? generationBefore,
+      before: plan.totalBefore,
+      after: plan.totalAfter,
+      digest: plan.digest,
+      archivePath,
+      skipped: plan.skipped,
+      ledgerRecords: countLedgerRecords(document),
+      repaired: 0,
+      repairedDerived: fixedPoint.derivedRepair?.changes?.length ?? 0,
+      keyMap: new Map(),
+      acceptanceMap: new Map(),
+      postCondenseDigest: computeTicketSetDigest(document),
     };
   }
 
@@ -1116,6 +1330,22 @@ async function applyPlan(options = {}) {
   } catch (error) {
     return { ok: false, code: error.code ?? 'CONDENSE_REHYDRATE_FAILED', error: error.message };
   }
+  const neutralizedAfterRehydrate = neutralizeUnresolvedReferences(document, {
+    excludedPhases: document.identity?.excludedPhases,
+    preserveExcluded: true,
+  });
+  if (neutralizedAfterRehydrate.changed) {
+    document = neutralizedAfterRehydrate.document;
+    document.identity = {
+      ...(document.identity ?? {}),
+      legacyReferences: {
+        ...(document.identity?.legacyReferences ?? {}),
+        ...neutralizedAfterRehydrate.legacyReferences,
+      },
+    };
+  }
+  const repairedAliases = pruneInvalidIdentityAliases(document);
+  if (repairedAliases.changed) document = repairedAliases.document;
 
   const identity = validateIdentity(document, { requireDense: true });
   if (!identity.ok) {
@@ -1138,6 +1368,25 @@ async function applyPlan(options = {}) {
   }
 
   restoreLockedTickets(document, lockedSnapshots, originalDocument, fixedPoint.document);
+  const neutralizedAfterRestore = neutralizeUnresolvedReferences(document, {
+    excludedPhases: document.identity?.excludedPhases,
+    preserveExcluded: true,
+  });
+  if (neutralizedAfterRestore.changed) {
+    document = neutralizedAfterRestore.document;
+    document.identity = {
+      ...(document.identity ?? {}),
+      legacyReferences: {
+        ...(document.identity?.legacyReferences ?? {}),
+        ...neutralizedAfterRestore.legacyReferences,
+      },
+    };
+  }
+  restoreExcludedPhases(document, excludedSnapshot);
+  const restoredIdentity = validateIdentity(document, { requireDense: true });
+  if (!restoredIdentity.ok) {
+    return { ok: false, code: restoredIdentity.findings[0].code, findings: restoredIdentity.findings };
+  }
   if (artifacts.graph !== null && artifacts.dirsTree !== null && artifacts.view !== null) {
     writeTicketDistributionAggregate(document);
   }
@@ -1181,6 +1430,7 @@ async function applyPlan(options = {}) {
     skipped: plan.skipped,
     ledgerRecords: ledgerTickets.length,
     repaired: contractFindings.length - remainingFindings.length,
+    repairedDerived: fixedPoint.derivedRepair?.changes?.length ?? 0,
     keyMap: buildCondenseKeyMap(artifacts.ticketsDocument, document),
     acceptanceMap: acceptanceMap(artifacts.ticketsDocument, document),
     postCondenseDigest: computeTicketSetDigest(document),
@@ -1188,7 +1438,7 @@ async function applyPlan(options = {}) {
 }
 
 /** The read-only gate used by the split final step. */
-// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-443 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416|PX-394|PX-396|PX-402|PX-443) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-443, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-402|PX-443|PX-534)' --for-spec --no-implementation-order`.
 async function gateTickets(options = {}) {
   const artifacts = await loadArtifacts(options);
   artifacts.preserveCompleted = options.preserveCompleted !== false;
@@ -1200,7 +1450,28 @@ async function gateTickets(options = {}) {
       .map((phase) => `P${phase.phaseId}: ${phase.before} -> ${phase.after}`);
     return { ok: false, code: 'CONDENSE_REQUIRED', findings, plan };
   }
-  const omissionFindings = collectOmissionFindings(artifacts.ticketsDocument);
+  if (artifacts.graph !== null && artifacts.graph !== undefined) {
+    const derived = repairTicketDerivedState(artifacts.ticketsDocument, { graph: artifacts.graph });
+    if (!derived.ok) {
+      return {
+        ok: false,
+        code: derived.findings[0]?.code ?? 'DERIVED_REPAIR_FAILED',
+        findings: derived.findings.map((finding) => finding.code ?? JSON.stringify(finding)),
+        plan,
+      };
+    }
+    if (derived.changed) {
+      return {
+        ok: false,
+        code: 'DERIVED_REPAIR_REQUIRED',
+        findings: derived.changes.map((change) => `${change.kind}:${change.phaseId ?? change.ticketKey ?? ''}`),
+        plan,
+      };
+    }
+  }
+  const omissionFindings = collectOmissionFindings(artifacts.ticketsDocument, {
+    mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+  });
   if (omissionFindings.length > 0) {
     return { ok: false, code: 'OMISSION_TICKET_UNMEASURED', findings: omissionFindings, plan };
   }
@@ -1302,12 +1573,31 @@ function parseArgs(argv) {
   return options;
 }
 
+/** Build the read-only plan for one package, normalizing range in memory first. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function buildPackagePlan(artifacts) {
+  let planDocument = artifacts.ticketsDocument;
+  if (Number.isInteger(artifacts.minContracts) || Number.isInteger(artifacts.maxContracts)) {
+    const normalized = normalizeContractRange(artifacts.ticketsDocument, {
+      minContracts: artifacts.minContracts,
+      maxContracts: artifacts.maxContracts,
+      budget: artifacts.budget,
+      components: artifacts.components,
+      mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
+      preserveCompleted: artifacts.preserveCompleted === true,
+      context: buildWorkloadContext(artifacts),
+    });
+    planDocument = normalized.document;
+  }
+  return buildPlan({ ...artifacts, ticketsDocument: planDocument }, { merge: false });
+}
+
 /** Run one package action and return a typed result entry. */
-// [::TICKET::] PX-395 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-395 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-395, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-395|PX-534)' --for-spec --no-implementation-order`.
 async function runPackageAction(packageOptions, directory) {
   if (packageOptions.plan) {
     const artifacts = await loadArtifacts(packageOptions);
-    return { kind: 'plan', directory, plan: buildPlan(artifacts, { merge: false }) };
+    return { kind: 'plan', directory, plan: buildPackagePlan(artifacts) };
   }
   if (packageOptions.gate) {
     const result = await gateTickets(packageOptions);
@@ -1417,7 +1707,7 @@ function renderWorkspaceReport(summary, workspaceRoot) {
 }
 
 // [::TICKET::] PX-484 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-484 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-394, PX-395, PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-394|PX-395|PX-533)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-394, PX-395, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-394|PX-395|PX-533|PX-534)' --for-spec --no-implementation-order`.
 async function main(argv = process.argv) {
   const options = parseArgs(argv);
   if (options.workspace !== null) {
@@ -1428,20 +1718,7 @@ async function main(argv = process.argv) {
   const packageOptions = { ...options };
   if (options.plan) {
     const artifacts = await loadArtifacts(packageOptions);
-    let planDocument = artifacts.ticketsDocument;
-    if (Number.isInteger(artifacts.minContracts) || Number.isInteger(artifacts.maxContracts)) {
-      const normalized = normalizeContractRange(artifacts.ticketsDocument, {
-        minContracts: artifacts.minContracts,
-        maxContracts: artifacts.maxContracts,
-        budget: artifacts.budget,
-        components: artifacts.components,
-        mergeStatusPolicy: artifacts.mergeStatusPolicy ?? 'todo',
-        preserveCompleted: artifacts.preserveCompleted === true,
-        context: buildWorkloadContext(artifacts),
-      });
-      planDocument = normalized.document;
-    }
-    const plan = buildPlan({ ...artifacts, ticketsDocument: planDocument }, { merge: false });
+    const plan = buildPackagePlan(artifacts);
     const markdown = renderPlan(plan, artifacts.directory);
     if (options.out !== null) fs.writeFileSync(options.out, markdown);
     else process.stdout.write(markdown);

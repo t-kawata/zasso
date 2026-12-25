@@ -96,7 +96,7 @@ function assertInternalGate({ dryRun }) {
 
 /** Apply one claim. A gate runner may simulate the transaction's rollback. */
 /** The default condense transaction: one condense-tickets --apply on the package. */
-// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503, PX-504, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504|PX-534)' --for-spec --no-implementation-order`.
 function defaultCondenseTransaction({ packageDir }) {
   const ticketsPath = path.join(packageDir, 'Tickets.json');
   const result = spawnSync(process.execPath, [CONDENSE_PATH, '--apply', `--tickets=${ticketsPath}`], {
@@ -110,18 +110,30 @@ function defaultCondenseTransaction({ packageDir }) {
       message: (result.stderr || result.stdout || '').trim(),
     };
   }
+  const gate = spawnSync(process.execPath, [CONDENSE_PATH, '--gate', `--tickets=${ticketsPath}`], {
+    cwd: packageDir,
+    encoding: 'utf8',
+  });
+  if (gate.status !== 0) {
+    return {
+      ok: false,
+      code: 'CONDENSE_GATE_FAILED',
+      message: (gate.stderr || gate.stdout || '').trim(),
+    };
+  }
   return { ok: true };
 }
 
-// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
-function runApply({
-  claim,
-  ticketKey,
-  packageDir,
-  runner = defaultDesignAmendmentRunner,
-  gateRunner = null,
-  condenseTransaction = defaultCondenseTransaction,
-}) {
+// [::TICKET::] PX-503, PX-504, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504|PX-534)' --for-spec --no-implementation-order`.
+function runApply(options) {
+  const {
+    claim,
+    ticketKey,
+    packageDir,
+    runner = defaultDesignAmendmentRunner,
+    gateRunner = null,
+    condenseTransaction = defaultCondenseTransaction,
+  } = options;
   if (typeof gateRunner === 'function') {
     const gated = gateRunner();
     if (gated && Array.isArray(gated.findings) && gated.findings.length > 0) {
@@ -149,14 +161,15 @@ function runApply({
 }
 
 /** Dry-run every claim; apply only when every dry-run is clean. */
-// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
-function runClaimPlan({
-  claims,
-  ticketKey,
-  packageDir,
-  runner = defaultDesignAmendmentRunner,
-  condenseTransaction = defaultCondenseTransaction,
-}) {
+// [::TICKET::] PX-503, PX-504, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504|PX-534)' --for-spec --no-implementation-order`.
+function runClaimPlan(options) {
+  const {
+    claims,
+    ticketKey,
+    packageDir,
+    runner = defaultDesignAmendmentRunner,
+    condenseTransaction = defaultCondenseTransaction,
+  } = options;
   const dryRuns = [];
   for (const claim of claims) {
     const dryRun = runDryRun({ claim, ticketKey, packageDir, runner });

@@ -142,7 +142,7 @@ This block is additive. The preflight, Steps 1–11 and the reverse section belo
 
 Legacy write paths are for pre-v3 packages only. Step 0's `apply-omission-findings.js`, Steps 1–8's `add-omission-ticket.js`, and Step 9's `phasify-omissions.js` each create one ticket per omission and are not the v3 condensation mechanism. When `OMISSION-CONVERGENCE-V3.json` exists, `phasify-omissions.js` refuses the merge and `find-omissions-run.js` is the only writer of `Tickets.json`.
 
-Every legacy omission ticket still carries a measured plan: the clone replaces the source `testUnit` with one planned test per failed evaluation and records `omissionUnits`; a Step 0 finding keeps its own plan and copies the source contracts. `phasify-omissions.js` then runs the shared `condense-tickets.js --apply` and `--gate`, so a pre-v3 package is condensed to the same partition minimum. A legacy omission with neither a failed evaluation nor a test plan cannot pass the gate; the merge restores the pre-merge `Tickets.json` and stops.
+Every legacy omission ticket still carries a measured plan: the clone replaces the source `testUnit` with one planned test per failed evaluation and records `omissionUnits`; a Step 0 finding keeps its own plan and copies the source contracts. `phasify-omissions.js` then runs the shared `condense-tickets.js --apply` and `--gate`, so a pre-v3 package is condensed to the same partition minimum and receives the same derived-state preflight and excluded-phase policy as every other condense caller. A legacy omission with neither a failed evaluation nor a test plan cannot pass the gate; the merge restores the pre-merge `Tickets.json` and stops.
 
 ### Step 0.45 — Legacy artifact migration (automatic)
 
@@ -403,6 +403,8 @@ node "$CLAUDE_DIR/scripts/tickets/rewrite-stub-aliases.js" --cwd=.
 node "$CLAUDE_DIR/scripts/tickets/validate-no-external-excuses.js" --fail-on-excuse
 ```
 rebase rewrites OMISSION-GAP-SCAN, OMISSION-JUDGMENT-LEDGER, OMISSION-TICKET-INDEX, OMISSION-CONVERGENCE and OMISSIONS-* to post-condense keys and acceptance criterion hashes; rewrite resolves absorbed marker keys through identity.aliases transactionally. gate exit≠0 → repair and re-run. Step 9.5 and 9.6 complete before return; conver records the post-condense digest.
+
+The condense gate follows the same 32..64, excluded-phase and derived-state policy as every other caller; a stale formula sidecar refreshes only through `spec-formula/refresh-ledger-digests.js` when its rows match current spec+ledger, and smooth status/receipts regenerate through the owner smooth commands. No gate is relaxed; failure restores the archive.
 
 # Step 10 — Rename phases
 

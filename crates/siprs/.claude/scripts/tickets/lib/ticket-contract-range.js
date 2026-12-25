@@ -37,11 +37,14 @@ const DEFAULT_BUDGET = Object.freeze({
   contractCount: 64,
 });
 
-const DERIVED_FIELDS = new Set(['id', 'phaseId', 'status', 'title', 'relatedTicketIds', 'referenceSection', 'mergeAttempts']);
+const DERIVED_FIELDS = new Set(['id', 'phaseId', 'status', 'title', 'mergeAttempts']);
 const DERIVED_PATHS = Object.freeze(['.distribution.digest', '.distribution.sourceMapDigest', '.distribution.sourceViewDigest', '.distribution.ticketDigests']);
 const HISTORICAL_FIELDS = new Set(['changes', 'condensedFrom', 'splitFrom', 'identity']);
 const KEY_TOKEN_PATTERN = /(^|[^A-Za-z0-9-])((?:PX|P-?\d+)-(\d+))(?![A-Za-z0-9-])/g;
 const KEY_REFERENCE_TOKEN = /(^|[^A-Za-z0-9-])((?:PX|P-?\d+)-(\d+))(?![A-Za-z0-9-])/g;
+const UNION_STRING_FIELDS = new Set(['unlistedFileReason', 'referenceSection', 'relatedTicketIds']);
+const PIPE_DELIMITER = /\s*\|\s*/;
+const WHITESPACE_DELIMITER = /\s+/;
 
 /** Distinct non-empty contract ids carried by a ticket. */
 // [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
@@ -84,7 +87,7 @@ function balancedContractChunks(contracts, minContracts, maxContracts) {
 }
 
 /** Split oversized mergeable tickets in one phase into balanced derived tickets. */
-// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
 function splitOversizedTickets(phase, minContracts, maxContracts, graph = null) {
   const tickets = [];
   let nextId = Math.max(0, ...(phase.tickets ?? []).map((ticket) => Number(ticket.id) || 0)) + 1;
@@ -98,7 +101,8 @@ function splitOversizedTickets(phase, minContracts, maxContracts, graph = null) 
     const sourceKey = ticketKeyOf({ ...ticket, phaseId: phase.id });
     const chunks = balancedContractChunks(contracts, minContracts, maxContracts);
     const chunkNodes = allocateNodeIdsAcrossGroups(ticket, chunks, graph);
-    const chunkUnitLists = assignUnitsToGroups(ticket.distribution?.units ?? [], chunks, chunkNodes);
+    validateSliceUnitCoverage(ticket, chunkNodes, graph);
+    const chunkUnitLists = assignUnitsToGroups(ticket.distribution?.units ?? [], chunks, chunkNodes, { requireBoundaryTarget: true });
     for (let index = 0; index < chunks.length; index += 1) {
       const derived = JSON.parse(JSON.stringify(ticket));
       derived.id = index === 0 ? ticket.id : nextId;
@@ -109,14 +113,14 @@ function splitOversizedTickets(phase, minContracts, maxContracts, graph = null) 
       derived.nodeIds = unitNodeIds;
       if (derived.distribution && Array.isArray(derived.distribution.units)) {
         const filteredUnits = chunkUnitLists[index] ?? [];
-        if (filteredUnits.length > 0) derived.distribution = { ...derived.distribution, units: JSON.parse(JSON.stringify(filteredUnits)), digest: null };
-        else delete derived.distribution;
+        derived.distribution = { ...derived.distribution, units: JSON.parse(JSON.stringify(filteredUnits)), digest: null };
       }
       if (index > 0) delete derived.formulaObligations;
       derived.splitFrom = {
         sourceKey,
         sourceId: ticket.id,
         contractIds: chunks[index].map((contract) => contract.id),
+        sources: [...new Set([sourceKey, ...inheritedSplitSources(ticket)])],
       };
       tickets.push(derived);
     }
@@ -188,6 +192,18 @@ function splitSourcesOf(ticket) {
   return [...keys];
 }
 
+/** The ordered source keys a split-derived ticket already carries. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function inheritedSplitSources(ticket) {
+  const sources = [];
+  const push = (key) => {
+    if (typeof key === 'string' && key.length > 0 && !sources.includes(key)) sources.push(key);
+  };
+  if (ticket?.splitFrom?.sourceKey) push(ticket.splitFrom.sourceKey);
+  for (const key of ticket?.splitFrom?.sources ?? []) push(key);
+  return sources;
+}
+
 /** Allocate original node ids of one ticket across contract-slice groups. */
 // [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
 function allocateNodeIdsAcrossGroups(ticket, groupContractsList, graph) {
@@ -245,9 +261,39 @@ function allocateNodeIdsAcrossGroups(ticket, groupContractsList, graph) {
   return allocated;
 }
 
+/** The graph units carried by a set of allocated node ids. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function graphUnitsOfNodeIds(nodeIds, graph) {
+  const units = new Set();
+  const wanted = new Set(nodeIds);
+  for (const node of graph?.nodes ?? []) {
+    if (!wanted.has(node?.id)) continue;
+    for (const unitId of Array.isArray(node?.unitIds) ? node.unitIds : []) {
+      if (typeof unitId === 'string') units.add(unitId);
+    }
+  }
+  return units;
+}
+
+/** Refuse a split when an allocated graph node carries a unit with no existing record. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function validateSliceUnitCoverage(ticket, nodeIdsByGroup, graph) {
+  if (graph === null || graph === undefined) return;
+  const records = new Set((ticket?.distribution?.units ?? []).map((unit) => unit?.unitId).filter(Boolean));
+  for (const nodeIds of nodeIdsByGroup) {
+    for (const unitId of graphUnitsOfNodeIds(nodeIds, graph)) {
+      if (records.has(unitId)) continue;
+      throw Object.assign(
+        new Error(`ticket ${ticketKeyOf(ticket)} owns a graph node carrying ${unitId} without a unit record`),
+        { code: 'CONDENSE_UNIT_RECORD_MISSING' },
+      );
+    }
+  }
+}
+
 /** The deterministic target group for one distribution unit. */
-// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
-function unitTargetIndex(unit, contractLists, nodeLists) {
+// [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
+function unitTargetIndex(unit, contractLists, nodeLists, options = {}) {
   const unitId = typeof unit?.unitId === 'string' ? unit.unitId : '';
   if (unitId.startsWith('ctr-')) {
     const boundary = unitId.slice('ctr-'.length);
@@ -260,15 +306,22 @@ function unitTargetIndex(unit, contractLists, nodeLists) {
   const nodeMatch = nodeLists.findIndex((nodes) => (
     (unitId.length > 0 && nodes.includes(unitId)) || placementNodes.some((node) => nodes.includes(node))
   ));
-  return nodeMatch >= 0 ? nodeMatch : 0;
+  if (nodeMatch >= 0) return nodeMatch;
+  if (unitId.startsWith('ctr-') && options.requireBoundaryTarget === true) {
+    throw Object.assign(
+      new Error(`boundary unit ${unitId} has no unambiguous target group`),
+      { code: 'CONDENSE_BOUNDARY_UNIT_AMBIGUOUS' },
+    );
+  }
+  return 0;
 }
 
 /** Partition one source ticket's distribution units across its output groups. */
-// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
-function assignUnitsToGroups(units, contractLists, nodeLists) {
+// [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
+function assignUnitsToGroups(units, contractLists, nodeLists, options = {}) {
   const groups = contractLists.map(() => []);
   for (const unit of units ?? []) {
-    const target = unitTargetIndex(unit, contractLists, nodeLists);
+    const target = unitTargetIndex(unit, contractLists, nodeLists, options);
     groups[target].push(unit);
   }
   return groups;
@@ -288,11 +341,31 @@ function filterDistributionForNodes(ticket, nodeIds) {
 }
 
 /** Group a mergeable run's contracts into contiguous 32..64 chunks. */
-// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
 function partitionRunContracts(tickets, minContracts, maxContracts) {
   const entries = [];
+  const seenContracts = new Map();
   for (const ticket of tickets) {
-    for (const contract of ticket.contracts ?? []) entries.push({ ticket, contract });
+    for (const contract of ticket.contracts ?? []) {
+      const id = contract?.id;
+      if (typeof id === 'string' && id.length > 0) {
+        const serialized = JSON.stringify(contract);
+        const existing = seenContracts.get(id);
+        if (existing !== undefined && existing !== serialized) {
+          const existingContract = JSON.parse(existing);
+          const sameClauses = ['precondition', 'postcondition', 'invariant', 'boundaryId', 'registryContractId', 'clauseDigest', 'clauses', 'satisfiedBy']
+            .every((field) => JSON.stringify(existingContract[field] ?? null) === JSON.stringify(contract[field] ?? null));
+          if (!sameClauses) {
+            throw Object.assign(
+              new Error(`contract ${id} has different clauses in the contract repartition`),
+              { code: 'DUPLICATE_CONTRACT_ID' },
+            );
+          }
+        }
+        if (existing === undefined) seenContracts.set(id, serialized);
+      }
+      entries.push({ ticket, contract });
+    }
   }
   const groups = [];
   let current = [];
@@ -351,9 +424,9 @@ function partitionRunContracts(tickets, minContracts, maxContracts) {
   return groups;
 }
 
-/** Lossless contract-level repartition used only when whole-ticket grouping is infeasible. */
-// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
-function repartitionRunByContracts(tickets, minContracts, maxContracts, graph, mergeGeneration, mergeStatusPolicy, initialNextId = null) {
+/** Repartition one contract-bearing segment of a mergeable run. */
+// [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
+function repartitionContractSegment(tickets, minContracts, maxContracts, graph, mergeGeneration, mergeStatusPolicy, initialNextId = null) {
   const groups = partitionRunContracts(tickets, minContracts, maxContracts);
   let nextUniqueId = initialNextId ?? (Math.max(0, ...tickets.map((ticket) => Number(ticket.id) || 0)) + 1);
   const splitUse = new Map();
@@ -373,8 +446,9 @@ function repartitionRunByContracts(tickets, minContracts, maxContracts, graph, m
     const groupIndices = [...record.groups.keys()].sort((a, b) => a - b);
     const contractsList = groupIndices.map((groupIndex) => record.groups.get(groupIndex));
     const allocated = allocateNodeIdsAcrossGroups(record.ticket, contractsList, graph);
+    validateSliceUnitCoverage(record.ticket, allocated, graph);
     nodeBySource.set(sourceKey, new Map(groupIndices.map((groupIndex, position) => [groupIndex, allocated[position]])));
-    const unitGroups = assignUnitsToGroups(record.ticket.distribution?.units ?? [], contractsList, allocated);
+    const unitGroups = assignUnitsToGroups(record.ticket.distribution?.units ?? [], contractsList, allocated, { requireBoundaryTarget: true });
     unitsBySource.set(sourceKey, new Map(groupIndices.map((groupIndex, position) => [groupIndex, unitGroups[position]])));
   }
   const output = [];
@@ -406,7 +480,7 @@ function repartitionRunByContracts(tickets, minContracts, maxContracts, graph, m
           sourceKey,
           sourceId: sourceTicket.id,
           contractIds: sliceContracts.map((contract) => contract.id),
-          sources: [sourceKey],
+          sources: [...new Set([sourceKey, ...inheritedSplitSources(sourceTicket)])],
         };
       }
       return slice;
@@ -429,18 +503,64 @@ function repartitionRunByContracts(tickets, minContracts, maxContracts, graph, m
     const formulas = mergeRangeFormulaObligations(slices);
     if (formulas.length > 0) merged.formulaObligations = formulas;
     else delete merged.formulaObligations;
-    const splitSources = [...new Set(slices.flatMap((slice) => (slice.splitFrom ? [slice.splitFrom.sourceKey] : [])))];
-    if (splitSources.length > 0) {
-      const firstSplit = slices.find((slice) => slice.splitFrom).splitFrom;
+    const contributingSources = [];
+    const addSource = (key) => {
+      if (typeof key === 'string' && key.length > 0 && !contributingSources.includes(key)) contributingSources.push(key);
+    };
+    for (const sourceTicket of sources) {
+      addSource(ticketKeyOf({ ...sourceTicket, phaseId: sourceTicket.phaseId }));
+      for (const key of inheritedSplitSources(sourceTicket)) addSource(key);
+    }
+    if (slices.some((slice) => slice.splitFrom)) {
       merged.splitFrom = {
-        sourceKey: firstSplit.sourceKey,
-        sourceId: firstSplit.sourceId,
-        contractIds: group.entries.map((entry) => entry.contract.id),
-        sources: splitSources,
+        sourceKey: contributingSources[0],
+        sourceId: sources[0].id,
+        contractIds: [...new Set(group.entries.map((entry) => entry.contract.id))],
+        sources: contributingSources,
       };
     }
     output.push(merged);
   });
+  return output;
+}
+
+/** Lossless contract-level repartition preserving zero-contract tickets as locked barriers. */
+// [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
+function repartitionRunByContracts(tickets, minContracts, maxContracts, graph, mergeGeneration, mergeStatusPolicy, initialNextId = null) {
+  const segments = [];
+  let current = [];
+  for (const ticket of tickets) {
+    if (distinctContractIds(ticket).size === 0) {
+      if (current.length > 0) {
+        segments.push({ mergeable: true, tickets: current });
+        current = [];
+      }
+      segments.push({ mergeable: false, ticket });
+      continue;
+    }
+    current.push(ticket);
+  }
+  if (current.length > 0) segments.push({ mergeable: true, tickets: current });
+
+  let nextId = initialNextId ?? (Math.max(0, ...tickets.map((ticket) => Number(ticket.id) || 0)) + 1);
+  const output = [];
+  for (const segment of segments) {
+    if (!segment.mergeable) {
+      output.push(JSON.parse(JSON.stringify(segment.ticket)));
+      continue;
+    }
+    const part = repartitionContractSegment(
+      segment.tickets,
+      minContracts,
+      maxContracts,
+      graph,
+      mergeGeneration,
+      mergeStatusPolicy,
+      nextId,
+    );
+    output.push(...part);
+    nextId = Math.max(nextId, ...part.map((ticket) => Number(ticket.id) || 0)) + 1;
+  }
   return output;
 }
 
@@ -811,7 +931,7 @@ function auditStringOf(value) {
   return String(value).replace(/\s*\((?:internal|inbound)\)\s*$/, '');
 }
 
-// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
 function collectedStrings(value, output = new Set()) {
   if (typeof value === 'string') {
     output.add(value.replace(KEY_REFERENCE_TOKEN, '<KEY>'));
@@ -828,11 +948,91 @@ function collectedStrings(value, output = new Set()) {
   return output;
 }
 
-// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+/** Resolve a historical ticket key through the post-condense alias table. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function keyResolverFor(after) {
+  const aliases = after?.identity?.aliases ?? {};
+  const currentGeneration = after?.identity?.generation ?? 0;
+  const liveKeys = new Set((after?.phases ?? []).flatMap((phase) => (
+    (phase?.tickets ?? []).map((ticket) => ticketKeyOf({ ...ticket, phaseId: phase.id }))
+  )));
+  return (key) => {
+    const direct = aliases[`${key}@g${currentGeneration}`];
+    if (typeof direct === 'string' && direct.length > 0) return direct;
+    if (liveKeys.has(key)) return key;
+    let best = null;
+    for (const [aliasKey, target] of Object.entries(aliases)) {
+      const match = /^(.+?)@g(\d+)$/.exec(aliasKey);
+      if (match === null || match[1] !== key || typeof target !== 'string') continue;
+      const generation = Number(match[2]);
+      if (generation > currentGeneration) continue;
+      if (best === null || generation > best.generation) best = { generation, target };
+    }
+    return best === null ? key : best.target;
+  };
+}
+
+/** Normalize ticket-key tokens inside one token for exact comparison. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function normalizeTokenKeys(token, resolveKey) {
+  return String(token).replace(KEY_REFERENCE_TOKEN, (match, prefix, key) => `${prefix}${resolveKey(key)}`);
+}
+
+/** Gather every string value of a union-joined field in the post-condense document. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function collectUnionFieldValues(value, output = new Map()) {
+  if (Array.isArray(value)) {
+    for (const entry of value) collectUnionFieldValues(entry, output);
+    return output;
+  }
+  if (value === null || typeof value !== 'object') return output;
+  for (const [field, entry] of Object.entries(value)) {
+    if (UNION_STRING_FIELDS.has(field)) {
+      const entries = Array.isArray(entry) ? entry : [entry];
+      const values = output.get(field) ?? [];
+      for (const candidate of entries) {
+        if (typeof candidate === 'string' && candidate.length > 0) values.push(candidate);
+      }
+      output.set(field, values);
+    }
+    collectUnionFieldValues(entry, output);
+  }
+  return output;
+}
+
+/** The delimiter that joined one union string field. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function unionDelimiterOf(field) {
+  return field === 'relatedTicketIds' ? WHITESPACE_DELIMITER : PIPE_DELIMITER;
+}
+
+/** Whether one original value survives as an exact delimited member of a joined value. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function joinedValueContains(candidate, original, field, resolveKey) {
+  const delimiter = unionDelimiterOf(field);
+  const candidateTokens = candidate.split(delimiter).map((token) => token.trim()).filter(Boolean);
+  const originalTokens = original.split(delimiter).map((token) => normalizeTokenKeys(token.trim(), resolveKey)).filter(Boolean);
+  if (originalTokens.length === 0) return false;
+  for (let index = 0; index + originalTokens.length <= candidateTokens.length; index += 1) {
+    if (originalTokens.every((token, offset) => candidateTokens[index + offset] === token)) return true;
+  }
+  return false;
+}
+
+/** Whether a leaf with this path belongs to a union-joined string field. */
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
+function unionFieldOfPath(path) {
+  const match = /\.([A-Za-z0-9_]+)$/.exec(path);
+  return match !== null && UNION_STRING_FIELDS.has(match[1]) ? match[1] : null;
+}
+
+// [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
 function auditConservedInformation(before, after) {
   const findings = [];
   const afterText = JSON.stringify(after);
   const afterStrings = collectedStrings(after);
+  const afterUnionValues = collectUnionFieldValues(after);
+  const resolveAfterKey = keyResolverFor(after);
   for (const phase of before?.phases ?? []) {
     for (const ticket of phase?.tickets ?? []) {
       const key = ticketKeyOf({ ...ticket, phaseId: phase.id });
@@ -843,7 +1043,15 @@ function auditConservedInformation(before, after) {
         if (typeof leaf.value === 'string') {
           const reduced = leaf.value.replace(KEY_REFERENCE_TOKEN, '<KEY>');
           const reducedEdge = auditStringOf(leaf.value).replace(KEY_REFERENCE_TOKEN, '<KEY>');
-          if (afterText.includes(JSON.stringify(leaf.value)) || afterStrings.has(reduced) || afterStrings.has(reducedEdge)) continue;
+          const unionField = unionFieldOfPath(leaf.path);
+          if (unionField !== null) {
+            const candidates = afterUnionValues.get(unionField) ?? [];
+            const candidatesWithEdge = candidates.flatMap((candidate) => [candidate, auditStringOf(candidate)]);
+            if (candidatesWithEdge.some((candidate) => joinedValueContains(candidate, leaf.value, unionField, resolveAfterKey)
+              || joinedValueContains(candidate, auditStringOf(leaf.value), unionField, resolveAfterKey))) continue;
+          } else if (afterText.includes(JSON.stringify(leaf.value)) || afterStrings.has(reduced) || afterStrings.has(reducedEdge)) {
+            continue;
+          }
         } else if (afterText.includes(JSON.stringify(leaf.value))) {
           continue;
         }
@@ -861,7 +1069,7 @@ function auditConservedInformation(before, after) {
 }
 
 /** Audit ticket-key and contract-id references for dangling targets. */
-// [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-533|PX-534)' --for-spec --no-implementation-order`.
 function auditReferenceIntegrity(document) {
   const findings = [];
   const liveKeys = new Set();
@@ -872,7 +1080,13 @@ function auditReferenceIntegrity(document) {
   }
   const splitAliases = document?.identity?.splitAliases ?? {};
   const aliases = document?.identity?.aliases ?? {};
+  const legacyReferences = document?.identity?.legacyReferences ?? {};
   const generation = document?.identity?.generation ?? 0;
+  const excludedPhases = new Set(
+    (Array.isArray(document?.identity?.excludedPhases) ? document.identity.excludedPhases : [-1])
+      .filter((phaseId) => Number.isInteger(phaseId)),
+  );
+  const hasLegacyReference = (key) => Object.keys(legacyReferences).some((entry) => entry.startsWith(`${key}@g`));
   const resolveToken = (key) => liveKeys.has(key)
     || (Array.isArray(splitAliases[key]) && splitAliases[key].length > 0 && splitAliases[key].every((target) => liveKeys.has(target)))
     || (() => {
@@ -881,6 +1095,7 @@ function auditReferenceIntegrity(document) {
       return Object.entries(aliases).some(([aliasKey, target]) => aliasKey.startsWith(`${key}@g`) && liveKeys.has(target));
     })();
   for (const phase of document?.phases ?? []) {
+    if (excludedPhases.has(phase.id)) continue;
     for (const ticket of phase?.tickets ?? []) {
       const liveTokens = collectKeyTokens(ticket, `$.phases[${phase.id}].tickets[${ticket.id}]`, [], true);
       for (const token of liveTokens) {
@@ -891,7 +1106,7 @@ function auditReferenceIntegrity(document) {
       for (const historicalField of ['changes', 'condensedFrom', 'splitFrom']) {
         if (ticket[historicalField] === undefined) continue;
         for (const token of collectKeyTokens(ticket[historicalField], `$.phases[${phase.id}].tickets[${ticket.id}].${historicalField}`, [], false)) {
-          if (!resolveToken(token.key)) {
+          if (!resolveToken(token.key) && !hasLegacyReference(token.key)) {
             findings.push({ code: 'CONDENSE_REFERENCE_DANGLING', path: token.path, key: token.key });
           }
         }

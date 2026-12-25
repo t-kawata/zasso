@@ -24,7 +24,7 @@ Downstream: `Tickets.json` is read/updated by `/make-ticket`, `/plan-ticket`, `/
 
 Invariants:
 - In: RFC. GRAPH, Dirs-Tree, `Tickets.json` and the SPLIT status file are derived from it by the pipeline's naming rule. Out: `DOC_DIR/Tickets.json`.
-- existing `Tickets.json` → evolve in place. `split-evolve.js` never renumbers while adding, updating or retiring; the final `condense-tickets.js` renumbers every non-excluded phase densely and records the pre-renumber generation in `identity`. Fresh rebuild only when absent.
+- existing `Tickets.json` → evolve in place. `split-evolve.js` never renumbers while adding, updating or retiring; the final `condense-tickets.js` renumbers every non-excluded phase densely and records the pre-renumber generation in `identity`. The shared condense CLI also runs derived-state preflight (non-excluded `phase.nodeIds` and graph-carrier unit relocation, fail closed) and the same 32..64/excluded policy used by every caller. Fresh rebuild only when absent.
 - all ticket scripts schema-validate before write; failure → no save.
 - phase processing: P0 → P1 → …; one phase at a time; never bulk-present/process phases.
 - ticketization: every phase-local node exactly once; no omission, duplication, or cross-phase node.
@@ -144,7 +144,7 @@ Root: `.claude/scripts/tickets/`; each script derives the fixed artifact paths o
 | `delete-ticket.js <Tickets.json> P{phaseID}-{ticketID}` | one deletion |
 | `bulk-delete-tickets.js <Tickets.json>` | stdin deletion-key list |
 | `list-phases-and-tickets.js <Tickets.json>` | checklist output |
-| `condense-tickets.js --apply --tickets=<Tickets.json>` | deterministic contiguous partition minimum; merges surplus tickets, recomputes derived fields, archives and runs the package gates |
+| `condense-tickets.js --apply --tickets=<Tickets.json>` | deterministic contiguous partition minimum; preflights graph-derived phase/unit repair, merges surplus tickets, recomputes derived fields, archives and runs the package gates; excluded phases stay byte-identical |
 | `update-split-step-status.js [--status=<path>] <start-step\|end-step\|fail-step\|reset-to-step\|status> <STEP_ID>` | SPLIT status; source invocations below literal |
 | `sequences-slice/verify-implementation-order.mjs --package=<dir> [--write] \| --workspace=<root> [--write]` | proves the ticket and package implementation order; writes `IMPLEMENTATION-ORDER.json` / `WORKSPACIFY-IMPLEMENTATION-ORDER.json` |
 

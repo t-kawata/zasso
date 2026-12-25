@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 // [::TICKET::] PX-358 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-358 --for-spec --no-implementation-order`.
 const { isHardEdge, providerConsumerEdge } = require('../../rfc-graph/lib/edge-order.js');
-const { isPastRoundStatus: isPastRoundStatusShared } = require('../../tickets/lib/ticket-status.js');
+const { isPastRoundStatus: isPastRoundStatusShared, isMergeableStatus } = require('../../tickets/lib/ticket-status.js');
 const { findStronglyConnectedComponents } = require('../../conver/assist/lib/cycle-kernel.cjs');
 
 /**
@@ -704,6 +704,7 @@ export function prerequisiteKey(entry) {
 // [::TICKET::] PX-323, PX-328 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-323|PX-328) --for-spec --no-implementation-order`.
 // [::TICKET::] PX-330 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-330 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-358 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-358 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-534 --for-spec --no-implementation-order`.
 export function ticketPrerequisites({
   tickets = [],
   graph = null,
@@ -714,15 +715,18 @@ export function ticketPrerequisites({
   treeManifest = null,
   activeOperationIds = null,
   localOperationIds = null,
+  excludedPhases = null,
 } = {}) {
   const prerequisites = new Map();
+  const excludedPhaseSet = new Set((Array.isArray(excludedPhases) ? excludedPhases : [-1]).filter((phaseId) => Number.isInteger(phaseId)));
+  const activeTickets = tickets.filter((ticket) => !excludedPhaseSet.has(ticket?.phaseId ?? 0));
   const findings = [];
   const crossPackageTicketEdges = [];
   const sequenceTicketEdges = [];
-  const hasDistribution = tickets.some((ticket) => (ticket?.distribution?.units ?? []).length > 0);
+  const hasDistribution = activeTickets.some((ticket) => (ticket?.distribution?.units ?? []).length > 0);
   if (!hasDistribution) return { prerequisites, findings, crossPackageTicketEdges, sequenceTicketEdges };
 
-  const byNode = ticketByNodeOf(tickets);
+  const byNode = ticketByNodeOf(activeTickets);
   const add = (consumerTicket, entry) => {
     const key = ticketKeyOf(consumerTicket);
     const entries = prerequisites.get(key) ?? [];
@@ -759,6 +763,8 @@ export function ticketPrerequisites({
     add(consumerTicket, entry);
   };
 
+  const graphLinks = [];
+  const ticketOrder = new Map(activeTickets.map((ticket, index) => [ticket, index]));
   for (const edge of graph?.edges ?? []) {
     if (!isHardOrderEdge(edge)) continue;
     const pair = providerConsumerEdge(edge);
@@ -767,11 +773,38 @@ export function ticketPrerequisites({
     const consumerTicket = byNode.get(pair.to);
     if (providerTicket === undefined || consumerTicket === undefined) continue;
     if (providerTicket === consumerTicket) continue;
-    add(consumerTicket, {
-      ticket: ticketKeyOf(providerTicket),
-      kind: 'implementation',
-      source: `graph:${edge.type}:${edge.from}->${edge.to}`,
+    // A locked ticket cannot be reordered by condensation; a backward edge touching one
+    // stays a display fact instead of an unsatisfiable placement constraint.
+    const backward = (ticketOrder.get(providerTicket) ?? 0) > (ticketOrder.get(consumerTicket) ?? -1)
+      && (!isMergeableStatus(providerTicket?.status) || !isMergeableStatus(consumerTicket?.status));
+    graphLinks.push({
+      providerKey: ticketKeyOf(providerTicket),
+      consumerKey: ticketKeyOf(consumerTicket),
+      consumerTicket,
+      backward,
+      entry: {
+        ticket: ticketKeyOf(providerTicket),
+        kind: 'implementation',
+        source: `graph:${edge.type}:${edge.from}->${edge.to}`,
+      },
     });
+  }
+  const graphNodes = [...new Set(graphLinks.flatMap((link) => [link.providerKey, link.consumerKey]))].sort();
+  const graphComponents = graphLinks.length === 0
+    ? { components: [] }
+    : findStronglyConnectedComponents({
+      nodes: graphNodes,
+      edges: graphLinks.map((link) => ({ from: link.providerKey, to: link.consumerKey })),
+    });
+  const cyclicGraphNodes = new Set(
+    graphComponents.components
+      .filter((component) => component.size > 1)
+      .flatMap((component) => component.nodes),
+  );
+  for (const link of graphLinks) {
+    const cyclic = cyclicGraphNodes.has(link.providerKey) && cyclicGraphNodes.has(link.consumerKey);
+    const display = cyclic || link.backward;
+    add(link.consumerTicket, display ? { ...link.entry, ordering: 'display' } : link.entry);
   }
 
   const sequence = deriveSequencePrecedence({ artifact, operationOwners, registry, activeOperationIds });
@@ -790,8 +823,8 @@ export function ticketPrerequisites({
     const consumerPackages = consumer.implementerPackageIds ?? [consumer.packageId];
     if (!consumerPackages.includes(packageId)) continue;
     const consumerTicket = consumer.ticketKey === undefined
-      ? implementingTicketOf(tickets, edge.toOperation)
-      : tickets.find((ticket) => ticketKeyOf(ticket) === consumer.ticketKey);
+      ? implementingTicketOf(activeTickets, edge.toOperation)
+      : activeTickets.find((ticket) => ticketKeyOf(ticket) === consumer.ticketKey);
     if (consumerTicket === undefined) {
       findings.push(finding(PREREQUISITE_CODES.MISSING_IMPLEMENTER, edge.toOperation, `consumer operation ${edge.toOperation} reaches no ticket`));
       continue;
@@ -802,8 +835,8 @@ export function ticketPrerequisites({
     for (const providerPackage of providerPackages) {
       if (providerPackage === packageId) {
         const providerTicket = provider.ticketKey !== undefined
-          ? tickets.find((ticket) => ticketKeyOf(ticket) === provider.ticketKey)
-          : implementingTicketOf(tickets, edge.fromOperation);
+          ? activeTickets.find((ticket) => ticketKeyOf(ticket) === provider.ticketKey)
+          : implementingTicketOf(activeTickets, edge.fromOperation);
         if (providerTicket === undefined) {
           findings.push(finding(PREREQUISITE_CODES.MISSING_IMPLEMENTER, edge.fromOperation, `provider operation ${edge.fromOperation} reaches no ticket`));
           continue;
@@ -899,7 +932,7 @@ export function ticketPrerequisites({
   // is the unit the make gate can check before the provider is split.
   for (const edge of treeManifest?.dependencies?.dag?.canonical_edges ?? []) {
     if (edge?.from !== packageId || edge?.to === packageId) continue;
-    for (const ticket of tickets) {
+    for (const ticket of activeTickets) {
       add(ticket, { package: edge.to, kind: 'implementation', source: `build:${edge.from}->${edge.to}` });
     }
   }
@@ -909,7 +942,7 @@ export function ticketPrerequisites({
   // provider's implementation.
   for (const row of registry ?? []) {
     if (row?.consumer_package !== packageId || row?.provider_package === packageId) continue;
-    for (const ticket of tickets) {
+    for (const ticket of activeTickets) {
       add(ticket, {
         package: row.provider_package,
         kind: 'implementation',
@@ -924,7 +957,7 @@ export function ticketPrerequisites({
   // boundary row declares it: the consumer's integration test cannot run against an
   // implementation that does not exist. Deriving it here keeps the split attachment, the
   // order gate and the make/plan/start/review entry gate on one rule.
-  for (const ticket of tickets) {
+  for (const ticket of activeTickets) {
     const consumerKey = ticketKeyOf(ticket);
     for (const unit of ticket?.distribution?.units ?? []) {
       if (unit?.obligation?.mode !== 'reference') continue;
