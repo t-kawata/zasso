@@ -119,9 +119,10 @@ test('C003: the shipped budget is v5 and declares the contract range', () => {
   assert.equal(parsed.valid, true);
   assert.equal(document.version, 5);
   assert.equal(parsed.components.includes('contractCount'), true);
-  assert.equal(parsed.minContracts, 8);
-  assert.equal(parsed.maxContracts, 16);
-  assert.equal(parsed.budget.contractCount, 16);
+  assert.equal(parsed.minContracts, 32);
+  assert.equal(parsed.maxContracts, 64);
+  assert.equal(parsed.budget.contractCount, 64);
+  assert.equal(parsed.budget.testUnit, 384);
 });
 
 // @verifies C003

@@ -127,8 +127,8 @@ function calibrateBudget({
         ? (baseDocument.partitionPolicy ?? 'contiguous-contract-range')
         : 'contiguous-minimum',
       ...(bounded ? {
-        minContracts: Number.isInteger(baseDocument.minContracts) ? baseDocument.minContracts : 8,
-        maxContracts: Number.isInteger(baseDocument.maxContracts) ? baseDocument.maxContracts : 16,
+        minContracts: Number.isInteger(baseDocument.minContracts) ? baseDocument.minContracts : 32,
+        maxContracts: Number.isInteger(baseDocument.maxContracts) ? baseDocument.maxContracts : 64,
       } : {}),
       splitReasons: Array.isArray(baseDocument.splitReasons)
         ? baseDocument.splitReasons

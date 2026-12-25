@@ -15,11 +15,11 @@ OUT: final report only — outcome, artifacts, validation, assumptions, external
 
 # /condense-tickets
 
-Role: condense `./Tickets.json` to the inclusive 8-16 contract-range minimum; oversized todo tickets are losslessly split into contract chunks and small tickets are merged. Non-todo barriers stay untouched and a trailing remainder may carry fewer than 8 contracts.
+Role: condense `./Tickets.json` to the inclusive 32-64 contract-range minimum; oversized todo tickets are losslessly split into contract chunks and small tickets are merged. Non-todo barriers stay untouched and a trailing remainder may carry fewer than 32 contracts.
 Scope: one package = current directory. Workspace-wide → `/condense-workspace`.
 
 Invariants:
-- range: every mergeable todo ticket ends with 8-16 distinct contracts inclusive (maxContracts 16); only the trailing remainder of a mergeable run may carry fewer than 8 contracts; locked non-todo, zero-contract record, excluded PX and irreducible tickets are explicit exceptions.
+- range: every mergeable todo ticket ends with 32-64 distinct contracts inclusive (maxContracts 64); only the trailing remainder of a mergeable run may carry fewer than 32 contracts; locked non-todo, zero-contract record, excluded PX and irreducible tickets are explicit exceptions.
 - conservation: oversized todo tickets are split contiguously without information loss; every contract, test plan, acceptance criterion, authored prose, distribution unit, prerequisite, reference and provenance record is conserved and reference integrity is audited before write (lossless).
 - policy: default `merge-status=todo`; only a contiguous all-todo group merges; `done`, `reviewed`, `R<n>`, `made`, `planned`, `remanded` and unknown statuses are barriers; non-todo authored fields stay byte-identical except live ticket-key references inside them, which are rewritten when the target key changes so no reference dangles.
 - argument: none. Non-empty `$ARGUMENT_LINE` → refuse before any write. `--plan` / `--apply` / `--gate` / `--workspace` / `--merge-status` are script flags, never command arguments.

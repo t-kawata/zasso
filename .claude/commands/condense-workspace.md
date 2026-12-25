@@ -15,11 +15,11 @@ OUT: final report only — outcome, artifacts, validation, assumptions, external
 
 # /condense-workspace
 
-Role: condense every manifest package in one mechanical run to the inclusive 8-16 contract range; oversized todo tickets are losslessly split and small tickets merged; root package `path: "."` included.
+Role: condense every manifest package in one mechanical run to the inclusive 32-64 contract range; oversized todo tickets are losslessly split and small tickets merged; root package `path: "."` included.
 Scope: one workspacify workspace = current directory. Package-only → `/condense-tickets`.
 
 Invariants:
-- range: every mergeable todo ticket ends with 8-16 distinct contracts inclusive (maxContracts 16); only the trailing remainder of a mergeable run may carry fewer than 8 contracts; locked non-todo, zero-contract record, excluded PX and irreducible tickets stay untouched.
+- range: every mergeable todo ticket ends with 32-64 distinct contracts inclusive (maxContracts 64); only the trailing remainder of a mergeable run may carry fewer than 32 contracts; locked non-todo, zero-contract record, excluded PX and irreducible tickets stay untouched.
 - conservation: contract-range normalization is lossless; every contract, test plan, acceptance criterion, authored prose, distribution unit, prerequisite, reference and provenance record is conserved and reference integrity is audited before write.
 - policy: default `merge-status=todo`; only an all-todo contiguous group merges; `done`, `reviewed`, `R<n>`, `made`, `planned`, `remanded` and unknown statuses are barriers; non-todo authored fields stay byte-identical except live ticket-key references inside them, which are rewritten when the target key changes so no reference dangles.
 - argument: none. Non-empty `$ARGUMENT_LINE` → refuse before any write. `--plan` / `--apply` / `--gate` / `--workspace` / `--merge-status` are script flags, never command arguments.

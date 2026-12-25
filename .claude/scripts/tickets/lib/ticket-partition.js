@@ -201,7 +201,9 @@ function minimumContiguousPartition(tickets, context, budget, options = {}) {
         const zeroContract = contractCount === 0;
         if (!zeroContract && maxContracts !== null && contractCount > maxContracts && groupSize > 1) break;
         if (!zeroContract && maxContracts !== null && contractCount > maxContracts) continue;
-        const isTrailing = end === count;
+        // A mergeable run ends at the phase boundary or immediately before a locked barrier;
+        // its final group may carry a remainder below the inclusive minimum.
+        const isTrailing = end === count || locked[end] === true;
         if (!zeroContract && minContracts !== null && contractCount < minContracts && !isTrailing) continue;
         if (!zeroContract && minContracts !== null && contractCount < minContracts && isTrailing && groupSize > 1 && start > 0) {
           // A trailing remainder is the last group; smaller prefixes may still form a valid final group.

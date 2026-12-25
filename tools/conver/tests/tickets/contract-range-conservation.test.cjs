@@ -142,3 +142,21 @@ test('C002: the YAML-style contract chunk preserves all contract ids and refs un
   assert.deepEqual(tickets.map((entry) => entry.contracts.length).sort((a, b) => a - b), [8, 9]);
   assert.ok(tickets.every((entry) => entry.splitFrom?.sourceKey === 'P0-1'));
 });
+
+test('C002: a 130-contract todo ticket splits into balanced 32..64 chunks without loss', () => {
+  const source = oversizedTicket(130);
+  const result = normalizeContractRange(
+    { phases: [{ id: 0, name: 'P0', tickets: [source] }] },
+    {
+      minContracts: 32,
+      maxContracts: 64,
+      mergeStatusPolicy: 'todo',
+      budget: { ...V5_BUDGET, testUnit: 384, contractCount: 64 },
+      components: V5_COMPONENTS,
+    },
+  );
+  const tickets = result.document.phases[0].tickets;
+  assert.deepEqual(tickets.map((entry) => entry.contracts.length), [44, 43, 43]);
+  assert.equal(new Set(tickets.flatMap((entry) => entry.contracts.map((contract) => contract.id))).size, 130);
+  assert.equal(result.conservation.ok, true);
+});

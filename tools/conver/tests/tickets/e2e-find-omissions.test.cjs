@@ -336,11 +336,11 @@ test('PX-444: the runner writes splitReason, created_at, generic notes and the p
   }
 });
 
-/** The contract count that exceeds the v4 measured-work ceilings. */
-const MEASURED_CONTRACT_COUNT = 9;
+/** The contract count that exceeds the inclusive 32..64 contract range. */
+const MEASURED_CONTRACT_COUNT = 65;
 
 /**
- * Write a measured package whose 27 clauses need more than one omission ticket.
+ * Write a measured package whose 195 clauses need more than one omission ticket.
  *
  * @param {string} cwd — temporary package directory
  * @param {object|null} noteDocument — OMISSION-TICKET-NOTES.json content, or null

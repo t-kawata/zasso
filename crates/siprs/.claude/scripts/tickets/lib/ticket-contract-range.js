@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * ticket-contract-range — shared 8..16 contract-range normalization.
+ * ticket-contract-range — shared 32..64 contract-range normalization.
  *
  * A phase is normalized as contiguous mergeable runs: oversized todo tickets are
  * split into balanced contract chunks, adjacent small tickets are merged within
@@ -31,10 +31,10 @@ const DEFAULT_BUDGET = Object.freeze({
   sequenceSteps: 8,
   ownedContracts: 4,
   files: 15,
-  testUnit: 96,
+  testUnit: 384,
   testIntegration: 6,
   modules: 4,
-  contractCount: 16,
+  contractCount: 64,
 });
 
 const DERIVED_FIELDS = new Set(['id', 'phaseId', 'status', 'title', 'relatedTicketIds', 'referenceSection', 'mergeAttempts']);
@@ -287,7 +287,7 @@ function filterDistributionForNodes(ticket, nodeIds) {
   return { ...JSON.parse(JSON.stringify(ticket.distribution)), units, digest: null };
 }
 
-/** Group a mergeable run's contracts into contiguous 8..16 chunks. */
+/** Group a mergeable run's contracts into contiguous 32..64 chunks. */
 // [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
 function partitionRunContracts(tickets, minContracts, maxContracts) {
   const entries = [];

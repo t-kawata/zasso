@@ -12,6 +12,7 @@ const path = require('node:path');
 
 const {
   parseWorkBudget,
+  analyzeTicketWorkload,
   CALIBRATED_WORKLOAD_COMPONENTS,
 } = require('../../.claude/scripts/tickets/lib/ticket-workload.js');
 const {
@@ -19,6 +20,7 @@ const {
   condensePlan,
   partitionDigest,
 } = require('../../.claude/scripts/tickets/lib/ticket-partition.js');
+const { normalizeContractRange } = require('../../.claude/scripts/tickets/lib/ticket-contract-range.js');
 
 const V5_DOCUMENT = Object.freeze({
   version: 5,
@@ -38,6 +40,13 @@ const V5_DOCUMENT = Object.freeze({
   minContracts: 8,
   maxContracts: 16,
   splitReasons: ['budget', 'ownership-boundary'],
+});
+
+const V5_32_64_DOCUMENT = Object.freeze({
+  ...V5_DOCUMENT,
+  budget: { ...V5_DOCUMENT.budget, testUnit: 384, contractCount: 64 },
+  minContracts: 32,
+  maxContracts: 64,
 });
 
 // [::TICKET::] PX-533 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-533 --for-spec --no-implementation-order`.
@@ -151,10 +160,65 @@ test('C006: versions 1 through 4 keep their old policy and reject invalid v5 bou
   const parsedShipped = parseWorkBudget(shipped);
   assert.equal(parsedShipped.valid, true);
   assert.equal(shipped.version, 5);
-  assert.equal(parsedShipped.minContracts, 8);
-  assert.equal(parsedShipped.maxContracts, 16);
-  assert.equal(parsedShipped.budget.testUnit, 96);
+  assert.equal(parsedShipped.minContracts, 32);
+  assert.equal(parsedShipped.maxContracts, 64);
+  assert.equal(parsedShipped.budget.contractCount, 64);
+  assert.equal(parsedShipped.budget.testUnit, 384);
 
-  const invalid = parseWorkBudget({ ...V5_DOCUMENT, minContracts: 17 });
+  const invalid = parseWorkBudget({ ...V5_32_64_DOCUMENT, minContracts: 65 });
   assert.equal(invalid.valid, false);
+});
+
+test('C001: 32..64 partition leaves short todo runs isolated by locked barriers as trailing remainders', () => {
+  const parsed = parseWorkBudget(V5_32_64_DOCUMENT);
+  const tickets = [
+    ticket(1, 20, { splitReason: 'budget', default_files: ['a.rs'] }),
+    ticket(2, 10, { status: 'reviewed', default_files: ['b.rs'] }),
+    ticket(3, 20, { splitReason: 'budget', default_files: ['c.rs'] }),
+  ];
+  const plan = minimumContiguousPartition(tickets, {}, parsed.budget, {
+    components: parsed.components,
+    mergeStatusPolicy: 'todo',
+    minContracts: 32,
+    maxContracts: 64,
+  });
+  assert.equal(plan.feasible, true);
+  assert.deepEqual(plan.groups.map((group) => group.workload.contractCount), [20, 10, 20]);
+  assert.equal(plan.groups[1].locked, true);
+
+  const phase = { id: 0, tickets };
+  const analysis = analyzeTicketWorkload(phase, parsed.budget, {}, {
+    policy: 'contiguous-contract-range',
+    components: parsed.components,
+    mergeStatusPolicy: 'todo',
+    minContracts: 32,
+    maxContracts: 64,
+  });
+  assert.equal(analysis.findings.some((finding) => finding.code === 'TICKET_CONTRACT_RANGE_INVALID'), false);
+
+  const normalized = normalizeContractRange(
+    { phases: [phase] },
+    {
+      minContracts: 32,
+      maxContracts: 64,
+      mergeStatusPolicy: 'todo',
+      budget: parsed.budget,
+      components: parsed.components,
+    },
+  );
+  assert.equal(normalized.changed, false);
+  assert.deepEqual(normalized.document.phases[0].tickets.map((entry) => entry.contracts.length), [20, 10, 20]);
+});
+
+test('C001: 32..64 partition merges four 8-contract todo tickets into one 32-contract ticket', () => {
+  const parsed = parseWorkBudget(V5_32_64_DOCUMENT);
+  const tickets = [1, 2, 3, 4].map((id) => ticket(id, 8));
+  const plan = minimumContiguousPartition(tickets, {}, parsed.budget, {
+    components: parsed.components,
+    mergeStatusPolicy: 'todo',
+    minContracts: 32,
+    maxContracts: 64,
+  });
+  assert.equal(plan.count, 1);
+  assert.equal(plan.groups[0].workload.contractCount, 32);
 });

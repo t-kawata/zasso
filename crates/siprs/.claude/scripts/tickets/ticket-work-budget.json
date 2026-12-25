@@ -15,10 +15,10 @@
     "sequenceSteps": 8,
     "ownedContracts": 4,
     "files": 15,
-    "testUnit": 96,
+    "testUnit": 384,
     "testIntegration": 6,
     "modules": 4,
-    "contractCount": 16
+    "contractCount": 64
   },
   "excluded": [
     "providerBoundaryContracts",
@@ -30,7 +30,7 @@
     "budget",
     "ownership-boundary"
   ],
-  "provenance": "Version 5 range policy: inclusive contract range 8..16 and testUnit 96 cover up to sixteen contracts at the measured six-clause density; v1-v4 documents keep their old semantics. Replace ceilings with measured P75 via calibrate-work-budget.js after the first reviewed v5 tickets.",
-  "minContracts": 8,
-  "maxContracts": 16
+  "provenance": "Version 5 range policy: inclusive contract range 32..64 and testUnit 384 cover up to sixty-four contracts at the measured six-clause density; v1-v4 documents keep their old semantics. Replace ceilings with measured P75 via calibrate-work-budget.js after the first reviewed v5 tickets.",
+  "minContracts": 32,
+  "maxContracts": 64
 }

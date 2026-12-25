@@ -44,8 +44,8 @@ const CALIBRATED_WORKLOAD_COMPONENTS = Object.freeze([
 ]);
 
 /** Inclusive contract range for the version 5 contiguous contract-range policy. */
-const MIN_CONTRACTS_PER_TICKET = 8;
-const MAX_CONTRACTS_PER_TICKET = 16;
+const MIN_CONTRACTS_PER_TICKET = 32;
+const MAX_CONTRACTS_PER_TICKET = 64;
 const CONTRACT_RANGE_POLICY = 'contiguous-contract-range';
 
 /** The five components a version-1 budget still measures. */
@@ -890,6 +890,7 @@ function collectPartitionFindings(phase, budget, context = {}, options = {}) {
       const contractCount = group.workload.contractCount ?? 0;
       if (contractCount === 0) continue;
       const ticketKey = ticketKeyOf(tickets[group.start]);
+      const isRunTrailing = index === lastIndex || partition.groups[index + 1]?.locked === true;
       if (maxContracts !== null && contractCount > maxContracts) {
         findings.push({
           code: WORKLOAD_CODES.TICKET_CONTRACT_RANGE_INVALID,
@@ -900,7 +901,7 @@ function collectPartitionFindings(phase, budget, context = {}, options = {}) {
           message: `${ticketKey} carries ${contractCount} contracts; the inclusive range maximum is ${maxContracts}`,
         });
       }
-      if (minContracts !== null && index < lastIndex && contractCount < minContracts) {
+      if (minContracts !== null && !isRunTrailing && contractCount < minContracts) {
         findings.push({
           code: WORKLOAD_CODES.TICKET_CONTRACT_RANGE_INVALID,
           ticketKey,
@@ -924,6 +925,7 @@ function collectPartitionFindings(phase, budget, context = {}, options = {}) {
   for (let index = 1; index < partition.groups.length; index += 1) {
     const group = partition.groups[index];
     if (group.locked) continue;
+    if (partition.groups[index - 1]?.locked === true) continue;
     const ticket = tickets[group.start];
     const ticketKey = ticketKeyOf(ticket);
     const boundary = partition.forcedBoundaries[index - 1];

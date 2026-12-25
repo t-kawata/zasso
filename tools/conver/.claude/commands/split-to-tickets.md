@@ -570,7 +570,7 @@ node "$CLAUDE_DIR/scripts/workspacify-reverse/run.mjs" oracle compare --stage ma
 The comparison lists disagreements by name in both directions, and never a score or a verdict. Classifying each is a human's work.
 
 
-- range policy: version 5 budget applies inclusive 8-16 distinct contracts per mergeable ticket (maxContracts 16); only a trailing remainder may be below 8; locked non-todo, record and excluded tickets stay untouched and lossless split preserves all ticket information and references.
+- range policy: version 5 budget applies inclusive 32-64 distinct contracts per mergeable ticket (maxContracts 64); only a trailing remainder may be below 32; locked non-todo, record and excluded tickets stay untouched and lossless split preserves all ticket information and references.
 
 **Amendment route (never stop):** every amendment to SPEC, RFC.md, RFC-GRAPH.json, RFC-Dirs-Tree.json or
 Tickets.json goes through `design-amendment.js`; preserve `## Design Amendments` on every re-render.

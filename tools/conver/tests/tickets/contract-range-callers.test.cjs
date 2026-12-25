@@ -89,6 +89,6 @@ test('C004: measured lowma P1 condenses to 16 tickets with 10 todo and 6 fixed n
 test('C004: the condense and find-omissions command documents describe the shared range', () => {
   for (const name of ['condense-tickets.md', 'condense-workspace.md']) {
     const text = fs.readFileSync(path.resolve(__dirname, '../../.claude/commands', name), 'utf8');
-    assert.match(text, /8\s*(?:to|~|-)\s*16/i, name);
+    assert.match(text, /32\s*(?:to|~|-)\s*64/i, name);
   }
 });

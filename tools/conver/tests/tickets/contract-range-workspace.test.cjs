@@ -94,12 +94,40 @@ test('C007: all mergeable workspace tickets end in 8..16 with trailing remainder
   }
 });
 
-test('C008: condense documentation states inclusive 8..16, trailing remainder, and lossless split', () => {
+test('C008: condense documentation states inclusive 32..64, trailing remainder, and lossless split', () => {
   for (const name of ['condense-tickets.md', 'condense-workspace.md']) {
     const text = fs.readFileSync(path.resolve(__dirname, '../../.claude/commands', name), 'utf8');
-    assert.match(text, /8\s*(?:to|~|-)\s*16/i);
+    assert.match(text, /32\s*(?:to|~|-)\s*64/i);
     assert.match(text, /trailing remainder/i);
     assert.match(text, /lossless/i);
     assert.match(text, /NO_CHANGE/);
+  }
+});
+
+test('C007: 32..64 workspace range normalizes todo runs and keeps locked tickets fixed', () => {
+  const { root, packages } = packagesFixture();
+  const budget = { ...V5_BUDGET, testUnit: 384, contractCount: 64 };
+  try {
+    for (const pkg of packages) {
+      const document = JSON.parse(fs.readFileSync(path.join(pkg.dir, 'Tickets.json'), 'utf8'));
+      const beforeNonTodo = JSON.stringify(document.phases[0].tickets.filter((t) => t.status !== 'todo'));
+      const result = normalizeContractRange(document, {
+        minContracts: 32,
+        maxContracts: 64,
+        mergeStatusPolicy: 'todo',
+        budget,
+        components: V5_COMPONENTS,
+      });
+      const tickets = result.document.phases[0].tickets;
+      const todo = tickets.filter((t) => t.status === 'todo');
+      todo.forEach((ticket, index) => {
+        assert.ok(ticket.contracts.length <= 64, `${pkg.name}/${ticket.id}`);
+        if (index < todo.length - 1) assert.ok(ticket.contracts.length >= 32, `${pkg.name}/${ticket.id}`);
+      });
+      assert.equal(JSON.stringify(tickets.filter((t) => t.status !== 'todo')), beforeNonTodo);
+      assert.equal(result.conservation.ok, true);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
