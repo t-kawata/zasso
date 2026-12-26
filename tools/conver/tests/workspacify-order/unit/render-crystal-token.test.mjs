@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
 // PX-482 @verifies C003 @verifies C004
 // The token is a column of its own: every line pads the token to the workspace
@@ -5,22 +6,12 @@
 // starts at markColumn.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { materializeOrderWorkspace } from '../helpers/order-workspace.mjs';
+import { writeCrystalPackage } from '../helpers/crystal-package.mjs';
 import { buildModel, displayWidth, markColumnFor } from '../../../.claude/scripts/workspacify-order/lib/levels.mjs';
 import { renderPlan } from '../../../.claude/scripts/workspacify-order/lib/render.mjs';
 
-const COMPLETED = { steps: { 0: 'pending', 1: 'done', 2: 'done', 3: 'done' }, completed_at: '2026-12-02T00:00:00.000Z' };
-
-/** Write the two crystalize documents the token reader inspects. */
-// [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
-function writeCrystalDocuments(workspace, id, { readme, status }) {
-  const directory = workspace.directoryOf(id);
-  if (readme !== undefined) writeFileSync(join(directory, 'README.md'), readme);
-  if (status !== undefined) writeFileSync(join(directory, 'CRYSTALIZE-Status.json'), JSON.stringify(status));
-}
+const COMPLETED_AT = '2026-12-02T00:00:00.000Z';
 
 // [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
 function modelOf(workspace) {
@@ -47,9 +38,13 @@ test('C003 a two-column workspace prints the gem, C3 and -- before the path', (t
     levels: [['pkg-0001'], ['pkg-0002', 'pkg-0003', 'pkg-0004']],
   });
   t.after(() => workspace.remove());
-  writeCrystalDocuments(workspace, 'pkg-0001', { readme: '# Package\n', status: COMPLETED });
-  writeCrystalDocuments(workspace, 'pkg-0002', { readme: '# Package\n', status: COMPLETED });
-  writeCrystalDocuments(workspace, 'pkg-0003', { readme: '<::README-RESIDUE::>\n', status: { ...COMPLETED, runs: 3 } });
+  writeCrystalPackage(workspace.directoryOf('pkg-0001'), { readme: '# Package\n', completedAt: COMPLETED_AT });
+  writeCrystalPackage(workspace.directoryOf('pkg-0002'), { readme: '# Package\n', completedAt: COMPLETED_AT });
+  writeCrystalPackage(workspace.directoryOf('pkg-0003'), {
+    readme: '<::README-RESIDUE::>\n',
+    runs: 3,
+    completedAt: COMPLETED_AT,
+  });
   // pkg-0004 has no README, so its token is --.
 
   const model = modelOf(workspace);
@@ -76,8 +71,12 @@ test('C003 C10 widens the token column for every package and keeps the fields al
     levels: [['pkg-0001'], ['pkg-0002']],
   });
   t.after(() => workspace.remove());
-  writeCrystalDocuments(workspace, 'pkg-0001', { readme: '# Package\n', status: COMPLETED });
-  writeCrystalDocuments(workspace, 'pkg-0002', { readme: '<::README-RESIDUE::>\n', status: { ...COMPLETED, runs: 10 } });
+  writeCrystalPackage(workspace.directoryOf('pkg-0001'), { readme: '# Package\n', completedAt: COMPLETED_AT });
+  writeCrystalPackage(workspace.directoryOf('pkg-0002'), {
+    readme: '<::README-RESIDUE::>\n',
+    runs: 10,
+    completedAt: COMPLETED_AT,
+  });
 
   const model = modelOf(workspace);
   const lines = renderPlan(model).split('\n');

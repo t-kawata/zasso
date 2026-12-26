@@ -30,6 +30,7 @@ const {
   resolveCondensePolicy,
 } = require('./lib/ticket-partition.js');
 const { canonicalOrder, repairTicketOrderDetailed } = require('./lib/canonical-order.js');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const { neutralizeUnresolvedReferences } = require('./normalize-ticket-ids.js');
 const {
   attachPrerequisites,
@@ -1212,7 +1213,7 @@ function restoreExcludedPhases(document, snapshot) {
   return document;
 }
 
-// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-533|PX-534)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-394, PX-396, PX-402, PX-407, PX-533, PX-534, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-394|PX-396|PX-402|PX-407|PX-533|PX-534|PX-537)' --for-spec --no-implementation-order`.
 async function applyPlan(options = {}) {
   const artifacts = await loadArtifacts(options);
   artifacts.preserveCompleted = options.preserveCompleted !== false;
@@ -1290,7 +1291,10 @@ async function applyPlan(options = {}) {
     }
     const archivePath = path.join(artifacts.directory, `${ARCHIVE_PREFIX}${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
     fs.copyFileSync(artifacts.ticketsPath, archivePath);
-    writeJsonAtomically(artifacts.ticketsPath, repairedDocument);
+    writeJsonAtomically(
+      artifacts.ticketsPath,
+      prepareOrderedDocument(repairedDocument, { targetPath: artifacts.ticketsPath }).document,
+    );
     try {
       if (typeof options.verify === 'function') {
         const verdict = await options.verify({ artifacts, document: repairedDocument });
@@ -1358,7 +1362,10 @@ async function applyPlan(options = {}) {
     }
     const archivePath = path.join(artifacts.directory, `${ARCHIVE_PREFIX}${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
     fs.copyFileSync(artifacts.ticketsPath, archivePath);
-    writeJsonAtomically(artifacts.ticketsPath, document);
+    writeJsonAtomically(
+      artifacts.ticketsPath,
+      prepareOrderedDocument(document, { targetPath: artifacts.ticketsPath }).document,
+    );
     try {
       if (typeof options.verify === 'function') {
         const verdict = await options.verify({ artifacts, document });
@@ -1469,7 +1476,10 @@ async function applyPlan(options = {}) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const archivePath = path.join(artifacts.directory, `${ARCHIVE_PREFIX}${stamp}.json`);
   fs.copyFileSync(artifacts.ticketsPath, archivePath);
-  writeJsonAtomically(artifacts.ticketsPath, document);
+  writeJsonAtomically(
+    artifacts.ticketsPath,
+    prepareOrderedDocument(document, { targetPath: artifacts.ticketsPath }).document,
+  );
 
   try {
     if (typeof options.verify === 'function') {

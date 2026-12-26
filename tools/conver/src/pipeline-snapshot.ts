@@ -4,16 +4,19 @@
 // The snapshot is read before every step. It carries the ticket set, its boundary
 // endpoint, and the stage counters; it decides nothing. A reader seam keeps the
 // reducer testable without a file system, while the default reader is the real one.
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import {
   CRYSTAL_TOKEN_COMPLETE,
   readCrystalState as readSharedCrystalState,
 } from "../.claude/scripts/workspacify-order/lib/crystal-token.mjs";
+import {
+  isCrystalizeArtifactFresh as sharedIsCrystalizeArtifactFresh,
+  readCrystalFreshness as readSharedCrystalFreshness,
+} from "../.claude/scripts/workspacify-order/lib/crystal-freshness.mjs";
 
 import {
-  boundaryStatePath,
   computeTicketSetDigest,
   explainEndpoint,
   readBoundaryState,
@@ -108,121 +111,22 @@ export interface PipelineSnapshotIo {
   }): ResidueLifecycleSummary;
 }
 
-// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-515, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-515|PX-537)' --for-spec --no-implementation-order`.
 export interface CrystalFreshness {
   readonly completionInstant: number | null;
   readonly fresh: boolean;
+  readonly reason?: string;
 }
 
-const CRYSTALIZE_TEMPLATE_MARKERS = ["<::TEMPLATE-README::>", "<::TEMPLATE-EXAMPLES::>"] as const;
-const CRYSTALIZE_COMPLETION_FIELDS = ["completed_at", "updated_at"] as const;
 const CRYSTALIZE_STATUS_FILE_NAME = "CRYSTALIZE-Status.json";
-const CRYSTALIZE_README_FILE_NAME = "README.md";
-const CRYSTALIZE_FINAL_STEP = "3";
-const INSTANT_WITH_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
-/** Package artifacts crystalize-readme reads; a newer one makes README stale. */
-const CRYSTALIZE_INPUT_FILES = ["RFC.md", "RFC-GRAPH.json", "RFC-Dirs-Tree.json"] as const;
-const CRYSTALIZE_STATUS_PATH_FIELDS = ["sourceFile", "graphFile"] as const;
 
 // [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-// [::TICKET::] PX-515 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-515 --for-spec --no-implementation-order`.
-function completionInstantOf(status: unknown): number | null {
-  if (!isPlainRecord(status)) return null;
-  const steps = isPlainRecord(status.steps) ? status.steps : null;
-  const stepDone = steps?.[CRYSTALIZE_FINAL_STEP] === "done";
-  const completedAt = typeof status.completed_at === "string" && status.completed_at.length > 0;
-  if (!stepDone && !completedAt) return null;
-  for (const field of CRYSTALIZE_COMPLETION_FIELDS) {
-    const value = status[field];
-    if (typeof value !== "string" || !INSTANT_WITH_TIME.test(value)) continue;
-    const parsed = Date.parse(value);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return null;
-}
-
-export function isCrystalizeArtifactFresh(input: {
-  readonly hasReadme: boolean;
-  readonly readmeText: string;
-  readonly status: unknown;
-  readonly changedAtMs: number;
-}): boolean {
-  if (!input.hasReadme) return false;
-  if (CRYSTALIZE_TEMPLATE_MARKERS.some((marker) => input.readmeText.includes(marker))) return false;
-  const completionInstant = completionInstantOf(input.status);
-  if (completionInstant === null) return false;
-  const changedAt = Number.isNaN(input.changedAtMs) ? 0 : input.changedAtMs;
-  return completionInstant >= changedAt;
-}
-
-// [::TICKET::] PX-515, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-515|PX-536)' --for-spec --no-implementation-order`.
-function crystalizeInputPaths(
-  packageDirectory: string,
-  ticketsPath: string,
-  status: unknown,
-): string[] {
-  const inputs = [
-    ticketsPath,
-    boundaryStatePath(packageDirectory),
-    ...CRYSTALIZE_INPUT_FILES.map((name) => path.join(packageDirectory, name)),
-  ];
-  if (isPlainRecord(status)) {
-    for (const field of CRYSTALIZE_STATUS_PATH_FIELDS) {
-      const value = status[field];
-      if (typeof value !== "string" || value.length === 0) continue;
-      inputs.push(path.isAbsolute(value) ? value : path.resolve(packageDirectory, value));
-    }
-  }
-  return inputs;
-}
-
-// [::TICKET::] PX-515, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-515|PX-536)' --for-spec --no-implementation-order`.
-function latestChangeInstant(inputs: readonly string[]): number {
-  let latest = 0;
-  for (const file of inputs) {
-    if (!existsSync(file)) continue;
-    try {
-      latest = Math.max(latest, statSync(file).mtimeMs);
-    } catch {
-      // An unreadable input cannot prove freshness; invalidate the artifact.
-      return Number.POSITIVE_INFINITY;
-    }
-  }
-  return latest;
-}
-
-// [::TICKET::] PX-515, PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-515|PX-536)' --for-spec --no-implementation-order`.
-function readCrystalFreshness(packageDirectory: string, ticketsPath: string): CrystalFreshness {
-  const readmePath = path.join(packageDirectory, CRYSTALIZE_README_FILE_NAME);
-  if (!existsSync(readmePath)) return { completionInstant: null, fresh: false };
-  let readmeText: string;
-  try {
-    readmeText = readFileSync(readmePath, "utf8");
-  } catch {
-    return { completionInstant: null, fresh: false };
-  }
-  const statusPath = path.join(packageDirectory, CRYSTALIZE_STATUS_FILE_NAME);
-  let status: unknown = null;
-  if (existsSync(statusPath)) {
-    try {
-      status = JSON.parse(readFileSync(statusPath, "utf8")) as unknown;
-    } catch {
-      status = null;
-    }
-  }
-  const completionInstant = completionInstantOf(status);
-  const fresh = isCrystalizeArtifactFresh({
-    hasReadme: true,
-    readmeText,
-    status,
-    changedAtMs: latestChangeInstant(crystalizeInputPaths(packageDirectory, ticketsPath, status)),
-  });
-  return { completionInstant, fresh };
-}
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+export const isCrystalizeArtifactFresh = sharedIsCrystalizeArtifactFresh;
 
 // [::TICKET::] PX-455, PX-475, PX-483, PX-489 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-475|PX-483|PX-489)' --for-spec --no-implementation-order`.
 export type PipelineSnapshotErrorCode = "TICKETS_UNREADABLE";
@@ -307,7 +211,8 @@ export const nodePipelineSnapshotIo: PipelineSnapshotIo = {
   readBoundary: (packageDirectory) => readBoundaryState(packageDirectory),
   readCount: (stage, target) => readStageCompletionCount(stage, target),
   readCrystalToken: (packageDirectory) => readSharedCrystalState(packageDirectory).token,
-  readCrystalFreshness: (packageDirectory, ticketsPath) => readCrystalFreshness(packageDirectory, ticketsPath),
+  readCrystalFreshness: (packageDirectory, ticketsPath) =>
+    readSharedCrystalFreshness(packageDirectory, ticketsPath),
   readResidueLifecycle: readPackageResidueLifecycle,
 };
 

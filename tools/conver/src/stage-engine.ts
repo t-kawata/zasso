@@ -15,7 +15,8 @@ import { buildDiagnostic, formatDiagnostic } from "./error.js";
 import type { Diagnostic, FailureClass } from "./error.js";
 import { restoreBackupRoot } from "./advisor/diff.js";
 import { classifyFailureForRepair, formatRepairAuditLine } from "./repair-policy.js";
-import { defaultRepairRegistry } from "./repair-registry.js";
+import { defaultRepairRegistry, WORK_PROGRESS_REPAIR_ID } from "./repair-registry.js";
+import type { MechanicalRepairResult } from "./repair-registry.js";
 import {
   acceptanceDiagnostic,
   artifactDiagnostic,
@@ -181,7 +182,7 @@ export interface StageCheckInput {
   lastCommandResponse?: string;
 }
 
-// [::TICKET::] PX-455, PX-469, PX-475, PX-478, PX-519, PX-524 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-475|PX-478|PX-519|PX-524)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-455, PX-469, PX-475, PX-478, PX-519, PX-524, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-475|PX-478|PX-519|PX-524|PX-537)' --for-spec --no-implementation-order`.
 export interface StageEngineDeps {
   /** One command execution seam; the production adapter uses withSession/runCommand. */
   runStageCommand: StageCommandRunner;
@@ -219,6 +220,13 @@ export interface StageEngineDeps {
   completionOracle?: CommandCompletionOracle;
   /** Optional escalation tracker seam; the default is process-wide. */
   escalationTracker?: StageEscalationTracker;
+  /** Optional repeated-work repair seam; the default runs the registered repair. */
+  repairWorkProgress?: (input: {
+    readonly root: string;
+    readonly packageDirectories: readonly string[];
+    readonly backupRoot?: string;
+    readonly nowMs?: number;
+  }) => MechanicalRepairResult;
   /**
    * Enforce the evidence-freshness check. Defaults to true in production; a
    * test double that does not write files sets it false.
@@ -835,8 +843,12 @@ function stageActionSignature(action: {
 
 /** Work stages whose unchanged repetition means the loop is not advancing. */
 const WORK_PROGRESS_GUARDED_STAGES: ReadonlySet<StageName> = new Set(["crystalize", "drill"]);
-/** A work action may execute once per snapshot fingerprint before it is stalled. */
+/** A work action may execute once per snapshot fingerprint before repairs run. */
 const MAX_SAME_WORK_ACTION_EXECUTIONS = 1;
+/** A repeated action gets a bounded number of registered repair attempts. */
+const MAX_WORK_REPAIR_ATTEMPTS = 2;
+/** The diagnostic a repeated action carries after its repair budget is spent. */
+const STAGE_ACTION_ISOLATED = "STAGE_ACTION_ISOLATED";
 
 /**
  * Return the guard signature for an action that must change snapshot work, or
@@ -854,21 +866,34 @@ function guardedWorkActionSignature(
   return stageActionSignature(action);
 }
 
-// [::TICKET::] PX-536 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-536 --for-spec --no-implementation-order`.
-function workNoProgressDiagnostic(
+// [::TICKET::] PX-536, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-536|PX-537)' --for-spec --no-implementation-order`.
+function stageActionIsolatedDiagnostic(
   signature: string,
   fingerprint: string,
   packageIds: readonly string[],
 ): Diagnostic {
   return buildDiagnostic({
-    code: "WORK_NO_PROGRESS",
-    problem: `action ${signature} repeated with unchanged work state (${packageIds.join(", ") || "no packages"})`,
-    cause: `work fingerprint ${fingerprint} did not change after the action`,
-    why: "repeating the same action over unchanged ticket, endpoint and crystal state cannot converge",
-    remedy: "inspect the named packages for blocked commands or stale artifacts, repair the work state, then rerun",
-    recheck: "the next derivation sees a changed ticketSetDigest, endpointCondition, crystal token or residue fingerprint",
+    code: STAGE_ACTION_ISOLATED,
+    problem: `action ${signature} repeated with unchanged work state after bounded repairs (${packageIds.join(", ") || "no packages"})`,
+    cause: `work fingerprint ${fingerprint} did not change after the action or registered repairs`,
+    why: "repeating an unchanged action would reproduce the same no-progress cycle",
+    remedy: "inspect the isolated action and package evidence, remove the blocking condition, then rerun",
+    recheck: "the next derivation sees a changed ticketSetDigest, endpointCondition, crystal token, crystalFresh or residue fingerprint",
     evidence: `signature=${signature} fingerprint=${fingerprint}`,
   });
+}
+
+/** Drop seals whose ticket-set digest no longer matches the current package. */
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+function pruneStaleShipSeals(
+  state: PipelineRunState,
+  snapshot: PipelineSnapshot,
+): PipelineRunState {
+  const digestById = new Map(snapshot.packages.map((pkg) => [pkg.id, pkg.ticketSetDigest] as const));
+  const nextSeals = new Map(
+    [...state.shipSeals].filter(([packageId, seal]) => digestById.get(packageId) === seal.ticketSetDigest),
+  );
+  return nextSeals.size === state.shipSeals.size ? state : { ...state, shipSeals: nextSeals };
 }
 
 // [::TICKET::] PX-455, PX-469, PX-475, PX-478, PX-524, PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-455|PX-469|PX-475|PX-478|PX-524|PX-527)' --for-spec --no-implementation-order`.
@@ -1328,6 +1353,18 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
   const checkAcceptance = input.deps.assertAcceptance ?? defaultAssertAcceptance;
   const readSnapshot = input.deps.readSnapshot ?? readPipelineSnapshot;
   const readProgress = input.deps.readProgress ?? readStageProgress;
+  const repairWorkProgress = input.deps.repairWorkProgress ?? ((repairInput: {
+    readonly root: string;
+    readonly packageDirectories: readonly string[];
+    readonly backupRoot?: string;
+    readonly nowMs?: number;
+  }): MechanicalRepairResult => defaultRepairRegistry.run("WORK_NO_PROGRESS", {
+    root: repairInput.root,
+    packageDirectory: repairInput.root,
+    packageDirectories: repairInput.packageDirectories,
+    backupRoot: repairInput.backupRoot,
+    nowMs: repairInput.nowMs,
+  }));
   const scopeRequest = input.packageScopeRequest
     ?? { given: false, raw: [], names: [] };
   validatePackageScopeRequest({
@@ -1381,6 +1418,7 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
   let pendingRepairDirective: string | undefined = input.initialRepairDirective;
   let lastStageSignature: string | null = null;
   const workActionFingerprints = new Map<string, { fingerprint: string; executions: number }>();
+  const workRepairAttempts = new Map<string, number>();
   const ranPairs = new Set<string>();
   const skippedPairs = new Set<string>();
 
@@ -1465,7 +1503,26 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
         if (previous !== undefined
           && previous.fingerprint === fingerprint
           && previous.executions >= MAX_SAME_WORK_ACTION_EXECUTIONS) {
-          const diagnostic = workNoProgressDiagnostic(
+          state = pruneStaleShipSeals(state, snapshot);
+          const repairAttempts = workRepairAttempts.get(workSignature) ?? 0;
+          if (repairAttempts < MAX_WORK_REPAIR_ATTEMPTS) {
+            workRepairAttempts.set(workSignature, repairAttempts + 1);
+            const repairResult = repairWorkProgress({
+              root: model.root,
+              packageDirectories: model.packages.map((pkg) => pkg.directory),
+              backupRoot: restoreBackupRoot(model.root, Date.now()),
+              nowMs: Date.now(),
+            });
+            process.stdout.write(
+              `[work-repair] signature=${workSignature} repair=${repairResult.repairId || WORK_PROGRESS_REPAIR_ID} ` +
+                `attempt=${repairAttempts + 1} applied=${repairResult.applied} reason=${repairResult.reason}\n`,
+            );
+            if (repairResult.applied) {
+              workActionFingerprints.set(workSignature, { fingerprint, executions: 0 });
+              continue;
+            }
+          }
+          const diagnostic = stageActionIsolatedDiagnostic(
             workSignature,
             fingerprint,
             snapshot.packages.map((pkg) => pkg.id),
@@ -1481,6 +1538,11 @@ export async function runStagePlan(input: RunStagePlanInput): Promise<PipelineCo
           };
           blockedActions.push(record);
           input.onStageBlocked?.(record);
+          if (step.action.kind === "stage" && step.action.packageId !== null) {
+            blockedStageActionKeys.add(`${step.action.stage}:${step.action.packageId}`);
+            lastStageSignature = null;
+            continue;
+          }
           const completedRounds = roundTracker.flushAll(snapshot);
           await commitAction(completedRounds, null, state, true);
           input.onPipelineStep?.({

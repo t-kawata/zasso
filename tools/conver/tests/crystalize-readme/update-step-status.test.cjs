@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-452 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-452 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-451 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-451 --for-spec --no-implementation-order`.
 /**
@@ -590,5 +591,42 @@ describe('runs counter', () => {
     executeEndStep(status, 1);
     assert.equal(status.runs, undefined);
     assert.equal(status.currentStep, 2);
+  });
+});
+
+describe('PX-537 input digests at Step 3 completion', () => {
+  it('records input_digests on end-step 3 and clears them on start-step', () => {
+    const { spawnSync } = require('node:child_process');
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'px537-status-'));
+    try {
+      const statusFile = path.join(directory, 'CRYSTALIZE-Status.json');
+      fs.writeFileSync(path.join(directory, 'Tickets.json'), JSON.stringify({
+        phases: [{ id: -1, tickets: [{ id: 1, status: 'reviewed' }] }],
+      }));
+      fs.writeFileSync(path.join(directory, 'README.md'), '# Package\n');
+      fs.writeFileSync(path.join(directory, 'RFC.md'), '# RFC\n');
+      fs.writeFileSync(path.join(directory, 'RFC-GRAPH.json'), '{}\n');
+      fs.writeFileSync(path.join(directory, 'RFC-Dirs-Tree.json'), '{}\n');
+      fs.writeFileSync(statusFile, JSON.stringify({
+        sourceFile: path.join(directory, 'RFC.md'),
+        graphFile: path.join(directory, 'RFC-GRAPH.json'),
+        steps: { '0': 'done', '1': 'done', '2': 'done', '3': 'pending' },
+        currentStep: 3,
+        grill: { tocApproved: true, examplesApproved: true, toc: { nodes: [] }, sections: [] },
+      }));
+      const ended = spawnSync(process.execPath, [SCRIPT, `--status=${statusFile}`, 'end-step', '3'], { encoding: 'utf8' });
+      assert.equal(ended.status, 0, ended.stderr);
+      const after = JSON.parse(fs.readFileSync(statusFile, 'utf8'));
+      assert.ok(after.input_digests);
+      for (const key of ['tickets', 'boundary', 'rfc', 'graph', 'dirs']) {
+        assert.ok(Object.prototype.hasOwnProperty.call(after.input_digests, key), key);
+      }
+      assert.match(after.input_digests.rfc, /^sha256:/);
+      const started = spawnSync(process.execPath, [SCRIPT, `--status=${statusFile}`, 'start-step', '0'], { encoding: 'utf8' });
+      assert.equal(started.status, 0, started.stderr);
+      assert.equal(JSON.parse(fs.readFileSync(statusFile, 'utf8')).input_digests, undefined);
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

@@ -18,6 +18,7 @@ const {
   resolveStageStatusPath,
 } = require('../rfc-graph/lib/stage-receipt.js');
 const { writeJsonAtomically, refreshTicketDistributionDigests } = require('./add-tickets-for-phase.js');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const {
   ARTIFACT_KINDS,
   ARTIFACT_STATES,
@@ -142,14 +143,15 @@ async function rebuildTreeManifestHashes({ manifestPath, specPath }) {
  * Exposed for the owner path only; the amendment transaction never calls it,
  * because Tickets.json is written through the mutation gate alone.
  */
-// [::TICKET::] PX-400, PX-405 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-400|PX-405) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-400, PX-405, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-400|PX-405|PX-537)' --for-spec --no-implementation-order`.
 function rebuildDistributionDigests({ ticketsPath }) {
   const document = JSON.parse(fs.readFileSync(ticketsPath, 'utf8'));
   const before = JSON.stringify(document);
   refreshTicketDistributionDigests(document.phases);
   const after = JSON.stringify(document);
-  if (before !== after) writeJsonAtomically(ticketsPath, document);
-  return { refreshed: before !== after };
+  const prepared = prepareOrderedDocument(document, { targetPath: ticketsPath });
+  if (before !== after || prepared.changed) writeJsonAtomically(ticketsPath, prepared.document);
+  return { refreshed: before !== after || prepared.changed };
 }
 
 /** The stable view of a receipt used for the transaction digest. */

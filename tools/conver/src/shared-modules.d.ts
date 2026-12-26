@@ -72,6 +72,117 @@ declare module "*workspacify-order/lib/levels.mjs" {
 }
 
 // [::TICKET::] PX-482 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-482 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+declare module "*workspacify-order/lib/ticket-set-digest.mjs" {
+  export function canonicalPhaseOrder(document: unknown): Array<Record<string, unknown>>;
+  export function orderDocumentPhases(document: unknown): Record<string, unknown>;
+  export function computeCanonicalTicketSetDigest(ticketsData: unknown): string;
+  export function computeLegacyTicketSetDigest(ticketsData: unknown): string;
+  export function ticketSetDigestMatches(storedDigest: unknown, ticketsData: unknown): boolean;
+  export function isPhaseOrderOnlyTicketsChange(before: unknown, after: unknown): boolean;
+}
+
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+declare module "*workspacify-order/lib/crystal-freshness.mjs" {
+  export const CRYSTALIZE_STATUS_FILE_NAME: string;
+  export const README_FILE_NAME: string;
+  export const INPUT_DIGEST_KEYS: readonly string[];
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+  export interface CrystalFreshnessReading {
+    readonly completionInstant: number | null;
+    readonly fresh: boolean;
+    readonly reason: string;
+  }
+  export function computeCrystalInputDigests(input: {
+    packageDirectory: string;
+    ticketsPath?: string;
+    status?: unknown;
+  }): Record<string, string | null>;
+  export function computeSemanticBoundaryDigest(state: unknown, ticketsData: unknown): string | null;
+  export function parseCompletionInstant(status: unknown): number | null;
+  export function isCrystalizeArtifactFresh(input: {
+    readonly hasReadme: boolean;
+    readonly readmeText: string;
+    readonly status: unknown;
+    readonly changedAtMs: number;
+  }): boolean;
+  export function readCrystalFreshness(
+    packageDirectory: string,
+    ticketsPath: string,
+  ): CrystalFreshnessReading;
+}
+
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+declare module "*workspacify-order/lib/ticket-order-repair.mjs" {
+  export function prepareOrderedDocument(
+    document: unknown,
+    options: { targetPath: string; statusOnly?: boolean },
+  ): { document: unknown; changed: boolean; archivePath: string | null };
+  export function serializeTicketDocument(document: unknown): string;
+  export function canonicalOrder(document: unknown): { changed: boolean; findings: unknown[] };
+  export function repairTicketOrderDetailed(
+    document: unknown,
+  ): { document: unknown; changed: boolean };
+}
+
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+declare module "*workspacify-order/helpers/crystal-package.mjs" {
+  export function writeCrystalPackage(directory: string, options?: Record<string, unknown>): void;
+}
+
+declare module "*workspacify-order/lib/boundary-endpoint.mjs" {
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+  export interface SharedEndpointExplanation {
+    readonly condition: string;
+    readonly detail: string;
+  }
+  export function explainEndpoint(ticketsData: unknown, state: unknown): SharedEndpointExplanation;
+  export function isPackageEndpoint(ticketsData: unknown, state: unknown): boolean;
+  export function isTicketSetTerminal(ticketsData: unknown): boolean;
+  export function isRecord(value: unknown): value is Record<string, unknown>;
+}
+
+declare module "*workspacify-order/lib/crystal-completion.mjs" {
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+  export interface CrystalCompletionState {
+    readonly rawToken: string;
+    readonly token: string;
+    readonly fullyCrystallized: boolean;
+    readonly completedAt: number | null;
+    readonly fresh: boolean;
+    readonly endpointReady: boolean;
+    readonly ticketsTerminal: boolean;
+    readonly activeResidueIds: readonly string[];
+    readonly reason: string;
+  }
+  export function createCrystalCompletionCache(): Map<string, unknown>;
+  export function isFullyCrystallizedState(input: {
+    rawToken: string;
+    crystalFresh: boolean;
+    endpointReady: boolean;
+    ticketsTerminal: boolean;
+    activeResidueIds?: readonly string[];
+  }): boolean;
+  export function formatCrystalDisplayToken(input: {
+    rawToken: string;
+    fullyCrystallized: boolean;
+  }): string;
+  export function evaluateFullyCrystallized(input: {
+    packageDirectory: string;
+    ticketsPath?: string;
+    cache?: Map<string, unknown>;
+  }): CrystalCompletionState;
+  export function readCrystalDisplayState(
+    packageDirectory: string,
+    cache?: Map<string, unknown>,
+  ): CrystalCompletionState;
+  export function readCrystalDisplayToken(
+    packageDirectory: string,
+    cache?: Map<string, unknown>,
+  ): string;
+}
+
 declare module "*workspacify-order/lib/crystal-token.mjs" {
   export const CRYSTALIZE_STATUS_FILE_NAME: string;
   export const README_FILE_NAME: string;

@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-480 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-480 --for-spec --no-implementation-order`.
 // PX-480 @verifies C001 @verifies C002 @verifies C003 @verifies C004
 import { test } from 'node:test';
@@ -25,6 +26,7 @@ import {
   readCrystalImageSource,
 } from '../../.claude/scripts/conver/draw-progress-gif.js';
 import { INITIAL_TIME, makeModel, packageModel, stageEvent } from './models.mjs';
+import { writeCrystalPackage } from '../workspacify-order/helpers/crystal-package.mjs';
 
 const PACKAGE = { id: 'pkg-1', name: 'pkg-1', path: 'pkg-1' };
 const WORKSPACE = { initialT: INITIAL_TIME };
@@ -87,11 +89,13 @@ function statusWithResidues(residues) {
 }
 
 test('C001 the shared token decides the badge: resolved residues with a clean README are complete', () => {
-  const directory = packageDirectory({
-    'CRYSTALIZE-Status.json': statusWithResidues([{ id: 'H1', state: 'resolved' }]),
-    'README.md': '# package\n',
-  });
+  const directory = packageDirectory({});
   const status = statusWithResidues([{ id: 'H1', state: 'resolved' }]);
+  writeCrystalPackage(directory, {
+    readme: '# package\n',
+    completedAt: COMPLETED_AT,
+    statusExtras: { grill: status.grill },
+  });
   const pkg = derivePackageState(
     { ...PACKAGE, dir: directory },
     makeArtifacts(status, directory),
@@ -125,10 +129,35 @@ test('C001 a README residue or template marker withholds the badge', () => {
   }
 });
 
+test('C006 amend-added non-terminal tickets and stale inputs withhold the badge', () => {
+  for (const options of [
+    { ticketStatus: 'todo' },
+    { staleAfterDigest: true },
+    { writeBoundary: false },
+  ]) {
+    const directory = packageDirectory({});
+    writeCrystalPackage(directory, {
+      readme: '# package\n',
+      completedAt: COMPLETED_AT,
+      ...options,
+    });
+    const pkg = derivePackageState(
+      { ...PACKAGE, dir: directory },
+      makeArtifacts(statusWithResidues([]), directory),
+      WORKSPACE,
+      [],
+      [],
+    ).packageModel;
+    assert.equal(pkg.crystalizedAt, undefined);
+  }
+});
+
 test('C001 crystalizedAt does not change obligations or stage progress', () => {
-  const completeDirectory = packageDirectory({
-    'CRYSTALIZE-Status.json': statusWithResidues([]),
-    'README.md': '# package\n',
+  const completeDirectory = packageDirectory({});
+  writeCrystalPackage(completeDirectory, {
+    readme: '# package\n',
+    completedAt: COMPLETED_AT,
+    statusExtras: { grill: statusWithResidues([]).grill },
   });
   const residueDirectory = packageDirectory({
     'CRYSTALIZE-Status.json': statusWithResidues([{ id: 'H1' }]),

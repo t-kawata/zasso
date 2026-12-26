@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // runner.ts — the strict 5-layer execution loop.
@@ -1490,6 +1491,12 @@ export async function runDisplayedCommand(input: DisplayedCommandInput): Promise
         backupRoot,
         journalPaths,
       });
+      for (const accepted of diff.acceptedProtectedChanges ?? []) {
+        process.stdout.write(
+          `[guard] accepted phase-order-only protected change path=${accepted.path} ` +
+            `backup=${accepted.backup ?? "-"} digest=${accepted.digestBefore ?? "-"}->${accepted.digestAfter}\n`,
+        );
+      }
       const protectedViolations = diff.violations.filter(
         (violation) => violation.reason === "PROTECTED_STATE" || contractPaths.has(violation.path),
       );

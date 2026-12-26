@@ -12,27 +12,36 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  utimesSync,
 } from "node:fs";
 import path from "node:path";
 
 import { writeFileAtomically } from "../atomic-write.js";
 import { readTicketsTextWithRetry } from "../tickets.js";
-import type { TicketsReadOptions } from "../tickets.js";
+import type { TicketsJson, TicketsReadOptions } from "../tickets.js";
+import { migrateBoundaryDigest } from "../boundary-state.js";
+import {
+  computeCanonicalTicketSetDigest,
+  computeLegacyTicketSetDigest,
+  isPhaseOrderOnlyTicketsChange,
+  orderDocumentPhases,
+} from "../../.claude/scripts/workspacify-order/lib/ticket-set-digest.mjs";
 import type { CommandScope } from "./scope.js";
 import {
   WORKSPACE_OUTPUT_CONTRACTS,
-// [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-530, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-530|PX-537)' --for-spec --no-implementation-order`.
   type WorkspaceOutputContract,
   workspaceOutputContractsFor,
 } from "./workspace-outputs.js";
 import { validateHistoryRecord } from "../../.claude/scripts/conver/progress-gif/history.js";
 
-// [::TICKET::] PX-509, PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-530)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-509, PX-530, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-530|PX-537)' --for-spec --no-implementation-order`.
 export interface WorkspaceSnapshot {
   readonly head: string;
   readonly statusPaths: readonly string[];
   readonly protectedContents: Readonly<Record<string, string>>;
   readonly protectedIdentities: Readonly<Record<string, string | null>>;
+  readonly protectedMtimes?: Readonly<Record<string, number | null>>;
   /** Pre-command bytes of declared workspace-root outputs, keyed by relative path. */
   readonly workspaceOutputContents: Readonly<Record<string, string>>;
 }
@@ -53,10 +62,20 @@ export interface DiffViolation {
   readonly provenance?: Provenance;
 }
 
-// [::TICKET::] PX-509 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-509 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-509, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-537)' --for-spec --no-implementation-order`.
+export interface AcceptedProtectedChange {
+  readonly path: string;
+  readonly kind: "phase-order";
+  readonly backup: string | null;
+  readonly digestBefore: string | null;
+  readonly digestAfter: string;
+}
+
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 export interface DiffResult {
   readonly violations: readonly DiffViolation[];
   readonly restored: readonly string[];
+  readonly acceptedProtectedChanges?: readonly AcceptedProtectedChange[];
 }
 
 const MAX_PROTECTED_FILES = 2_000;
@@ -296,6 +315,7 @@ export function snapshotWorkspace(
 ): WorkspaceSnapshot {
   const protectedContents: Record<string, string> = {};
   const protectedIdentities: Record<string, string | null> = {};
+  const protectedMtimes: Record<string, number | null> = {};
   for (const file of collectProtectedFiles(scope)) {
     const relative = relativeWorkspacePath(root, file);
     let content: string;
@@ -309,6 +329,11 @@ export function snapshotWorkspace(
       }
     }
     protectedContents[relative] = content;
+    try {
+      protectedMtimes[relative] = statSync(file).mtimeMs;
+    } catch {
+      protectedMtimes[relative] = null;
+    }
     if (isHeartbeatFile(relative)) protectedIdentities[relative] = readIdentity(relative, content);
   }
   const workspaceOutputContents = scope.workspaceRoot === null ? {} : snapshotWorkspaceOutputContents(root);
@@ -317,6 +342,7 @@ export function snapshotWorkspace(
     statusPaths: readStatusPaths(root),
     protectedContents,
     protectedIdentities,
+    protectedMtimes,
     workspaceOutputContents,
   };
 }
@@ -347,11 +373,20 @@ export function classifyProvenance(
     : "unproven";
 }
 
-/** Atomically restore one protected file from the snapshot. */
-// [::TICKET::] PX-509, PX-512, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512|PX-518)' --for-spec --no-implementation-order`.
-function restore(root: string, relative: string, content: string): void {
+/** Atomically restore one protected file from the snapshot, preserving its mtime. */
+// [::TICKET::] PX-509, PX-512, PX-518, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-509|PX-512|PX-518|PX-537)' --for-spec --no-implementation-order`.
+function restore(
+  root: string,
+  relative: string,
+  content: string,
+  mtimeMs?: number | null,
+): void {
   const file = path.join(root, relative);
   writeFileAtomically(file, content);
+  if (typeof mtimeMs === "number" && Number.isFinite(mtimeMs)) {
+    const restoredTime = new Date(mtimeMs);
+    utimesSync(file, restoredTime, restoredTime);
+  }
 }
 
 /** One corrupt Tickets.json repaired from the last valid recovery source. */
@@ -614,8 +649,73 @@ function verifyWorkspaceOutputContracts(
   return { violations, restored, handledPaths };
 }
 
+/** Parse a valid Tickets document; malformed or non-document text is null. */
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+function parseTicketsDocument(text: string): TicketsJson | null {
+  if (!isValidTicketsDocument(text)) return null;
+  try {
+    return JSON.parse(text) as TicketsJson;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Accept a protected change whose only difference is phase array order.
+ * The canonical PX-first order and a matching boundary digest are saved together;
+ * an audit record names the backup when one was written.
+ */
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+function acceptPhaseOrderOnlyChange(input: {
+  readonly root: string;
+  readonly relative: string;
+  readonly before: string;
+  readonly after: string;
+  readonly backupRoot: string | undefined;
+  readonly recordBackup: (relative: string, content: string) => string | null;
+}): AcceptedProtectedChange | null {
+  const { root, relative, before, after, backupRoot, recordBackup } = input;
+  const beforeDocument = parseTicketsDocument(before);
+  const afterDocument = parseTicketsDocument(after);
+  if (
+    beforeDocument === null
+    || afterDocument === null
+    || !isPhaseOrderOnlyTicketsChange(beforeDocument, afterDocument)
+  ) {
+    return null;
+  }
+  const file = path.join(root, relative);
+  const canonicalDocument = orderDocumentPhases(afterDocument) as unknown as TicketsJson;
+  const canonicalText = `${JSON.stringify(canonicalDocument, null, 2)}\n`;
+  let ticketBackup: string | null = null;
+  if (canonicalText !== after) {
+    ticketBackup = recordBackup(relative, after);
+    writeFileAtomically(file, canonicalText);
+  }
+  const packageDirectory = path.dirname(file);
+  const relativeDirectory = path.posix.dirname(relative);
+  const boundaryBackup = backupRoot === undefined
+    ? undefined
+    : path.join(backupRoot, relativeDirectory, ".conver-boundary.json");
+  const migration = migrateBoundaryDigest(
+    packageDirectory,
+    canonicalDocument,
+    {
+      previousTicketsData: beforeDocument,
+      ...(boundaryBackup === undefined ? {} : { backupPath: boundaryBackup }),
+    },
+  );
+  return {
+    path: relative,
+    kind: "phase-order",
+    backup: migration.backupPath ?? ticketBackup,
+    digestBefore: migration.digestBefore ?? computeLegacyTicketSetDigest(beforeDocument),
+    digestAfter: migration.digestAfter ?? computeCanonicalTicketSetDigest(canonicalDocument),
+  };
+}
+
 /** Compare the workspace after the command and restore protected state. */
-// [::TICKET::] PX-531 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-531 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-531, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-531|PX-537)' --for-spec --no-implementation-order`.
 export function verifyWorkspace(
   snapshot: WorkspaceSnapshot,
   root: string,
@@ -624,6 +724,8 @@ export function verifyWorkspace(
 ): DiffResult {
   const violations: DiffViolation[] = [];
   const restored: string[] = [];
+  const acceptedProtectedChanges: AcceptedProtectedChange[] = [];
+  const acceptedBoundaryContents = new Map<string, string>();
   const ticketCommand = TICKET_COMMANDS.has(options.command);
   const policyAllowsTickets = scope.policy !== undefined
     && scope.policy.kind !== "package"
@@ -635,21 +737,28 @@ export function verifyWorkspace(
       ? null
       : writeRestoreBackup(root, relative, content, options.backupRoot);
 
-  for (const [relative, before] of Object.entries(snapshot.protectedContents)) {
+  // Ticket files are evaluated first so a matching boundary migration is known
+  // before the boundary file itself reaches the protected-state loop.
+  const protectedEntries = Object.entries(snapshot.protectedContents).sort(([left], [right]) =>
+    Number(right.endsWith("Tickets.json")) - Number(left.endsWith("Tickets.json")),
+  );
+  for (const [relative, before] of protectedEntries) {
     const file = path.join(root, relative);
     if (isTicketsJsonPath(relative) && !isValidTicketsSnapshot(before)) {
       throw new Error(`invalid Tickets.json snapshot for ${relative}`);
     }
     const provenance = classifyProvenance(journalPaths, file);
+    const originalMtime = snapshot.protectedMtimes?.[relative] ?? null;
     if (!existsSync(file)) {
       const backup = recordBackup(relative, before);
-      restore(root, relative, before);
+      restore(root, relative, before, originalMtime);
       restored.push(relative);
       violations.push({ path: relative, reason: "PROTECTED_STATE", backup, provenance });
       continue;
     }
     const after = readFileSync(file, "utf8");
     if (after === before) continue;
+    if (acceptedBoundaryContents.get(relative) === after) continue;
     if (relative.endsWith(".conver-history.jsonl") && after.startsWith(before)) continue;
     // A ticket command owns only its package's Tickets.json and must leave it
     // a valid Tickets document; cross-package or malformed writes are violations.
@@ -660,12 +769,31 @@ export function verifyWorkspace(
     ) {
       continue;
     }
+    if (relative.endsWith("Tickets.json")) {
+      const accepted = acceptPhaseOrderOnlyChange({
+        root,
+        relative,
+        before,
+        after,
+        backupRoot: options.backupRoot,
+        recordBackup,
+      });
+      if (accepted !== null) {
+        acceptedProtectedChanges.push(accepted);
+        const boundaryRelative = path.posix.join(path.posix.dirname(relative), ".conver-boundary.json");
+        const boundaryFile = path.join(root, boundaryRelative);
+        if (existsSync(boundaryFile)) {
+          acceptedBoundaryContents.set(boundaryRelative, readFileSync(boundaryFile, "utf8"));
+        }
+        continue;
+      }
+    }
     if (isHeartbeatFile(relative)) {
       const identity = readIdentity(relative, after);
       if (identity !== null && identity === snapshot.protectedIdentities[relative]) continue;
     }
     const backup = recordBackup(relative, after);
-    restore(root, relative, before);
+    restore(root, relative, before, originalMtime);
     restored.push(relative);
     violations.push({ path: relative, reason: "PROTECTED_STATE", backup, provenance });
   }
@@ -746,5 +874,5 @@ export function verifyWorkspace(
     }
   }
 
-  return { violations, restored };
+  return { violations, restored, acceptedProtectedChanges };
 }

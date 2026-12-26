@@ -13,12 +13,20 @@
 // govern: a completed find whose digest differs (the set changed), and a record with
 // no started boundary but a review timestamp or pending resolve.
 // [::TICKET::] PX-446 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-446 --for-spec --no-implementation-order`.
-import { createHash } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { TicketsJson } from "./tickets.js";
-import { isTerminalStatus, ticketKeyOf } from "./ticket-status.js";
+import { ticketKeyOf } from "./ticket-status.js";
 import type { WorkspacePackage } from "./workspace.js";
+import {
+  computeCanonicalTicketSetDigest,
+  computeLegacyTicketSetDigest,
+  ticketSetDigestMatches,
+} from "../.claude/scripts/workspacify-order/lib/ticket-set-digest.mjs";
+import {
+  explainEndpoint as sharedExplainEndpoint,
+  isTicketSetTerminal as sharedIsTicketSetTerminal,
+} from "../.claude/scripts/workspacify-order/lib/boundary-endpoint.mjs";
 
 /** The state file sits beside Tickets.json so a package carries its own completion. */
 export const BOUNDARY_STATE_FILE = ".conver-boundary.json";
@@ -106,12 +114,9 @@ export function boundaryStatePath(packageDirectory: string): string {
   return path.join(packageDirectory, BOUNDARY_STATE_FILE);
 }
 
-/** A digest of the ticket set that ignores formatting, key order and the round. */
+/** A digest of the ticket set that ignores formatting, key order, the round and PX position. */
 export function computeTicketSetDigest(ticketsData: TicketsJson): string {
-  const lines = ticketsData.phases.flatMap((phase) =>
-    phase.tickets.map((ticket) => `${phase.id}:${ticket.id}:${ticket.status}`),
-  );
-  return "sha256:" + createHash("sha256").update(lines.join("\n")).digest("hex");
+  return computeCanonicalTicketSetDigest(ticketsData);
 }
 
 /** Ticket keys in phase-array then ticket-array order, the declared implementation order. */
@@ -123,13 +128,11 @@ export function ticketKeysOf(ticketsData: TicketsJson): string[] {
 
 /** True when every ticket is terminal. A non-terminal forNextRound ticket still blocks. */
 export function isTicketSetTerminal(ticketsData: TicketsJson): boolean {
-  return ticketsData.phases.every((phase) =>
-    phase.tickets.every((ticket) => isTerminalStatus(ticket.status)),
-  );
+  return sharedIsTicketSetTerminal(ticketsData);
 }
 
 /** Why a package is not at its endpoint, in the predicate's evaluation order. */
-// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-512, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-512|PX-537)' --for-spec --no-implementation-order`.
 export type EndpointCondition =
   | "TERMINAL_MISSING"
   | "BOUNDARY_MISSING"
@@ -146,11 +149,6 @@ export interface EndpointExplanation {
   readonly detail: string;
 }
 
-// [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
-function describeEndpoint(condition: EndpointCondition, detail: string): EndpointExplanation {
-  return { condition, detail };
-}
-
 /**
  * Name the first condition that keeps a package from its endpoint.
  *
@@ -164,55 +162,7 @@ export function explainEndpoint(
   ticketsData: TicketsJson,
   state: BoundaryState | null,
 ): EndpointExplanation {
-  if (state === null) return describeEndpoint("BOUNDARY_MISSING", "no boundary record");
-  if (state.version !== BOUNDARY_STATE_VERSION) {
-    return describeEndpoint("BOUNDARY_MISSING", `boundary record version ${state.version}`);
-  }
-  if (!isTicketSetTerminal(ticketsData)) {
-    return describeEndpoint("TERMINAL_MISSING", "a ticket is not terminal");
-  }
-  if (state.reviewedSinceResolve !== 0) {
-    return describeEndpoint(
-      "REVIEWED_SINCE_RESOLVE",
-      `${state.reviewedSinceResolve} reviewed ticket(s) waiting for resolve`,
-    );
-  }
-  if (state.ticketSetDigest === null) {
-    return describeEndpoint("BOUNDARY_MISSING", "no ticket-set digest in the record");
-  }
-  if (state.ticketSetDigest !== computeTicketSetDigest(ticketsData)) {
-    return describeEndpoint("DIGEST_MISMATCH", "the ticket set changed after the boundary");
-  }
-  if (totalTickets(ticketsData) > 0 && state.lastReviewedAt === null) {
-    return describeEndpoint("STALE_REVIEW", "the record carries no review time");
-  }
-  if (
-    state.completionSource === BOUNDARY_COMPLETION_LEGACY &&
-    state.consolidate === null &&
-    state.find === null
-  ) {
-    return typeof state.adoptedAt === "string"
-      ? describeEndpoint("READY", "legacy completion adopted")
-      : describeEndpoint("LEGACY_NOT_ADOPTED", "legacy completion was not adopted");
-  }
-  if (state.consolidate?.status !== BOUNDARY_STATUS_COMPLETE) {
-    return state.consolidate?.status === BOUNDARY_STATUS_IN_PROGRESS
-      ? describeEndpoint("BOUNDARY_IN_PROGRESS", "consolidate is in progress")
-      : describeEndpoint("BOUNDARY_MISSING", "consolidate did not complete");
-  }
-  if (state.find === null) return describeEndpoint("BOUNDARY_MISSING", "find did not run");
-  if (
-    state.find.status !== BOUNDARY_STATUS_COMPLETE &&
-    state.find.status !== BOUNDARY_STATUS_SKIPPED
-  ) {
-    return state.find.status === BOUNDARY_STATUS_IN_PROGRESS
-      ? describeEndpoint("BOUNDARY_IN_PROGRESS", "find is in progress")
-      : describeEndpoint("BOUNDARY_MISSING", "find did not complete");
-  }
-  if (!boundaryFinishedAfterLastReview(state)) {
-    return describeEndpoint("STALE_REVIEW", "the boundary finished before the last review");
-  }
-  return describeEndpoint("READY", "the record proves the boundary for this ticket set");
+  return sharedExplainEndpoint(ticketsData, state) as EndpointExplanation;
 }
 
 /**
@@ -406,6 +356,74 @@ export function markFindSkipped(
   };
 }
 
+/** Result of migrating one legacy boundary digest to the canonical spelling. */
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+export interface BoundaryDigestMigration {
+  readonly changed: boolean;
+  readonly backupPath: string | null;
+  readonly digestBefore: string | null;
+  readonly digestAfter: string;
+}
+
+/**
+ * Migrate a boundary digest that matched the pre-repair phase order to the
+ * canonical PX-first digest. The backup is written before the atomic replacement,
+ * and a digest that does not match the ticket set is left untouched.
+ */
+export function migrateBoundaryDigest(
+  packageDirectory: string,
+  ticketsData: TicketsJson,
+  options: {
+    backupRoot?: string;
+    backupPath?: string;
+    io?: BoundaryStateIo;
+    /** The document in its pre-repair phase order, when the caller reparented phases. */
+    previousTicketsData?: TicketsJson;
+  } = {},
+): BoundaryDigestMigration {
+  const io = options.io ?? nodeBoundaryStateIo;
+  const canonicalDigest = computeTicketSetDigest(ticketsData);
+  const state = readBoundaryState(packageDirectory, io);
+  if (state === null || state.ticketSetDigest === null) {
+    return { changed: false, backupPath: null, digestBefore: null, digestAfter: canonicalDigest };
+  }
+  if (state.ticketSetDigest === canonicalDigest) {
+    return {
+      changed: false,
+      backupPath: null,
+      digestBefore: state.ticketSetDigest,
+      digestAfter: canonicalDigest,
+    };
+  }
+  const matchesPrevious = options.previousTicketsData !== undefined
+    && state.ticketSetDigest === computeLegacyTicketSetDigest(options.previousTicketsData);
+  if (!matchesPrevious && !ticketSetDigestMatches(state.ticketSetDigest, ticketsData)) {
+    return {
+      changed: false,
+      backupPath: null,
+      digestBefore: state.ticketSetDigest,
+      digestAfter: canonicalDigest,
+    };
+  }
+  const raw = io.readFile(boundaryStatePath(packageDirectory));
+  const backupPath = options.backupPath
+    ?? (options.backupRoot === undefined
+      ? null
+      : path.join(options.backupRoot, `${state.packageId || "package"}-boundary-state.json`));
+  if (backupPath !== null) {
+    mkdirSync(path.dirname(backupPath), { recursive: true });
+    writeFileSync(backupPath, raw, "utf8");
+  }
+  const next: BoundaryState = { ...state, ticketSetDigest: canonicalDigest };
+  writeBoundaryState(packageDirectory, next, io);
+  return {
+    changed: true,
+    backupPath,
+    digestBefore: state.ticketSetDigest,
+    digestAfter: canonicalDigest,
+  };
+}
+
 /** Read a complete record, or null when it is missing, corrupt, or from another schema. */
 export function readBoundaryState(
   packageDirectory: string,
@@ -446,34 +464,6 @@ export function writeBoundaryState(
   io.rename(temporary, file);
 }
 
-// [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
-function totalTickets(ticketsData: TicketsJson): number {
-  return ticketsData.phases.reduce(
-    (count, phase) => count + phase.tickets.length,
-    0,
-  );
-}
-
-// [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
-function boundaryFinishedAfterLastReview(state: BoundaryState): boolean {
-  if (state.lastReviewedAt === null) return true;
-  const lastReviewed = Date.parse(state.lastReviewedAt);
-  if (Number.isNaN(lastReviewed)) return false;
-
-  const consolidateFinished = parseFinishedAt(state.consolidate);
-  if (consolidateFinished === null || consolidateFinished < lastReviewed) return false;
-  if (state.find?.status === BOUNDARY_STATUS_SKIPPED) return true;
-
-  const findFinished = parseFinishedAt(state.find);
-  return findFinished !== null && findFinished >= lastReviewed;
-}
-
-// [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
-function parseFinishedAt(record: BoundaryCommandRecord | null): number | null {
-  if (record?.finishedAt === null || record?.finishedAt === undefined) return null;
-  const parsed = Date.parse(record.finishedAt);
-  return Number.isNaN(parsed) ? null : parsed;
-}
 
 // [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
 function isMissingFileError(error: unknown): boolean {

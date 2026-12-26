@@ -38,6 +38,7 @@ const { validateTocStructure } = require('./validate-toc-structure.js');
 const { registerResidue, reconcileResidues } = require('./residue-registry.js');
 const { validateRequirementRetirement, evaluateFileTextCondition, findRequirementGraphFile } = require('../drill-rfc-down/lib/residue-lifecycle.mjs');
 const { emitDiagnostic } = require('../lib/diagnostic');
+const { computeCrystalInputDigests } = require('../workspacify-order/lib/crystal-freshness.cjs');
 
 /** CLI flag: explicit status file path */
 const FLAG_STATUS = '--status=';
@@ -892,7 +893,7 @@ Step numbers: ${MIN_STEP} to ${MAX_STEP}
 /**
  * main — parse arguments, dispatch subcommand, write atomically.
  */
-// [::TICKET::] PX-152, PX-153, PX-154, PX-155, PX-156, PX-401, PX-451, PX-452, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-152|PX-153|PX-154|PX-155|PX-156|PX-401|PX-451|PX-452|PX-529)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-152, PX-153, PX-154, PX-155, PX-156, PX-401, PX-451, PX-452, PX-529, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-152|PX-153|PX-154|PX-155|PX-156|PX-401|PX-451|PX-452|PX-529|PX-537)' --for-spec --no-implementation-order`.
 function main() {
   let parsed;
   try {
@@ -1010,8 +1011,14 @@ function main() {
   status.updated_at = new Date().toISOString();
   if (parsed.subcommand === 'end-step' && parsed.stepNumber === MAX_STEP) {
     status.completed_at = new Date().toISOString();
+    status.input_digests = computeCrystalInputDigests({
+      packageDirectory: path.dirname(statusPath),
+      ticketsPath: path.join(path.dirname(statusPath), 'Tickets.json'),
+      status,
+    });
   } else if (parsed.subcommand === 'start-step' || parsed.subcommand === 'fail-step' || parsed.subcommand === 'reset-to-step') {
     delete status.completed_at;
+    delete status.input_digests;
   }
 
   try {

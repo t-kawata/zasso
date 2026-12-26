@@ -23,6 +23,7 @@ const { diffFindings } = require('../lib/finding-delta.js');
 const { STAGE_STATUS_FILES, digestFile } = require('../rfc-graph/lib/stage-receipt.js');
 const { ticketIdentity } = require('./lib/ticket-identity.js');
 const { pruneEmptyPhases, findEmptyPhases } = require('./lib/phase-consolidation.js');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 const { writeTicketDistributionAggregate } = require('./add-tickets-for-phase.js');
 
@@ -372,7 +373,7 @@ function updateSplitReceipt(packageDirectory, afterDigest, manifest) {
  *   graphPath?: string, dirsTreePath?: string, specPath?: string, viewPath?: string,
  *   treeManifestPath?: string, filesChanged?: boolean}} input
  */
-// [::TICKET::] PX-378, PX-443, PX-486 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-378|PX-443|PX-486) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-378, PX-443, PX-486, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-378|PX-443|PX-486|PX-537)' --for-spec --no-implementation-order`.
 function runMutationGate(input) {
   const {
     ticketsPath,
@@ -402,7 +403,7 @@ function runMutationGate(input) {
   // candidate and its id is recorded. What survives the prune is refused before
   // staging, so a refused candidate never touches the file.
   const pruned = pruneEmptyPhases(after, { excludedPhases: after?.identity?.excludedPhases });
-  const candidate = pruned.document;
+  const candidate = prepareOrderedDocument(pruned.document, { targetPath: ticketsPath }).document;
   const mutationManifest = pruned.changed
     ? { ...manifest, prunedPhases: pruned.removed }
     : manifest;

@@ -33,6 +33,7 @@ const {
 } = require('./lib/ticket-identity-renumber.js');
 const { resolveCondensePolicy } = require('./lib/ticket-partition.js');
 const { validateTickets } = require('../lib/validate-tickets.js');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
 const {
   writeTicketDistributionAggregate,
@@ -316,7 +317,7 @@ function rebuildDistributionAggregate(document) {
 }
 
 /** Repair one package. */
-// [::TICKET::] PX-402, PX-521 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-521)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-402, PX-521, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-402|PX-521|PX-537)' --for-spec --no-implementation-order`.
 function normalizeTickets(options = {}) {
   const ticketsPath = path.resolve(options.ticketsPath ?? 'Tickets.json');
   if (!fs.existsSync(ticketsPath)) return { ok: false, code: 'TICKETS_MISSING', detail: ticketsPath };
@@ -376,7 +377,10 @@ function normalizeTickets(options = {}) {
   const stamp = new Date().toISOString().replace(STAMP_PATTERN, '-');
   const archivePath = path.join(directory, `${ARCHIVE_PREFIX}${stamp}.json`);
   fs.copyFileSync(ticketsPath, archivePath);
-  writeJsonAtomically(ticketsPath, candidate);
+  writeJsonAtomically(
+    ticketsPath,
+    prepareOrderedDocument(candidate, { targetPath: ticketsPath }).document,
+  );
 
   const verdict = typeof options.verify === 'function'
     ? options.verify({ ticketsPath, directory, document: candidate })

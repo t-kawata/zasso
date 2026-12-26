@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 /**
  * list-phases-and-tickets.test.cjs — Tests for list-phases-and-tickets.js
  *
@@ -7,19 +8,21 @@
  * 3. resolveCheckbox falls back to '[ ]' for unknown statuses
  * 4. Full rendering outputs '- [R1]' for a ticket with status R1
  * 5. orderPhasesPxFirst moves the PX phase (id === -1) to the front only when needed
- * 6. persistPxFirstOrder rewrites Tickets.json PX-first, skipping the write when unchanged
+ * 6. listing a PX-not-first document renders PX first without writing Tickets.json
  */
 
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
   resolveCheckbox,
   renderTicketLines,
-  orderPhasesPxFirst,
-  persistPxFirstOrder
+  orderPhasesPxFirst
 } = require('../.claude/scripts/tickets/list-phases-and-tickets.js');
+
+const LIST_SCRIPT = path.resolve(__dirname, '../.claude/scripts/tickets/list-phases-and-tickets.js');
 
 // ============================================================
 // Unit tests: resolveCheckbox
@@ -104,7 +107,7 @@ assert.strictEqual(orderPhasesPxFirst(undefined), undefined, 'undefined -> uncha
 assert.strictEqual(orderPhasesPxFirst(null), null, 'null -> unchanged');
 
 // ============================================================
-// persistPxFirstOrder: file write-back tests
+// Listing purity: PX first on stdout, file bytes and mtime untouched
 // ============================================================
 
 function writeTempTickets(phases) {
@@ -118,70 +121,25 @@ function removeTempFile(fp) {
   fs.rmSync(path.dirname(fp), { recursive: true, force: true });
 }
 
-// PX in the middle -> file is rewritten with PX first, 2-space + trailing newline
+// PX in the middle -> stdout is PX first, file is never written
 {
   const fp = writeTempTickets([
-    { id: 0, name: 'P0', tickets: [] },
-    { id: -1, name: 'PX', tickets: [] },
+    { id: 0, name: 'P0', tickets: [{ id: 1, phaseId: 0, status: 'todo', title: 'zero' }] },
+    { id: -1, name: 'PX', tickets: [{ id: 1, phaseId: -1, status: 'todo', title: 'independent' }] },
     { id: 1, name: 'P1', tickets: [] }
   ]);
   try {
-    const data = JSON.parse(fs.readFileSync(fp, 'utf8'));
-    const wrote = persistPxFirstOrder(fp, data);
-    assert.strictEqual(wrote, true, 'order changed -> must write');
-    const after = JSON.parse(fs.readFileSync(fp, 'utf8'));
-    assert.deepStrictEqual(phaseIds(after.phases), [-1, 0, 1], 'file now has PX first');
-    const raw = fs.readFileSync(fp, 'utf8');
-    assert.ok(raw.endsWith('}\n'), 'trailing newline preserved');
-    assert.ok(raw.includes('\n  "phases"'), '2-space indentation preserved');
-  } finally {
-    removeTempFile(fp);
-  }
-}
-
-// PX already first -> file is NOT rewritten
-{
-  const fp = writeTempTickets([
-    { id: -1, name: 'PX', tickets: [] },
-    { id: 0, name: 'P0', tickets: [] }
-  ]);
-  try {
-    const data = JSON.parse(fs.readFileSync(fp, 'utf8'));
     const beforeRaw = fs.readFileSync(fp, 'utf8');
     const beforeMtime = fs.statSync(fp).mtimeMs;
-    const wrote = persistPxFirstOrder(fp, data);
-    assert.strictEqual(wrote, false, 'already first -> no write');
-    assert.strictEqual(fs.readFileSync(fp, 'utf8'), beforeRaw, 'file content unchanged');
+    const first = spawnSync(process.execPath, [LIST_SCRIPT, fp], { encoding: 'utf8' });
+    assert.strictEqual(first.status, 0, first.stderr);
+    assert.ok(first.stdout.indexOf('PX-1') < first.stdout.indexOf('P0-1'), 'stdout lists PX first');
+    assert.strictEqual(fs.readFileSync(fp, 'utf8'), beforeRaw, 'file bytes unchanged');
     assert.strictEqual(fs.statSync(fp).mtimeMs, beforeMtime, 'file mtime unchanged');
-  } finally {
-    removeTempFile(fp);
-  }
-}
-
-// PX absent -> file is NOT rewritten
-{
-  const fp = writeTempTickets([
-    { id: 0, name: 'P0', tickets: [] },
-    { id: 1, name: 'P1', tickets: [] }
-  ]);
-  try {
-    const data = JSON.parse(fs.readFileSync(fp, 'utf8'));
-    const wrote = persistPxFirstOrder(fp, data);
-    assert.strictEqual(wrote, false, 'PX absent -> no write');
-    const after = JSON.parse(fs.readFileSync(fp, 'utf8'));
-    assert.deepStrictEqual(phaseIds(after.phases), [0, 1], 'phase order untouched');
-  } finally {
-    removeTempFile(fp);
-  }
-}
-
-// Empty phases -> no write
-{
-  const fp = writeTempTickets([]);
-  try {
-    const data = JSON.parse(fs.readFileSync(fp, 'utf8'));
-    const wrote = persistPxFirstOrder(fp, data);
-    assert.strictEqual(wrote, false, 'empty phases -> no write');
+    const second = spawnSync(process.execPath, [LIST_SCRIPT, fp], { encoding: 'utf8' });
+    assert.strictEqual(second.status, 0, second.stderr);
+    assert.strictEqual(second.stdout, first.stdout, 'repeated listing is idempotent');
+    assert.strictEqual(fs.statSync(fp).mtimeMs, beforeMtime, 'repeated listing never writes');
   } finally {
     removeTempFile(fp);
   }

@@ -9,6 +9,7 @@
 // and this module. It is the test that makes "shared, not copied" falsifiable.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +21,7 @@ import {
   formatStageTokens,
   readCrystalToken,
   readStageTokens,
-// [::TICKET::] PX-460, PX-477 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-460|PX-477) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-460, PX-477, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-460|PX-477|PX-537)' --for-spec --no-implementation-order`.
   type StageSource,
 } from "./stage-progress.js";
 import { materializeOrderWorkspace } from "../../tests/workspacify-order/helpers/order-workspace.mjs";
@@ -28,6 +29,7 @@ import { renderHeader } from "./layout.js";
 import { loadWorkspace } from "../../.claude/scripts/workspacify-order/lib/workspace.mjs";
 import { buildModel } from "../../.claude/scripts/workspacify-order/lib/levels.mjs";
 import { readPipelineCells } from "../../.claude/scripts/workspacify-order/lib/pipeline-cells.mjs";
+import { computeCrystalInputDigests } from "../../.claude/scripts/workspacify-order/lib/crystal-freshness.mjs";
 import type { PipelineCell } from "../../.claude/scripts/workspacify-order/lib/pipeline-cells.mjs";
 
 // [::TICKET::] PX-460 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-460 --for-spec --no-implementation-order`.
@@ -250,11 +252,44 @@ describe("readStageTokens crystal token", () => {
     const { fixture, source } = stageFixture();
     t.after(() => fixture.remove());
     const directory = join(fixture.root, fixture.pathOf.get("pkg-0001")!);
+    const tickets = {
+      phases: [{
+        id: -1,
+        name: "PX",
+        tickets: [{ id: 1, phaseId: -1, status: "reviewed", title: "ticket-1" }],
+      }],
+    };
+    const digest = "sha256:" + createHash("sha256").update("-1:1:reviewed").digest("hex");
+    writeFileSync(join(directory, "Tickets.json"), JSON.stringify(tickets));
+    writeFileSync(join(directory, ".conver-boundary.json"), JSON.stringify({
+      version: 1,
+      packageId: "pkg-0001",
+      lastReviewedTicketKey: "PX-1",
+      lastReviewedAt: "2026-12-02T00:00:00.000Z",
+      reviewedSinceResolve: 0,
+      ticketSetDigest: digest,
+      consolidate: { status: "COMPLETE", startedAt: "2026-12-02T00:00:01.000Z", finishedAt: "2026-12-02T00:00:02.000Z", addedTicketKeys: [] },
+      find: { status: "COMPLETE", startedAt: "2026-12-02T00:00:03.000Z", finishedAt: "2026-12-02T00:00:04.000Z", addedTicketKeys: [] },
+      completionSource: "boundary",
+      adoptedAt: null,
+    }));
     writeFileSync(join(directory, "README.md"), "# Package\n");
-    writeFileSync(join(directory, "CRYSTALIZE-Status.json"), JSON.stringify({
+    writeFileSync(join(directory, "RFC.md"), "# RFC\n");
+    writeFileSync(join(directory, "RFC-GRAPH.json"), "{}\n");
+    writeFileSync(join(directory, "RFC-Dirs-Tree.json"), "{}\n");
+    const statusWithoutDigests = {
       steps: { "3": "done" },
       completed_at: "2026-12-02T00:00:00.000Z",
       runs: 2,
+    };
+    const inputDigests = computeCrystalInputDigests({
+      packageDirectory: directory,
+      ticketsPath: join(directory, "Tickets.json"),
+      status: statusWithoutDigests,
+    });
+    writeFileSync(join(directory, "CRYSTALIZE-Status.json"), JSON.stringify({
+      ...statusWithoutDigests,
+      input_digests: inputDigests,
     }));
     const packageTokens = readStageTokens(source).get(fixture.pathOf.get("pkg-0001")!);
     assert.equal(packageTokens!.length, 11);

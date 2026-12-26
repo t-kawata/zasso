@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-460 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-460 --for-spec --no-implementation-order`.
 // stage-progress.ts — the conver bridge to the shared workspacify-order pipeline cells.
 //
@@ -18,6 +19,10 @@ import {
   readCrystalToken as readSharedCrystalToken,
 } from "../../.claude/scripts/workspacify-order/lib/crystal-token.mjs";
 
+import {
+  createCrystalCompletionCache,
+  readCrystalDisplayToken as readSharedCrystalDisplayToken,
+} from "../../.claude/scripts/workspacify-order/lib/crystal-completion.mjs";
 import {
   readManifestPackages,
   readPipelineCells,
@@ -157,13 +162,14 @@ export function readStageTokens(
   try {
     const packageIdByPath = new Map(packages.map((pkg) => [pkg.path, pkg.id] as const));
     const tokensByPath = new Map<string, string[]>();
+    const crystalCache = createCrystalCompletionCache();
     for (const packageEntry of workspace.packages) {
       const id = packageIdByPath.get(packageEntry.path);
       if (id === undefined) continue;
       const sharedTokens = formatStageTokens(readPipelineCells(marks, id));
       tokensByPath.set(packageEntry.path, [
         ...sharedTokens,
-        readCrystalToken(join(workspace.root, packageEntry.path)),
+        readSharedCrystalDisplayToken(join(workspace.root, packageEntry.path), crystalCache),
       ]);
     }
     return tokensByPath;

@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { writeTemporaryThenRename, writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 
 const { ticketKeyOf } = require('./lib/ticket-identity-renumber.js');
 const { validateIdentity } = require('./lib/ticket-identity-renumber.js');
@@ -432,7 +433,7 @@ function selectInspectionTickets(gaps) {
   return (gaps ?? []).filter((gap) => gap?.passed === false);
 }
 
-// [::TICKET::] PX-415, PX-416 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-415|PX-416) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-415, PX-416, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-415|PX-416|PX-537)' --for-spec --no-implementation-order`.
 function restoreCondensedHistory({ ticketsPath, apply = false, verify = null } = {}) {
   const plan = planPackageRestoration(ticketsPath);
   if (!plan.ok) {
@@ -450,7 +451,8 @@ function restoreCondensedHistory({ ticketsPath, apply = false, verify = null } =
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const preRestorePath = path.join(directory, `${PRE_RESTORE_PREFIX}${stamp}.json`);
   fs.writeFileSync(preRestorePath, originalBytes);
-  writeAtomically(ticketsPath, `${JSON.stringify(plan.document, null, 2)}\n`);
+  const prepared = prepareOrderedDocument(plan.document, { targetPath: ticketsPath });
+  writeAtomically(ticketsPath, `${JSON.stringify(prepared.document, null, 2)}\n`);
 
   const defaultVerify = verifyRestoration(plan.document, plan.nonTodoSnapshot, plan.findings ?? [], plan.beforeState);
   const customVerify = typeof verify === 'function' ? verify({ document: plan.document, plan }) : undefined;

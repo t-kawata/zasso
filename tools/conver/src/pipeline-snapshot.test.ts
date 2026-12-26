@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
 // pipeline-snapshot.test.ts — one immutable reading of the facts a step needs.
 //
@@ -22,6 +23,9 @@ import type { PipelineSnapshotIo } from "./pipeline-snapshot.js";
 import type { StageName, StagePlan } from "./stage-plan.js";
 import type { TicketsJson } from "./tickets.js";
 import type { WorkspaceModel, WorkspacePackage } from "./workspace.js";
+import {
+  computeCrystalInputDigests,
+} from "../.claude/scripts/workspacify-order/lib/crystal-freshness.mjs";
 
 // [::TICKET::] PX-455 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-455 --for-spec --no-implementation-order`.
 function plan(...entries: Array<[StageName, number?]>): StagePlan {
@@ -453,6 +457,61 @@ describe("PX-515 crystalize freshness", () => {
         status: { steps: { "3": "done" }, updated_at: "2026-12-14T10:00:00Z" },
         changedAtMs: Number.POSITIVE_INFINITY,
       }), false, "an unreadable input instant must invalidate freshness");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("C004 keeps freshness when only mtimes change and invalidates when semantic content changes", () => {
+    const root = mkdtempSync(join(tmpdir(), "px537-snapshot-fresh-"));
+    try {
+      const pkg: WorkspacePackage = {
+        id: "pkg-a",
+        name: "pkg-a",
+        path: ".",
+        directory: root,
+        ticketsPath: join(root, "Tickets.json"),
+      };
+      writeFileSync(join(root, "README.md"), "# Doc\n", "utf8");
+      writeFileSync(join(root, "Tickets.json"), JSON.stringify(reviewedTickets()), "utf8");
+      writeFileSync(join(root, "RFC.md"), "# RFC\n", "utf8");
+      writeFileSync(join(root, "RFC-GRAPH.json"), "{}\n", "utf8");
+      writeFileSync(join(root, "RFC-Dirs-Tree.json"), "{}\n", "utf8");
+      writeFileSync(join(root, ".conver-boundary.json"), JSON.stringify({
+        version: 1,
+        packageId: "pkg-a",
+        ticketSetDigest: computeCrystalInputDigests({
+          packageDirectory: root,
+          ticketsPath: pkg.ticketsPath,
+          status: null,
+        }).tickets,
+        consolidate: { status: "COMPLETE", startedAt: "2026-12-14T10:00:00Z", finishedAt: "2026-12-14T10:00:01Z" },
+        find: { status: "COMPLETE", startedAt: "2026-12-14T10:00:02Z", finishedAt: "2026-12-14T10:00:03Z" },
+      }), "utf8");
+      const status = { steps: { "3": "done" }, completed_at: "2026-12-14T10:00:00Z", runs: 1 };
+      const digests = computeCrystalInputDigests({
+        packageDirectory: root,
+        ticketsPath: pkg.ticketsPath,
+        status,
+      });
+      writeFileSync(
+        join(root, "CRYSTALIZE-Status.json"),
+        JSON.stringify({ ...status, input_digests: digests }),
+        "utf8",
+      );
+      const later = new Date("2026-12-26T10:30:00Z");
+      for (const name of ["Tickets.json", ".conver-boundary.json", "RFC.md", "RFC-GRAPH.json", "RFC-Dirs-Tree.json"]) {
+        utimesSync(join(root, name), later, later);
+      }
+      const readFresh = (): boolean | undefined =>
+        readPipelineSnapshot({
+          root,
+          plan: plan(["make"]),
+          workspace: workspace([pkg]),
+        }).packages[0]?.crystalFresh;
+      assert.equal(readFresh(), true);
+      writeFileSync(join(root, "RFC.md"), "# RFC changed\n", "utf8");
+      assert.equal(readFresh(), false);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-519 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-519 --for-spec --no-implementation-order`.
 // stage-engine.test.ts — the five-loop scheduler: cwd, counters, barriers, cycle.
@@ -1012,14 +1013,59 @@ describe("runStagePlan — barriers and cycle", () => {
     assert.strictEqual(fake.calls.filter((call) => call === "loop").length, 1);
   });
 
-  // @verifies C008
-  it("stops with WORK_NO_PROGRESS when implementation work repeats unchanged", async () => {
+  // @verifies C005
+  it("repairs work progress before isolating a repeated action; no WORK_NO_PROGRESS hard stop", async () => {
     const fakeState = createFakeState({ endpoints: new Set() });
     const blocked: string[] = [];
+    let repairCalls = 0;
     const fake = createFakeDeps(fakeState, {
       runImplementationLoop: async () => {
         fake.calls.push("loop");
         return { processed: 1, allSelectedComplete: false, blocked: [] };
+      },
+      repairWorkProgress: () => {
+        repairCalls += 1;
+        fakeState.crystalComplete.add("pkg-a");
+        fakeState.crystalComplete.add("pkg-b");
+        return {
+          ok: true,
+          applied: true,
+          repairId: "repair-work-progress",
+          reason: "repaired",
+          backupPath: null,
+        };
+      },
+    });
+    await runStagePlan({
+      plan: parseStagePlan("find,crystalize"),
+      workspace: workspace(),
+      options: loopOptions(),
+      deps: fake.deps,
+      onStageBlocked: (record) => blocked.push(record.code),
+    });
+    assert.ok(repairCalls >= 1);
+    assert.equal(blocked.includes("WORK_NO_PROGRESS"), false);
+  });
+
+  // @verifies C005
+  it("isolates an irrecoverable repeated action with a bounded repair attempt count", async () => {
+    const fakeState = createFakeState({ endpoints: new Set() });
+    const blocked: string[] = [];
+    let repairCalls = 0;
+    const fake = createFakeDeps(fakeState, {
+      runImplementationLoop: async () => {
+        fake.calls.push("loop");
+        return { processed: 1, allSelectedComplete: false, blocked: [] };
+      },
+      repairWorkProgress: () => {
+        repairCalls += 1;
+        return {
+          ok: true,
+          applied: false,
+          repairId: "repair-work-progress",
+          reason: "nothing to repair",
+          backupPath: null,
+        };
       },
     });
     const reason = await runStagePlan({
@@ -1030,8 +1076,9 @@ describe("runStagePlan — barriers and cycle", () => {
       onStageBlocked: (record) => blocked.push(record.code),
     });
     assert.equal(reason, "repair-required");
-    assert.deepEqual(blocked, ["WORK_NO_PROGRESS"]);
-    assert.equal(fake.calls.filter((call) => call === "loop").length, 1);
+    assert.equal(blocked.includes("WORK_NO_PROGRESS"), false);
+    assert.ok(blocked.includes("STAGE_ACTION_ISOLATED"));
+    assert.ok(repairCalls >= 1 && repairCalls <= 2);
   });
 
   // @verifies C008

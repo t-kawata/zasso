@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // repair-registry.test.ts — whitelisted mechanical repair inspect/backup/apply/verify/rollback.
@@ -11,7 +12,12 @@ import { createScopeWorkspace } from "./advisor/test-fixture.js";
 import {
   createDefaultRepairRegistry,
   createMechanicalRepair,
+  runWorkProgressRepair,
 } from "./repair-registry.js";
+import {
+  computeCanonicalTicketSetDigest,
+  computeLegacyTicketSetDigest,
+} from "../.claude/scripts/workspacify-order/lib/ticket-set-digest.mjs";
 
 describe("mechanical repair registry", () => {
   // @verifies C001
@@ -39,6 +45,64 @@ describe("mechanical repair registry", () => {
     const other = registry.run({ code: "TICKETS_UNREADABLE", message: "empty" }, { ...context, packageDirectory: store });
     assert.equal(other.ok, true);
     assert.equal(other.applied, false);
+  });
+
+  // @verifies C005
+  it("C005 repairs PX phase order and migrates the matching boundary digest", () => {
+    const { root, core } = createScopeWorkspace();
+    const ticketsPath = join(core, "Tickets.json");
+    const pxLast = {
+      phases: [
+        { id: 0, name: "P0", tickets: [{ id: 1, phaseId: 0, status: "reviewed", title: "t" }] },
+        { id: -1, name: "PX", tickets: [{ id: 1, phaseId: -1, status: "reviewed", title: "px" }] },
+      ],
+    };
+    writeFileSync(ticketsPath, JSON.stringify(pxLast, null, 2) + "\n");
+    const boundaryPath = join(core, ".conver-boundary.json");
+    const legacyDigest = computeLegacyTicketSetDigest(pxLast);
+    writeFileSync(boundaryPath, JSON.stringify({
+      version: 1,
+      packageId: "pkg-0001",
+      lastReviewedTicketKey: "P0-1",
+      lastReviewedAt: "2026-12-02T00:00:00.000Z",
+      reviewedSinceResolve: 0,
+      ticketSetDigest: legacyDigest,
+      consolidate: {
+        status: "COMPLETE",
+        startedAt: "2026-12-02T00:00:01.000Z",
+        finishedAt: "2026-12-02T00:00:02.000Z",
+        addedTicketKeys: [],
+      },
+      find: {
+        status: "COMPLETE",
+        startedAt: "2026-12-02T00:00:03.000Z",
+        finishedAt: "2026-12-02T00:00:04.000Z",
+        addedTicketKeys: [],
+      },
+      completionSource: "boundary",
+      adoptedAt: null,
+    }));
+    const backupRoot = join(root, ".conver", "restore-backups", "work-progress");
+    const result = runWorkProgressRepair({
+      root,
+      packageDirectories: [core],
+      backupRoot,
+      nowMs: Date.parse("2026-12-25T00:00:00Z"),
+    });
+    assert.equal(result.applied, true);
+    assert.equal(JSON.parse(readFileSync(ticketsPath, "utf8")).phases[0].id, -1);
+    assert.equal(
+      JSON.parse(readFileSync(boundaryPath, "utf8")).ticketSetDigest,
+      computeCanonicalTicketSetDigest(pxLast),
+    );
+    assert.ok(result.backupPath !== null && existsSync(result.backupPath));
+    const again = runWorkProgressRepair({
+      root,
+      packageDirectories: [core],
+      backupRoot,
+      nowMs: Date.parse("2026-12-25T00:00:00Z"),
+    });
+    assert.equal(again.applied, false);
   });
 
   // @verifies C001

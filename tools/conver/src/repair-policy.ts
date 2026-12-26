@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // repair-policy.ts — classify command incompletions into mechanical, AI-directed or stop repair.
 import { execFileSync } from "node:child_process";
@@ -30,6 +31,7 @@ export const MECHANICAL_REPAIR_BY_CODE: Readonly<Record<string, string>> = Objec
   TICKETS_UNREADABLE: "repair-corrupt-tickets",
   TICKET_READ_ERROR: "repair-corrupt-tickets",
   STALE_LOCK: "reclaim-stale-locks",
+  WORK_NO_PROGRESS: "repair-work-progress",
 });
 
 /** Incompletion codes that require the AI command with a diagnostic directive. */
@@ -53,6 +55,7 @@ export const RETRYABLE_AI_CODES: ReadonlySet<string> = new Set([
   "FIND_ROUND_LIMIT",
   "CONTRACT_CLAUSE_UNTESTED",
   "IDENTITY_DUPLICATE_KEY",
+  "STAGE_ACTION_ISOLATED",
 ]);
 
 /**
@@ -83,8 +86,6 @@ export const HARD_STOP_REPAIR_CODES: ReadonlySet<string> = new Set([
   "CYCLE_REPORT_BLOCKED",
   "STALE_CYCLE_VERDICT",
   "UNRESOLVED_CYCLE",
-  // No-progress repeats need operator review; retrying would recreate the same cycle.
-  "WORK_NO_PROGRESS",
 ]);
 
 /** Backward-compatible name for the hard-stop set. */

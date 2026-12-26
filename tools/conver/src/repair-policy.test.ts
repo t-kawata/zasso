@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-528 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // repair-policy.test.ts — failure classification, fingerprints and no-progress guard.
@@ -56,6 +57,7 @@ describe("classifyFailureForRepair", () => {
       "FIND_ROUND_LIMIT",
       "CONTRACT_CLAUSE_UNTESTED",
       "IDENTITY_DUPLICATE_KEY",
+      "STAGE_ACTION_ISOLATED",
     ]) {
       const classification = classifyFailureForRepair({ code, message: "incomplete" });
       assert.equal(classification.kind, "ai", code);
@@ -74,12 +76,15 @@ describe("classifyFailureForRepair", () => {
       "SESSION_LOCKED",
       "WATCHDOG_IDLE_TIMEOUT",
       "DRILL_WITHOUT_CRYSTALIZE",
-      "WORK_NO_PROGRESS",
     ]) {
       const classification = classifyFailureForRepair({ code, message: "stop" });
       assert.equal(classification.kind, "stop", code);
       assert.equal(classification.retryable, false, code);
     }
+    const work = classifyFailureForRepair({ code: "WORK_NO_PROGRESS", message: "repeated" });
+    assert.equal(work.kind, "mechanical");
+    assert.equal(work.repairId, "repair-work-progress");
+    assert.equal(work.retryable, true);
     const unknown = classifyFailureForRepair({ code: "UNKNOWN_CODE", message: "x" });
     assert.equal(unknown.kind, "ai");
     assert.equal(unknown.retryable, true);

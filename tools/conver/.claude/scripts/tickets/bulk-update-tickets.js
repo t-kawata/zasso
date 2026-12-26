@@ -2,8 +2,9 @@ const fs = require('fs'), path = require('path');
 const { validateTickets, parseTicketKey } = require('../lib/validate-tickets');
 const { toHomeRelativeDeep } = require('../lib/path-utils.js');
 const { pruneEmptyPhases } = require('./lib/phase-consolidation.js');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
-// [::TICKET::] PX-486, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-518)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-486, PX-518, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-518|PX-537)' --for-spec --no-implementation-order`.
 function main() {
   const jp = process.argv[2];
   if (!jp) { console.log(JSON.stringify({ success: false, error: 'Usage: ...' })); process.exit(1); }
@@ -33,6 +34,7 @@ function main() {
     if (!found) nf.push({ id: e.id, error: 'Not found' });
   }
   data = pruneEmptyPhases(data, { excludedPhases: data.identity?.excludedPhases }).document;
+  data = prepareOrderedDocument(data, { targetPath: rp }).document;
   const vr = validateTickets(data);
   if (!vr.valid) { console.log(JSON.stringify({ success: false, error: 'Validation failed', errors: vr.errors })); process.exit(1); }
   writeTemporaryThenRename(rp, JSON.stringify(data, null, 2) + '\n');

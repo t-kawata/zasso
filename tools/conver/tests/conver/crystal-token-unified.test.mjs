@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // PX-489 @verifies C004
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +13,7 @@ import {
   CRYSTAL_TOKEN_COMPLETE,
 } from '../../.claude/scripts/workspacify-order/lib/crystal-token.mjs';
 import { derivePackageState } from '../../.claude/scripts/conver/progress-gif/loop.js';
+import { writeCrystalPackage } from '../workspacify-order/helpers/crystal-package.mjs';
 
 const COMPLETED_AT = '2026-12-02T15:52:29.459Z';
 
@@ -69,9 +71,12 @@ function makeArtifacts(directory, crystalize) {
 }
 
 test('C004 one shared token decides the badge for resolved residues and a clean README', () => {
-  const directory = packageDirectory({
-    'CRYSTALIZE-Status.json': completedStatus(),
-    'README.md': '# package\n',
+  const directory = packageDirectory({});
+  writeCrystalPackage(directory, {
+    readme: '# package\n',
+    completedAt: COMPLETED_AT,
+    runs: 2,
+    statusExtras: { grill: { residues: [{ id: 'RSD-1', state: 'resolved' }] } },
   });
   const status = JSON.parse(fs.readFileSync(path.join(directory, 'CRYSTALIZE-Status.json'), 'utf8'));
   const expected = formatCrystalToken({ hasReadme: true, readmeText: '# package\n', status });

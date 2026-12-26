@@ -41,7 +41,7 @@ function resolvePhase(phases, phaseArg) {
  * @param {Object} ticketData — ticket data to add (phaseName is stripped if present)
  * @returns {{ success: boolean, ticketKey?: string, phase?: string, path?: string, error?: string }}
  */
-// [::TICKET::] PX-486, PX-503, PX-504, PX-518, PX-529 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-503|PX-504|PX-518|PX-529)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-486, PX-503, PX-504, PX-518, PX-529, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-486|PX-503|PX-504|PX-518|PX-529|PX-537)' --for-spec --no-implementation-order`.
 function addTicket(ticketsJsonPath, phaseArg, ticketData) {
   // A committed ticket must name no machine, including a path embedded in prose.
   ticketData = toHomeRelativeDeep(ticketData);
@@ -61,7 +61,11 @@ function addTicket(ticketsJsonPath, phaseArg, ticketData) {
     const maxPhaseId = data.phases.reduce((max, p) => Math.max(max, p.id), 0);
     const phaseId = phaseArg === "PX" ? -1 : maxPhaseId + 1;
     phase = { id: phaseId, name: phaseName, tickets: [] };
-    data.phases.push(phase);
+    if (phaseId === -1) {
+      data.phases.unshift(phase);
+    } else {
+      data.phases.push(phase);
+    }
   }
   // The target phase is the one this write fills, so it is exempt from the
   // prune; every other zero-ticket shell leaves before the ticket is added.

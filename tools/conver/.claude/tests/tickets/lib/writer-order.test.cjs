@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-505 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-505 --for-spec --no-implementation-order`.
 /**
  * PX-503 C004 — every writer repairs ticket order, archives only real changes,
@@ -157,6 +158,61 @@ describe('ticket writers persist canonical order (PX-503 C004)', () => {
     const deleted = runWriter('bulk-delete-tickets.js', [deletedPath], ['P0-2']);
     assert.strictEqual(deleted.status, 0, deleted.stderr);
     assertCanonical(deletedPath);
+  });
+});
+
+describe('PX-first phase order and writer audit (PX-537 C001)', () => {
+  // @verifies C001
+  test('C001: add-ticket inserts a new PX phase at index zero', () => {
+    const document = scrambledDocument();
+    document.phases = [{
+      id: 0,
+      name: 'P0',
+      tickets: [{ id: 1, phaseId: 0, title: 'existing', status: 'todo', prerequisites: [] }],
+    }];
+    const targetPath = temporaryTarget(document);
+    const run = runWriter('add-ticket.js', [targetPath, 'PX'], { title: 'px ticket', status: 'todo' });
+    assert.strictEqual(run.status, 0, run.stderr);
+    const saved = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
+    assert.strictEqual(saved.phases[0].id, -1);
+    assert.strictEqual(saved.phases[0].tickets[0].title, 'px ticket');
+  });
+
+  // @verifies C001
+  test('C001: every direct Tickets.json writer routes through prepareOrderedDocument', () => {
+    const directWriters = [
+      'add-ticket.js',
+      'update-ticket.js',
+      'delete-ticket.js',
+      'bulk-add-tickets.js',
+      'bulk-delete-tickets.js',
+      'bulk-update-tickets.js',
+      'add-tickets-for-phase.js',
+      'split-evolve.js',
+      'patch-ticket.js',
+      'record-review.js',
+      'rewrite-deferral-ticket.js',
+      'add-phase.js',
+      'add-px-phase.js',
+      'enumerate-ticket-targets.js',
+      'get-next-check-target-ticket.js',
+      'merge-formulas-to-tickets.js',
+      'merge-contracts-to-tickets.js',
+      'condense-tickets.js',
+      'consolidate-phase-tickets.js',
+      'normalize-ticket-ids.js',
+      'rename-phases.js',
+      'ticket-mutation-gate.js',
+      'rebuild-design-hashes.js',
+      'create-crime-deferral-ticket.js',
+      'create-deferral-ticket.js',
+      'create-resolving-ticket.js',
+      'restore-condensed-history.js',
+    ];
+    for (const fileName of directWriters) {
+      const source = fs.readFileSync(path.join(WRITERS, fileName), 'utf8');
+      assert.match(source, /prepareOrderedDocument\(/, `${fileName} must canonicalize before writing`);
+    }
   });
 });
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-505 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-505 --for-spec --no-implementation-order`.
 /**
  * PX-503 C003 — the canonical ticket order is pure, PX-first, stable and cyclic-refusing.
@@ -126,6 +127,16 @@ describe('canonicalOrder (PX-503 C003)', () => {
     const repaired = repairTicketOrder(document);
     assert.deepStrictEqual(repaired.phases.find((phase) => phase.id === -1).tickets.map((entry) => entry.id), [2, 1]);
     assert.strictEqual(repaired.phases.find((phase) => phase.id === 0).tickets[0].notes, 'historical P13-3 reference');
+  });
+
+  // @verifies C003
+  test('C003: phase-only PX reorder is reported as changed and repaired first', () => {
+    const document = documentWith([ticket(1, 'live')], [{ id: 1, phaseId: -1, title: 'px', status: 'todo' }]);
+    const result = canonicalOrder(document);
+    assert.strictEqual(result.changed, true);
+    const repaired = repairTicketOrder(document);
+    assert.deepStrictEqual(repaired.phases.map((phase) => phase.id), [-1, 0]);
+    assert.deepStrictEqual(canonicalOrder(repaired).changed, false);
   });
 
   // @verifies C003

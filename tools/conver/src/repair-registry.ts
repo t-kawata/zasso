@@ -12,10 +12,25 @@ import {
 import path from "node:path";
 import { writeFileAtomically } from "./atomic-write.js";
 import { isValidTicketsDocument, recoverTicketsContent } from "./advisor/diff.js";
+import { migrateBoundaryDigest } from "./boundary-state.js";
+import type { TicketsJson } from "./tickets.js";
 import { DEFAULT_LOCK_STALE_MS } from "./locks.js";
 import { REPAIR_ID as STAGE_COUNTER_REPAIR_ID, reconcileStageCounter } from "../.claude/scripts/conver/stage-counter-repair.mjs";
+import {
+  canonicalOrder,
+  prepareOrderedDocument,
+  serializeTicketDocument,
+} from "../.claude/scripts/workspacify-order/lib/ticket-order-repair.mjs";
+import {
+  computeCanonicalTicketSetDigest,
+  ticketSetDigestMatches,
+} from "../.claude/scripts/workspacify-order/lib/ticket-set-digest.mjs";
 
-// [::TICKET::] PX-527, PX-528 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528)' --for-spec --no-implementation-order`.
+export const WORK_PROGRESS_REPAIR_ID = "repair-work-progress";
+const TICKETS_FILE_NAME = "Tickets.json";
+const BOUNDARY_STATE_FILE_NAME = ".conver-boundary.json";
+
+// [::TICKET::] PX-527, PX-528, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-527|PX-528|PX-537)' --for-spec --no-implementation-order`.
 export interface RepairContext {
   readonly root: string;
   readonly packageDirectory: string;
@@ -27,6 +42,22 @@ export interface RepairContext {
   readonly stage?: string | null;
   readonly round?: number | null;
   readonly stageActionAccepted?: boolean;
+  readonly packageDirectories?: readonly string[];
+}
+
+/** Inputs for the repeated-work repair over every selected package. */
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+export interface WorkProgressRepairInput {
+  readonly root: string;
+  readonly packageDirectories: readonly string[];
+  readonly backupRoot?: string;
+  readonly nowMs?: number;
+}
+
+/** Outcome of the repeated-work repair. */
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+export interface WorkProgressRepairResult extends MechanicalRepairResult {
+  readonly repairedPackages: readonly string[];
 }
 
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
@@ -509,12 +540,149 @@ function createStageCounterRepair(): MechanicalRepair {
   };
 }
 
+/** Package directories named by one repair context. */
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+function workPackageDirectories(context: RepairContext): readonly string[] {
+  if (context.packageDirectories !== undefined && context.packageDirectories.length > 0) {
+    return context.packageDirectories;
+  }
+  return [context.packageDirectory];
+}
+
+/** Read a JSON object file, or null when it is missing or malformed. */
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+function readObjectFile(file: string): Record<string, unknown> | null {
+  if (!existsSync(file)) return null;
+  try {
+    const value = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    return value !== null && typeof value === "object" && !Array.isArray(value)
+      ? value as Record<string, unknown>
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Why the repeated-work repair is applicable, without writing anything. */
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+function inspectWorkProgressRepair(context: RepairContext): RepairInspection {
+  for (const packageDirectory of workPackageDirectories(context)) {
+    const ticketsPath = path.join(packageDirectory, TICKETS_FILE_NAME);
+    const document = readObjectFile(ticketsPath);
+    if (document !== null && canonicalOrder(document).changed) {
+      return { applicable: true, reason: `ticket phase order needs normalization: ${ticketsPath}` };
+    }
+    const boundary = readObjectFile(path.join(packageDirectory, BOUNDARY_STATE_FILE_NAME));
+    if (
+      document !== null
+      && boundary !== null
+      && typeof boundary.ticketSetDigest === "string"
+      && boundary.ticketSetDigest !== computeCanonicalTicketSetDigest(document)
+      && ticketSetDigestMatches(boundary.ticketSetDigest, document)
+    ) {
+      return { applicable: true, reason: `boundary digest needs canonical migration: ${packageDirectory}` };
+    }
+  }
+  return { applicable: false, reason: "ticket order and boundary digests are already canonical" };
+}
+
+/**
+ * Normalize every package's Tickets.json phase order and migrate each matching
+ * legacy boundary digest. Every mutation is backed up before its atomic write.
+ */
+export function runWorkProgressRepair(input: WorkProgressRepairInput): WorkProgressRepairResult {
+  let applied = false;
+  let firstBackup: string | null = null;
+  const repairedPackages: string[] = [];
+  for (const packageDirectory of input.packageDirectories) {
+    const ticketsPath = path.join(packageDirectory, TICKETS_FILE_NAME);
+    const rawDocument = readObjectFile(ticketsPath);
+    if (rawDocument === null) continue;
+    const prepared = prepareOrderedDocument(rawDocument, { targetPath: ticketsPath });
+    const nextDocument = prepared.document as TicketsJson;
+    let packageChanged = false;
+    if (prepared.changed) {
+      writeFileAtomically(ticketsPath, serializeTicketDocument(nextDocument));
+      packageChanged = true;
+      if (prepared.archivePath !== null) firstBackup ??= prepared.archivePath;
+    }
+    const relativeDirectory = path.relative(input.root, packageDirectory);
+    const boundaryBackup = input.backupRoot === undefined
+      ? undefined
+      : path.join(input.backupRoot, relativeDirectory, BOUNDARY_STATE_FILE_NAME);
+    const migration = migrateBoundaryDigest(packageDirectory, nextDocument, {
+      previousTicketsData: rawDocument as unknown as TicketsJson,
+      ...(boundaryBackup === undefined ? {} : { backupPath: boundaryBackup }),
+    });
+    if (migration.changed) {
+      packageChanged = true;
+      if (migration.backupPath !== null) firstBackup ??= migration.backupPath;
+    }
+    if (packageChanged) {
+      applied = true;
+      repairedPackages.push(packageDirectory);
+    }
+  }
+  return {
+    ok: true,
+    applied,
+    repairId: WORK_PROGRESS_REPAIR_ID,
+    reason: applied
+      ? `normalized ${repairedPackages.length} package(s)`
+      : "ticket order and boundary digests are already canonical",
+    backupPath: firstBackup,
+    repairedPackages,
+  };
+}
+
+/** Mechanical repair entry for a repeated non-relative work action. */
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+function createWorkProgressRepair(): MechanicalRepair {
+  const inspect = (context: RepairContext): RepairInspection => inspectWorkProgressRepair(context);
+  const run = (context: RepairContext): MechanicalRepairResult => {
+    const inspection = inspect(context);
+    if (!inspection.applicable) {
+      return {
+        ok: true,
+        applied: false,
+        repairId: WORK_PROGRESS_REPAIR_ID,
+        reason: inspection.reason,
+        backupPath: null,
+      };
+    }
+    return runWorkProgressRepair({
+      root: context.root,
+      packageDirectories: workPackageDirectories(context),
+      backupRoot: context.backupRoot,
+      nowMs: context.nowMs,
+    });
+  };
+  return {
+    id: WORK_PROGRESS_REPAIR_ID,
+    failureCodes: ["WORK_NO_PROGRESS"],
+    inspect,
+    apply: (context) => {
+      const result = run(context);
+      return { changed: result.applied, description: result.reason };
+    },
+    verify: (context) => {
+      const inspection = inspect(context);
+      return {
+        ok: !inspection.applicable,
+        reason: inspection.applicable ? inspection.reason : "ticket order and boundary digests verified",
+      };
+    },
+    run,
+  };
+}
+
 /** Construct the default whitelist registry with the verified mechanical recoveries. */
 export function createDefaultRepairRegistry(): RepairRegistry {
   return new RepairRegistry([
     createCorruptTicketsRepair(),
     createStaleLockRepair(),
     createStageCounterRepair(),
+    createWorkProgressRepair(),
   ]);
 }
 

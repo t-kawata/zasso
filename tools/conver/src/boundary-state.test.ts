@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // boundary-state.test.ts — durable boundary records and the endpoint predicate.
 //
 // The endpoint predicate is the skip decision: a false positive silently drops the
@@ -21,6 +22,7 @@ import {
   markFindSkipped,
   markResolved,
   markReviewed,
+  migrateBoundaryDigest,
   nodeBoundaryStateIo,
   readBoundaryState,
   shouldTerminateWatcher,
@@ -32,6 +34,9 @@ import * as boundaryStateModule from "./boundary-state.js";
 import type { BoundaryState, BoundaryStateIo } from "./boundary-state.js";
 import type { TicketsJson } from "./tickets.js";
 import type { WorkspacePackage } from "./workspace.js";
+import {
+  computeLegacyTicketSetDigest as legacyTicketSetDigest,
+} from "../.claude/scripts/workspacify-order/lib/ticket-set-digest.mjs";
 
 // [::TICKET::] PX-413 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-413 --for-spec --no-implementation-order`.
 type FixtureTicket = { id: number; status: string; forNextRound?: boolean };
@@ -116,6 +121,37 @@ function workspacePackage(name: string): WorkspacePackage {
     ticketsPath: `/ws/crates/${name}/Tickets.json`,
   };
 }
+
+describe("computeTicketSetDigest canonical order compatibility", () => {
+  it("is invariant to PX phase position", () => {
+    const p0 = { id: 0, name: "P0", tickets: [{ id: 1, phaseId: 0, status: "reviewed" }] };
+    const px = { id: -1, name: "PX", tickets: [{ id: 1, phaseId: -1, status: "reviewed" }] };
+    const pxLast = { phases: [p0, px] } as unknown as TicketsJson;
+    const pxFirst = { phases: [px, p0] } as unknown as TicketsJson;
+    assert.equal(computeTicketSetDigest(pxLast), computeTicketSetDigest(pxFirst));
+  });
+
+  it("accepts a legacy pre-repair digest and migrates it while preserving READY", () => {
+    const directory = mkdtempSync(join(tmpdir(), "conver-boundary-digest-"));
+    const ticketsData = tickets([
+      { id: 0, tickets: [{ id: 1, status: "reviewed" }] },
+      { id: -1, tickets: [{ id: 1, status: "reviewed" }] },
+    ]);
+    const legacyState: BoundaryState = {
+      ...endpointState(ticketsData),
+      ticketSetDigest: legacyTicketSetDigest(ticketsData),
+    };
+    writeBoundaryState(directory, legacyState);
+    assert.equal(isPackageEndpoint(ticketsData, legacyState), true);
+    const backupRoot = join(directory, "backups");
+    const migrated = migrateBoundaryDigest(directory, ticketsData, { backupRoot });
+    assert.equal(migrated.changed, true);
+    assert.ok(migrated.backupPath !== null);
+    const after = readBoundaryState(directory);
+    assert.equal(after?.ticketSetDigest, computeTicketSetDigest(ticketsData));
+    assert.equal(isPackageEndpoint(ticketsData, after), true);
+  });
+});
 
 describe("computeTicketSetDigest", () => {
   it("is stable across JSON formatting and object key order", () => {

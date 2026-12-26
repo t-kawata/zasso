@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-530 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-530 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
 // stage-guard.ts — the same protected-state guard for stage-mode commands.
@@ -81,6 +82,12 @@ export async function runGuardedStageCommand(input: StageGuardInput): Promise<st
       backupRoot,
       journalPaths,
     });
+    for (const accepted of diff.acceptedProtectedChanges ?? []) {
+      process.stdout.write(
+        `[guard] accepted phase-order-only protected change path=${accepted.path} ` +
+          `backup=${accepted.backup ?? "-"} digest=${accepted.digestBefore ?? "-"}->${accepted.digestAfter}\n`,
+      );
+    }
     const protectedPaths = diff.violations
       .filter((violation) => violation.reason === "PROTECTED_STATE" || contractPaths.has(violation.path))
       .map((violation) => violation.path);

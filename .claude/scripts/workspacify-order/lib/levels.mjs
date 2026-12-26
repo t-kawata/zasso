@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-313 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-313 --for-spec --no-implementation-order`.
 /**
  * Derive the implementation order from the edge records, and read one package out of it.
@@ -14,7 +15,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { displayWidth } from './display-width.mjs';
 import { readPipelineStageMarks } from './pipeline-cells.mjs';
-import { readCrystalToken } from './crystal-token.mjs';
+import {
+  createCrystalCompletionCache,
+  readCrystalDisplayToken,
+} from './crystal-completion.mjs';
 
 import {
   findRootArtifact,
@@ -671,8 +675,9 @@ export function buildModel({ root, treeManifest, allocateManifest }) {
   // The crystalize token is read once per package, beside the other per-directory
   // documents. The widest token reserves the column for every line, so a three-column
   // C10 never moves only its own package's fields.
+  const crystalCache = createCrystalCompletionCache();
   const crystalTokens = new Map(
-    packages.map((pkg) => [pkg.id, readCrystalToken(join(root, pkg.path))]),
+    packages.map((pkg) => [pkg.id, readCrystalDisplayToken(join(root, pkg.path), crystalCache)]),
   );
   const crystalTokenWidth = Math.max(0, ...[...crystalTokens.values()].map((token) => displayWidth(token)));
 

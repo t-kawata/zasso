@@ -15,9 +15,10 @@
 const fs = require("fs");
 const path = require("path");
 const { validateTickets } = require("../lib/validate-tickets");
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 
-// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-518, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-518|PX-537)' --for-spec --no-implementation-order`.
 function main() {
   const jp = process.argv[2];
   if (!jp) {
@@ -84,7 +85,8 @@ function main() {
   }
 
   // Write file
-  writeTemporaryThenRename(rp, JSON.stringify(data, null, 2) + "\n");
+  const prepared = prepareOrderedDocument(data, { targetPath: rp });
+  writeTemporaryThenRename(rp, JSON.stringify(prepared.document, null, 2) + "\n");
   console.log(
     JSON.stringify({ success: true, phaseId: -1, name: pxPhase.name }),
   );

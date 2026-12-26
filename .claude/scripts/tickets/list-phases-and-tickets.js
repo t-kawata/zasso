@@ -1,5 +1,4 @@
 const fs = require('fs'), path = require('path');
-const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 const { resolveTicketsPath, reportResolvedPath } = require('../lib/package-artifacts');
 const CB = {
   todo: '[ ]',
@@ -71,29 +70,11 @@ function orderPhasesPxFirst(phases) {
 }
 
 /**
- * Persist the PX-first phase order to disk when the order changed.
- * Rewrites the file with 2-space indentation and a trailing newline, matching the
- * repository's Tickets.json convention. Skips the write when PX is already first
- * or absent, so an already-correct file keeps its mtime untouched.
- *
- * @param {string} filePath — Path to Tickets.json
- * @param {object} data — Parsed Tickets.json (phases is reordered in place)
- * @returns {boolean} — true when the file was rewritten, false when skipped
+ * Load Tickets.json, render the PX-first order in memory, and print the
+ * phase/ticket markdown listing. A listing command never writes protected state:
+ * the file bytes and mtime remain untouched.
  */
-// [::TICKET::] PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-518 --for-spec --no-implementation-order`.
-function persistPxFirstOrder(filePath, data) {
-  const reordered = orderPhasesPxFirst(data.phases);
-  if (reordered === data.phases) return false;
-  data.phases = reordered;
-  writeTemporaryThenRename(filePath, JSON.stringify(data, null, 2) + '\n');
-  return true;
-}
-
-/**
- * Load Tickets.json, ensure the PX phase (id === -1) is first — persisting the
- * reorder to the file only when needed — then print the phase/ticket markdown listing.
- */
-// [::TICKET::] PX-99, PX-100, PX-101, PX-114, PX-334 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-99|PX-100|PX-101|PX-114|PX-334) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-99, PX-100, PX-101, PX-114, PX-334, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-99|PX-100|PX-101|PX-114|PX-334|PX-537)' --for-spec --no-implementation-order`.
 function main() {
   let ticketsPath = process.argv[2];
   if (!ticketsPath) {
@@ -102,8 +83,8 @@ function main() {
   }
   const resolvedPath = path.resolve(ticketsPath);
   const ticketsData = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
-  persistPxFirstOrder(resolvedPath, ticketsData);
-  console.log(renderTicketLines(ticketsData).join('\n'));
+  const displayData = { ...ticketsData, phases: orderPhasesPxFirst(ticketsData.phases) };
+  console.log(renderTicketLines(displayData).join('\n'));
 }
 if (require.main === module) main();
-module.exports = { main, CB, resolveCheckbox, renderTicketLines, orderPhasesPxFirst, persistPxFirstOrder };
+module.exports = { main, CB, resolveCheckbox, renderTicketLines, orderPhasesPxFirst };

@@ -25,6 +25,7 @@
 const fs = require('fs');
 const path = require('path');
 const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 
 // ============================================================
 // Pure function
@@ -150,7 +151,7 @@ function parseArgs(argv) {
 }
 
 // [::TICKET::] PX-110: rename-phases.js. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-110 --for-spec --no-implementation-order`.
-// [::TICKET::] PX-110 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-110 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-110, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-110|PX-537)' --for-spec --no-implementation-order`.
 function main() {
   var opts = parseArgs(process.argv.slice(2));
 
@@ -176,7 +177,8 @@ function main() {
   }
 
   try {
-    atomicWrite(opts.ticketsPath, JSON.stringify(result, null, 2) + '\n');
+    const prepared = prepareOrderedDocument(result, { targetPath: opts.ticketsPath });
+    atomicWrite(opts.ticketsPath, JSON.stringify(prepared.document, null, 2) + '\n');
   } catch (e) {
     console.error('[ERROR] Cannot write Tickets.json: ' + e.message);
     process.exit(3);

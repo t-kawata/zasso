@@ -40,6 +40,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { loadGraphEdgesFromTickets } = require('./generate-related-ticket-ids.js');
 const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const {
   remapLiveReferences,
   remapImplementerIds,
@@ -675,7 +676,7 @@ function parseCliArgs(argv, options = {}) {
  * @param {string} statusPath — absolute path to SPLIT-Status.json
  * @param {boolean} dryRun — suppress file writes in dry-run mode
  */
-// [::TICKET::] PX-315, PX-325, PX-342, PX-356, PX-402 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-315|PX-325|PX-342|PX-356|PX-402) --for-spec --no-implementation-order`.
+// [::TICKET::] PX-315, PX-325, PX-342, PX-356, PX-402, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-315|PX-325|PX-342|PX-356|PX-402|PX-537)' --for-spec --no-implementation-order`.
 function runConsolidation(ticketsPath, statusPath, dryRun) {
   // Read Tickets.json
   const ticketsData = readTickets(ticketsPath);
@@ -826,7 +827,10 @@ function runConsolidation(ticketsPath, statusPath, dryRun) {
     console.log('  Phases: ' + phases.length + ' / Tickets: ' + totalTickets);
     console.log('  Tickets.json was not written.');
   } else {
-    atomicWriteJson(ticketsPath, ticketsData);
+    atomicWriteJson(
+      ticketsPath,
+      prepareOrderedDocument(ticketsData, { targetPath: ticketsPath }).document,
+    );
     console.log('\nWrote ' + phases.length + ' phases / ' +
       totalTickets + ' tickets to ' + ticketsPath);
   }

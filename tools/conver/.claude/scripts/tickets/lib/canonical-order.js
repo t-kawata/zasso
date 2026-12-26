@@ -92,7 +92,7 @@ function orderPhaseTickets(phase, phaseId) {
  *
  * @returns {{ keys: string[], phases: Array<object>, changed: boolean, findings: Array<object> }}
  */
-// [::TICKET::] PX-503, PX-504 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-503, PX-504, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-503|PX-504|PX-537)' --for-spec --no-implementation-order`.
 function canonicalOrder(document) {
   const excluded = excludedPhaseIdsOf(document);
   const phases = Array.isArray(document?.phases) ? document.phases : [];
@@ -104,7 +104,10 @@ function canonicalOrder(document) {
   const findings = [];
   const resultPhases = [];
   const keys = [];
-  let changed = false;
+  // The phase array order is part of the canonical form: moving the excluded
+  // phase to the front must be visible even when every ticket id is dense.
+  let changed = orderedPhases.length !== phases.length
+    || orderedPhases.some((phase, index) => phase !== phases[index]);
 
   for (const phase of orderedPhases) {
     const phaseId = phase.id;

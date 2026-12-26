@@ -1,9 +1,10 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 import { dirname } from 'node:path';
 
 import { mtime, readText, ticketsOf, ticketKeyOf, parseTimestamp, parseRunId } from './parse.js';
 import { formatDollars, formatIcodMetrics, formatMillions } from './icod.js';
 import { computePackageObligations, countTicketContracts, isReviewedStatus } from './obligations.js';
-import { readCrystalState, CRYSTAL_TOKEN_COMPLETE } from '../../workspacify-order/lib/crystal-token.mjs';
+import { readCrystalDisplayState } from '../../workspacify-order/lib/crystal-completion.mjs';
 
 export const STAGE_ORDER = Object.freeze([
   'workspacify', 'educe', 'explain', 'grill', 'smooth', 'graphify', 'boundify', 'split',
@@ -2348,8 +2349,8 @@ export function derivePackageState(pkg, artifacts, workspaceArtifacts, registry,
   // still supply the status path beside the README.
   const crystalDirectory = pkg.dir
     ?? (artifacts.crystalizePath ? dirname(artifacts.crystalizePath) : null);
-  const crystalState = crystalDirectory ? readCrystalState(crystalDirectory) : null;
-  const crystalizedAt = crystalState && crystalState.token === CRYSTAL_TOKEN_COMPLETE
+  const crystalState = crystalDirectory ? readCrystalDisplayState(crystalDirectory) : null;
+  const crystalizedAt = crystalState && crystalState.fullyCrystallized === true
     && Number.isFinite(crystalState.completedAt)
     ? { t: crystalState.completedAt }
     : null;

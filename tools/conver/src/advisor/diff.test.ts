@@ -6,7 +6,16 @@
 // diff.test.ts — C003: protected-state integrity and out-of-scope detection.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
@@ -226,6 +235,88 @@ describe("post-command diff (C003)", () => {
     writeFileSync(join(core, "src.rs"), "pub fn ok() {}\n");
     const result = verifyWorkspace(snapshot, root, scope, { command: "/resolve-ticket" });
     assert.equal(result.violations.length, 0);
+  });
+});
+
+// @verifies C003 — phase-order-only normalization is safe self-repair
+describe("PX-537 phase-order normalization guard", () => {
+  const pxLastTickets = {
+    phases: [
+      { id: 0, name: "P0", tickets: [{ id: 1, phaseId: 0, status: "reviewed", title: "t" }] },
+      { id: -1, name: "PX", tickets: [{ id: 1, phaseId: -1, status: "reviewed", title: "px" }] },
+    ],
+  };
+
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
+  function boundaryWithLegacyDigest(packageId: string, legacyDigest: string) {
+    return {
+      version: 1,
+      packageId,
+      lastReviewedTicketKey: "P0-1",
+      lastReviewedAt: "2026-12-02T00:00:00.000Z",
+      reviewedSinceResolve: 0,
+      ticketSetDigest: legacyDigest,
+      consolidate: {
+        status: "COMPLETE",
+        startedAt: "2026-12-02T00:00:01.000Z",
+        finishedAt: "2026-12-02T00:00:02.000Z",
+        addedTicketKeys: [],
+      },
+      find: {
+        status: "COMPLETE",
+        startedAt: "2026-12-02T00:00:03.000Z",
+        finishedAt: "2026-12-02T00:00:04.000Z",
+        addedTicketKeys: [],
+      },
+      completionSource: "boundary",
+      adoptedAt: null,
+    };
+  }
+
+  it("C003: accepts PX-first normalization, migrates the boundary digest, and records audit evidence", async () => {
+    const { createHash } = await import("node:crypto");
+    const { root, core } = createScopeWorkspace();
+    const ticketsPath = join(core, "Tickets.json");
+    const legacyDigest = "sha256:" + createHash("sha256")
+      .update(["0:1:reviewed", "-1:1:reviewed"].join("\n"))
+      .digest("hex");
+    writeFileSync(ticketsPath, JSON.stringify(pxLastTickets, null, 2) + "\n");
+    writeFileSync(
+      join(core, ".conver-boundary.json"),
+      JSON.stringify(boundaryWithLegacyDigest("pkg-0001", legacyDigest), null, 2) + "\n",
+    );
+    const scope = createCommandScope(core, "/crystalize-readme");
+    const snapshot = snapshotWorkspace(root, scope);
+    const backupRoot = join(root, ".conver", "restore-backups", "2026-12-25T00-00-00-000Z");
+    const pxFirst = {
+      phases: [pxLastTickets.phases[1], pxLastTickets.phases[0]],
+    };
+    writeFileSync(ticketsPath, JSON.stringify(pxFirst, null, 2) + "\n");
+    const result = verifyWorkspace(snapshot, root, scope, {
+      command: "/crystalize-readme",
+      backupRoot,
+    });
+    assert.equal(result.violations.some((entry) => entry.path.endsWith("Tickets.json")), false);
+    assert.equal(result.restored.some((entry) => entry.endsWith("Tickets.json")), false);
+    assert.equal(result.acceptedProtectedChanges?.[0]?.kind, "phase-order");
+    assert.equal(JSON.parse(readFileSync(ticketsPath, "utf8")).phases[0].id, -1);
+    const boundary = JSON.parse(readFileSync(join(core, ".conver-boundary.json"), "utf8"));
+    assert.notEqual(boundary.ticketSetDigest, legacyDigest);
+    assert.ok(result.acceptedProtectedChanges?.[0]?.backup);
+  });
+
+  it("C003: a byte-identical restore preserves the original mtime", () => {
+    const { root, core } = createScopeWorkspace();
+    const ticketsPath = join(core, "Tickets.json");
+    const oldTime = new Date("2026-12-01T00:00:00.000Z");
+    utimesSync(ticketsPath, oldTime, oldTime);
+    const originalMtime = statSync(ticketsPath).mtimeMs;
+    const scope = createCommandScope(core, "/resolve-ticket");
+    const snapshot = snapshotWorkspace(root, scope);
+    writeFileSync(ticketsPath, JSON.stringify({ phases: [{ id: 0, tickets: [] }] }));
+    const result = verifyWorkspace(snapshot, root, scope, { command: "/resolve-ticket" });
+    assert.ok(result.restored.includes("crates/core/Tickets.json"));
+    assert.equal(Math.round(statSync(ticketsPath).mtimeMs), Math.round(originalMtime));
   });
 });
 

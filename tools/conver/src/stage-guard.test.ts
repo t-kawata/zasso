@@ -1,3 +1,4 @@
+// [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-527 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-527 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-526 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-526 --for-spec --no-implementation-order`.
 // [::TICKET::] PX-512 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-512 --for-spec --no-implementation-order`.
@@ -12,6 +13,10 @@ import { restoreBackupRoot } from "./advisor/diff.js";
 import { createScopeWorkspace } from "./advisor/test-fixture.js";
 import { runGuardedStageCommand } from "./stage-guard.js";
 import { StageEngineError } from "./stage-engine.js";
+import {
+  computeCanonicalTicketSetDigest,
+  computeLegacyTicketSetDigest,
+} from "../.claude/scripts/workspacify-order/lib/ticket-set-digest.mjs";
 
 const NOW_MS = 1_700_000_000_000;
 
@@ -65,6 +70,48 @@ describe("guarded stage command (C001)", () => {
     );
     assert.equal(calls, 2);
     assert.equal(readFileSync(ticketsPath, "utf8"), before);
+  });
+});
+
+describe("PX-537 phase-order-only protected change", () => {
+  it("C003 accepts PX-first normalization in one attempt and migrates the boundary digest", async () => {
+    const { root, core } = createScopeWorkspace();
+    const ticketsPath = join(core, "Tickets.json");
+    const pxLast = {
+      phases: [
+        { id: 0, name: "P0", tickets: [{ id: 1, phaseId: 0, status: "reviewed", title: "t" }] },
+        { id: -1, name: "PX", tickets: [{ id: 1, phaseId: -1, status: "reviewed", title: "px" }] },
+      ],
+    };
+    writeFileSync(ticketsPath, JSON.stringify(pxLast, null, 2) + "\n");
+    writeFileSync(join(core, ".conver-boundary.json"), JSON.stringify({
+      version: 1,
+      packageId: "pkg-0001",
+      lastReviewedTicketKey: "P0-1",
+      lastReviewedAt: "2026-12-02T00:00:00.000Z",
+      reviewedSinceResolve: 0,
+      ticketSetDigest: computeLegacyTicketSetDigest(pxLast),
+      consolidate: { status: "COMPLETE", startedAt: "2026-12-02T00:00:01.000Z", finishedAt: "2026-12-02T00:00:02.000Z", addedTicketKeys: [] },
+      find: { status: "COMPLETE", startedAt: "2026-12-02T00:00:03.000Z", finishedAt: "2026-12-02T00:00:04.000Z", addedTicketKeys: [] },
+      completionSource: "boundary",
+      adoptedAt: null,
+    }));
+    let calls = 0;
+    const response = await runGuardedStageCommand({
+      cwd: core,
+      command: "/crystalize-readme",
+      nowMs: () => NOW_MS,
+      execute: async () => {
+        calls += 1;
+        const pxFirst = { phases: [pxLast.phases[1], pxLast.phases[0]] };
+        writeFileSync(ticketsPath, JSON.stringify(pxFirst, null, 2) + "\n");
+        return "completed";
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(response, "completed");
+    const canonical = computeCanonicalTicketSetDigest(pxLast);
+    assert.equal(JSON.parse(readFileSync(join(core, ".conver-boundary.json"), "utf8")).ticketSetDigest, canonical);
   });
 });
 
