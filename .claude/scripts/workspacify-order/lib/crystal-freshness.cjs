@@ -10,7 +10,7 @@
  */
 
 const { createHash } = require('node:crypto');
-const { existsSync, readFileSync, statSync } = require('node:fs');
+const { existsSync, readFileSync, readdirSync, statSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -76,9 +76,12 @@ function expandHomePath(value) {
 
 // [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
 function resolveInputPath(packageDirectory, configured, fallbackName) {
+  const localFallback = path.join(packageDirectory, fallbackName);
   const expanded = expandHomePath(configured);
-  if (expanded === null) return path.join(packageDirectory, fallbackName);
-  return path.isAbsolute(expanded) ? expanded : path.resolve(packageDirectory, expanded);
+  if (expanded === null) return localFallback;
+  const resolved = path.isAbsolute(expanded) ? expanded : path.resolve(packageDirectory, expanded);
+  if (!existsSync(resolved) && existsSync(localFallback)) return localFallback;
+  return resolved;
 }
 
 // [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
@@ -203,11 +206,75 @@ function readReceipt(statusPath) {
   return isPlainRecord(status) && isPlainRecord(status.receipt) ? status.receipt : null;
 }
 
+const EVIDENCE_SKIP_DIRECTORIES = new Set(['node_modules', 'target', 'dist', '.git']);
+
+function walkEvidenceFiles(directory, files = []) {
+  let entries;
+  try {
+    entries = readdirSync(directory, { withFileTypes: true });
+  } catch {
+    return files;
+  }
+  for (const entry of entries) {
+    if (EVIDENCE_SKIP_DIRECTORIES.has(entry.name)) continue;
+    const fullPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) walkEvidenceFiles(fullPath, files);
+    else if (entry.isFile()) files.push(fullPath);
+  }
+  return files;
+}
+
+function sha256Text(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function digestTextFile(filePath) {
+  if (!existsSync(filePath)) return null;
+  try {
+    return sha256Text(readFileSync(filePath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reproduce the package evidence digest crystalize-readme records in
+ * status.grill.evidence.digest. This works for legacy status documents where
+ * per-input input_digests were never written.
+ */
+function computeLegacyEvidenceDigest({ packageDirectory, rfcPath, graphPath }) {
+  const graphText = existsSync(graphPath) ? readFileSync(graphPath, 'utf8') : null;
+  const sourceText = existsSync(rfcPath) ? readFileSync(rfcPath, 'utf8') : '';
+  const examples = walkEvidenceFiles(path.join(packageDirectory, 'examples'))
+    .sort()
+    .map((file) => ({ path: file, digest: digestTextFile(file) }));
+  const digests = {
+    graph: graphText !== null ? sha256Text(graphText) : sha256Text('missing-graph'),
+    source: sha256Text(sourceText),
+    seed: digestTextFile(path.join(packageDirectory, 'RFC-SEED.md')),
+    obligation: digestTextFile(path.join(packageDirectory, 'OBLIGATION.json')),
+    stepContracts: digestTextFile(path.join(packageDirectory, 'RFC-STEP-CONTRACTS.json')),
+    specs: sha256Text(JSON.stringify([])),
+    examples: sha256Text(JSON.stringify(examples)),
+  };
+  return sha256Text(JSON.stringify(
+    Object.keys(digests).sort().map((key) => [key, digests[key]]),
+  ));
+}
+
 // [::TICKET::] PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-537 --for-spec --no-implementation-order`.
-function receiptProof(digest, expected) {
-  if (typeof expected !== 'string' || expected.length === 0) return null;
+function normalizeDigestSpelling(value) {
+  if (typeof value !== 'string' || value.length === 0) return null;
+  return value.startsWith('sha256:') ? value : `sha256:${value}`;
+}
+
+function receiptProof(digest, expectedValues) {
+  const expected = expectedValues
+    .map(normalizeDigestSpelling)
+    .filter((value) => value !== null);
+  if (expected.length === 0) return null;
   if (digest === null) return false;
-  return digest === expected;
+  return expected.some((value) => value === digest);
 }
 
 /**
@@ -228,22 +295,43 @@ function isLegacyFresh({ packageDirectory, ticketsPath, status, completionInstan
 
   const graphifyReceipt = readReceipt(path.join(packageDirectory, GRAPHIFY_STATUS_FILE_NAME));
   const boundifyReceipt = readReceipt(path.join(packageDirectory, BOUNDIFY_STATUS_FILE_NAME));
-  const rfcProof = graphifyReceipt === null
-    ? null
-    : receiptProof(digestFile(inputs.rfc), graphifyReceipt.sourceDigest);
-  const graphProof = graphifyReceipt === null
-    ? null
-    : receiptProof(digestFile(inputs.graph), graphifyReceipt.outputDigest);
-  const dirsProof = boundifyReceipt === null
-    ? null
-    : receiptProof(digestFile(inputs.dirs), boundifyReceipt.outputDigest);
+  const boundifyInputs = isPlainRecord(boundifyReceipt?.inputDigests)
+    ? boundifyReceipt.inputDigests
+    : {};
+  const rfcProof = receiptProof(digestFile(inputs.rfc), [
+    graphifyReceipt?.sourceDigest,
+    boundifyReceipt?.sourceDigest,
+  ]);
+  const graphProof = receiptProof(digestFile(inputs.graph), [
+    graphifyReceipt?.outputDigest,
+    boundifyInputs.graph,
+  ]);
+  const dirsProof = receiptProof(digestFile(inputs.dirs), [
+    boundifyReceipt?.outputDigest,
+  ]);
 
+  const recordedEvidence = isPlainRecord(status?.grill?.evidence)
+    && typeof status.grill.evidence.digest === 'string'
+    && status.grill.evidence.digest.length > 0;
+  const evidenceProof = recordedEvidence
+    ? computeLegacyEvidenceDigest({
+      packageDirectory,
+      rfcPath: inputs.rfc,
+      graphPath: inputs.graph,
+    }) === status.grill.evidence.digest
+    : null;
+  const rfcFresh = evidenceProof === true
+    || rfcProof === true
+    || inputMtimeFresh(completionInstant, inputs.rfc);
+  const graphFresh = evidenceProof === true
+    || graphProof === true
+    || inputMtimeFresh(completionInstant, inputs.graph);
   const checks = [
-    ['tickets', boundaryProof !== null ? boundaryProof : inputMtimeFresh(completionInstant, inputs.tickets)],
-    ['boundary', boundaryProof !== null ? boundaryProof : inputMtimeFresh(completionInstant, inputs.boundary)],
-    ['rfc', rfcProof !== null ? rfcProof : inputMtimeFresh(completionInstant, inputs.rfc)],
-    ['graph', graphProof !== null ? graphProof : inputMtimeFresh(completionInstant, inputs.graph)],
-    ['dirs', dirsProof !== null ? dirsProof : inputMtimeFresh(completionInstant, inputs.dirs)],
+    ['tickets', boundaryProof === true || inputMtimeFresh(completionInstant, inputs.tickets)],
+    ['boundary', boundaryProof === true || inputMtimeFresh(completionInstant, inputs.boundary)],
+    ['rfc', rfcFresh],
+    ['graph', graphFresh],
+    ['dirs', dirsProof === true || inputMtimeFresh(completionInstant, inputs.dirs)],
   ];
   const failed = checks.find(([, fresh]) => fresh !== true);
   return {
@@ -294,6 +382,7 @@ module.exports = {
   INPUT_DIGEST_KEYS,
   TEMPLATE_MARKERS,
   computeCrystalInputDigests,
+  computeLegacyEvidenceDigest,
   computeSemanticBoundaryDigest,
   normalizeSemanticBoundaryState,
   parseCompletionInstant,

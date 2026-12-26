@@ -10,6 +10,7 @@
 
 const fs = require('node:fs');
 const { validateTickets, parseTicketKey } = require('../lib/validate-tickets.js');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 
 const REPAIR_TOOL_INVALID_INPUT = 'REPAIR_TOOL_INVALID_INPUT';
@@ -76,7 +77,7 @@ function validateSeed(seed) {
  * @param {boolean} [input.dryRun]
  * @returns {{ success: true, ticketKey: string, replaced: string[] }}
  */
-// [::TICKET::] PX-397 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=PX-397 --for-spec --no-implementation-order`.
+// [::TICKET::] PX-397, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-397|PX-537)' --for-spec --no-implementation-order`.
 function rewriteDeferralTicket({ ticketsPath, ticketKey, seed, dryRun = false }) {
   if (!fs.existsSync(ticketsPath)) {
     throw new RewriteDeferralError('Tickets.json not found: ' + ticketsPath, REPAIR_TARGET_MISSING);
@@ -90,7 +91,10 @@ function rewriteDeferralTicket({ ticketsPath, ticketKey, seed, dryRun = false })
   ticket.background = seed.background.trim();
   ticket.scope = seed.scope.map((entry) => entry.trim());
 
-  const validation = validateTickets(document);
+  const prepared = dryRun
+    ? { document }
+    : prepareOrderedDocument(document, { targetPath: ticketsPath });
+  const validation = validateTickets(prepared.document);
   if (!validation.valid) {
     throw new RewriteDeferralError(
       'rewritten document is invalid: ' + validation.errors.join('; '),
@@ -99,7 +103,7 @@ function rewriteDeferralTicket({ ticketsPath, ticketKey, seed, dryRun = false })
   }
 
   if (!dryRun) {
-    writeTemporaryThenRename(ticketsPath, JSON.stringify(document, null, 2) + '\n');
+    writeTemporaryThenRename(ticketsPath, JSON.stringify(prepared.document, null, 2) + '\n');
   }
 
   return { success: true, ticketKey, replaced: [...REWRITE_FIELDS] };

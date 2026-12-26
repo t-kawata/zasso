@@ -17,6 +17,7 @@
  */
 
 const fs = require('fs');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 const path = require('path');
 // [::TICKET::] PX-2: delegate ticket creation to the shared core (generic-ticket-creation.js).
@@ -149,7 +150,7 @@ function readStdin() {
   });
 }
 
-// [::TICKET::] PX-128, PX-2, PX-518 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-128|PX-2|PX-518)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-128, PX-2, PX-518, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-128|PX-2|PX-518|PX-537)' --for-spec --no-implementation-order`.
 async function main() {
   const { sourceKey, crimeId } = parseArgs();
   if (!sourceKey) {
@@ -184,7 +185,8 @@ async function main() {
   }
 
   try {
-    writeTemporaryThenRename(ticketsPath, JSON.stringify(res.data, null, 2) + '\n');
+    const prepared = prepareOrderedDocument(res.data, { targetPath: ticketsPath });
+    writeTemporaryThenRename(ticketsPath, JSON.stringify(prepared.document, null, 2) + '\n');
   } catch (e) {
     process.stderr.write('[create-crime-deferral-ticket] Error: cannot write Tickets.json: ' + e.message + '\n');
     process.exit(1);

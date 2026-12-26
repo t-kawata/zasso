@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 import {
   computeCrystalInputDigests,
+  computeLegacyEvidenceDigest,
   computeSemanticBoundaryDigest,
   readCrystalFreshness,
 } from '../../../.claude/scripts/workspacify-order/lib/crystal-freshness.mjs';
@@ -90,22 +91,26 @@ test('C004 forced boundary timestamp-only change stays semantically fresh', (t) 
   assert.equal(readCrystalFreshness(directory, ticketsPath).fresh, true);
 });
 
-test('C004 legacy status uses stage receipts then mtime fallback', (t) => {
+test('C004 legacy status uses stage receipts (raw hex) then mtime fallback', (t) => {
   const { directory, ticketsPath } = fixture(t);
   writeFileSync(join(directory, 'CRYSTALIZE-Status.json'), JSON.stringify({
     steps: { '3': 'done' },
     completed_at: COMPLETED_AT,
     runs: 7,
   }));
-  const digestOf = (name) => 'sha256:' + createHash('sha256').update(readFileSync(join(directory, name))).digest('hex');
-  const rfcDigest = digestOf('RFC.md');
-  const graphDigest = digestOf('RFC-GRAPH.json');
-  const dirsDigest = digestOf('RFC-Dirs-Tree.json');
+  const rawDigestOf = (name) => createHash('sha256').update(readFileSync(join(directory, name))).digest('hex');
+  const rfcDigest = rawDigestOf('RFC.md');
+  const graphDigest = rawDigestOf('RFC-GRAPH.json');
+  const dirsDigest = rawDigestOf('RFC-Dirs-Tree.json');
   writeFileSync(join(directory, 'RFC-GRAPHIFY-Status.json'), JSON.stringify({
     receipt: { sourceDigest: rfcDigest, outputDigest: graphDigest },
   }));
   writeFileSync(join(directory, 'RFC-BOUNDIFY-Status.json'), JSON.stringify({
-    receipt: { outputDigest: dirsDigest },
+    receipt: {
+      sourceDigest: rfcDigest,
+      inputDigests: { graph: graphDigest },
+      outputDigest: dirsDigest,
+    },
   }));
   utimesSync(join(directory, 'RFC.md'), LATER, LATER);
   const result = readCrystalFreshness(directory, ticketsPath);
@@ -113,4 +118,89 @@ test('C004 legacy status uses stage receipts then mtime fallback', (t) => {
   assert.equal(result.reason, 'legacy-proof');
   writeFileSync(join(directory, 'RFC.md'), '# RFC changed\n');
   assert.equal(readCrystalFreshness(directory, ticketsPath).fresh, false);
+});
+
+test('C004 legacy status evidence digest proves content identity beyond mtimes', (t) => {
+  const { directory, ticketsPath } = fixture(t);
+  const evidenceDigest = computeLegacyEvidenceDigest({
+    packageDirectory: directory,
+    rfcPath: join(directory, 'RFC.md'),
+    graphPath: join(directory, 'RFC-GRAPH.json'),
+  });
+  writeFileSync(join(directory, 'CRYSTALIZE-Status.json'), JSON.stringify({
+    steps: { '3': 'done' },
+    completed_at: COMPLETED_AT,
+    runs: 7,
+    grill: { evidence: { digest: evidenceDigest } },
+  }));
+  utimesSync(join(directory, 'RFC.md'), LATER, LATER);
+  const earlier = new Date(Date.parse(COMPLETED_AT) - 60_000);
+  utimesSync(join(directory, 'RFC-Dirs-Tree.json'), earlier, earlier);
+  assert.equal(readCrystalFreshness(directory, ticketsPath).fresh, true);
+  writeFileSync(join(directory, 'RFC.md'), '# RFC changed\n');
+  utimesSync(join(directory, 'RFC.md'), LATER, LATER);
+  assert.equal(readCrystalFreshness(directory, ticketsPath).fresh, false);
+});
+
+test('C004 legacy stale receipt falls back to mtime when the input predates completion', (t) => {
+  const { directory, ticketsPath } = fixture(t);
+  writeFileSync(join(directory, 'CRYSTALIZE-Status.json'), JSON.stringify({
+    steps: { '3': 'done' },
+    completed_at: COMPLETED_AT,
+    runs: 7,
+  }));
+  const rawDigestOf = (name) => createHash('sha256').update(readFileSync(join(directory, name))).digest('hex');
+  writeFileSync(join(directory, 'RFC-GRAPHIFY-Status.json'), JSON.stringify({
+    receipt: { sourceDigest: 'old-rfc-digest', outputDigest: 'old-graph-digest' },
+  }));
+  writeFileSync(join(directory, 'RFC-BOUNDIFY-Status.json'), JSON.stringify({
+    receipt: { sourceDigest: 'old-rfc-digest', inputDigests: { graph: 'old-graph-digest' }, outputDigest: rawDigestOf('RFC-Dirs-Tree.json') },
+  }));
+  const earlier = new Date(Date.parse(COMPLETED_AT) - 60_000);
+  for (const name of ['RFC.md', 'RFC-GRAPH.json']) utimesSync(join(directory, name), earlier, earlier);
+  assert.equal(readCrystalFreshness(directory, ticketsPath).fresh, true);
+});
+
+test('C004 foreign absolute sourceFile paths fall back to local package inputs', (t) => {
+  const { directory, ticketsPath } = fixture(t);
+  writeFileSync(join(directory, 'CRYSTALIZE-Status.json'), JSON.stringify({
+    sourceFile: '/Users/otherpc/shyme/package/RFC.md',
+    graphFile: '/Users/otherpc/shyme/package/RFC-GRAPH.json',
+    steps: { '3': 'done' },
+    completed_at: COMPLETED_AT,
+    runs: 7,
+  }));
+  const rawDigestOf = (name) => createHash('sha256').update(readFileSync(join(directory, name))).digest('hex');
+  writeFileSync(join(directory, 'RFC-GRAPHIFY-Status.json'), JSON.stringify({
+    receipt: { sourceDigest: rawDigestOf('RFC.md'), outputDigest: rawDigestOf('RFC-GRAPH.json') },
+  }));
+  writeFileSync(join(directory, 'RFC-BOUNDIFY-Status.json'), JSON.stringify({
+    receipt: {
+      sourceDigest: rawDigestOf('RFC.md'),
+      inputDigests: { graph: rawDigestOf('RFC-GRAPH.json') },
+      outputDigest: rawDigestOf('RFC-Dirs-Tree.json'),
+    },
+  }));
+  assert.equal(readCrystalFreshness(directory, ticketsPath).fresh, true);
+});
+
+test('C004 legacy graph proof accepts a stale graphify receipt when boundify consumed the current graph', (t) => {
+  const { directory, ticketsPath } = fixture(t);
+  writeFileSync(join(directory, 'CRYSTALIZE-Status.json'), JSON.stringify({
+    steps: { '3': 'done' },
+    completed_at: COMPLETED_AT,
+    runs: 7,
+  }));
+  const rawDigestOf = (name) => createHash('sha256').update(readFileSync(join(directory, name))).digest('hex');
+  writeFileSync(join(directory, 'RFC-GRAPHIFY-Status.json'), JSON.stringify({
+    receipt: { sourceDigest: rawDigestOf('RFC.md'), outputDigest: 'old-graph-digest' },
+  }));
+  writeFileSync(join(directory, 'RFC-BOUNDIFY-Status.json'), JSON.stringify({
+    receipt: {
+      sourceDigest: rawDigestOf('RFC.md'),
+      inputDigests: { graph: rawDigestOf('RFC-GRAPH.json') },
+      outputDigest: rawDigestOf('RFC-Dirs-Tree.json'),
+    },
+  }));
+  assert.equal(readCrystalFreshness(directory, ticketsPath).fresh, true);
 });

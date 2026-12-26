@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { emitDiagnostic } = require('../lib/diagnostic');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const { writeTemporaryThenRename } = require('./lib/atomic-write.js');
 
 function argumentFor(argv, name) {
@@ -245,7 +246,7 @@ function buildObligation({ formula, entry, specText, specRelative, treeManifest 
  *   treeManifestPath?: string|null, write?: boolean}} input
  * @returns {{ok: boolean, findings: Array<object>, obligations: Array<object>}}
  */
-// [::TICKET::] PX-487, PX-518, PX-533, PX-534 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-518|PX-533|PX-534)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-487, PX-518, PX-533, PX-534, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-487|PX-518|PX-533|PX-534|PX-537)' --for-spec --no-implementation-order`.
 function mergeFormulasToTickets(input) {
   const { write = false, ticketsDocument = null, excludedPhases = null } = input;
   const resolved = resolveMergeInputs(input);
@@ -402,7 +403,10 @@ function mergeFormulasToTickets(input) {
     ticket.formulaObligations = [...(ticket.formulaObligations ?? []), ...rows]
       .sort((left, right) => left.id.localeCompare(right.id));
   }
-  if (write) writeTemporaryThenRename(ticketsPath, `${JSON.stringify(tickets, null, 2)}\n`);
+  if (write) {
+    const prepared = prepareOrderedDocument(tickets, { targetPath: ticketsPath });
+    writeTemporaryThenRename(ticketsPath, `${JSON.stringify(prepared.document, null, 2)}\n`);
+  }
 
   return done({ ok: true, findings: [], advisories, obligations: obligations.map((entry) => entry.obligation) });
 }

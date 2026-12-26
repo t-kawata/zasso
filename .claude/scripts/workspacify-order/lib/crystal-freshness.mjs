@@ -5,15 +5,13 @@
  * conver's snapshot and the crystal status writer both consume the CommonJS
  * owner; this facade keeps one implementation for the TypeScript callers.
  */
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const shared = require('./crystal-freshness.cjs');
+import shared from './crystal-freshness.cjs';
 
 export const CRYSTALIZE_STATUS_FILE_NAME = shared.CRYSTALIZE_STATUS_FILE_NAME;
 export const README_FILE_NAME = shared.README_FILE_NAME;
 export const INPUT_DIGEST_KEYS = shared.INPUT_DIGEST_KEYS;
 export const computeCrystalInputDigests = shared.computeCrystalInputDigests;
+export const computeLegacyEvidenceDigest = shared.computeLegacyEvidenceDigest;
 export const computeSemanticBoundaryDigest = shared.computeSemanticBoundaryDigest;
 export const normalizeSemanticBoundaryState = shared.normalizeSemanticBoundaryState;
 export const parseCompletionInstant = shared.parseCompletionInstant;

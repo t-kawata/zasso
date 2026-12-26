@@ -6,10 +6,7 @@
  * crystal status writer; this facade gives conver and the display modules the
  * same implementation without a second digest formula.
  */
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const shared = require('../../tickets/lib/ticket-set-digest.cjs');
+import shared from '../../tickets/lib/ticket-set-digest.cjs';
 
 export const canonicalPhaseOrder = shared.canonicalPhaseOrder;
 export const orderDocumentPhases = shared.orderDocumentPhases;

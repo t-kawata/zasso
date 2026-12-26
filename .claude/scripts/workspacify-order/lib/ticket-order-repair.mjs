@@ -6,11 +6,8 @@
  * serialization as every ticket writer; a second sorting implementation would
  * let the two paths disagree about canonical order.
  */
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const orderWrite = require('../../tickets/lib/order-write.js');
-const canonicalOrderModule = require('../../tickets/lib/canonical-order.js');
+import orderWrite from '../../tickets/lib/order-write.js';
+import canonicalOrderModule from '../../tickets/lib/canonical-order.js';
 
 export const prepareOrderedDocument = orderWrite.prepareOrderedDocument;
 export const serializeTicketDocument = orderWrite.serializeTicketDocument;

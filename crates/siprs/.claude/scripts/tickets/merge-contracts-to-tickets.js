@@ -20,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const { toHomeRelativeDeep } = require('../lib/path-utils.js');
 const { writeTicketsJsonAtomically } = require('./lib/atomic-write.js');
+const { prepareOrderedDocument } = require('./lib/order-write.js');
 const { isRepairContract } = require('./lib/repair-contracts.mjs');
 const { isUnitId } = require('../rfc-graph/lib/unit-ids.mjs');
 const {
@@ -487,7 +488,7 @@ function verifyMergedBoundaryContracts(tickets, graph, registryContracts = [], s
 }
 
 // [::TICKET::] PX-68, PX-69, PX-70, PX-71, PX-306, PX-312, PX-313, PX-314, PX-318 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key=(PX-68|PX-69|PX-70|PX-71|PX-306|PX-312|PX-313|PX-314|PX-318) --for-spec --no-implementation-order`.
-// [::TICKET::] PX-348, PX-378, PX-484, PX-491 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-348|PX-378|PX-484|PX-491)' --for-spec --no-implementation-order`.
+// [::TICKET::] PX-348, PX-378, PX-484, PX-491, PX-537 changes. Details: `node "$(git rev-parse --show-toplevel)/.claude/scripts/tickets/show-ticket-context.js" --ticket-key='(PX-348|PX-378|PX-484|PX-491|PX-537)' --for-spec --no-implementation-order`.
 function main() {
   const { ticketsPath, graphPath, registryPath, stepSidecarPath } = parseArgs();
 
@@ -573,7 +574,8 @@ function main() {
   }
 
   // Atomic write
-  atomicWrite(ticketsPath, JSON.stringify(toHomeRelativeDeep(ticketsData), null, 2));
+  const prepared = prepareOrderedDocument(ticketsData, { targetPath: ticketsPath });
+  atomicWrite(ticketsPath, JSON.stringify(toHomeRelativeDeep(prepared.document), null, 2));
 
   process.stdout.write(`${JSON.stringify({ ok: true, ticketCount: ticketsData.phases.reduce((s, p) => s + (p.tickets ? p.tickets.length : 0), 0), totalContracts })}\n`);
 }
